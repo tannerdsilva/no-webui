@@ -3,7 +3,7 @@
 //
 // the served /ui/webui-engine.js is the lexicographic concatenation of
 // designer/assets/engine/core/*.js. syntax checking a single partial is not
-// meaningful (the outer IIFE spans the tree), so this probe assembles the nine
+// meaningful (the outer IIFE spans the tree), so this probe assembles the eight
 // partials the way WebUITool does, evaluates the script inside a tiny DOM stub,
 // and requires that:
 //   - evaluation completes without throwing (no unresolved load-time names),
@@ -29,7 +29,6 @@ const expected = [
 	"20-ws-transport.js",
 	"30-event-delegator.js",
 	"40-fragment-patcher.js",
-	"50-state-restore.js",
 	"60-router-state.js",
 	"70-a11y-core.js",
 	"80-core-behaviors.js",
@@ -105,7 +104,7 @@ if (!engine || typeof engine.init !== "function" || typeof engine.destroy !== "f
 	console.error("FAIL window.WebUIEngine is missing init/destroy/on/sanitize");
 	process.exit(1);
 }
-console.log("PASS assembled core evaluates (9 partials, one scope)");
+console.log("PASS assembled core evaluates (8 partials, one scope)");
 try {
 	engine.init({ logLevel: "silent", wsUrl: "ws://127.0.0.1:1/ws" });
 } catch (e) {

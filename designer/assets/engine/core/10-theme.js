@@ -6,15 +6,22 @@
       savedMode = localStorage.getItem('webui-theme');
       savedScheme = localStorage.getItem('webui-scheme');
     } catch (e) { }
-    var serverMode = document.documentElement.getAttribute('data-theme');
+    var serverMode = document.documentElement.getAttribute('data-theme-mode') || document.documentElement.getAttribute('data-theme');
     var mode = (savedMode === 'light' || savedMode === 'dark' || savedMode === 'system')
       ? savedMode
       : (serverMode === 'light' || serverMode === 'dark' || serverMode === 'system') ? serverMode : 'system';
     var scheme = savedScheme || null;
+    function prefersDark() {
+      try { return !!(mql && mql.matches); } catch (e) { return false; }
+    }
+    function resolved() {
+      return mode === 'system' ? (prefersDark() ? 'dark' : 'light') : mode;
+    }
 
     function reflect() {
       var root = document.documentElement;
-      root.setAttribute('data-theme', mode);
+      root.setAttribute('data-theme', resolved());
+      root.setAttribute('data-theme-mode', mode);
       if (scheme) {
         root.setAttribute('data-scheme', scheme);
       }

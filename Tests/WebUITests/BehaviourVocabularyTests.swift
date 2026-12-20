@@ -246,15 +246,17 @@ struct BehaviourVocabularyTests {
 		}
 		let keys = core.union(ext)
 		#expect(keys.count >= 23, "the dispatch table read as \(keys.count) keys — the gate would pass vacuously")
-		// the split is a checked property, not a memory: eleven patch-survival
-		// consequences in the core partials (the seven scroll/draft/dismiss/
-		// disclosure binders plus the four client-state bindings; focus-return
-		// and theme-choice moved to their own core seams), twenty-four interaction
-		// consequences across the feature modules (the virtual-list pool and the
-		// probe's save/open doors were evicted, clear-on-submit and drop-target
-		// are document listeners folded into their binders), and no key
-		// registered twice (a duplicate binder is a dead copy of a consequence).
-		#expect(core.count == 11, "the core partials read as \(core.count) keys, expected the 11 patch-survival consequences")
+		// the split is a checked property, not a memory: ten patch-survival
+		// consequences in the core partials (the six scroll/reading/dismiss/
+		// disclosure binders plus the four client-state bindings; the
+		// state-restore seam retired with `50-state-restore.js`,
+		// focus-return and theme-choice live on their own core seams),
+		// twenty-four interaction consequences across the feature modules (the
+		// virtual-list pool and the probe's save/open doors were evicted,
+		// clear-on-submit and drop-target are document listeners folded into
+		// their binders), and no key registered twice (a duplicate binder is a
+		// dead copy of a consequence).
+		#expect(core.count == 10, "the core partials read as \(core.count) keys, expected the 10 patch-survival consequences")
 		#expect(ext.count == 24, "the feature modules read as \(ext.count) keys, expected the 24 interaction consequences")
 		#expect(
 			core.intersection(ext).isEmpty,

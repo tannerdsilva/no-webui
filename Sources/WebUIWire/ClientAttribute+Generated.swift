@@ -64,6 +64,10 @@ extension ClientAttribute {
 	@inlinable public static var event: ClientAttribute {
 		ClientAttribute(name: "data-event", feature: .core)
 	}
+	/// the `data-events` token.
+	@inlinable public static var events: ClientAttribute {
+		ClientAttribute(name: "data-events", feature: .core)
+	}
 	/// the `data-ext-denied` token.
 	@inlinable public static var extDenied: ClientAttribute {
 		ClientAttribute(name: "data-ext-denied", feature: .core)
@@ -167,6 +171,14 @@ extension ClientAttribute {
 	/// the `data-theme-choice` token.
 	@inlinable public static var themeChoice: ClientAttribute {
 		ClientAttribute(name: "data-theme-choice", feature: .core)
+	}
+	/// the `data-theme-mode` token.
+	@inlinable public static var themeMode: ClientAttribute {
+		ClientAttribute(name: "data-theme-mode", feature: .core)
+	}
+	/// the `data-tone` token.
+	@inlinable public static var tone: ClientAttribute {
+		ClientAttribute(name: "data-tone", feature: .core)
 	}
 	/// the `data-upload-active` token.
 	@inlinable public static var uploadActive: ClientAttribute {

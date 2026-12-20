@@ -347,6 +347,37 @@ struct MorphAndBindingsTests {
 		#expect(body.contains("__webuiBindings"), "a re-bind must not double-subscribe: \(body)")
 	}
 
+	// MARK: - clean morph identity and replace re-stamp
+
+	@Test("replaceElement re-stamps a missing root id and warns once")
+	func replaceElementReStampsId() throws {
+		let engine = WebUIAssets.kernel
+		let body = try Self.functionBody(named: "replaceElement", in: engine)
+		#expect(body.firstMatch(of: /root\.id\s*!==\s*id/) != nil, "a root without the target id must be detected: \(body)")
+		#expect(body.firstMatch(of: /root\.setAttribute\('id',\s*id\)/) != nil, "the replacement root must be re-stamped: \(body)")
+		#expect(body.contains("REPLACEMENT_ID_WARNED"), "the re-stamp warning must fire once per id: \(body)")
+		#expect(body.contains("lacked id="), "the re-stamp warning must name the missing id: \(body)")
+		#expect(body.contains("saveInputState(el)") && body.contains("restoreInputState(id,savedState)"),
+			"replace must snapshot and restore dirty/focused controls through the clean morph table: \(body)")
+	}
+
+	@Test("clean morph lives in the fragment patcher and retires createStateRestore")
+	func cleanMorphReplacesStateRestore() throws {
+		let engine = WebUIAssets.kernel
+		#expect(!engine.contains("createStateRestore"), "the old index-keyed restore must be gone")
+		#expect(engine.contains("createCleanMorph"), "the clean morph helper must exist")
+		let keyBody = try Self.functionBody(named: "controlKey", in: engine)
+		#expect(keyBody.contains("el.id"), "id is the first identity rung: \(keyBody)")
+		#expect(keyBody.contains("data-webui-key"), "data-webui-key is an identity rung: \(keyBody)")
+		#expect(keyBody.contains("ancestorKey"), "a keyed ancestor + name is an identity rung: \(keyBody)")
+		let morph = try Self.functionBody(named: "morphElement", in: engine)
+		#expect(morph.contains("beginMorph(") && morph.contains("endMorph("),
+			"morph must open and close the clean morph plan: \(morph)")
+		let plan = try Self.functionBody(named: "makePlan", in: engine)
+		#expect(plan.contains("serverValueBefore") && plan.contains("pendingServerValue") && plan.contains("dirty"),
+			"the decision plan must carry serverValueBefore/dirty/pendingServerValue: \(plan)")
+	}
+
 	@Test("the state store denies the prototype keys for real")
 	func stateStoreDeniesPrototypeKeys() throws {
 		let engine = WebUIAssets.engine

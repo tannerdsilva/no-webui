@@ -284,8 +284,9 @@ func runtimePongClearsKeepalive() {
 func runtimePreservesFocusOnPatch() {
 	let js = WebUIAssets.kernel
 	#expect(js.contains("document.activeElement"), "runtime no longer records which input had focus before a patch")
-	#expect(js.contains("record.focused=true"), "runtime lost the per-input focused flag")
-	#expect(js.contains("focusTarget.focus()"), "runtime no longer restores focus after replacing a fragment")
+	#expect(js.contains("function isFocused(el,kind)"), "runtime lost the per-control focus probe")
+	#expect(js.contains("plan.focused"), "runtime lost the per-input focused flag")
+	#expect(js.contains("el.focus()"), "runtime no longer restores focus after replacing a fragment")
 }
 
 @Test("runtime coerces multi-select form values to a string for the wire protocol")
@@ -375,10 +376,10 @@ func runtimeEventTypesCoverFluentModifiers() {
 @Test("runtime saves and restores scroll position across fragment patches")
 func runtimePreservesScrollOnPatch() {
 	let js = WebUIAssets.kernel
-	#expect(js.contains("saveScroll"), "runtime lost the scroll-snapshot helper")
+	#expect(js.contains("saveInputState"), "runtime lost the control-state snapshot helper")
 	#expect(js.contains("scrollTop") && js.contains("scrollLeft"), "runtime no longer reads scroll positions")
-	#expect(js.contains("'scroll:'"), "runtime scroll records missing")
-	#expect(js.contains("'focus:'"), "runtime non-form focus records missing")
+	#expect(js.contains("sTop:") && js.contains("sLeft:"), "runtime scroll records missing")
+	#expect(js.contains("focusId"), "runtime non-form focus records missing")
 }
 
 @Test("every ColorToken case resolves to a token defined in the shipped css")

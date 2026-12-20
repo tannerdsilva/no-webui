@@ -27,11 +27,11 @@ import WebUIWire
 //   7. a `Raw` body naming `data-anchor` resolves `.anchor` even when the
 //      document declares `.upload`.
 //
-// measurements at this base (recorded in the slice reply): 12 scope rows, 131
+// measurements at this base (recorded in the slice reply): 12 scope rows, 134
 // unique tokens, 47 `AttributeRepresentable` conformers (46 C2 §2.4 rows plus
 // `DropPassthroughAttribute`, C1 §8 item 4), 11 feature modules (3 active
 // capability modules `islands`/`extensions`/`upload` plus 8 retired feature
-// rows), 9 core partials, 18 scope tokens whose only carrier was the legacy
+// rows), 8 core partials, 18 scope tokens whose only carrier was the legacy
 // flat engine (`designer/assets/webui-engine*.js`, deleted by WA-05 /
 // W3-C2-SERVE and asserted retired from every active source).
 
@@ -366,13 +366,13 @@ struct ClientFeatureCensusTests {
 		// the core partials carry no `// attrs:` line (only the feature modules do);
 		// every core binder is a core scope row.
 		let cores = try Self.coreSources()
-		#expect(cores.count == 9)
+		#expect(cores.count == 8)
 		let coreSource = cores.map(\.source).joined(separator: "\n")
 		for core in cores {
 			#expect(!core.source.contains("// attrs:"), "\(core.file) declares an // attrs: line — core is not a module")
 		}
 		let coreBinders = Set(Self.binders(in: coreSource))
-		#expect(coreBinders.count == 11)
+		#expect(coreBinders.count == 10)
 		for binder in coreBinders {
 			#expect(scopeOf[binder] == "core", "core binds \(binder), classified into \(scopeOf[binder] ?? "nothing")")
 		}
@@ -439,10 +439,8 @@ struct ClientFeatureCensusTests {
 		}
 
 		// every data-token a JS module reads or registers resolves to a scope
-		// row, except three carve-outs: `data-events` is a `.custom` event-spec
-		// key the wire emits, `data-tone` is toast state the engine writes at
-		// runtime, and `data-bind-` is the prefix `'data-bind-' + kind` builds
-		// the four scope rows from.
+		// row, except one carve-out: `data-bind-` is the prefix
+		// `'data-bind-' + kind` builds the four scope rows from.
 		var jsTokens = Set<String>()
 		for module in try Self.featureModules() {
 			jsTokens.formUnion(module.attrs)
@@ -453,7 +451,7 @@ struct ClientFeatureCensusTests {
 			jsTokens.formUnion(Self.dataTokens(in: core.source))
 		}
 		let unresolved = jsTokens.subtracting(scopeOf.keys)
-		#expect(unresolved == ["data-bind-", "data-events", "data-tone"],
+		#expect(unresolved == ["data-bind-"],
 			"JS tokens with no scope row: \(unresolved.sorted())")
 		let prefixes = unresolved.filter { $0.hasSuffix("-") }
 		#expect(prefixes == ["data-bind-"])
@@ -462,7 +460,7 @@ struct ClientFeatureCensusTests {
 			#expect(!expanded.isEmpty, "prefix \(prefix) names no scope row")
 		}
 		let payloadKeys = unresolved.subtracting(prefixes)
-		#expect(payloadKeys == ["data-events", "data-tone"])
+		#expect(payloadKeys.isEmpty, "every JS-read payload token resolves to a scope row")
 
 		// unknown lookups answer `.core` and never pull bytes.
 		let unknown = "data-census-unknown"

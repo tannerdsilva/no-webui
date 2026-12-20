@@ -9,7 +9,7 @@ import WebUI
 //
 // the assembled kernel and client fragments are the bytes a page downloads.
 // these cases pin the WA-04 pipeline contract: `designer/assets/webui-kernel.js`
-// is the nine `engine/core/*.js` partials joined with `\n` in frozen order (that
+// is the eight `engine/core/*.js` partials joined with `\n` in frozen order (that
 // source file is the single kernel input), `WebUIAssets.kernel` is that source
 // minified through `JSMinify` (with a deprecated `engine` alias), the anchor
 // fallback placeholder is minified too, the eleven `engine/features/*.js`
@@ -35,7 +35,6 @@ struct ModularEngineAssemblyTests {
 		"20-ws-transport.js",
 		"30-event-delegator.js",
 		"40-fragment-patcher.js",
-		"50-state-restore.js",
 		"60-router-state.js",
 		"70-a11y-core.js",
 		"80-core-behaviors.js",
@@ -113,10 +112,11 @@ struct ModularEngineAssemblyTests {
 		let onDisk = try FileManager.default.contentsOfDirectory(atPath: Self.coreDirectory.path)
 			.filter { $0.hasSuffix(".js") }
 			.sorted()
-		#expect(onDisk == Self.coreFiles, "the engine/core tree must hold exactly the nine frozen partials")
-		#expect(onDisk.count == 9)
+		#expect(onDisk == Self.coreFiles, "the engine/core tree must hold exactly the eight frozen partials")
+		#expect(onDisk.count == 8)
 
 		let joined = try Self.diskJoinedCore()
+		#expect(joined.utf8.count == 131_471, "the eight frozen partials join to 131,471 bytes")
 		let kernelSource = try String(contentsOf: Self.kernelFile, encoding: .utf8)
 		#expect(kernelSource == joined, "webui-kernel.js must be the partials joined with `\\n` in lexicographic order")
 		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)

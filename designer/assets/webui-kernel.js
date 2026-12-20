@@ -360,15 +360,22 @@ window.WebUIEngine = (function () {
       savedMode = localStorage.getItem('webui-theme');
       savedScheme = localStorage.getItem('webui-scheme');
     } catch (e) { }
-    var serverMode = document.documentElement.getAttribute('data-theme');
+    var serverMode = document.documentElement.getAttribute('data-theme-mode') || document.documentElement.getAttribute('data-theme');
     var mode = (savedMode === 'light' || savedMode === 'dark' || savedMode === 'system')
       ? savedMode
       : (serverMode === 'light' || serverMode === 'dark' || serverMode === 'system') ? serverMode : 'system';
     var scheme = savedScheme || null;
+    function prefersDark() {
+      try { return !!(mql && mql.matches); } catch (e) { return false; }
+    }
+    function resolved() {
+      return mode === 'system' ? (prefersDark() ? 'dark' : 'light') : mode;
+    }
 
     function reflect() {
       var root = document.documentElement;
-      root.setAttribute('data-theme', mode);
+      root.setAttribute('data-theme', resolved());
+      root.setAttribute('data-theme-mode', mode);
       if (scheme) {
         root.setAttribute('data-scheme', scheme);
       }
@@ -1220,8 +1227,697 @@ window.WebUIEngine = (function () {
 
   var LOST_ANCHOR_WARNED = {};
   var REPLACEMENT_ID_WARNED = {};
+  var NO_KEY_WARNED = {};
+
+  document.addEventListener('document', function (e) {
+    var msg = e && e.detail;
+    if (!msg) { return; }
+    var root = document.documentElement;
+    if (!root) { return; }
+    if (msg.lang !== undefined && msg.lang !== null) { root.lang = String(msg.lang); }
+    if (msg.dir !== undefined && msg.dir !== null) { root.dir = String(msg.dir); }
+  });
+
+  function createCleanMorph(log) {
+    var radioMorphPlans = null;
+
+    function owns(object, key) {
+      return Object.prototype.hasOwnProperty.call(object, key);
+    }
+
+    function cloneValue(value, kind) {
+      if (kind === 'select') { return Array.isArray(value) ? value.slice() : []; }
+      return value;
+    }
+
+    function equalValue(a, b, kind) {
+      if (kind === 'select') {
+        var left = Array.isArray(a) ? a.slice().sort() : [];
+        var right = Array.isArray(b) ? b.slice().sort() : [];
+        if (left.length !== right.length) { return false; }
+        for (var i = 0; i < left.length; i++) { if (left[i] !== right[i]) { return false; } }
+        return true;
+      }
+      return a === b;
+    }
+
+    function formScope(el) {
+      var form = null;
+      try { form = el.form || (el.closest ? el.closest('form') : null); } catch (e) { form = null; }
+      if (!form) { return ''; }
+      return form.id || form.getAttribute('name') || '';
+    }
+
+    function tagType(el) {
+      var type = el.getAttribute ? (el.getAttribute('type') || '') : '';
+      return String(el.tagName || '') + ':' + type;
+    }
+
+    function controlKind(el) {
+      if (!el || el.nodeType !== 1) { return null; }
+      var tag = el.tagName;
+      if (tag === 'INPUT') {
+        var type = (el.getAttribute('type') || 'text').toLowerCase();
+        if (type === 'file') { return 'file'; }
+        if (type === 'checkbox') { return 'checkbox'; }
+        if (type === 'radio') { return 'radio'; }
+        return 'text';
+      }
+      if (tag === 'TEXTAREA') { return 'textarea'; }
+      if (tag === 'SELECT') { return 'select'; }
+      if (tag === 'DETAILS') { return 'details'; }
+      if (el.hasAttribute && el.hasAttribute('contenteditable')) {
+        var editable = el.getAttribute('contenteditable');
+        if (editable !== null && String(editable).toLowerCase() !== 'false') { return 'contenteditable'; }
+      }
+      return null;
+    }
+
+    function controlKey(el) {
+      if (el.id) { return 'id:' + el.id; }
+      var name = el.getAttribute ? (el.getAttribute('name') || '') : '';
+      var scope = formScope(el);
+      if (scope && name) {
+        if (el.type === 'radio') { return 'fn:' + scope + '|' + name + '|' + (el.value || ''); }
+        return 'fn:' + scope + '|' + name;
+      }
+      var key = el.getAttribute ? el.getAttribute('data-webui-key') : null;
+      if (key) { return 'k:' + key; }
+      var ancestor = el.closest ? el.closest('[data-webui-key]') : null;
+      if (ancestor) {
+        var ancestorKey = ancestor.getAttribute('data-webui-key');
+        if (ancestorKey) {
+          if (name) { return 'ak:' + ancestorKey + '|' + name; }
+          return 'ak:' + ancestorKey + '|' + tagType(el);
+        }
+      }
+      return null;
+    }
+
+    function radioGroupKey(el) {
+      var name = el.getAttribute ? (el.getAttribute('name') || '') : '';
+      return 'rg:' + formScope(el) + '|' + name;
+    }
+
+    function isFocused(el, kind) {
+      var active = null;
+      try { active = document.activeElement; } catch (e) { active = null; }
+      if (!active) { return false; }
+      if (active === el) { return true; }
+      if (kind === 'contenteditable' && el.contains) { return el.contains(active); }
+      return false;
+    }
+
+    function skipsRestore(el) {
+      return !!(el.hasAttribute && el.hasAttribute('data-no-restore'));
+    }
+
+    function warnNoKey(el, kind) {
+      var label = kind + '|' + tagType(el);
+      if (!NO_KEY_WARNED[label]) {
+        NO_KEY_WARNED[label] = true;
+        log.debug('clean morph: control without a stable controlKey (' + label + ') cannot restore across replacements');
+      }
+    }
+
+    function serverSelectValues(node) {
+      var out = [];
+      var options = node.querySelectorAll ? node.querySelectorAll('option') : (node.options || []);
+      for (var i = 0; i < options.length; i++) {
+        if (options[i].hasAttribute && options[i].hasAttribute('selected')) { out.push(options[i].value); }
+      }
+      if (!node.multiple && !out.length && options.length) { out.push(options[0].value); }
+      return out;
+    }
+
+    function defaultSelectValues(select) {
+      var out = [];
+      var options = select.options || [];
+      for (var i = 0; i < options.length; i++) {
+        if (options[i].defaultSelected) { out.push(options[i].value); }
+      }
+      if (!select.multiple && !out.length && options.length) { out.push(options[0].value); }
+      return out;
+    }
+
+    function liveSelectValues(select) {
+      var out = [];
+      var options = select.options || [];
+      for (var i = 0; i < options.length; i++) {
+        if (options[i].selected) { out.push(options[i].value); }
+      }
+      return out;
+    }
+
+    function applySelectValues(select, values) {
+      var list = Array.isArray(values) ? values : [];
+      var options = select.options || [];
+      for (var i = 0; i < options.length; i++) {
+        options[i].selected = list.indexOf(options[i].value) !== -1;
+      }
+    }
+
+    function serverValue(node, kind) {
+      if (!node) { return null; }
+      if (kind === 'text') {
+        if (!node.getAttribute) { return ''; }
+        var attr = node.getAttribute('value');
+        return attr === null ? '' : attr;
+      }
+      if (kind === 'textarea' || kind === 'contenteditable') {
+        return node.textContent === null || node.textContent === undefined ? '' : node.textContent;
+      }
+      if (kind === 'checkbox' || kind === 'radio') {
+        return !!(node.hasAttribute && node.hasAttribute('checked'));
+      }
+      if (kind === 'select') { return serverSelectValues(node); }
+      if (kind === 'details') { return !!(node.hasAttribute && node.hasAttribute('open')); }
+      return null;
+    }
+
+    function readBefore(el, kind) {
+      if (el.__webuiServer !== undefined) { return cloneValue(el.__webuiServer, kind); }
+      if (kind === 'text' || kind === 'textarea') {
+        return el.defaultValue === undefined ? '' : el.defaultValue;
+      }
+      if (kind === 'checkbox' || kind === 'radio') { return !!el.defaultChecked; }
+      if (kind === 'select') { return defaultSelectValues(el); }
+      if (kind === 'contenteditable') { return el.textContent || ''; }
+      if (kind === 'details') { return !!el.open; }
+      return null;
+    }
+
+    function readLive(el, kind) {
+      if (kind === 'text' || kind === 'textarea') { return el.value; }
+      if (kind === 'checkbox' || kind === 'radio') { return !!el.checked; }
+      if (kind === 'select') { return liveSelectValues(el); }
+      if (kind === 'contenteditable') { return el.textContent || ''; }
+      if (kind === 'details') { return !!el.open; }
+      return null;
+    }
+
+    function setTextValue(el, value) {
+      var next = value === null || value === undefined ? '' : String(value);
+      try {
+        if (el.value !== next) { el.value = next; }
+      } catch (e) {
+        log.warn('Could not set value for ' + (el.id || el.name || 'input') + ': ' + e);
+      }
+    }
+
+    function writeLive(el, kind, value) {
+      if (kind === 'text' || kind === 'textarea') { setTextValue(el, value); return; }
+      if (kind === 'checkbox' || kind === 'radio') { el.checked = !!value; return; }
+      if (kind === 'select') { applySelectValues(el, value); return; }
+      if (kind === 'contenteditable') {
+        el.textContent = value === null || value === undefined ? '' : String(value);
+        return;
+      }
+      if (kind === 'details') { el.open = !!value; return; }
+    }
+
+    function caretOffset(el) {
+      var selection = null;
+      try { selection = window.getSelection ? window.getSelection() : null; } catch (e) { selection = null; }
+      if (!selection || selection.rangeCount === 0) { return null; }
+      var range = selection.getRangeAt(0);
+      if (!el.contains(range.startContainer)) { return null; }
+      var pre = range.cloneRange();
+      pre.selectNodeContents(el);
+      try { pre.setEnd(range.startContainer, range.startOffset); } catch (e) { return null; }
+      return pre.toString().length;
+    }
+
+    function setCaretOffset(el, offset) {
+      if (typeof offset !== 'number') { return; }
+      var selection = null;
+      try { selection = window.getSelection ? window.getSelection() : null; } catch (e) { return; }
+      if (!selection) { return; }
+      var range = document.createRange();
+      var walker = document.createTreeWalker(el, typeof NodeFilter === 'undefined' ? 4 : NodeFilter.SHOW_TEXT, null);
+      var remaining = offset;
+      var node = null;
+      while ((node = walker.nextNode())) {
+        if (remaining <= node.data.length) { range.setStart(node, remaining); break; }
+        remaining -= node.data.length;
+      }
+      if (!node) { range.selectNodeContents(el); }
+      range.collapse(true);
+      try { selection.removeAllRanges(); selection.addRange(range); } catch (e) { }
+    }
+
+    function captureSelection(el) {
+      var rec = {};
+      try {
+        rec.selectionStart = el.selectionStart;
+        rec.selectionEnd = el.selectionEnd;
+      } catch (e) { }
+      return rec;
+    }
+
+    function restoreSelection(el, rec) {
+      if (!rec || rec.selectionStart === undefined || rec.selectionStart === null) { return; }
+      try {
+        if (typeof el.setSelectionRange === 'function') {
+          el.setSelectionRange(rec.selectionStart, rec.selectionEnd === undefined ? rec.selectionStart : rec.selectionEnd);
+        }
+      } catch (e) { }
+    }
+
+    function schedulePending(el, kind, server, live) {
+      el.__webuiPending = {
+        kind: kind,
+        serverValue: cloneValue(server, kind),
+        liveValue: cloneValue(live, kind)
+      };
+      if (el.__webuiPendingBound) { return; }
+      el.__webuiPendingBound = true;
+      el.addEventListener('compositionstart', function () { el.__webuiComposing = true; });
+      el.addEventListener('compositionend', function () { el.__webuiComposing = false; });
+      el.addEventListener('blur', function () {
+        var pending = el.__webuiPending;
+        el.__webuiPending = null;
+        if (!pending || el.__webuiComposing) { return; }
+        var now = readLive(el, pending.kind);
+        if (equalValue(now, pending.liveValue, pending.kind)) {
+          writeLive(el, pending.kind, pending.serverValue);
+          el.__webuiServer = cloneValue(pending.serverValue, pending.kind);
+        }
+      });
+    }
+
+    function clearPending(el) {
+      el.__webuiPending = null;
+    }
+
+    function makePlan(el, source, kind) {
+      var incoming = serverValue(source, kind);
+      var before = readBefore(el, kind);
+      var live = readLive(el, kind);
+      var dirty = !equalValue(live, before, kind);
+      var focused = isFocused(el, kind);
+      var decision = 'adopt';
+      if (focused) { decision = 'keep'; }
+      else if (dirty && !equalValue(incoming, before, kind)) { decision = 'adopt'; }
+      else if (dirty) { decision = 'keep'; }
+      var plan = {
+        kind: kind,
+        serverValue: incoming,
+        serverValueBefore: before,
+        dirty: dirty,
+        focused: focused,
+        decision: decision,
+        liveValue: cloneValue(live, kind),
+        pendingServerValue: focused ? cloneValue(incoming, kind) : null
+      };
+      if (kind === 'text' || kind === 'textarea') {
+        var sel = captureSelection(el);
+        plan.selectionStart = sel.selectionStart;
+        plan.selectionEnd = sel.selectionEnd;
+      }
+      if (kind === 'contenteditable') { plan.caret = caretOffset(el); }
+      return plan;
+    }
+
+    function applyControl(el, plan) {
+      var kind = plan.kind;
+      if (kind === 'text' || kind === 'textarea') {
+        if (kind === 'textarea') {
+          try { el.defaultValue = plan.serverValue === null ? '' : String(plan.serverValue); } catch (e) { }
+        }
+        if (plan.decision === 'adopt') {
+          setTextValue(el, plan.serverValue);
+        } else if (el.value !== plan.liveValue) {
+          setTextValue(el, plan.liveValue);
+        }
+        if (plan.focused) { restoreSelection(el, plan); }
+        el.__webuiServer = plan.serverValue === null ? '' : plan.serverValue;
+        if (plan.focused) { schedulePending(el, kind, plan.serverValue, plan.liveValue); }
+        else { clearPending(el); }
+        return;
+      }
+      if (kind === 'checkbox' || kind === 'radio') {
+        el.checked = plan.decision === 'keep' ? !!plan.liveValue : !!plan.serverValue;
+        el.__webuiServer = !!plan.serverValue;
+        if (plan.focused) { schedulePending(el, kind, plan.serverValue, plan.liveValue); }
+        return;
+      }
+      if (kind === 'select') {
+        writeLive(el, kind, plan.decision === 'keep' ? plan.liveValue : plan.serverValue);
+        el.__webuiServer = cloneValue(plan.serverValue, kind);
+        if (plan.focused) { schedulePending(el, kind, plan.serverValue, plan.liveValue); }
+        return;
+      }
+      if (kind === 'contenteditable') {
+        if (plan.decision === 'adopt') {
+          var text = plan.serverValue === null || plan.serverValue === undefined ? '' : String(plan.serverValue);
+          if (el.textContent !== text) { el.textContent = text; }
+        } else if (plan.focused && plan.caret !== null && plan.caret !== undefined) {
+          setCaretOffset(el, plan.caret);
+        }
+        el.__webuiServer = plan.serverValue === null || plan.serverValue === undefined ? '' : plan.serverValue;
+        if (plan.focused) { schedulePending(el, kind, plan.serverValue, plan.liveValue); }
+        return;
+      }
+      if (kind === 'details') {
+        el.open = plan.decision === 'keep' ? !!plan.liveValue : !!plan.serverValue;
+        el.__webuiServer = !!plan.serverValue;
+        return;
+      }
+    }
+
+    function applyServerDirect(el, source, kind) {
+      if (kind === 'file') { return; }
+      var incoming = serverValue(source, kind);
+      if (kind === 'textarea') {
+        try { el.defaultValue = incoming === null ? '' : String(incoming); } catch (e) { }
+      }
+      writeLive(el, kind, incoming);
+      el.__webuiServer = cloneValue(incoming, kind);
+    }
+
+    function controlsIn(root) {
+      var out = [];
+      if (!root) { return out; }
+      var selector = 'input, textarea, select, details, [contenteditable]';
+      if (root.nodeType === 1 && root.matches && root.matches(selector)) { out.push(root); }
+      if (root.querySelectorAll) {
+        var list = root.querySelectorAll(selector);
+        for (var i = 0; i < list.length; i++) { out.push(list[i]); }
+      }
+      return out;
+    }
+
+    function beginMorph(targetRoot, incomingRoot) {
+      radioMorphPlans = null;
+      var controls = controlsIn(targetRoot);
+      var targetRadios = [];
+      for (var i = 0; i < controls.length; i++) {
+        if (controlKind(controls[i]) === 'radio') { targetRadios.push(controls[i]); }
+      }
+      if (!targetRadios.length) { return; }
+      var incomingRadios = [];
+      var incomingControls = controlsIn(incomingRoot);
+      for (var j = 0; j < incomingControls.length; j++) {
+        if (controlKind(incomingControls[j]) === 'radio') { incomingRadios.push(incomingControls[j]); }
+      }
+      var groups = {};
+      var groupOrder = [];
+      for (var r = 0; r < targetRadios.length; r++) {
+        var radio = targetRadios[r];
+        var groupKey = radioGroupKey(radio);
+        var group = groups[groupKey];
+        if (!group) {
+          group = { radios: [], incoming: [], anyFocused: false, anyDirty: false };
+          groups[groupKey] = group;
+          groupOrder.push(groupKey);
+        }
+        var before = readBefore(radio, 'radio');
+        var live = readLive(radio, 'radio');
+        var dirty = !equalValue(live, before, 'radio');
+        if (isFocused(radio, 'radio')) { group.anyFocused = true; }
+        if (dirty) { group.anyDirty = true; }
+        group.radios.push({ el: radio, live: live, before: before, dirty: dirty });
+      }
+      for (var k = 0; k < incomingRadios.length; k++) {
+        var incoming = incomingRadios[k];
+        var incomingGroup = radioGroupKey(incoming);
+        if (groups[incomingGroup]) { groups[incomingGroup].incoming.push(incoming); }
+      }
+      radioMorphPlans = new Map();
+      for (var gi = 0; gi < groupOrder.length; gi++) {
+        var current = groups[groupOrder[gi]];
+        var decision = (current.anyFocused || current.anyDirty) ? 'keep' : 'adopt';
+        for (var ri = 0; ri < current.radios.length; ri++) {
+          var entry = current.radios[ri];
+          var entryKey = controlKey(entry.el);
+          var sourceRadio = null;
+          for (var si = 0; si < current.incoming.length; si++) {
+            var candidate = current.incoming[si];
+            if (entryKey && controlKey(candidate) === entryKey) { sourceRadio = candidate; break; }
+            if (entry.el.value === candidate.value) { sourceRadio = candidate; }
+          }
+          var serverChecked = sourceRadio ? !!(sourceRadio.hasAttribute && sourceRadio.hasAttribute('checked')) : false;
+          radioMorphPlans.set(entry.el, {
+            kind: 'radio',
+            serverValue: serverChecked,
+            serverValueBefore: entry.before,
+            dirty: entry.dirty,
+            focused: isFocused(entry.el, 'radio'),
+            decision: decision,
+            liveValue: entry.live,
+            pendingServerValue: null
+          });
+        }
+      }
+    }
+
+    function endMorph() {
+      radioMorphPlans = null;
+    }
+
+    function planFor(target, source, kind) {
+      if (kind === 'radio' && radioMorphPlans && radioMorphPlans.has(target)) {
+        return radioMorphPlans.get(target);
+      }
+      return makePlan(target, source, kind);
+    }
+
+    function saveInputState(root) {
+      var state = { controls: {}, radios: {}, scrollers: [], focusId: null };
+      if (!root) { return state; }
+      var controls = controlsIn(root);
+      var radioGroups = {};
+      var radioOrder = [];
+      var active = null;
+      try { active = document.activeElement; } catch (e) { active = null; }
+      for (var i = 0; i < controls.length; i++) {
+        var el = controls[i];
+        if (skipsRestore(el)) { continue; }
+        if (el.type === 'file') { continue; }
+        var kind = controlKind(el);
+        if (!kind || kind === 'file') { continue; }
+        var key = controlKey(el);
+        if (!key) { warnNoKey(el, kind); continue; }
+        if (kind === 'radio') {
+          var groupKey = radioGroupKey(el);
+          var group = radioGroups[groupKey];
+          if (!group) {
+            group = { anyFocused: false, anyDirty: false, checked: {}, focusedKey: null };
+            radioGroups[groupKey] = group;
+            radioOrder.push(groupKey);
+          }
+          var radioBefore = readBefore(el, kind);
+          var radioLive = readLive(el, kind);
+          var radioDirty = !equalValue(radioLive, radioBefore, kind);
+          var radioFocused = isFocused(el, kind);
+          if (radioFocused) { group.anyFocused = true; group.focusedKey = key; }
+          if (radioDirty) { group.anyDirty = true; }
+          group.checked[key] = radioLive;
+          continue;
+        }
+        var before = readBefore(el, kind);
+        var live = readLive(el, kind);
+        var dirty = !equalValue(live, before, kind);
+        var focused = isFocused(el, kind);
+        if (!dirty && !focused) { continue; }
+        var rec = {
+          kind: kind,
+          key: key,
+          value: live,
+          live: live,
+          before: before,
+          dirty: dirty,
+          focused: focused
+        };
+        if (kind === 'text' || kind === 'textarea') {
+          var sel = captureSelection(el);
+          rec.selectionStart = sel.selectionStart;
+          rec.selectionEnd = sel.selectionEnd;
+        }
+        if (kind === 'contenteditable') { rec.caret = caretOffset(el); }
+        state.controls[key] = rec;
+      }
+      for (var rg = 0; rg < radioOrder.length; rg++) {
+        var radioGroup = radioGroups[radioOrder[rg]];
+        if (radioGroup.anyFocused || radioGroup.anyDirty) {
+          state.radios[radioOrder[rg]] = radioGroup;
+        }
+      }
+      if (active && root.contains && root.contains(active)) {
+        var tag = active.tagName;
+        var isForm = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+        if (!isForm && active.id) { state.focusId = active.id; }
+      }
+      var scrollers = root.querySelectorAll ? root.querySelectorAll('[data-scroll-key], [id]') : [];
+      for (var s = 0; s < scrollers.length; s++) {
+        var scroller = scrollers[s];
+        if (scroller.tagName === 'TEXTAREA') { continue; }
+        if (!scroller.scrollTop && !scroller.scrollLeft) { continue; }
+        var scrollKey = scroller.getAttribute('data-scroll-key') || scroller.id;
+        if (!scrollKey) { continue; }
+        state.scrollers.push({
+          key: scrollKey,
+          sTop: scroller.scrollTop,
+          sLeft: scroller.scrollLeft,
+          html: scroller.innerHTML
+        });
+      }
+      if (root.scrollTop || root.scrollLeft) {
+        state.scrollers.push({
+          key: '__root',
+          sTop: root.scrollTop,
+          sLeft: root.scrollLeft,
+          html: root.innerHTML
+        });
+      }
+      return state;
+    }
+
+    function restoreInputState(fragmentId, state) {
+      if (!state) { return; }
+      var root = document.getElementById(fragmentId);
+      if (!root) { return; }
+      restoreInputStateIn(root, state, fragmentId);
+    }
+
+    function restoreInputStateIn(root, state, fragmentId) {
+      if (!state || !root) { return; }
+      var controls = controlsIn(root);
+      var focusRadio = null;
+      for (var i = 0; i < controls.length; i++) {
+        var el = controls[i];
+        if (skipsRestore(el)) { continue; }
+        if (el.type === 'file') { continue; }
+        var kind = controlKind(el);
+        if (!kind || kind === 'file') { continue; }
+        var key = controlKey(el);
+        if (!key) { continue; }
+        if (kind === 'radio') {
+          var group = state.radios[radioGroupKey(el)];
+          if (!group) { continue; }
+          var radioServer = serverValue(el, kind);
+          var radioChoice = radioServer;
+          if (group.anyFocused || group.anyDirty) {
+            if (owns(group.checked, key)) { radioChoice = !!group.checked[key]; }
+          }
+          el.checked = !!radioChoice;
+          el.__webuiServer = !!radioServer;
+          if (group.focusedKey === key) { focusRadio = el; }
+          continue;
+        }
+        var saved = state.controls[key];
+        if (!saved || saved.kind !== kind) { continue; }
+        var server = serverValue(el, kind);
+        var adopt = true;
+        if (saved.focused) { adopt = false; }
+        else if (saved.dirty) { adopt = !equalValue(server, saved.before, kind); }
+        if (kind === 'text' || kind === 'textarea') {
+          if (kind === 'textarea') {
+            try { el.defaultValue = server === null ? '' : String(server); } catch (e) { }
+          }
+          if (!adopt && saved.value !== undefined && el.value !== saved.value) {
+            try {
+              el.value = saved.value;
+            } catch (e) {
+              log.warn('Could not restore value for ' + (el.id || el.name || 'input') + ': ' + e);
+            }
+          } else if (adopt && el.value !== server) {
+            setTextValue(el, server);
+          }
+          if (saved.focused) {
+            if (typeof el.focus === 'function') { try { el.focus(); } catch (e) { } }
+            restoreSelection(el, saved);
+            schedulePending(el, kind, server, saved.value);
+          }
+          el.__webuiServer = server === null ? '' : server;
+          continue;
+        }
+        if (kind === 'checkbox') {
+          el.checked = adopt ? !!server : !!saved.value;
+          el.__webuiServer = !!server;
+          if (saved.focused) {
+            if (typeof el.focus === 'function') { try { el.focus(); } catch (e) { } }
+            schedulePending(el, kind, server, saved.value);
+          }
+          continue;
+        }
+        if (kind === 'select') {
+          applySelectValues(el, adopt ? server : saved.value);
+          el.__webuiServer = cloneValue(server, kind);
+          if (saved.focused) {
+            if (typeof el.focus === 'function') { try { el.focus(); } catch (e) { } }
+            schedulePending(el, kind, server, saved.value);
+          }
+          continue;
+        }
+        if (kind === 'contenteditable') {
+          var text = adopt ? server : saved.value;
+          var next = text === null || text === undefined ? '' : String(text);
+          if (el.textContent !== next) { el.textContent = next; }
+          el.__webuiServer = server === null || server === undefined ? '' : server;
+          if (saved.focused) {
+            if (typeof el.focus === 'function') { try { el.focus(); } catch (e) { } }
+            if (saved.caret !== null && saved.caret !== undefined) { setCaretOffset(el, saved.caret); }
+            schedulePending(el, kind, server, saved.value);
+          }
+          continue;
+        }
+        if (kind === 'details') {
+          el.open = adopt ? !!server : !!saved.value;
+          el.__webuiServer = !!server;
+          continue;
+        }
+      }
+      if (focusRadio && typeof focusRadio.focus === 'function') {
+        try { focusRadio.focus(); } catch (e) { }
+      }
+      if (state.focusId) {
+        var focusEl = document.getElementById(state.focusId);
+        if (focusEl && typeof focusEl.focus === 'function') { try { focusEl.focus(); } catch (e) { } }
+      }
+      if (state.scrollers && state.scrollers.length) {
+        for (var s = 0; s < state.scrollers.length; s++) {
+          var rec = state.scrollers[s];
+          var target = null;
+          if (rec.key === '__root') {
+            target = root;
+          } else {
+            var pool = root.querySelectorAll ? root.querySelectorAll('[data-scroll-key], [id]') : [];
+            for (var p = 0; p < pool.length; p++) {
+              if (pool[p].id === rec.key || pool[p].getAttribute('data-scroll-key') === rec.key) {
+                target = pool[p];
+                break;
+              }
+            }
+            if (!target) { target = document.getElementById(rec.key); }
+          }
+          if (!target) { continue; }
+          if (target.innerHTML !== rec.html) { continue; }
+          target.scrollTop = rec.sTop;
+          target.scrollLeft = rec.sLeft;
+        }
+      }
+    }
+
+    return {
+      controlKind: controlKind,
+      controlKey: controlKey,
+      serverValue: serverValue,
+      skipsRestore: skipsRestore,
+      beginMorph: beginMorph,
+      endMorph: endMorph,
+      planFor: planFor,
+      applyControl: applyControl,
+      applyServerDirect: applyServerDirect,
+      saveInputState: saveInputState,
+      restoreInputState: restoreInputState,
+      restoreInputStateIn: restoreInputStateIn
+    };
+  }
+
   function createFragmentPatcher(log) {
-    var stateRestore = createStateRestore(log);
+    var stateRestore = createCleanMorph(log);
     var lastSeq = -1;
     var pending = {};
     var settleMs = 5000;
@@ -1704,8 +2400,31 @@ window.WebUIEngine = (function () {
     }
 
     function morphInto(target, source) {
+      var kind = stateRestore.controlKind(target);
+      if (kind === 'contenteditable') {
+        var skipEditable = stateRestore.skipsRestore(target);
+        var editablePlan = skipEditable ? null : stateRestore.planFor(target, source, kind);
+        syncAttributes(target, source);
+        if (editablePlan) { stateRestore.applyControl(target, editablePlan); }
+        else { stateRestore.applyServerDirect(target, source, kind); }
+        return;
+      }
+      if (kind === 'file') {
+        syncAttributes(target, source);
+        return;
+      }
+      var skip = stateRestore.skipsRestore(target);
+      var plan = null;
+      if (kind && !skip) { plan = stateRestore.planFor(target, source, kind); }
       syncAttributes(target, source);
+      if (kind === 'textarea') {
+        if (plan) { stateRestore.applyControl(target, plan); }
+        else if (kind && skip) { stateRestore.applyServerDirect(target, source, kind); }
+        return;
+      }
       morphChildren(target, source);
+      if (plan) { stateRestore.applyControl(target, plan); }
+      else if (kind && skip) { stateRestore.applyServerDirect(target, source, kind); }
     }
 
     function morphElement(id, html) {
@@ -1716,7 +2435,9 @@ window.WebUIEngine = (function () {
       if (!first) { el.remove(); log.debug('Removed #' + id); return null; }
       if (first.nodeType !== 1) { el.parentNode.replaceChild(fragment, el); return regionElement(id); }
       if (first.tagName !== el.tagName) { replaceElement(id, html); return regionElement(id); }
+      stateRestore.beginMorph(el, first);
       morphInto(el, first);
+      stateRestore.endMorph();
       return el;
     }
 
@@ -1733,10 +2454,14 @@ window.WebUIEngine = (function () {
         return el;
       }
       if (first.id && first.id === el.id && first.tagName === el.tagName) {
+        stateRestore.beginMorph(el, first);
         morphInto(el, first);
+        stateRestore.endMorph();
         return el;
       }
+      stateRestore.beginMorph(el, fragment);
       morphChildren(el, fragment);
+      stateRestore.endMorph();
       return el;
     }
 
@@ -1991,288 +2716,6 @@ window.WebUIEngine = (function () {
   function isSafeUrl(url) {
     return !UNSAFE_PROTOCOLS.test(stripUrlControlChars(url));
   }
-
-  var LOST_OPEN_WARNED = {};
-  var RETAINED_OPEN = {};
-  function createStateRestore(log) {
-    function inputStateKey(el, index) {
-      var form = el.form || (el.closest ? el.closest('form') : null);
-      var scope = form ? (form.id || form.getAttribute('name') || '') : '';
-      return scope + '|' + (el.id || el.name || index);
-    }
-
-    function skipsRestore(el) {
-      return !!(el.hasAttribute && el.hasAttribute('data-no-restore'));
-    }
-
-    function caretOffset(el) {
-      var selection = null;
-      try { selection = window.getSelection ? window.getSelection() : null; } catch (e) { selection = null; }
-      if (!selection || selection.rangeCount === 0) { return null; }
-      var range = selection.getRangeAt(0);
-      if (!el.contains(range.startContainer)) { return null; }
-      var pre = range.cloneRange();
-      pre.selectNodeContents(el);
-      try { pre.setEnd(range.startContainer, range.startOffset); } catch (e) { return null; }
-      return pre.toString().length;
-    }
-
-    function setCaretOffset(el, offset) {
-      if (typeof offset !== 'number') { return; }
-      var selection = null;
-      try { selection = window.getSelection ? window.getSelection() : null; } catch (e) { return; }
-      if (!selection) { return; }
-      var range = document.createRange();
-      var walker = document.createTreeWalker(el, typeof NodeFilter === 'undefined' ? 4 : NodeFilter.SHOW_TEXT, null);
-      var remaining = offset;
-      var node = null;
-      while ((node = walker.nextNode())) {
-        if (remaining <= node.data.length) { range.setStart(node, remaining); break; }
-        remaining -= node.data.length;
-      }
-      if (!node) { range.selectNodeContents(el); }
-      range.collapse(true);
-      try { selection.removeAllRanges(); selection.addRange(range); } catch (e) { }
-    }
-
-    function saveInputState(root) {
-      var state = {};
-      var inputs = root.querySelectorAll('input, textarea, select');
-      var active = null;
-      try { active = document.activeElement; } catch (e) { active = null; }
-      for (var i = 0; i < inputs.length; i++) {
-        var el = inputs[i];
-        if (skipsRestore(el) || el.type === 'file') continue;
-        var key = inputStateKey(el, i);
-        var record = { value: el.value };
-        if (el.type === 'checkbox' || el.type === 'radio') {
-          record.checked = el.checked;
-        }
-        try {
-          record.selectionStart = el.selectionStart;
-          record.selectionEnd = el.selectionEnd;
-        } catch (e) { }
-        if (active === el) record.focused = true;
-        state[key] = record;
-        saveScroll(el, el.id || el.name || String(i), state);
-      }
-      var scrollers = root.querySelectorAll('div, section, ul, ol, main, aside, nav, [tabindex]');
-      var editables = root.querySelectorAll('[contenteditable]');
-      for (var c = 0; c < editables.length; c++) {
-        var ce = editables[c];
-        if (skipsRestore(ce)) continue;
-        var crec = { caret: caretOffset(ce) };
-        if (active === ce) crec.focused = true;
-        state['edit:' + inputStateKey(ce, c)] = crec;
-      }
-      for (var j = 0; j < scrollers.length; j++) {
-        var sc = scrollers[j];
-        if (sc.tagName === 'TEXTAREA') continue;
-        saveScroll(sc, sc.id || sc.name || '', state);
-      }
-      saveScroll(root, '__root', state);
-      if (active && root.contains(active)) {
-        var tag = active.tagName;
-        var isForm = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-        if (!isForm && active.id) {
-          state['focus:' + active.id] = { focus: true };
-        }
-      }
-      if (root.tagName === 'DETAILS') {
-        state['details:r'] = { open: !!root.open };
-      }
-      var detailsAll = root.querySelectorAll('details');
-      for (var d = 0; d < detailsAll.length; d++) {
-        state['details:' + detailsKey(detailsAll[d], d)] = { open: !!detailsAll[d].open };
-      }
-      return state;
-    }
-
-    function detailsKey(el, index) {
-      if (el.getAttribute) {
-        var k = el.getAttribute('data-webui-key');
-        if (k) return 'k:' + k;
-        if (el.id) return 'id:' + el.id;
-      }
-      return 'i:' + index;
-    }
-
-    function findDroppedDetail(stateKey) {
-      var dk = stateKey.slice(8);
-      if (dk.indexOf('k:') === 0) {
-        var v = dk.slice(2);
-        if (!v || v.indexOf('"') >= 0 || v.indexOf('\\') >= 0) return null;
-        try { return document.querySelector('[data-webui-key="' + v + '"]'); } catch (e) { return null; }
-      }
-      if (dk.indexOf('id:') === 0) return document.getElementById(dk.slice(3));
-      return null;
-    }
-
-    function retainOpen(fragmentId, stateKey, open) {
-      var box = RETAINED_OPEN[fragmentId] || (RETAINED_OPEN[fragmentId] = {});
-      box[stateKey] = open;
-      var keys = Object.keys(box);
-      if (keys.length > 400) {
-        var oldest = keys[0];
-        delete box[oldest];
-        log.debug('evicted retained open state for #' + fragmentId + ' (' + oldest + ')');
-      }
-    }
-
-    function saveScroll(el, key, state) {
-      if (!key) return;
-      if (!el.scrollTop && !el.scrollLeft) return;
-      state['scroll:' + key] = { sTop: el.scrollTop, sLeft: el.scrollLeft };
-    }
-
-
-    function safeSetSelectionRange(el, start, end) {
-      try {
-        if (typeof el.setSelectionRange === 'function') {
-          el.setSelectionRange(start, end);
-        }
-      } catch (e) { }
-    }
-
-    function restoreInputState(fragmentId, state) {
-      if (!state) return;
-      var root = document.getElementById(fragmentId);
-      if (!root) return;
-      restoreInputStateIn(root, state, fragmentId);
-    }
-
-    function restoreInputStateIn(root, state, fragmentId) {
-      if (!state || !root) return;
-      var inputs = root.querySelectorAll('input, textarea, select');
-      var focusTarget = null;
-      var focusState = null;
-      for (var i = 0; i < inputs.length; i++) {
-        var el = inputs[i];
-        if (skipsRestore(el) || el.type === 'file') continue;
-        var key = inputStateKey(el, i);
-        var saved = state[key];
-        if (saved) {
-          if (saved.value !== undefined && el.value !== saved.value) {
-            try {
-              el.value = saved.value;
-            } catch (e) {
-              log.warn('Could not restore value for ' + (el.id || el.name || 'input') + ': ' + e);
-            }
-          }
-          if (saved.checked !== undefined && (el.type === 'checkbox' || el.type === 'radio')) {
-            el.checked = saved.checked;
-          }
-          if (saved.selectionStart !== undefined && saved.selectionEnd !== undefined) {
-            safeSetSelectionRange(el, saved.selectionStart, saved.selectionEnd);
-          }
-          if (saved.focused) {
-            focusTarget = el;
-            focusState = saved;
-          }
-        }
-        var scrollKey = 'scroll:' + (el.id || el.name || String(i));
-        if (state[scrollKey]) {
-          el.scrollTop = state[scrollKey].sTop;
-          el.scrollLeft = state[scrollKey].sLeft;
-        }
-      }
-      var editables = root.querySelectorAll('[contenteditable]');
-      for (var c = 0; c < editables.length; c++) {
-        var ce = editables[c];
-        if (skipsRestore(ce)) continue;
-        var crec = state['edit:' + inputStateKey(ce, c)];
-        if (!crec) continue;
-        if (crec.focused && typeof ce.focus === 'function') {
-          try { ce.focus(); } catch (e) { }
-          if (crec.caret !== null && crec.caret !== undefined) { setCaretOffset(ce, crec.caret); }
-        }
-      }
-      for (var sk in state) {
-        if (sk.indexOf('scroll:') !== 0) continue;
-        var targetId = sk.slice(7);
-        if (targetId === '__root') {
-          root.scrollTop = state[sk].sTop;
-          root.scrollLeft = state[sk].sLeft;
-          continue;
-        }
-        var target = document.getElementById(targetId);
-        if (target) {
-          target.scrollTop = state[sk].sTop;
-          target.scrollLeft = state[sk].sLeft;
-        }
-      }
-      for (var fk in state) {
-        if (fk.indexOf('focus:') !== 0) continue;
-        var focusEl = document.getElementById(fk.slice(6));
-        if (focusEl && typeof focusEl.focus === 'function') {
-          try { focusEl.focus(); } catch (e) { }
-        }
-        break;
-      }
-      if (focusTarget && typeof focusTarget.focus === 'function') {
-        try {
-          focusTarget.focus();
-          if (focusState && focusState.selectionStart !== undefined && focusState.selectionEnd !== undefined) {
-            safeSetSelectionRange(focusTarget, focusState.selectionStart, focusState.selectionEnd);
-          }
-        } catch (e) { }
-      }
-      var restoredOpen = {};
-      if (root.tagName === 'DETAILS' && state['details:r']) {
-        restoredOpen['details:r'] = true;
-        if (!!root.open !== !!state['details:r'].open) { root.open = !!state['details:r'].open; }
-      }
-      var detailsNow = root.querySelectorAll('details');
-      for (var dn = 0; dn < detailsNow.length; dn++) {
-        var det = detailsNow[dn];
-        var dk = 'details:' + detailsKey(det, dn);
-        var rec = state[dk];
-        if (!rec) continue;
-        restoredOpen[dk] = true;
-        if (!!det.open !== !!rec.open) { det.open = !!rec.open; }
-      }
-      var retained = RETAINED_OPEN[fragmentId];
-      if (retained) {
-        for (var rk in retained) {
-          if (restoredOpen[rk]) { delete retained[rk]; continue; }
-          var rel = findDroppedDetail(rk);
-          if (!rel) continue;
-          if (!!rel.open !== !!retained[rk]) { rel.open = !!retained[rk]; }
-          delete retained[rk];
-        }
-        if (!Object.keys(retained).length) delete RETAINED_OPEN[fragmentId];
-      }
-      for (var ok in state) {
-        if (ok.indexOf('details:') !== 0 || restoredOpen[ok]) continue;
-        var dk2 = ok.slice(8);
-        if (dk2.indexOf('k:') === 0 || dk2.indexOf('id:') === 0) {
-          retainOpen(fragmentId, ok, !!state[ok].open);
-          continue;
-        }
-        if (!state[ok].open) continue;
-        var warnKey = fragmentId + '|' + ok;
-        if (!LOST_OPEN_WARNED[warnKey]) {
-          LOST_OPEN_WARNED[warnKey] = true;
-          log.warn('Patch for #' + fragmentId + ' dropped a row with captured open state (' + ok + ') — the state cannot be restored');
-        }
-      }
-    }
-
-    return {
-      saveInputState: saveInputState,
-      restoreInputState: restoreInputState,
-      restoreInputStateIn: restoreInputStateIn
-    };
-  }
-
-  document.addEventListener('document', function (e) {
-    var msg = e && e.detail;
-    if (!msg) { return; }
-    var root = document.documentElement;
-    if (!root) { return; }
-    if (msg.lang !== undefined && msg.lang !== null) { root.lang = String(msg.lang); }
-    if (msg.dir !== undefined && msg.dir !== null) { root.dir = String(msg.dir); }
-  });
 
 
   var UNSAFE_PROTOCOLS = /^(javascript|data|vbscript):/i;
@@ -2791,7 +3234,6 @@ window.WebUIEngine = (function () {
 
   function createBehaviors(log, stateStore) {
     var followMemo = {};
-    var draftMemo = {};
     var scrollMemo = {};
     var openMemo = {};
     var focusMemo = null;
@@ -2891,8 +3333,12 @@ window.WebUIEngine = (function () {
     BEHAVIORS['data-scroll-key'] = function (el) {
       var key = el.getAttribute('data-scroll-key');
       if (!key) { return; }
-      el.addEventListener('scroll', function () { scrollMemo[key] = el.scrollTop; }, { passive: true });
-      if (scrollMemo[key] !== undefined) { el.scrollTop = scrollMemo[key]; }
+      el.addEventListener('scroll', function () { scrollMemo[key] = { top: el.scrollTop, html: el.innerHTML }; }, { passive: true });
+      var saved = scrollMemo[key];
+      if (saved !== undefined) {
+        if (typeof saved === 'number') { el.scrollTop = saved; }
+        else if (saved.html === el.innerHTML) { el.scrollTop = saved.top; }
+      }
     };
 
     BEHAVIORS['data-scroll-to'] = function (el) {
@@ -2915,19 +3361,6 @@ window.WebUIEngine = (function () {
           target.removeAttribute('data-scroll-flash');
           target.__webuiFlash = null;
         }, 1400);
-      });
-    };
-
-    BEHAVIORS['data-draft-id'] = function (el) {
-      var key = 'webui-draft:' + el.getAttribute('data-draft-id');
-      if (!el.value) {
-        try {
-          var saved = sessionStorage.getItem(key);
-          if (saved) { el.value = saved; }
-        } catch (e) { }
-      }
-      el.addEventListener('input', function () {
-        try { sessionStorage.setItem(key, el.value); } catch (e) { }
       });
     };
 
@@ -2978,29 +3411,6 @@ window.WebUIEngine = (function () {
       }
     }
 
-    function syncDrafts() {
-      var list = document.querySelectorAll('[data-draft-id]');
-      for (var i = 0; i < list.length; i++) {
-        var el = list[i];
-        if (!el.id || (el.closest && el.closest('[data-webui-island]'))) { continue; }
-        var identity = el.getAttribute('data-draft-id');
-        var prior = draftMemo[el.id];
-        var seed = el.getAttribute('data-draft-value');
-        if (prior !== undefined && prior !== identity && seed !== null) {
-          el.value = seed;
-          try { sessionStorage.setItem('webui-draft:' + identity, seed); } catch (e) { }
-        } else if (!el.value) {
-          try {
-            var saved = sessionStorage.getItem('webui-draft:' + identity);
-            if (saved) { el.value = saved; }
-          } catch (e) { }
-        }
-        draftMemo[el.id] = identity;
-      }
-    }
-
-
-
     function capture(fragments) {
       var replaced = false;
       for (var i = 0; i < fragments.length; i++) {
@@ -3011,15 +3421,11 @@ window.WebUIEngine = (function () {
       for (var a = 0; a < list.length; a++) {
         if (list[a].id) { followMemo[list[a].id] = gap(list[a]) <= 24; }
       }
-      var drafts = document.querySelectorAll('[data-draft-id]');
-      for (var d = 0; d < drafts.length; d++) {
-        if (drafts[d].id) { draftMemo[drafts[d].id] = drafts[d].getAttribute('data-draft-id'); }
-      }
       if (!replaced) { return; }
       list = document.querySelectorAll('[data-scroll-key]');
       for (var b = 0; b < list.length; b++) {
         var key = list[b].getAttribute('data-scroll-key');
-        if (key) { scrollMemo[key] = list[b].scrollTop; }
+        if (key) { scrollMemo[key] = { top: list[b].scrollTop, html: list[b].innerHTML }; }
       }
       list = document.querySelectorAll('details[data-preserve-open]');
       for (var c = 0; c < list.length; c++) {
@@ -3056,7 +3462,6 @@ window.WebUIEngine = (function () {
       for (var i = 0; i < nodes.length; i++) { applyAll(nodes[i]); }
       syncFollow();
       restoreRemovedOpener();
-      syncDrafts();
       var memo = focusMemo;
       focusMemo = null;
       if (!memo || !memo.target) { return; }
@@ -3168,7 +3573,6 @@ window.WebUIEngine = (function () {
       dismissEls = [];
       if (dismissWatch) { dismissWatch.disconnect(); dismissWatch = null; }
       followMemo = {};
-      draftMemo = {};
       scrollMemo = {};
       openMemo = {};
       focusMemo = null;

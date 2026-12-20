@@ -39,29 +39,29 @@ the artifact's own reducer, not a behavior.
 ## the shipped client: core, feature shards, `client-features.txt`
 
 The client runtime is the engine: one script, `/ui/webui-engine.js`, assembled
-by `WebUITool assets` from the nine sorted partials in
+by `WebUITool assets` from the eight sorted partials in
 `designer/assets/engine/core/` (newline-joined, in lexicographic order — the
 bytes `WebUIAssets.engine` embeds):
 
 - `00-boot-config.js` — boot defaults, the `window.WebUIEngineHost` surface,
   the `init` wiring, the lazy shim loader and the status-element mirrors
-- `10-theme.js` — the pre-paint theme/scheme applier and `data-theme-choice`
-  press reconciliation
+- `10-theme.js` — the pre-paint theme/scheme applier (`data-theme-mode`
+  preference to resolved `data-theme`) and `data-theme-choice` press
+  reconciliation
 - `20-ws-transport.js` — the websocket client: send funnel, queues, budget,
   reconnect, ping/pong
 - `30-event-delegator.js` — the document-level event delegation, the keymap
   matcher hook and `sendFrame`/`sendNavigate`
 - `40-fragment-patcher.js` — fragment validation, ops, view transitions,
-  optimistic rollback, the sanitizer and the wrapper-id post-condition
-- `50-state-restore.js` — input/caret/scroll/details/focus restore across a
-  replacement
+  optimistic rollback, the sanitizer and the wrapper-id post-condition, plus
+  the clean attribute/value-aware morph and its control-state restore
 - `60-router-state.js` — the router, link interception, the state store, the
   incoming-message dispatcher and the `data-bind-*` binders
 - `70-a11y-core.js` — `keymapMatch`, platform detection, focus-trap and
   dismiss-stack core
-- `80-core-behaviors.js` — the seven patch-survival binders (`data-follow`,
-  `data-reading-keys`, `data-scroll-key`, `data-scroll-to`, `data-draft-id`,
-  `data-dismiss`, `data-preserve-open`) and the capture/restore hooks
+- `80-core-behaviors.js` — the six patch-survival binders (`data-follow`,
+  `data-reading-keys`, `data-scroll-key`, `data-scroll-to`, `data-dismiss`,
+  `data-preserve-open`) and the capture/restore hooks
 
 The interaction consequences live in the eleven feature modules under
 `designer/assets/engine/features/`: `a11y-ext.js` (feature name `a11yExt`),
@@ -78,7 +78,7 @@ receives the closed host surface (`host.behavior(name, fn)`, `host.on`,
 feature vocabulary. Its grammar is `feature: token token …` (indented
 continuation lines belong to the row above; `#` starts a comment). At this tree
 it declares twelve rows — `core`, `islands`, `extensions`, `upload`, `anchor`,
-`dnd`, `split`, `filter`, `selection`, `table`, `forms`, `a11yExt` — owning 131
+`dnd`, `split`, `filter`, `selection`, `table`, `forms`, `a11yExt` — owning 134
 unique attribute tokens. A row's position is its bit in `ClientFeatures`
 (`UInt16` OptionSet): the order is the wire, so a feature is never reordered or
 removed (a retired feature keeps its bit and its module becomes empty). A token
@@ -146,7 +146,8 @@ document carries a `canvas[data-webui-gfx]`; `/ui/webui-abi-link.js` loads for
 | `data-action` | the typed action identity of a descendant control (`family~verb~slots`); the engine reports the nearest `[data-action]` strictly below the component as `actionKey` on the event payload so a container handler decodes it | `.action(_:)` on a `DecodableAction`; read by `.onAction(_:id:on:)` |
 | `data-drop-passthrough` | for `dragover`/`drop` only: when the nearest wired ancestor does not accept the event, the delegator continues up the composed path to the nearest wired ancestor that both accepts it and carries this attribute. without the attribute the nearest wired ancestor is used unchanged | `DropPassthrough` via `.behavior(_:)` or `.dropPassthrough()` |
 | `data-dismiss` | the dismiss affordance a layer closes through (Escape and outside-click ordering); an open-stateful layer is armed only while its `data-open` holder is open | `Dismissible` and overlay components |
-| `data-theme` | the theme the page roots at; the pre-paint prelude and the engine both write it | `WebUIDocument` prelude, `10-theme.js`, theme switcher |
+| `data-theme` | the resolved theme the page roots at (`light` or `dark`); the pre-paint prelude writes the server default and `10-theme.js` resolves the active mode | `WebUIDocument` prelude, `10-theme.js`, theme switcher |
+| `data-theme-mode` | the theme preference (`light`, `dark` or `system`) `10-theme.js` keeps on `<html>` beside the resolved `data-theme`; it reads it at boot (falling back to the server-rendered `data-theme`) and writes it on every apply | engine (written on `documentElement`) |
 | `data-theme-choice` | a theme picker's mode; the engine reconciles `aria-pressed` and applies the choice | `ThemeChoice` behavior / generated `ClientAttribute.themeChoice` |
 | `data-scheme` | the colour scheme the page roots at | the pre-paint prelude (`HTMLDocument`), `10-theme.js` |
 | `data-scheme-choice` | a scheme picker's mode; the engine reads it beside the theme choice and reconciles `aria-pressed` | generated `ClientAttribute.schemeChoice`; engine read |
