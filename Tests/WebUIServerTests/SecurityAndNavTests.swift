@@ -10,12 +10,6 @@ import WebUIDesignSystem
 import WebUIWire
 @testable import WebUIServer
 
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#endif
-
 // MARK: - C7 security and navigation
 //
 // the three doors this suite pins:
@@ -287,106 +281,26 @@ private struct RawReply: Sendable {
 	var bodyText: String { String(decoding: body, as: UTF8.self) }
 }
 
-private func headBodySeparator(in bytes: [UInt8]) -> Int? {
-	guard bytes.count >= 4 else { return nil }
-	var index = 0
-	while index + 3 < bytes.count {
-		if bytes[index] == 0x0D, bytes[index + 1] == 0x0A,
-			bytes[index + 2] == 0x0D, bytes[index + 3] == 0x0A
-		{
-			return index
-		}
-		index += 1
-	}
-	return nil
-}
-
-/// one raw HTTP/1.1 exchange over a loopback socket. `Connection: close` is
-/// sent unless the caller brought its own `Connection` header, and a receive
-/// timeout ends the read whether the peer closes or keeps the socket open —
-/// so the body length is measured, never assumed.
+/// one raw HTTP/1.1 exchange over a loopback socket, read by ``RawWireClient``.
+/// `Connection: close` is sent unless the caller brought its own `Connection`
+/// header; the read is async and bounded — a `Content-Length` reply completes
+/// on its own length, a head-only reply (HEAD, 304) at the head, and anything
+/// that declares no length ends on a 400 ms quiet window — so the body length
+/// is measured, never assumed, and no cooperative-pool thread is parked while
+/// the server in this same process answers.
 private func rawHTTP(
 	port: Int,
 	method: String = "GET",
 	path: String,
 	headers: [(String, String)] = []
-) -> RawReply? {
-	let fd = socket(AF_INET, SOCK_STREAM, 0)
-	guard fd >= 0 else { return nil }
-	defer { _ = close(fd) }
-
-	var timeout = timeval(tv_sec: 0, tv_usec: 400_000)
-	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-
-	var address = sockaddr_in()
-	#if canImport(Darwin)
-	address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-	#endif
-	address.sin_family = sa_family_t(AF_INET)
-	address.sin_port = in_port_t(UInt16(port).bigEndian)
-	address.sin_addr.s_addr = inet_addr("127.0.0.1")
-	let connected = withUnsafePointer(to: &address) { pointer in
-		pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { raw in
-			connect(fd, raw, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
-		}
-	}
-	guard connected else { return nil }
-
-	var request = "\(method) \(path) HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-	let hasConnection = headers.contains { $0.0.lowercased() == "connection" }
-	if !hasConnection { request += "Connection: close\r\n" }
-	for (name, value) in headers { request += "\(name): \(value)\r\n" }
-	request += "\r\n"
-
-	let out = Array(request.utf8)
-	var written = 0
-	while written < out.count {
-		let count = out.withUnsafeBytes { raw in
-			send(fd, raw.baseAddress!.advanced(by: written), out.count - written, 0)
-		}
-		guard count > 0 else { return nil }
-		written += count
-	}
-
-	var received: [UInt8] = []
-	var chunk = [UInt8](repeating: 0, count: 8192)
-	let chunkCapacity = chunk.count
-	// a full-suite run boots dozens of servers in one process; under that load
-	// the first response byte can miss one 400 ms recv window. retry the empty
-	// window until a 5 s ceiling — once bytes arrive the read is unchanged.
-	let firstByteDeadline = ContinuousClock.now + .seconds(5)
-	while true {
-		let count = chunk.withUnsafeMutableBytes { raw in
-			recv(fd, raw.baseAddress, chunkCapacity, 0)
-		}
-		if count > 0 {
-			received.append(contentsOf: chunk[0..<count])
-		} else if count < 0, received.isEmpty,
-			(errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR),
-			ContinuousClock.now < firstByteDeadline {
-			continue
-		} else {
-			break
-		}
-	}
-	guard let separator = headBodySeparator(in: received) else { return nil }
-	let headText = String(decoding: received[0..<separator], as: UTF8.self)
-	let body = Array(received[(separator + 4)...])
-
-	var status = 0
-	var fields: [String: String] = [:]
-	let lines = headText.components(separatedBy: "\r\n")
-	if let first = lines.first {
-		let parts = first.split(separator: " ")
-		if parts.count > 1 { status = Int(parts[1]) ?? 0 }
-	}
-	for line in lines.dropFirst() {
-		guard let colon = line.firstIndex(of: ":") else { continue }
-		let name = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
-		let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-		if fields[name] == nil { fields[name] = value }
-	}
-	return RawReply(status: status, head: headText, body: body, fields: fields)
+) async -> RawReply? {
+	guard let reply = try? await RawWireClient.send(
+		port: port,
+		method: method,
+		path: path,
+		headers: headers
+	) else { return nil }
+	return RawReply(status: reply.status, head: reply.head, body: reply.body, fields: reply.fields)
 }
 
 private func webSocketHandshakeHeaders(cookie: String = "auth=secret") -> [(String, String)] {
@@ -463,7 +377,7 @@ extension SecurityAndNavTests {
 	@Test("an html response echoes its csp meta as a header; assets, text, redirects and a caller header keep their own")
 	func cspEchoHeaderRules() async throws {
 		try await withSecNavServer("security.csp.echo", basePort: 58_000, pageRouter: cspRouter()) { port in
-			let page = try #require(rawHTTP(port: port, path: "/"))
+			let page = try #require(await rawHTTP(port: port, path: "/"))
 			#expect(page.status == 200)
 			let meta = try #require(
 				Runner.ContentSecurityPolicyEcho.headerValue(inHTML: page.bodyText),
@@ -475,19 +389,19 @@ extension SecurityAndNavTests {
 				"the echoed header must equal the rendered meta; got \(String(describing: page.header("content-security-policy")))"
 			)
 
-			let text = try #require(rawHTTP(port: port, path: "/text"))
+			let text = try #require(await rawHTTP(port: port, path: "/text"))
 			#expect(text.status == 200)
 			#expect(text.header("content-security-policy") == nil, "a text response carries no csp")
 
-			let redirect = try #require(rawHTTP(port: port, path: "/go"))
+			let redirect = try #require(await rawHTTP(port: port, path: "/go"))
 			#expect(redirect.status == 303)
 			#expect(redirect.header("content-security-policy") == nil, "a redirect carries no csp")
 
-			let asset = try #require(rawHTTP(port: port, path: "/ui/webui-engine.js"))
+			let asset = try #require(await rawHTTP(port: port, path: "/ui/webui-engine.js"))
 			#expect(asset.status == 200)
 			#expect(asset.header("content-security-policy") == nil, "an asset carries no csp")
 
-			let caller = try #require(rawHTTP(port: port, path: "/caller-csp"))
+			let caller = try #require(await rawHTTP(port: port, path: "/caller-csp"))
 			#expect(caller.status == 200)
 			#expect(
 				caller.header("content-security-policy") == "default-src 'none'",
@@ -500,11 +414,11 @@ extension SecurityAndNavTests {
 	@Test("HEAD on an asset returns the GET head with zero body bytes")
 	func headOnAssetMatchesGetHead() async throws {
 		try await withSecNavServer("security.head.engine", basePort: 58_800, pageRouter: simpleRouter()) { port in
-			let get = try #require(rawHTTP(port: port, path: "/ui/webui-engine.js"))
+			let get = try #require(await rawHTTP(port: port, path: "/ui/webui-engine.js"))
 			#expect(get.status == 200)
 			#expect(!get.body.isEmpty)
 
-			let head = try #require(rawHTTP(port: port, method: "HEAD", path: "/ui/webui-engine.js"))
+			let head = try #require(await rawHTTP(port: port, method: "HEAD", path: "/ui/webui-engine.js"))
 			#expect(head.status == 200)
 			for name in ["content-type", "content-length", "etag", "cache-control", "vary"] {
 				#expect(get.header(name) != nil, "GET must carry \(name)")
@@ -521,11 +435,11 @@ extension SecurityAndNavTests {
 	func headConditionalSheetIs304() async throws {
 		try await withSecNavServer("security.head.sheet", basePort: 58_900, pageRouter: simpleRouter()) { port in
 			let path = DesignSystemAssets.stylesheetURL
-			let get = try #require(rawHTTP(port: port, path: path))
+			let get = try #require(await rawHTTP(port: port, path: path))
 			#expect(get.status == 200)
 			let etag = try #require(get.header("etag"), "the stylesheet response carried no etag")
 
-			let head = try #require(rawHTTP(
+			let head = try #require(await rawHTTP(
 				port: port,
 				method: "HEAD",
 				path: path,
@@ -539,7 +453,7 @@ extension SecurityAndNavTests {
 	@Test("HEAD on an unknown path still routes to the router's 404/405")
 	func headUnknownPathRoutes() async throws {
 		try await withSecNavServer("security.head.unknown", basePort: 59_000, pageRouter: simpleRouter()) { port in
-			let reply = try #require(rawHTTP(port: port, method: "HEAD", path: "/nope"))
+			let reply = try #require(await rawHTTP(port: port, method: "HEAD", path: "/nope"))
 			#expect(reply.status == 404 || reply.status == 405, "got \(reply.status)")
 		}
 	}
@@ -560,7 +474,7 @@ extension SecurityAndNavTests {
 			pageRouter: simpleRouter(),
 			config: config
 		) { port in
-			let reply = try #require(rawHTTP(port: port, path: "/ws", headers: webSocketHandshakeHeaders()))
+			let reply = try #require(await rawHTTP(port: port, path: "/ws", headers: webSocketHandshakeHeaders()))
 			#expect(reply.status == 101, "an accepted upgrade switches protocols; got \(reply.status)")
 			#expect(reply.status != 403)
 			let opened = await waitForOpened(observer, count: 1)
@@ -584,14 +498,14 @@ extension SecurityAndNavTests {
 			config: config
 		) { port in
 			// a tokenless GET /ws with no upgrade header reaches handleHTTP.
-			let plain = try #require(rawHTTP(port: port, path: "/ws"))
+			let plain = try #require(await rawHTTP(port: port, path: "/ws"))
 			#expect(plain.status == 403)
 			#expect(plain.header("content-type") == "text/plain; charset=utf-8")
 			#expect(plain.header("connection") == "close")
 			#expect(plain.bodyText.contains("403"))
 
 			// a real upgrade request declined in shouldUpgrade gets the same 403.
-			let reply = try #require(rawHTTP(port: port, path: "/ws", headers: webSocketHandshakeHeaders()))
+			let reply = try #require(await rawHTTP(port: port, path: "/ws", headers: webSocketHandshakeHeaders()))
 			#expect(reply.status == 403, "a refused upgrade answers 403; got \(reply.status)")
 			#expect(reply.status != 101)
 			#expect(reply.header("content-type") == "text/plain; charset=utf-8")
@@ -612,9 +526,9 @@ extension SecurityAndNavTests {
 			basePort: 58_200,
 			pageRouter: navigateRouter(log: log)
 		) { port in
-			let pageA = try #require(rawHTTP(port: port, path: "/"))
+			let pageA = try #require(await rawHTTP(port: port, path: "/"))
 			let tokenA = try renderToken(of: pageA.bodyText)
-			let pageB = try #require(rawHTTP(port: port, path: "/"))
+			let pageB = try #require(await rawHTTP(port: port, path: "/"))
 			let tokenB = try renderToken(of: pageB.bodyText)
 			#expect(tokenA != tokenB, "two loads must mint two sessions")
 
@@ -642,7 +556,7 @@ extension SecurityAndNavTests {
 			basePort: 58_300,
 			pageRouter: navigateRouter(log: log)
 		) { port in
-			let pageA = try #require(rawHTTP(port: port, path: "/"))
+			let pageA = try #require(await rawHTTP(port: port, path: "/"))
 			let tokenA = try renderToken(of: pageA.bodyText)
 
 			let socket = try HostSocket(port: port, cookie: "")
@@ -667,7 +581,7 @@ extension SecurityAndNavTests {
 			basePort: 58_350,
 			pageRouter: navigateRouter(log: log)
 		) { port in
-			let pageA = try #require(rawHTTP(port: port, path: "/"))
+			let pageA = try #require(await rawHTTP(port: port, path: "/"))
 			let tokenA = try renderToken(of: pageA.bodyText)
 
 			let socket = try HostSocket(port: port, cookie: "")
@@ -692,7 +606,7 @@ extension SecurityAndNavTests {
 			basePort: 58_100,
 			pageRouter: navigateRouter(log: log)
 		) { port in
-			let page = try #require(rawHTTP(port: port, path: "/"))
+			let page = try #require(await rawHTTP(port: port, path: "/"))
 			let token = try renderToken(of: page.bodyText)
 
 			let socket = try HostSocket(port: port, cookie: "")

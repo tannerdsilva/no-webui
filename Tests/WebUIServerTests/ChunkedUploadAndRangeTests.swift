@@ -14,12 +14,13 @@ import WebUIWire
 //   protocol names (offset arithmetic, digest verification, session bounds,
 //   suffix and unsatisfiable ranges) is a `#expect` on a number, not on a
 //   served page;
-// * one wire test drives a real listener with curl, because the claims that
-//   matter — a 206 whose bytes are the right slice of the representation, a 416
+// * one wire test drives a real listener over a raw socket, because the claims
+//   that matter — a 206 whose bytes are the right slice of the representation, a 416
 //   with `bytes */total`, an idempotent re-send that does not append twice — are
 //   about bytes on a socket. `URLSession` is the wrong instrument for the
 //   gzip-variant comparison (it decompresses transparently and hides the
-//   header), so the wire test reads what curl read.
+//   header), so the wire test reads what the socket carried, through
+//   `RawWireClient`.
 
 // MARK: - fixtures
 
@@ -410,7 +411,7 @@ struct ChunkedUploadStoreTests {
 
 // MARK: - the wire
 
-/// what one curl exchange read: the status, the headers (lowercased names) and
+/// what one raw exchange read: the status, the headers (lowercased names) and
 /// the body bytes exactly as they arrived.
 private struct WireReply {
 	var status: Int
@@ -420,73 +421,27 @@ private struct WireReply {
 	func header(_ name: String) -> String? { headers[name.lowercased()] }
 }
 
-private enum WireError: Error {
-	case curlFailed(String)
-	case badStatus(String)
-}
-
-/// one request through `/usr/bin/curl`, which does not decompress a
+/// one request through ``RawWireClient``, which does not decompress a
 /// `Content-Encoding: gzip` body and does not hide the header — the two things
-/// the gzip-variant range comparison needs to be about bytes.
+/// the gzip-variant range comparison needs to be about bytes. the read is
+/// async and bounded, so no cooperative-pool thread is parked while the
+/// server in this process answers.
 private func wire(
 	port: Int,
 	path: String,
 	method: String = "GET",
 	headers: [String: String] = [:],
 	body: Data? = nil
-) throws -> WireReply {
-	let directory = FileManager.default.temporaryDirectory
-	let headerFile = directory.appendingPathComponent("d18-headers-\(UUID().uuidString)")
-	let bodyFile = directory.appendingPathComponent("d18-body-\(UUID().uuidString)")
-	let requestFile = directory.appendingPathComponent("d18-request-\(UUID().uuidString)")
-	defer {
-		for file in [headerFile, bodyFile, requestFile] { try? FileManager.default.removeItem(at: file) }
-	}
-
-	var arguments = [
-		"-s", "--max-time", "20",
-		"-D", headerFile.path,
-		"-o", bodyFile.path,
-		"-w", "%{http_code}",
-		"-X", method,
-		"-H", "Expect:",
-	]
-	if let body {
-		try body.write(to: requestFile)
-		arguments.append(contentsOf: ["--data-binary", "@\(requestFile.path)"])
-	}
-	for (name, value) in headers.sorted(by: { $0.key < $1.key }) {
-		arguments.append(contentsOf: ["-H", "\(name): \(value)"])
-	}
-	arguments.append("http://127.0.0.1:\(port)\(path)")
-
-	let process = Process()
-	process.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
-	process.arguments = arguments
-	let pipe = Pipe()
-	process.standardOutput = pipe
-	process.standardError = Pipe()
-	try process.run()
-	let statusData = pipe.fileHandleForReading.readDataToEndOfFile()
-	process.waitUntilExit()
-	guard process.terminationStatus == 0 else {
-		throw WireError.curlFailed("curl exited \(process.terminationStatus) for \(method) \(path)")
-	}
-	guard let status = Int(String(decoding: statusData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) else {
-		throw WireError.badStatus("no status for \(method) \(path)")
-	}
-
-	var headersOut: [String: String] = [:]
-	let rawHeaders = (try? String(contentsOf: headerFile, encoding: .utf8)) ?? ""
-	for line in rawHeaders.split(separator: "\r\n") {
-		guard let colon = line.firstIndex(of: ":") else { continue }
-		let name = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
-		let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-		if name.hasPrefix("http/") { continue }
-		headersOut[name] = value
-	}
-	let responseBody = (try? Data(contentsOf: bodyFile)) ?? Data()
-	return WireReply(status: status, headers: headersOut, body: responseBody)
+) async throws -> WireReply {
+	let ordered = headers.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+	let reply = try await RawWireClient.send(
+		port: port,
+		method: method,
+		path: path,
+		headers: ordered,
+		body: body.map { Array($0) }
+	)
+	return WireReply(status: reply.status, headers: reply.fields, body: Data(reply.body))
 }
 
 /// boot a real listener with the upload table and one range-testable asset,
@@ -549,7 +504,7 @@ struct ChunkedUploadAndRangeWireTests {
 
 		try await withMediaServer(store: store, payload: bytes) { port in
 			// 1. the full body, and the validators it advertises
-			let full = try wire(port: port, path: "/media/payload.bin")
+			let full = try await wire(port: port, path: "/media/payload.bin")
 			#expect(full.status == 200)
 			#expect(full.body == Data(bytes))
 			#expect(full.header("Accept-Ranges") == "bytes")
@@ -557,7 +512,7 @@ struct ChunkedUploadAndRangeWireTests {
 			#expect(full.header("Content-Length") == "\(bytes.count)")
 
 			// 2. a bounded range is the same bytes as the corresponding slice
-			let bounded = try wire(
+			let bounded = try await wire(
 				port: port, path: "/media/payload.bin",
 				headers: ["Range": "bytes=1000-1999"]
 			)
@@ -567,7 +522,7 @@ struct ChunkedUploadAndRangeWireTests {
 			#expect(bounded.body == Data(bytes[1000..<2000]))
 
 			// 3. a suffix range is the tail
-			let tail = try wire(
+			let tail = try await wire(
 				port: port, path: "/media/payload.bin",
 				headers: ["Range": "bytes=-1024"]
 			)
@@ -576,7 +531,7 @@ struct ChunkedUploadAndRangeWireTests {
 			#expect(tail.body == Data(bytes[(bytes.count - 1024)...]))
 
 			// 4. an open-ended range runs to the end
-			let open = try wire(
+			let open = try await wire(
 				port: port, path: "/media/payload.bin",
 				headers: ["Range": "bytes=\(bytes.count - 100)-"]
 			)
@@ -584,7 +539,7 @@ struct ChunkedUploadAndRangeWireTests {
 			#expect(open.body == Data(bytes[(bytes.count - 100)...]))
 
 			// 5. a range that names no byte answers 416 with the length
-			let unsatisfiable = try wire(
+			let unsatisfiable = try await wire(
 				port: port, path: "/media/payload.bin",
 				headers: ["Range": "bytes=\(bytes.count * 2)-"]
 			)
@@ -593,7 +548,7 @@ struct ChunkedUploadAndRangeWireTests {
 			#expect(unsatisfiable.body.isEmpty)
 
 			// 6. multi-range is ignored (no multipart body is built)
-			let multi = try wire(
+			let multi = try await wire(
 				port: port, path: "/media/payload.bin",
 				headers: ["Range": "bytes=0-1,4-5"]
 			)
@@ -601,7 +556,7 @@ struct ChunkedUploadAndRangeWireTests {
 			#expect(multi.body.count == bytes.count)
 
 			// 7. If-None-Match revalidates
-			let notModified = try wire(
+			let notModified = try await wire(
 				port: port, path: "/media/payload.bin",
 				headers: ["If-None-Match": tag]
 			)
@@ -609,13 +564,13 @@ struct ChunkedUploadAndRangeWireTests {
 			#expect(notModified.body.isEmpty)
 
 			// 8. If-Range with the current tag serves the slice; a stale one serves all
-			let fresh = try wire(
+			let fresh = try await wire(
 				port: port, path: "/media/payload.bin",
 				headers: ["Range": "bytes=0-9", "If-Range": tag]
 			)
 			#expect(fresh.status == 206)
 			#expect(fresh.body == Data(bytes[0..<10]))
-			let stale = try wire(
+			let stale = try await wire(
 				port: port, path: "/media/payload.bin",
 				headers: ["Range": "bytes=0-9", "If-Range": "\"stale\""]
 			)
@@ -635,11 +590,11 @@ struct ChunkedUploadAndRangeWireTests {
 		)
 
 		try await withMediaServer(store: store, payload: bytes) { port in
-			// the engine script is served with a pre-compressed variant; curl is
-			// asked for gzip explicitly so the negotiated representation is the
-			// one whose octets a range addresses.
-			let identity = try wire(port: port, path: "/ui/webui-engine.js", headers: ["Accept-Encoding": "identity"])
-			let compressed = try wire(port: port, path: "/ui/webui-engine.js", headers: ["Accept-Encoding": "gzip"])
+			// the engine script is served with a pre-compressed variant; the
+			// request asks for gzip explicitly so the negotiated representation
+			// is the one whose octets a range addresses.
+			let identity = try await wire(port: port, path: "/ui/webui-engine.js", headers: ["Accept-Encoding": "identity"])
+			let compressed = try await wire(port: port, path: "/ui/webui-engine.js", headers: ["Accept-Encoding": "gzip"])
 			#expect(identity.status == 200)
 			#expect(compressed.status == 200)
 			#expect(compressed.header("Content-Encoding") == "gzip")
@@ -648,7 +603,7 @@ struct ChunkedUploadAndRangeWireTests {
 			let gzipTag = try #require(compressed.header("ETag"))
 			#expect(identityTag != gzipTag)
 
-			let slice = try wire(
+			let slice = try await wire(
 				port: port, path: "/ui/webui-engine.js",
 				headers: ["Accept-Encoding": "gzip", "Range": "bytes=0-99"]
 			)
@@ -659,7 +614,7 @@ struct ChunkedUploadAndRangeWireTests {
 			#expect(slice.body == compressed.body.prefix(100))
 
 			// the same header against the identity variant ranges the source bytes
-			let plain = try wire(
+			let plain = try await wire(
 				port: port, path: "/ui/webui-engine.js",
 				headers: ["Accept-Encoding": "identity", "Range": "bytes=0-99"]
 			)
@@ -687,7 +642,7 @@ struct ChunkedUploadAndRangeWireTests {
 
 		try await withMediaServer(store: store, payload: []) { port in
 			// 1. init names the session and the chunk size
-			let opened = try wire(
+			let opened = try await wire(
 				port: port, path: "/__upload/init", method: "POST",
 				headers: [
 					"X-Upload-Name": "report.bin",
@@ -704,7 +659,7 @@ struct ChunkedUploadAndRangeWireTests {
 			#expect(opening["name"] as? String == "report.bin")
 
 			// 2. the first chunk appends
-			let first = try wire(
+			let first = try await wire(
 				port: port, path: "/__upload/\(id)", method: "PATCH",
 				headers: ["X-Upload-Offset": "0"],
 				body: Data(bytes[0..<chunk])
@@ -714,7 +669,7 @@ struct ChunkedUploadAndRangeWireTests {
 			#expect(firstAnswer["received"] as? Int == chunk)
 
 			// 3. re-sending the same chunk is idempotent: same offset, no growth
-			let reSent = try wire(
+			let reSent = try await wire(
 				port: port, path: "/__upload/\(id)", method: "PATCH",
 				headers: ["X-Upload-Offset": "0"],
 				body: Data(bytes[0..<chunk])
@@ -724,7 +679,7 @@ struct ChunkedUploadAndRangeWireTests {
 			#expect(reSentAnswer["received"] as? Int == chunk)
 
 			// 4. a chunk that does not match what is on disk is refused
-			let stale = try wire(
+			let stale = try await wire(
 				port: port, path: "/__upload/\(id)", method: "PATCH",
 				headers: ["X-Upload-Offset": "0"],
 				body: Data(repeating: 0xAA, count: chunk)
@@ -732,7 +687,7 @@ struct ChunkedUploadAndRangeWireTests {
 			#expect(stale.status == 409)
 
 			// 5. a chunk past the declared chunk size is refused before it counts
-			let oversized = try wire(
+			let oversized = try await wire(
 				port: port, path: "/__upload/\(id)", method: "PATCH",
 				headers: ["X-Upload-Offset": "\(chunk)"],
 				body: Data(repeating: 0x01, count: chunk * 2)
@@ -740,14 +695,14 @@ struct ChunkedUploadAndRangeWireTests {
 			#expect(oversized.status == 413)
 
 			// 6. status reports where the server got to
-			let status = try wire(port: port, path: "/__upload/\(id)")
+			let status = try await wire(port: port, path: "/__upload/\(id)")
 			#expect(status.status == 200)
 			let state = try #require(JSONSerialization.jsonObject(with: status.body) as? [String: Any])
 			#expect(state["received"] as? Int == chunk)
 			#expect(state["total"] as? Int == bytes.count)
 
 			// 7. the tail completes the file
-			let tail = try wire(
+			let tail = try await wire(
 				port: port, path: "/__upload/\(id)", method: "PATCH",
 				headers: ["X-Upload-Offset": "\(chunk)"],
 				body: Data(bytes[chunk...])
@@ -755,7 +710,7 @@ struct ChunkedUploadAndRangeWireTests {
 			#expect(tail.status == 200)
 
 			// 8. complete verifies the digest and publishes
-			let completed = try wire(
+			let completed = try await wire(
 				port: port, path: "/__upload/\(id)/complete", method: "POST"
 			)
 			#expect(completed.status == 200)
@@ -767,16 +722,16 @@ struct ChunkedUploadAndRangeWireTests {
 			#expect(try Data(contentsOf: URL(fileURLWithPath: path)) == Data(bytes))
 
 			// 9. the session is gone
-			let after = try wire(port: port, path: "/__upload/\(id)")
+			let after = try await wire(port: port, path: "/__upload/\(id)")
 			#expect(after.status == 404)
 
 			// 10. an unknown session and a bad total are answered, not crashed on
-			let unknown = try wire(
+			let unknown = try await wire(
 				port: port, path: "/__upload/nope", method: "PATCH",
 				headers: ["X-Upload-Offset": "0"], body: Data("x".utf8)
 			)
 			#expect(unknown.status == 404)
-			let badTotal = try wire(
+			let badTotal = try await wire(
 				port: port, path: "/__upload/init", method: "POST",
 				headers: ["X-Upload-Name": "a", "X-Upload-Total-Bytes": "0"]
 			)
@@ -795,7 +750,7 @@ struct ChunkedUploadAndRangeWireTests {
 		)
 
 		try await withMediaServer(store: store, payload: []) { port in
-			let opened = try wire(
+			let opened = try await wire(
 				port: port, path: "/__upload/init", method: "POST",
 				headers: [
 					"X-Upload-Name": "wrong.bin",
@@ -807,11 +762,11 @@ struct ChunkedUploadAndRangeWireTests {
 			let id = try #require(
 				(JSONSerialization.jsonObject(with: opened.body) as? [String: Any])?["upload"] as? String
 			)
-			_ = try wire(
+			_ = try await wire(
 				port: port, path: "/__upload/\(id)", method: "PATCH",
 				headers: ["X-Upload-Offset": "0"], body: Data(bytes)
 			)
-			let completed = try wire(port: port, path: "/__upload/\(id)/complete", method: "POST")
+			let completed = try await wire(port: port, path: "/__upload/\(id)/complete", method: "POST")
 			#expect(completed.status == 409)
 			let answer = try #require(JSONSerialization.jsonObject(with: completed.body) as? [String: Any])
 			#expect(answer["ok"] as? Bool == false)

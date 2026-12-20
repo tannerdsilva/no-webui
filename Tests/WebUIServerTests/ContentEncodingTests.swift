@@ -65,17 +65,17 @@ struct ContentEncodingTests {
 	@Test("the engine serves br, then gzip, then identity — each the precomputed bytes")
 	func engineVariants() async throws {
 		try await withAssetServer { port in
-			let plain = try fetch(port: port, path: "/ui/webui-engine.js", acceptEncoding: "identity")
+			let plain = try await fetch(port: port, path: "/ui/webui-engine.js", acceptEncoding: "identity")
 			#expect(plain.status == 200)
 			#expect(plain.header("Content-Encoding") == nil)
 			#expect(plain.body == Data(WebUIAssets.engine.utf8))
 
-			let gz = try fetch(port: port, path: "/ui/webui-engine.js", acceptEncoding: "gzip")
+			let gz = try await fetch(port: port, path: "/ui/webui-engine.js", acceptEncoding: "gzip")
 			#expect(gz.header("Content-Encoding") == "gzip")
 			#expect(gz.body == Data(WebUIAssets.engineGzip ?? []))
 			#expect(gz.body.count < plain.body.count)
 
-			let br = try fetch(port: port, path: "/ui/webui-engine.js", acceptEncoding: "br, gzip")
+			let br = try await fetch(port: port, path: "/ui/webui-engine.js", acceptEncoding: "br, gzip")
 			#expect(br.header("Content-Encoding") == "br")
 			#expect(br.body == Data(WebUIAssets.engineBrotli ?? []))
 			#expect(br.body.count < gz.body.count)
@@ -91,12 +91,12 @@ struct ContentEncodingTests {
 	func sheetVariants() async throws {
 		let shard = try #require(DesignSystemAssets.shards.first { $0.name == "showcase" })
 		try await withAssetServer { port in
-			let full = try fetch(port: port, path: DesignSystemAssets.fullSheet.url, acceptEncoding: "br")
+			let full = try await fetch(port: port, path: DesignSystemAssets.fullSheet.url, acceptEncoding: "br")
 			#expect(full.status == 200)
 			#expect(full.header("Content-Encoding") == "br")
 			#expect(full.body == Data(WebUIAssets.cssBrotli ?? []))
 
-			let pruned = try fetch(port: port, path: shard.url, acceptEncoding: "br")
+			let pruned = try await fetch(port: port, path: shard.url, acceptEncoding: "br")
 			#expect(pruned.status == 200)
 			#expect(pruned.header("Content-Encoding") == "br")
 			#expect(pruned.body == (shard.brotli.map(Data.init) ?? Data()))
@@ -105,7 +105,7 @@ struct ContentEncodingTests {
 			#expect(pruned.header("Content-Type") == "text/css; charset=utf-8")
 
 			// gzip still works on both
-			let gz = try fetch(port: port, path: shard.url, acceptEncoding: "gzip")
+			let gz = try await fetch(port: port, path: shard.url, acceptEncoding: "gzip")
 			#expect(gz.header("Content-Encoding") == "gzip")
 			#expect(gz.body == (shard.gzip.map(Data.init) ?? Data()))
 		}
@@ -116,7 +116,7 @@ struct ContentEncodingTests {
 		// a url minted before the pruned shards existed must not 404: the fallback
 		// is the full sheet.
 		try await withAssetServer { port in
-			let reply = try fetch(port: port, path: "/__assets/css.deadbeef", acceptEncoding: "identity")
+			let reply = try await fetch(port: port, path: "/__assets/css.deadbeef", acceptEncoding: "identity")
 			#expect(reply.status == 200)
 			#expect(reply.body == Data(WebUIAssets.cssMinified.utf8))
 		}
@@ -164,42 +164,14 @@ private func withAssetServer<T: Sendable>(
 	}
 }
 
-/// one request through `/usr/bin/curl`, with `--compressed` off so the body is
-/// the raw variant and the header says which one.
-private func fetch(port: Int, path: String, acceptEncoding: String) throws -> Reply {
-	let directory = FileManager.default.temporaryDirectory
-	let headerFile = directory.appendingPathComponent("d19-headers-\(UUID().uuidString)")
-	let bodyFile = directory.appendingPathComponent("d19-body-\(UUID().uuidString)")
-	defer {
-		try? FileManager.default.removeItem(at: headerFile)
-		try? FileManager.default.removeItem(at: bodyFile)
-	}
-	let process = Process()
-	process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-	process.arguments = [
-		"curl", "-s", "--max-time", "20",
-		"-D", headerFile.path, "-o", bodyFile.path,
-		"-w", "%{http_code}",
-		"-H", "Accept-Encoding: \(acceptEncoding)",
-		"http://127.0.0.1:\(port)\(path)",
-	]
-	process.standardOutput = Pipe()
-	process.standardError = Pipe()
-	try process.run()
-	let statusText = String(
-		decoding: (process.standardOutput as? Pipe)?.fileHandleForReading.readDataToEndOfFile() ?? Data(),
-		as: UTF8.self
+/// one request through ``RawWireClient``: the body is read off the socket
+/// undecompressed and the header says which variant it is — the octets are
+/// compared byte for byte against the precomputed variant, never a decoded body.
+private func fetch(port: Int, path: String, acceptEncoding: String) async throws -> Reply {
+	let reply = try await RawWireClient.send(
+		port: port,
+		path: path,
+		headers: [("Accept-Encoding", acceptEncoding)]
 	)
-	process.waitUntilExit()
-	let status = Int(statusText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-	let headerText = (try? String(contentsOf: headerFile, encoding: .utf8)) ?? ""
-	var headers: [String: String] = [:]
-	for line in headerText.split(separator: "\r\n") {
-		guard let colon = line.firstIndex(of: ":") else { continue }
-		let name = line[line.startIndex..<colon].trimmingCharacters(in: .whitespaces).lowercased()
-		let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-		if name.hasPrefix("http/") { continue }
-		headers[name] = value
-	}
-	return Reply(status: status, headers: headers, body: (try? Data(contentsOf: bodyFile)) ?? Data())
+	return Reply(status: reply.status, headers: reply.fields, body: Data(reply.body))
 }

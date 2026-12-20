@@ -21,7 +21,7 @@ struct ClientShardRouteTests {
 		let shard = ClientAssets.shard(for: .upload)
 		#expect(!shard.js.isEmpty)
 		try await withShardServer { port in
-			let reply = try clientFetch(port: port, path: shard.url)
+			let reply = try await clientFetch(port: port, path: shard.url)
 			#expect(reply.status == 200)
 			#expect(reply.header("Content-Type") == "text/javascript; charset=utf-8")
 			#expect(reply.header("Cache-Control") == "public, max-age=31536000, immutable")
@@ -32,7 +32,7 @@ struct ClientShardRouteTests {
 	@Test("an unknown shard tag is a 404, never a fallback shard")
 	func unknownTagIs404() async throws {
 		try await withShardServer { port in
-			let reply = try clientFetch(port: port, path: "/__assets/client.deadbeef.js")
+			let reply = try await clientFetch(port: port, path: "/__assets/client.deadbeef.js")
 			#expect(reply.status == 404)
 		}
 	}
@@ -41,9 +41,9 @@ struct ClientShardRouteTests {
 	func malformedPathsAre404() async throws {
 		let shard = ClientAssets.shard(for: .upload)
 		try await withShardServer { port in
-			let noExtension = try clientFetch(port: port, path: "/__assets/client.\(shard.tag)")
+			let noExtension = try await clientFetch(port: port, path: "/__assets/client.\(shard.tag)")
 			#expect(noExtension.status == 404)
-			let emptyTag = try clientFetch(port: port, path: "/__assets/client..js")
+			let emptyTag = try await clientFetch(port: port, path: "/__assets/client..js")
 			#expect(emptyTag.status == 404)
 		}
 	}
@@ -51,7 +51,7 @@ struct ClientShardRouteTests {
 	@Test("the flat /ui/webui-engine.js row still serves the embedded engine")
 	func flatEngineRouteUnchanged() async throws {
 		try await withShardServer { port in
-			let reply = try clientFetch(port: port, path: "/ui/webui-engine.js")
+			let reply = try await clientFetch(port: port, path: "/ui/webui-engine.js")
 			#expect(reply.status == 200)
 			#expect(reply.header("Content-Type") == "text/javascript; charset=utf-8")
 			#expect(reply.body == Data(WebUIAssets.engine.utf8))
@@ -64,7 +64,7 @@ struct ClientShardRouteTests {
 		#expect(shard.js.contains("window.WebUIEngineExtModules[\"upload\"]"))
 		#expect(shard.js.contains("window.WebUIEngineExtModules[\"anchor\"]"))
 		try await withShardServer { port in
-			let reply = try clientFetch(port: port, path: shard.url)
+			let reply = try await clientFetch(port: port, path: shard.url)
 			#expect(reply.status == 200)
 			#expect(reply.header("Content-Type") == "text/javascript; charset=utf-8")
 			#expect(reply.header("Cache-Control") == "public, max-age=31536000, immutable")
@@ -114,41 +114,15 @@ private func withShardServer<T: Sendable>(
 	}
 }
 
-/// one GET through `/usr/bin/curl`, identity encoding.
-private func clientFetch(port: Int, path: String) throws -> ClientReply {
-	let directory = FileManager.default.temporaryDirectory
-	let headerFile = directory.appendingPathComponent("shard-headers-\(UUID().uuidString)")
-	let bodyFile = directory.appendingPathComponent("shard-body-\(UUID().uuidString)")
-	defer {
-		try? FileManager.default.removeItem(at: headerFile)
-		try? FileManager.default.removeItem(at: bodyFile)
-	}
-	let process = Process()
-	process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-	process.arguments = [
-		"curl", "-s", "--max-time", "20",
-		"-D", headerFile.path, "-o", bodyFile.path,
-		"-w", "%{http_code}",
-		"-H", "Accept-Encoding: identity",
-		"http://127.0.0.1:\(port)\(path)",
-	]
-	process.standardOutput = Pipe()
-	process.standardError = Pipe()
-	try process.run()
-	let statusText = String(
-		decoding: (process.standardOutput as? Pipe)?.fileHandleForReading.readDataToEndOfFile() ?? Data(),
-		as: UTF8.self
+/// one GET through ``RawWireClient``, identity encoding: the shard route is
+/// about the response's own bytes and headers, so the reply is read off the
+/// socket exactly as it arrived (no transparent decoding, no cookie store, no
+/// redirect following — a 404 is the router's 404, not a followed hop).
+private func clientFetch(port: Int, path: String) async throws -> ClientReply {
+	let reply = try await RawWireClient.send(
+		port: port,
+		path: path,
+		headers: [("Accept-Encoding", "identity")]
 	)
-	process.waitUntilExit()
-	let status = Int(statusText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-	let headerText = (try? String(contentsOf: headerFile, encoding: .utf8)) ?? ""
-	var headers: [String: String] = [:]
-	for line in headerText.split(separator: "\r\n") {
-		guard let colon = line.firstIndex(of: ":") else { continue }
-		let name = line[line.startIndex..<colon].trimmingCharacters(in: .whitespaces).lowercased()
-		let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-		if name.hasPrefix("http/") { continue }
-		headers[name] = value
-	}
-	return ClientReply(status: status, headers: headers, body: (try? Data(contentsOf: bodyFile)) ?? Data())
+	return ClientReply(status: reply.status, headers: reply.fields, body: Data(reply.body))
 }
