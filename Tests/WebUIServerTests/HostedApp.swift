@@ -93,12 +93,11 @@ struct HostedFixture: Sendable {
 	/// anonymous upgrade is refused with 403 and only a cookie-bound session
 	/// reaches 101.
 	static func make(
-		portBase: Int = 52_000,
 		requireRenderToken: Bool = true,
 		maxStores: Int = 1_024,
 		identities: DictionaryIdentityDirectory? = nil
 	) async throws -> HostedFixture {
-		let port = try await hostFreePort(base: portBase)
+		let port = try await hostFreePort()
 		let store = InMemoryAuthSessionStore()
 		let table = RouterTable()
 		let bus = SocketRevocationBus()

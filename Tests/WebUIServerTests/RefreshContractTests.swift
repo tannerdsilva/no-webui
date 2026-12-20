@@ -167,13 +167,12 @@ private struct RefreshCounterPage: Responder {
 /// exactly that reason.
 private func withRefreshServer<T: Sendable>(
 	_ label: String,
-	basePort: Int,
 	pageRouter: Router,
 	eventRouter: EventRouter,
 	config: WebUIServerConfig = WebUIServerConfig(),
 	_ body: @Sendable (WebUIServer, Int) async throws -> T
 ) async throws -> T {
-	let port = try await hostFreePort(base: basePort)
+	let port = try await hostFreePort()
 	var cfg = config
 	cfg.host = "127.0.0.1"
 	cfg.port = port
@@ -296,7 +295,6 @@ struct RefreshContractTests {
 
 		try await withRefreshServer(
 			"refresh.two-tabs",
-			basePort: 54_000,
 			pageRouter: Router { Route(method: .get, pattern: "/", responder: page) },
 			eventRouter: router
 		) { _, port in
@@ -346,7 +344,6 @@ struct RefreshContractTests {
 
 		try await withRefreshServer(
 			"refresh.other-session",
-			basePort: 54_100,
 			pageRouter: Router { Route(method: .get, pattern: "/", responder: page) },
 			eventRouter: router
 		) { _, port in
@@ -404,7 +401,6 @@ struct RefreshContractTests {
 
 		try await withRefreshServer(
 			"refresh.exclusions",
-			basePort: 54_200,
 			pageRouter: Router { Route(method: .get, pattern: "/", responder: page) },
 			eventRouter: router,
 			config: WebUIServerConfig(refreshPolicy: policy)
@@ -456,7 +452,6 @@ struct RefreshContractTests {
 
 		try await withRefreshServer(
 			"refresh.intent",
-			basePort: 54_300,
 			pageRouter: router,
 			eventRouter: EventRouter()
 		) { _, port in
@@ -533,7 +528,6 @@ struct RefreshContractTests {
 		// the cap rather than growing one entry per load (plan risk 6).
 		try await withRefreshServer(
 			"refresh.eviction",
-			basePort: 54_400,
 			pageRouter: Router { Route(method: .get, pattern: "/", responder: page) },
 			eventRouter: router,
 			config: WebUIServerConfig(maxSessions: 2)
@@ -561,7 +555,6 @@ struct RefreshContractTests {
 
 		try await withRefreshServer(
 			"refresh.failure",
-			basePort: 54_500,
 			pageRouter: Router { Route(method: .get, pattern: "/", responder: page) },
 			eventRouter: router
 		) { _, port in

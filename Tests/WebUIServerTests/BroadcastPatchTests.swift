@@ -51,10 +51,9 @@ private func renderToken(of body: String) throws -> String {
 /// the live server and its port, and always stop it.
 private func withBroadcastServer<T: Sendable>(
 	_ label: String,
-	basePort: Int,
 	_ body: @Sendable (WebUIServer, Int) async throws -> T
 ) async throws -> T {
-	let port = try await hostFreePort(base: basePort)
+	let port = try await hostFreePort()
 	var cfg = WebUIServerConfig(requireRenderToken: true)
 	cfg.host = "127.0.0.1"
 	cfg.port = port
@@ -137,7 +136,7 @@ struct BroadcastPatchTests {
 
 	@Test("empty inputs after start() put no frame on a bound socket")
 	func emptyInputsPutNoTrafficOnTheWire() async throws {
-		try await withBroadcastServer("broadcast.empty", basePort: 55_000) { server, port in
+		try await withBroadcastServer("broadcast.empty") { server, port in
 			let token = try await loadToken(port: port)
 			let socket = try await bindSocket(port: port, token: token)
 			defer { socket.cancel() }
@@ -160,7 +159,7 @@ struct BroadcastPatchTests {
 
 	@Test("push(_ updates:to:) sends one update frame to the bound session only")
 	func pushUpdatesReachesItsSessionOnly() async throws {
-		try await withBroadcastServer("broadcast.push.updates", basePort: 55_100) { server, port in
+		try await withBroadcastServer("broadcast.push.updates") { server, port in
 			let tokenA = try await loadToken(port: port)
 			let tokenB = try await loadToken(port: port)
 			#expect(tokenA != tokenB, "two loads must mint two sessions")
@@ -200,7 +199,7 @@ struct BroadcastPatchTests {
 
 	@Test("push(_ patches:to:) materializes a FragmentPatch through FragmentUpdate.init(_:)")
 	func pushPatchesMaterializesThroughTheBridge() async throws {
-		try await withBroadcastServer("broadcast.push.patches", basePort: 55_200) { server, port in
+		try await withBroadcastServer("broadcast.push.patches") { server, port in
 			let token = try await loadToken(port: port)
 			let socket = try await bindSocket(port: port, token: token)
 			defer { socket.cancel() }
@@ -227,7 +226,7 @@ struct BroadcastPatchTests {
 
 	@Test("broadcast(_ patches:) reaches every connected page across two sessions")
 	func broadcastPatchesReachesEveryPage() async throws {
-		try await withBroadcastServer("broadcast.patches", basePort: 55_300) { server, port in
+		try await withBroadcastServer("broadcast.patches") { server, port in
 			let tokenA = try await loadToken(port: port)
 			let tokenB = try await loadToken(port: port)
 			#expect(tokenA != tokenB, "two loads must mint two sessions")
@@ -254,7 +253,7 @@ struct BroadcastPatchTests {
 
 	@Test("send(_ frame:to:) sends a raw frame only to the target session")
 	func sendReachesOnlyItsSession() async throws {
-		try await withBroadcastServer("broadcast.send", basePort: 55_400) { server, port in
+		try await withBroadcastServer("broadcast.send") { server, port in
 			let tokenA = try await loadToken(port: port)
 			let tokenB = try await loadToken(port: port)
 			#expect(tokenA != tokenB, "two loads must mint two sessions")

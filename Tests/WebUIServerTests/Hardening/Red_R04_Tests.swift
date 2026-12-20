@@ -71,7 +71,7 @@ struct HardeningRedR04Tests {
 		}, for: ComponentID(r04Open))
 		#expect(landed, "the page handler must land in the host table before start()")
 
-		let port = try await hostFreePort(base: 56_000)
+		let port = try await hostFreePort()
 		var config = WebUIServerConfig(host: "127.0.0.1", port: port)
 		config.requireRenderToken = false
 		let server = WebUIServer(router: Self.pageRouter(), eventRouter: router, config: config)

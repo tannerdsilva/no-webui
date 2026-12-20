@@ -323,7 +323,7 @@ func withBinaryServer(
 	logger: Logger,
 	_ body: (Int, WebUIServer) async throws -> Void
 ) async throws {
-	let port = try await hostFreePort(base: 55_000)
+	let port = try await hostFreePort()
 	var serverConfig = config
 	serverConfig.host = "127.0.0.1"
 	serverConfig.port = port

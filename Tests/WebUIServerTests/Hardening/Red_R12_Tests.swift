@@ -79,7 +79,7 @@ struct HardeningRedR12Tests {
 	func upgradeRequestCarriesCookies() async throws {
 		let log = UpgradeLog()
 		let key = SessionKey(hash: [0x12, 0x34, 0x56])
-		let port = try await hostFreePort(base: 58_000)
+		let port = try await hostFreePort()
 		let pages = Router {
 			Route.get("/") { _ in HTTPResponse(body: .text("ok")) }
 		}

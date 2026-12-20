@@ -120,7 +120,7 @@ struct WebAppShutdownBoundTests {
 	@Test("WebApp.run() terminates within its bound when an extra service refuses to stop")
 	func runTerminatesWithinBound() async throws {
 		#if !os(Linux)
-		let port = try await hostFreePort(base: 54_000)
+		let port = try await hostFreePort()
 		let bound = Duration.milliseconds(400)
 		let app = BoundedApp(port: port, bound: bound)
 		let runner = AppRunner(app: app)

@@ -119,7 +119,7 @@ struct WebAppShutdownOrderTests {
 	@Test("an extra service sees the listener refused when the group stops it")
 	func extraServiceSeesListenerClosed() async throws {
 		#if !os(Linux)
-		let port = try await hostFreePort(base: 55_000)
+		let port = try await hostFreePort()
 		let app = StopOrderApp(port: port)
 		let runner = StopOrderRunner(app: app)
 		let config = ServiceGroupConfiguration(

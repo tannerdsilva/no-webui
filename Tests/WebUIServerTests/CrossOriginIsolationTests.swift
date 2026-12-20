@@ -119,7 +119,7 @@ private func isolationHeaders(port: Int, path: String) async throws -> Isolation
 		throw IsolationProbeError.badURL
 	}
 	var request = URLRequest(url: url)
-	request.timeoutInterval = 5
+	request.timeoutInterval = 15
 	let configuration = URLSessionConfiguration.ephemeral
 	configuration.httpShouldSetCookies = false
 	configuration.httpCookieStorage = nil
@@ -156,7 +156,7 @@ private func withIsolationServer<T: Sendable>(
 	crossOriginIsolation: Bool,
 	_ body: @Sendable (Int) async throws -> T
 ) async throws -> T {
-	let port = try await hostFreePort(base: 53_400)
+	let port = try await hostFreePort()
 	var config = WebUIServerConfig(
 		assets: [WebUIAsset(path: "/probe.txt", text: "probe", contentType: "text/plain")],
 		crossOriginIsolation: crossOriginIsolation

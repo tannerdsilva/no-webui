@@ -114,7 +114,7 @@ struct HardeningRedR22Tests {
 		let fixture = LocaleFixture()
 		let router = EventRouter()
 		let page = LocalePage(fixture: fixture, router: router)
-		let port = try await hostFreePort(base: 59_000)
+		let port = try await hostFreePort()
 		let server = WebUIServer(
 			router: Router { Route(method: .get, pattern: "/", responder: page) },
 			eventRouter: router,

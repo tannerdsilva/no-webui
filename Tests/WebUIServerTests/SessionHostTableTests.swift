@@ -491,7 +491,7 @@ struct HostTableServerTests {
 		}, for: ComponentID(seed: "boot-btn"))
 		#expect(bootLanded, "the host's boot wiring must land before the server starts")
 
-		let port = try await hostFreePort(base: 53_100)
+		let port = try await hostFreePort()
 		var config = WebUIServerConfig(host: "127.0.0.1", port: port)
 		config.requireRenderToken = false
 		let server = WebUIServer(

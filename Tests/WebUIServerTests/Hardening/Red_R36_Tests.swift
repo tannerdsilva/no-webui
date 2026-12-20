@@ -46,7 +46,7 @@ struct HardeningRedR36Tests {
 		)
 		let page = CSPPage(document: document)
 
-		let port = try await hostFreePort(base: 59_800)
+		let port = try await hostFreePort()
 		let server = WebUIServer(
 			router: Router { Route(method: .get, pattern: "/", responder: page) },
 			config: WebUIServerConfig(host: "127.0.0.1", port: port)
@@ -61,7 +61,7 @@ struct HardeningRedR36Tests {
 				return
 			}
 			var request = URLRequest(url: url)
-			request.timeoutInterval = 5
+			request.timeoutInterval = 15
 			let configuration = URLSessionConfiguration.ephemeral
 			configuration.httpShouldSetCookies = false
 			configuration.httpCookieStorage = nil

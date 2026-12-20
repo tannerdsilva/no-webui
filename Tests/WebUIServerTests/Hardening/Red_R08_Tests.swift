@@ -82,7 +82,7 @@ struct HardeningRedR08Tests {
 		let fixture = VanishedRegionFixture()
 		let router = EventRouter()
 		let page = VanishedRegionPage(fixture: fixture, router: router)
-		let port = try await hostFreePort(base: 57_200)
+		let port = try await hostFreePort()
 		let config = WebUIServerConfig(host: "127.0.0.1", port: port)
 		let server = WebUIServer(
 			router: Router { Route(method: .get, pattern: "/", responder: page) },

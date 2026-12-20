@@ -347,7 +347,7 @@ struct BuildStampSocketTests {
 
 	/// one listener with a stamp, and the port it bound.
 	private static func serving(stamp: String) async throws -> (group: ServiceGroup, task: Task<Void, Error>, port: Int) {
-		let port = try await hostFreePort(base: 53_000)
+		let port = try await hostFreePort()
 		let server = WebUIServer(
 			router: Router { },
 			// the socket probes a tokenless 1.x page (hello + ping); this suite
@@ -399,7 +399,7 @@ struct BuildStampSocketTests {
 
 	@Test("a server without a stamp answers no hello")
 	func noStampMeansNoHandshake() async throws {
-		let port = try await hostFreePort(base: 53_200)
+		let port = try await hostFreePort()
 		// tokenless ping probe: this suite is about the missing build stamp, so
 		// token enforcement is opted out explicitly.
 		let server = WebUIServer(
@@ -429,7 +429,7 @@ struct WebAppLifecycleTests {
 
 	@Test("main()'s service group starts and stops cleanly under cancellation")
 	func groupStopsUnderCancellation() async throws {
-		let port = try await hostFreePort(base: 53_400)
+		let port = try await hostFreePort()
 		let app = ProbeApp(port: port)
 		let running = Task { try await app.run() }
 		try await hostWaitForListening(port: port)

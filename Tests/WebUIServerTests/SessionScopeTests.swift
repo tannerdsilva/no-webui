@@ -28,7 +28,7 @@ struct SessionScopeTests {
 
 	@Test("two sessions mutate their own state through the host")
 	func sessionsHoldSeparateState() async throws {
-		let fixture = try await HostedFixture.make(portBase: 52_200)
+		let fixture = try await HostedFixture.make()
 		let host = fixture.host
 		let alice = fixture.login
 		let bob = try await Fixture.logIn(store: fixture.store, identityID: "bob")
@@ -64,7 +64,7 @@ struct SessionScopeTests {
 		// store is the eviction the insert performs. the render path must end
 		// alice's handler table too, or the page keeps dispatching into a store
 		// nothing can reach.
-		let fixture = try await HostedFixture.make(portBase: 52_250, maxStores: 1)
+		let fixture = try await HostedFixture.make(maxStores: 1)
 		let host = fixture.host
 		let alice = fixture.login
 		let bob = try await Fixture.logIn(store: fixture.store, identityID: "bob")
@@ -87,7 +87,7 @@ struct SessionScopeTests {
 
 	@Test("logout reaps the store and ends the router session in one call")
 	func logoutReapsStoreAndHandlers() async throws {
-		let fixture = try await HostedFixture.make(portBase: 52_300)
+		let fixture = try await HostedFixture.make()
 		let host = fixture.host
 		let alice = fixture.login
 
@@ -119,7 +119,7 @@ struct SessionScopeTests {
 
 	@Test("a signed-out session's store cannot be resurrected by a stale frame")
 	func logoutRefusesStaleFrames() async throws {
-		let fixture = try await HostedFixture.make(portBase: 52_350)
+		let fixture = try await HostedFixture.make()
 		let host = fixture.host
 		let alice = fixture.login
 
@@ -139,7 +139,7 @@ struct SessionScopeTests {
 
 	@Test("cross-session render token is refused by HostRenderTokenAuthorizer")
 	func crossSessionRenderTokenRefused() async throws {
-		let fixture = try await HostedFixture.make(portBase: 52_360)
+		let fixture = try await HostedFixture.make()
 		let host = fixture.host
 		let alice = fixture.login
 		let bob = try await Fixture.logIn(store: fixture.store, identityID: "bob")

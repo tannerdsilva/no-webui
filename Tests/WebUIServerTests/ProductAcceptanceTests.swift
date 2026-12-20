@@ -32,7 +32,7 @@ struct ProductAcceptanceTests {
 	/// the whole claim, in one run: bytes on the wire, then bytes of the page.
 	@Test("a click over a real socket ships under 2 % of the page and reproduces the render")
 	func clickShipsAFragment() async throws {
-		let fixture = try await HostedFixture.make(portBase: 52_400)
+		let fixture = try await HostedFixture.make()
 		let task = try await fixture.start()
 
 		// 1. the page, as the browser receives it.
@@ -105,7 +105,7 @@ struct ProductAcceptanceTests {
 	/// page every time — this is the test that would have caught it.
 	@Test("a second click is still one fragment, because the session keeps its baseline")
 	func secondClickStillPatches() async throws {
-		let fixture = try await HostedFixture.make(portBase: 52_450)
+		let fixture = try await HostedFixture.make()
 		let task = try await fixture.start()
 		let served = try await fixture.page()
 		let pageBytes = served.body.utf8.count
@@ -138,7 +138,7 @@ struct ProductAcceptanceTests {
 	/// window the revocation exists to close.
 	@Test("logout closes the live socket")
 	func logoutEndsTheLiveSocket() async throws {
-		let fixture = try await HostedFixture.make(portBase: 52_500)
+		let fixture = try await HostedFixture.make()
 		let task = try await fixture.start()
 		let served = try await fixture.page()
 		let token = try await fixture.renderToken()

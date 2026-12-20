@@ -94,8 +94,8 @@ private struct StampedPrincipalResolver: PrincipalResolver {
 /// a hosted fixture whose resolver also answers the server's stamped refresh
 /// request, so `refresh(session:)` reaches a real re-render of the session's
 /// page instead of degrading to the anonymous redirect.
-private func stampedRefreshFixture(portBase: Int) async throws -> HostedFixture {
-	let port = try await hostFreePort(base: portBase)
+private func stampedRefreshFixture() async throws -> HostedFixture {
+	let port = try await hostFreePort()
 	let store = InMemoryAuthSessionStore()
 	let table = RouterTable()
 	let bus = SocketRevocationBus()
@@ -163,7 +163,7 @@ struct HostBroadcastDoorTests {
 
 	@Test("the primary init sets requireSessionAtUpgrade and gates /ws at accept time")
 	func primaryInitGatesUpgradeAtAcceptTime() async throws {
-		let fixture = try await HostedFixture.make(portBase: 61_000)
+		let fixture = try await HostedFixture.make()
 		#expect(WebUIServerConfig().requireSessionAtUpgrade == false)
 		#expect(fixture.service.config.requireSessionAtUpgrade, "the primary init turns the accept-time gate on")
 
@@ -192,7 +192,7 @@ struct HostBroadcastDoorTests {
 
 	@Test("broadcast(_ patches:) reaches every connected socket")
 	func broadcastReachesEveryConnectedSocket() async throws {
-		let fixture = try await HostedFixture.make(portBase: 61_200)
+		let fixture = try await HostedFixture.make()
 		let task = try await fixture.start()
 		do {
 			let served = try await fixture.page()
@@ -236,7 +236,7 @@ struct HostBroadcastDoorTests {
 
 	@Test("refresh(session:) re-renders and fans the diff to that session's socket only")
 	func refreshFansOutToItsSessionOnly() async throws {
-		let fixture = try await stampedRefreshFixture(portBase: 61_400)
+		let fixture = try await stampedRefreshFixture()
 		let task = try await fixture.start()
 		do {
 			let alicePage = try await fixture.page()

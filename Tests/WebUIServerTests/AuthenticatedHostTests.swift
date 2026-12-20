@@ -182,7 +182,7 @@ struct AuthenticatedHostTests {
 #if !os(Linux)
 	@Test("the primary init gates /ws at accept time: anonymous 403, cookie 101")
 	func primaryInitGatesUpgradeAtAcceptTime() async throws {
-		let fixture = try await HostedFixture.make(portBase: 61_600)
+		let fixture = try await HostedFixture.make()
 		#expect(fixture.service.config.requireSessionAtUpgrade, "the primary init sets requireSessionAtUpgrade")
 
 		let task = try await fixture.start()

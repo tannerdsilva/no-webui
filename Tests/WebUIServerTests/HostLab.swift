@@ -36,29 +36,35 @@ enum HostLabError: Error {
 
 // MARK: - ports
 
-/// the ports this test process has already handed out.
+/// the next port this test process will hand out.
 ///
-/// two suites run at the same time in one test process, and a probe alone
-/// cannot keep them apart: both ask "is anything listening?", both are told no
-/// in the window before either binds, and both servers then ask for the same
-/// port. the table is the reservation the probe cannot make — the check and
-/// the insert are one critical section — so a port handed out once is never
-/// handed out again, even when two callers pass the same `base:`.
+/// one process-wide monotonic counter, not a per-suite band: two suites run at
+/// the same time in one test process, and a probe alone cannot keep them apart
+/// — both ask "is anything listening?", both are told no in the window before
+/// either binds, and both servers then ask for the same port. the counter is
+/// the reservation the probe cannot make: taking the next candidate and
+/// advancing the counter are one critical section, so a port handed out once
+/// is never handed out again and no caller can re-introduce a duplicated range
+/// by passing a base.
 ///
-/// a reservation is kept rather than released when a test ends: `hostFreePort`
+/// a port is kept rather than released when a test ends: `hostFreePort`
 /// answers with a number and nothing tells this file when the listener using
-/// it has stopped, so there is no honest moment to release it. a band holds 24
-/// offsets and each `base:` is asked for once per suite, so the table never
-/// runs a band dry.
-private let hostReservedPorts = Mutex<Set<Int>>([])
+/// it has stopped, so there is no honest moment to release it.
+private let hostPortCounter = Mutex<Int>(52_000)
 
-/// claim `port` for this process, or answer false when it is already claimed.
+/// the highest port the allocator will hand out; below 65 535 and above any
+/// range the suite has historically used.
+private let hostPortCeiling = 64_000
+
+/// the next candidate port, or nil when the allocator has run to its ceiling.
 ///
-/// the lock is taken for the check-and-insert and released before any probe
+/// the lock is taken for the read-and-increment and released before any probe
 /// runs: a `Mutex` is never held across an `await`.
-private func hostReserve(port: Int) -> Bool {
-	hostReservedPorts.withLock { reserved in
-		reserved.insert(port).inserted
+private func hostClaimNextPort() -> Int? {
+	hostPortCounter.withLock { next in
+		guard next < hostPortCeiling else { return nil }
+		defer { next += 1 }
+		return next
 	}
 }
 
@@ -96,26 +102,30 @@ private func hostPortIsBindable(_ port: Int) -> Bool {
 	}
 }
 
-/// a port in this suite's band that this process has not handed out yet and
-/// nothing is listening on.
+/// a port this process has not handed out yet and nothing is listening on.
 ///
-/// the band is the suite's own (52 000+): the reservation is process-wide, and
-/// a second test target is a second process, so targets that both boot a server
-/// still probe disjoint ranges. inside one process the table above is what
-/// makes the choice atomic: two suites that pass the same `base:` are handed
-/// different ports, never the same one twice.
-func hostFreePort(base: Int = 52_000) async throws -> Int {
-	for offset in 0..<24 {
-		let port = base + offset * 7
-		// reserve first, probe second: a port this process claimed is gone for
-		// good, so a second caller can never see it as free while this one is
-		// still deciding whether to take it.
-		guard hostReserve(port: port) else { continue }
+/// candidates come from the monotonic counter above: every caller gets a fresh
+/// number, so there is no per-suite band and no `base:` to collide on. a
+/// candidate is still probed with a real bind (and a GET) — the probe notices
+/// a foreign listener the counter cannot know about.
+func hostFreePort() async throws -> Int {
+	var lastCandidate = 52_000
+	while let port = hostClaimNextPort() {
+		lastCandidate = port
 		guard hostPortIsBindable(port) else { continue }
 		if (try? await hostGet("/", port: port, cookie: nil)) == nil { return port }
 	}
-	Issue.record("no free port in the \(base) band")
-	throw HostLabError.notReady(port: base)
+	Issue.record("no free port left above \(lastCandidate)")
+	throw HostLabError.notReady(port: lastCandidate)
+}
+
+/// legacy spelling kept for the four helper files D-F2 owns and this slice
+/// may not edit. `base` is ignored: the port still comes from the monotonic
+/// allocator above, so a caller passing a duplicated base cannot get the same
+/// port twice. new call sites use `hostFreePort()`.
+func hostFreePort(base: Int) async throws -> Int {
+	_ = base
+	return try await hostFreePort()
 }
 
 /// wait until `port` answers anything at all (a 303 counts: it is listening).
@@ -164,11 +174,39 @@ final class HostNoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
 
 private let hostNoRedirects = HostNoRedirects()
 
-/// one GET, with the cookie header a browser would send.
+/// one cookie-free ephemeral configuration for every session this suite uses.
 ///
 /// `URLSession` owns cookie storage and may rewrite or drop a manually set
 /// `Cookie`, so the session is configured not to touch cookies at all: the
-/// header the server sees is the header this test set.
+/// header the server sees is the header this test set. the timeouts are
+/// generous — a localhost answer under parallel test load has been observed to
+/// stall past five seconds, and a five-second request timeout turned that
+/// stall into a spurious `NSURLErrorDomain -1001` failure.
+private func hostSessionConfiguration() -> URLSessionConfiguration {
+	let configuration = URLSessionConfiguration.ephemeral
+	configuration.httpShouldSetCookies = false
+	configuration.httpCookieStorage = nil
+	configuration.timeoutIntervalForRequest = 15
+	configuration.timeoutIntervalForResource = 30
+	return configuration
+}
+
+/// the one session every `hostGet` shares.
+///
+/// building a fresh `URLSession` and invalidating it on every call put session
+/// churn on the same localhost path the suite is measuring; one shared session
+/// keeps connection handling in one place for the life of the test process.
+private let hostHTTPSession: URLSession = URLSession(
+	configuration: hostSessionConfiguration(),
+	delegate: hostNoRedirects,
+	delegateQueue: nil
+)
+
+/// one GET, with the cookie header a browser would send.
+///
+/// the session is shared and never invalidated per call; the request timeout
+/// is ≥ 10 s so a loaded machine's localhost stall is not reported as a
+/// timeout.
 func hostGet(
 	_ path: String,
 	port: Int,
@@ -179,20 +217,11 @@ func hostGet(
 		throw HostLabError.wire("bad url for \(path)")
 	}
 	var request = URLRequest(url: url)
-	request.timeoutInterval = 5
-	let configuration = URLSessionConfiguration.ephemeral
-	configuration.httpShouldSetCookies = false
-	configuration.httpCookieStorage = nil
+	request.timeoutInterval = 15
 	if let cookie {
 		request.setValue("\(cookieName)=\(cookie)", forHTTPHeaderField: "Cookie")
 	}
-	let session = URLSession(
-		configuration: configuration,
-		delegate: hostNoRedirects,
-		delegateQueue: nil
-	)
-	defer { session.finishTasksAndInvalidate() }
-	let (data, response) = try await session.data(for: request)
+	let (data, response) = try await hostHTTPSession.data(for: request)
 	let http = response as? HTTPURLResponse
 	return (
 		body: String(decoding: data, as: UTF8.self),
@@ -234,6 +263,13 @@ func hostRun<T: Sendable>(
 // MARK: - websocket
 
 #if !os(Linux)
+/// the one session every `HostSocket` shares.
+///
+/// cookie-free ephemeral like the http session (request timeout 15, resource
+/// 30 — each test socket is short-lived). the shared session outlives every
+/// socket, so no socket creates or leaks a session of its own.
+private let hostWebSocketSession = URLSession(configuration: hostSessionConfiguration())
+
 /// a real websocket connection to a real listener, presenting a real cookie.
 ///
 /// the engine's own client is javascript; this is the same protocol spoken from
@@ -241,22 +277,16 @@ func hostRun<T: Sendable>(
 /// exactly what `webui-engine.js` sends (`{"type":"event",…,"token":…}`).
 final class HostSocket: Sendable {
 	private let task: URLSessionWebSocketTask
-	private let session: URLSession
 
 	init(port: Int, cookie: String, cookieName: String = "auth") throws {
 		guard let url = URL(string: "ws://127.0.0.1:\(port)/ws") else {
 			throw HostLabError.wire("bad ws url for port \(port)")
 		}
 		var request = URLRequest(url: url)
-		request.timeoutInterval = 5
+		request.timeoutInterval = 15
 		request.setValue("\(cookieName)=\(cookie)", forHTTPHeaderField: "Cookie")
-		let configuration = URLSessionConfiguration.ephemeral
-		configuration.httpShouldSetCookies = false
-		configuration.httpCookieStorage = nil
-		let session = URLSession(configuration: configuration)
-		self.session = session
-		self.task = session.webSocketTask(with: request)
-		task.resume()
+		self.task = hostWebSocketSession.webSocketTask(with: request)
+		self.task.resume()
 	}
 
 	/// send one text frame.
@@ -293,9 +323,10 @@ final class HostSocket: Sendable {
 		}
 	}
 
+	/// close this socket's task; the shared session outlives every socket, so
+	/// cancelling one socket never invalidates the others or leaks a session.
 	func cancel() {
 		task.cancel(with: .normalClosure, reason: nil)
-		session.finishTasksAndInvalidate()
 	}
 }
 #endif

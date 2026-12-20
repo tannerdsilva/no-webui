@@ -34,7 +34,7 @@ struct HostWebAppUnificationTests {
 
 	@Test("a hosted page load opens one render session, in the server's router")
 	func hostedLoadOpensOneRenderSession() async throws {
-		let fixture = try await HostedFixture.make(portBase: 52_600)
+		let fixture = try await HostedFixture.make()
 		let task = try await fixture.start()
 
 		let page = try await fixture.page()

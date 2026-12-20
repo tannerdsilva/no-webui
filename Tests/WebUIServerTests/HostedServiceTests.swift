@@ -20,7 +20,7 @@ struct HostedServiceTests {
 
 	@Test("an authenticated page serves through the service")
 	func authenticatedPageServes() async throws {
-		let fixture = try await HostedFixture.make(portBase: 52_000)
+		let fixture = try await HostedFixture.make()
 		let task = try await fixture.start()
 
 		let response = try await fixture.page()
@@ -37,7 +37,7 @@ struct HostedServiceTests {
 
 	@Test("an unauthenticated request gets the catalog's 303")
 	func anonymousRequestGetsRedirect() async throws {
-		let fixture = try await HostedFixture.make(portBase: 52_050)
+		let fixture = try await HostedFixture.make()
 		let task = try await fixture.start()
 
 		let anonymous = try await hostGet("/", port: fixture.port, cookie: nil)
@@ -52,7 +52,7 @@ struct HostedServiceTests {
 
 	@Test("the service starts and stops inside a ServiceGroup")
 	func serviceRunsInAGroup() async throws {
-		let fixture = try await HostedFixture.make(portBase: 52_100)
+		let fixture = try await HostedFixture.make()
 		let service = fixture.service
 		let port = fixture.port
 		let cookie = fixture.cookie
@@ -83,7 +83,7 @@ struct HostedServiceTests {
 
 	@Test("a cancelled run stops the listener and leaves no session behind")
 	func cancellationStopsTheService() async throws {
-		let fixture = try await HostedFixture.make(portBase: 52_150)
+		let fixture = try await HostedFixture.make()
 		let task = try await fixture.start()
 		let page = try await fixture.page()
 		#expect(page.status == 200)
