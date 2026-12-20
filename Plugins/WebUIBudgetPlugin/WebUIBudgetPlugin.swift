@@ -612,8 +612,17 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // Swift facades still exist and answer 0, exactly as an uninstalled
         // door does. measured 144,939 raw; the ceiling is the smallest hundred
         // strictly above it. the aggregate row below is the binding ceiling.
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 145_000, gz: 31_600, br: 27_100),
-        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 113_700, gz: 25_400, br: 21_900),
+        // WA-05 (W3-C2-SERVE): the flat `webui-engine.js` is deleted; the row now
+        // reads the served frozen kernel `webui-kernel.js` (WA-04's minified
+        // input). the ceiling numbers are kept deliberately unchanged — WA-21
+        // folds the engineExt row and re-pins the aggregate against the measured
+        // kernel + client modules. reported for WA-21.
+        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 145_000, gz: 31_600, br: 27_100),
+        // WA-05: the retired flat `webui-engine-ext.js` row is renamed to the
+        // anchor fallback row (its replacement) with the OLD numbers kept as a
+        // loose stopgap — the 127 B placeholder passes trivially. WA-21 owns the
+        // fold: drop this row and re-pin the aggregate + per-module ceilings.
+        Ceiling(surface: "anchorFallback", label: "webui-anchor-fallback.js", raw: 113_700, gz: 25_400, br: 21_900),
         // re-pinned 2026-12-10 (debt sweep B): the sheet gained 40 rules for the
         // 33 selectors the Swift components emit and no rule declared
         // (`stepper--xl`, `progress--{neutral,secondary,xl}`, `ring--{neutral,
@@ -732,7 +741,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
     private static let jsAggregateRaw = 363_700
     private static let jsAggregateBrotli = 73_300
     private static let jsAggregateSurfaces: Set<String> = [
-        "engine", "engineExt", "shell", "worker", "surface", "link", "devHUD",
+        "kernel", "anchorFallback", "shell", "worker", "surface", "link", "devHUD",
     ]
 
     /// per-client-module ceilings (C2 G7): the eleven generated client
@@ -1266,8 +1275,8 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // a page that grew a component shows up as its own row and its own
         // breach — never as a bump in a family average.
         var shardRows: [(String, String, Int, String, String, Int, String)] = []
-        let engineRaw = manifest?.surfaces["engine"]?["raw"] ?? 0
-        let engineExtRaw = manifest?.surfaces["engineExt"]?["raw"] ?? 0
+        let engineRaw = manifest?.surfaces["kernel"]?["raw"] ?? 0
+        let engineExtRaw = manifest?.surfaces["anchorFallback"]?["raw"] ?? 0
         for shard in manifest?.shards ?? [] {
             let ceiling = Self.shardCeiling(for: shard.name)
             var verdicts: [String] = []

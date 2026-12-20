@@ -82,8 +82,8 @@ struct ProseGuardTests {
 	@Test("every payload a client can receive is prose-free")
 	func shippedPayloadsAreProseFree() {
 		let payloads: [(String, String, ProseGuard.Language)] = [
-			("WebUIAssets.engine", WebUIAssets.engine, .javaScript),
-			("WebUIAssets.engineExt", WebUIAssets.engineExt, .javaScript),
+			("WebUIAssets.kernel", WebUIAssets.kernel, .javaScript),
+			("WebUIAssets.anchorFallback", WebUIAssets.anchorFallback, .javaScript),
 			("WebUIAssets.surface", WebUIAssets.surface, .javaScript),
 			("WebUIAssets.link", WebUIAssets.link, .javaScript),
 			("WebUIAssets.worker", WebUIAssets.worker, .javaScript),

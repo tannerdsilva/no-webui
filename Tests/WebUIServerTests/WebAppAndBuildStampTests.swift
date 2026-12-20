@@ -293,8 +293,8 @@ struct BuildStampHandshakeTests {
 	/// produced during a reconnect is not dropped by the reload that follows.
 	@Test("the engine drains the outbox before it reloads")
 	func engineDrainsBeforeReloading() throws {
-		let engine = WebUIAssets.engine
-		guard let upgrade = engine.range(of: "msg.type === 'upgrade'") else {
+		let engine = WebUIAssets.kernel
+		guard let upgrade = engine.range(of: "msg.type==='upgrade'") else {
 			Issue.record("the engine has no upgrade handler")
 			return
 		}
@@ -304,7 +304,7 @@ struct BuildStampHandshakeTests {
 		}
 		let handler = engine[upgrade.lowerBound..<reload.upperBound]
 		let flush = try #require(handler.range(of: "flush(messageQueue)"))
-		let flushBinary = try #require(handler.range(of: "flush(binaryQueue, 1)"))
+		let flushBinary = try #require(handler.range(of: "flush(binaryQueue,1)"))
 		#expect(flush.upperBound < flushBinary.lowerBound, "the text queue drains before the binary queue")
 		#expect(flushBinary.upperBound < handler.range(of: "location.reload()")!.lowerBound)
 	}
@@ -313,14 +313,14 @@ struct BuildStampHandshakeTests {
 	/// a page with no stamp — the engine's own bytes say so.
 	@Test("the engine sends the stamp in the connection hello")
 	func engineSendsTheHello() throws {
-		let engine = WebUIAssets.engine
-		let open = try #require(engine.range(of: "ws.onopen = function ()"))
+		let engine = WebUIAssets.kernel
+		let open = try #require(engine.range(of: "ws.onopen=function()"))
 		let ping = try #require(engine.range(of: "startPing();", range: open.upperBound..<engine.endIndex))
-		let hello = try #require(engine.range(of: "type: 'hello', buildStamp: config.buildStamp"))
+		let hello = try #require(engine.range(of: "type:'hello',buildStamp:config.buildStamp"))
 		#expect(open.upperBound < hello.lowerBound, "the hello is sent from the socket's open handler")
 		#expect(hello.upperBound < ping.lowerBound, "and before the ping timer is armed")
 		let line = engine[engine.lineRange(for: hello).lowerBound..<engine.lineRange(for: hello).upperBound]
-		#expect(line.contains("if (config.buildStamp)"), "the frame is gated on the stamp: a page without one sends no hello")
+		#expect(line.contains("if(config.buildStamp)"), "the frame is gated on the stamp: a page without one sends no hello")
 	}
 
 	private static func source(_ path: String) throws -> String {

@@ -403,15 +403,15 @@ struct DevWatchAndReleaseGateTests {
 		#expect(!hud.contains("//"))
 	}
 
-	@Test("the engine re-emits an unknown message type on document under its own type, comment-free")
+	@Test("the kernel re-emits an unknown message type on document under its own type, comment-free")
 	func engineForwardsUnknown() throws {
-		// the assembled core (the nine `engine/core/*.js` partials) is the
-		// served engine; the flat legacy file is not read here.
-		let engine = WebUIAssets.engine
+		// the minified single kernel input is the served engine; the flat
+		// legacy file is not read here.
+		let engine = WebUIAssets.kernel
 		// the default arm of the dispatcher is what carries `dev-reload`: the
 		// frame's `type` becomes the DOM event name, on the engine's existing
 		// document channel — no second socket, and no per-type engine case.
-		#expect(engine.contains("dispatchEvent(msg.type, msg)"))
+		#expect(engine.contains("dispatchEvent(msg.type,msg)"))
 		#expect(engine.contains("default:"))
 		#expect(engine.utf8.count <= DevxPins.engine)
 		#expect(!engine.contains("/*"))
@@ -419,13 +419,11 @@ struct DevWatchAndReleaseGateTests {
 
 	@Test("the seven JS surfaces stay inside the aggregate the charter pins")
 	func aggregateStaysInsideItsRatchet() throws {
-		// the seven surfaces are the assembled core engine (the nine core
-		// partials joined, `WebUIAssets.engine`) plus the legacy extension asset
-		// (deleted with the flat files in W3-C2-SERVE), shell, worker, surface,
-		// link and dev-hud. the client modules are pinned per row in the budget
-		// plugin and join the aggregate in W3.
+		// the seven surfaces are the minified kernel input, the anchor fallback,
+		// shell, worker, surface, link and dev-hud. the client modules are pinned
+		// per row in the budget plugin and join the aggregate in W3.
 		let surfaces = [
-			WebUIAssets.engine, WebUIAssets.engineExt, WebUIAssets.shell, WebUIAssets.worker,
+			WebUIAssets.kernel, WebUIAssets.anchorFallback, WebUIAssets.shell, WebUIAssets.worker,
 			WebUIAssets.surface, WebUIAssets.link, WebUIAssets.devHUD,
 		]
 		let total = surfaces.reduce(0) { $0 + $1.utf8.count }
@@ -474,7 +472,7 @@ struct DevWatchAndReleaseGateTests {
 enum DevxPins {
 	/// the HUD's ceiling (`WebUIBudgetPlugin`'s `devHUD` row).
 	static let devHUD = 11_500
-	/// the engine's ceiling (`WebUIBudgetPlugin`'s `engine` row).
+	/// the kernel's ceiling (`WebUIBudgetPlugin`'s `kernel` row, once re-pinned).
 	static let engine = 145_000
 	/// the Hard JS Boundary's aggregate ratchet.
 	static let jsAggregate = 363_700

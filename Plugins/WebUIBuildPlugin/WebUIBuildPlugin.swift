@@ -57,33 +57,34 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		}
 
 		let cssFile = assetsDir.appendingPathComponent("design-system.css")
-		let engineCoreDir = assetsDir.appendingPathComponent("engine/core")
+		let kernelFile = assetsDir.appendingPathComponent("webui-kernel.js")
+		let anchorFallbackFile = assetsDir.appendingPathComponent("webui-anchor-fallback.js")
 		let engineFeaturesDir = assetsDir.appendingPathComponent("engine/features")
 		let featuresFile = assetsDir.appendingPathComponent("client-features.txt")
 		let shellFile = assetsDir.appendingPathComponent("webui-shell.js")
-		let extFile = assetsDir.appendingPathComponent("webui-engine-ext.js")
 		let surfaceFile = assetsDir.appendingPathComponent("webui-abi-surface.js")
 		let cssExists = FileManager.default.fileExists(atPath: cssFile.path)
 		let shellExists = FileManager.default.fileExists(atPath: shellFile.path)
-		let extExists = FileManager.default.fileExists(atPath: extFile.path)
 
 		guard cssExists else {
 			throw BuildError("no css file found in designer/assets/ at \(assetsDir.path) — required to embed the shipped sheet")
 		}
-		guard FileManager.default.fileExists(atPath: engineCoreDir.path) else {
-			throw BuildError("designer/assets/engine/core not found at \(assetsDir.path) — the engine core inputs are required")
+		// the single kernel input (WA-04): the core blocks are assembled into
+		// one file; the pipeline reads only this file, never the flat legacy
+		// names or the partial directory.
+		guard FileManager.default.fileExists(atPath: kernelFile.path) else {
+			throw BuildError("designer/assets/webui-kernel.js not found at \(assetsDir.path) — the kernel input is required")
+		}
+		// the anchor fallback is the capability-miss driver: a page on a browser
+		// without css anchor support lazy-loads it, so the asset must ship.
+		guard FileManager.default.fileExists(atPath: anchorFallbackFile.path) else {
+			throw BuildError("designer/assets/webui-anchor-fallback.js not found at \(assetsDir.path) — the anchor fallback asset is required")
 		}
 		guard FileManager.default.fileExists(atPath: engineFeaturesDir.path) else {
 			throw BuildError("designer/assets/engine/features not found at \(assetsDir.path) — the client feature module inputs are required")
 		}
 		guard FileManager.default.fileExists(atPath: featuresFile.path) else {
 			throw BuildError("designer/assets/client-features.txt not found at \(assetsDir.path) — the client feature scope file is required")
-		}
-		// the extension is load-bearing: the engine fetches it at boot for the
-		// interaction consequences. an absent file would ship a page that logs a
-		// degrade warning forever, so it fails the build instead.
-		guard extExists else {
-			throw BuildError("designer/assets/webui-engine-ext.js not found at \(assetsDir.path) — the engine's extension asset is required")
 		}
 		// the domain-agnostic surface shim is the one graphics/input asset now
 		// (N3c deleted `webui-abi-gfx.js` and `webui-abi-editor.js`). it is
@@ -149,12 +150,10 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 			args += ["--css-input", cssFile.path]
 			inputs.append(cssFile)
 		}
-		let coreFiles = try FileManager.default.contentsOfDirectory(atPath: engineCoreDir.path)
-			.filter { $0.hasSuffix(".js") }
-			.sorted()
-			.map { engineCoreDir.appendingPathComponent($0) }
-		args += ["--engine-core-dir", engineCoreDir.path]
-		inputs.append(contentsOf: coreFiles)
+		args += ["--engine-input", kernelFile.path]
+		inputs.append(kernelFile)
+		args += ["--anchor-fallback-input", anchorFallbackFile.path]
+		inputs.append(anchorFallbackFile)
 		let featureFiles = try FileManager.default.contentsOfDirectory(atPath: engineFeaturesDir.path)
 			.filter { $0.hasSuffix(".js") }
 			.sorted()
@@ -166,10 +165,6 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		if shellExists {
 			args += ["--shell-input", shellFile.path]
 			inputs.append(shellFile)
-		}
-		if extExists {
-			args += ["--ext-input", extFile.path]
-			inputs.append(extFile)
 		}
 		args += ["--surface-input", surfaceFile.path]
 		inputs.append(surfaceFile)

@@ -195,30 +195,47 @@ extension AssetTable {
 		}
 
 		routes.append(contentsOf: [
+			// the canonical frozen kernel (WA-05): one buffer, the single engine
+			// asset a page loads. the old flat `webui-engine.js` was deleted —
+			// the `/ui/webui-engine.js` row below is a zero-duplication alias.
+			.embedded(
+				.exact("/ui/webui-kernel.js"),
+				CachedAssets.kernel,
+				contentType: javascriptType,
+				cacheControl: short,
+				gzip: CachedAssets.kernelGzip,
+				brotli: CachedAssets.kernelBrotli,
+				etag: CachedAssets.kernelTag,
+				etagGzip: CachedAssets.kernelGzipTag,
+				etagBrotli: CachedAssets.kernelBrotliTag
+			),
+			// the compatibility alias (`ClientBoot.defaultEngineScriptURL`): same
+			// cached buffer, same validators — never a second copy, never a
+			// second budget row.
 			.embedded(
 				.exact("/ui/webui-engine.js"),
-				CachedAssets.engine,
+				CachedAssets.kernel,
 				contentType: javascriptType,
 				cacheControl: short,
-				gzip: CachedAssets.engineGzip,
-				brotli: CachedAssets.engineBrotli,
-				etag: CachedAssets.engineTag,
-				etagGzip: CachedAssets.engineGzipTag,
-				etagBrotli: CachedAssets.engineBrotliTag
+				gzip: CachedAssets.kernelGzip,
+				brotli: CachedAssets.kernelBrotli,
+				etag: CachedAssets.kernelTag,
+				etagGzip: CachedAssets.kernelGzipTag,
+				etagBrotli: CachedAssets.kernelBrotliTag
 			),
-			// the engine's second asset: same cache policy as the engine, because
-			// the two are versioned together — a page that pairs them wrongly has
-			// no dispatch table. the engine fetches it once at boot.
+			// the capability-miss anchor fallback: lazy-loaded only when the
+			// browser lacks css anchor support. same cache policy as the kernel,
+			// because the two are versioned together.
 			.embedded(
-				.exact("/ui/webui-engine-ext.js"),
-				CachedAssets.engineExt,
+				.exact("/ui/webui-anchor-fallback.js"),
+				CachedAssets.anchorFallback,
 				contentType: javascriptType,
 				cacheControl: short,
-				gzip: CachedAssets.engineExtGzip,
-				brotli: CachedAssets.engineExtBrotli,
-				etag: CachedAssets.engineExtTag,
-				etagGzip: CachedAssets.engineExtGzipTag,
-				etagBrotli: CachedAssets.engineExtBrotliTag
+				gzip: CachedAssets.anchorFallbackGzip,
+				brotli: CachedAssets.anchorFallbackBrotli,
+				etag: CachedAssets.anchorFallbackTag,
+				etagGzip: CachedAssets.anchorFallbackGzipTag,
+				etagBrotli: CachedAssets.anchorFallbackBrotliTag
 			),
 			// the domain-agnostic surface shim: the graphics executor and the
 			// generic input bridge. the engine routes `webui_gfx`/`webui_input`

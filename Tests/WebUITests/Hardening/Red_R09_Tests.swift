@@ -45,7 +45,7 @@ struct HardeningRedR09Tests {
 			}
 		}
 		if found.isEmpty {
-			let flat = root.appendingPathComponent("webui-engine.js")
+			let flat = root.appendingPathComponent("webui-kernel.js")
 			if let text = try? String(contentsOf: flat, encoding: .utf8) {
 				found.append((flat.path, text))
 			}

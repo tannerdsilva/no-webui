@@ -29,8 +29,9 @@ import WebUIWire
 // measurements at this base (recorded in the slice reply): 12 scope rows, 131
 // unique tokens, 47 `AttributeRepresentable` conformers (46 C2 §2.4 rows plus
 // `DropPassthroughAttribute`, C1 §8 item 4), 11 feature modules, 9 core
-// partials, 18 scope tokens whose only declarations still live in the legacy
-// flat engine bytes (`designer/assets/webui-engine*.js`, deleted in W3).
+// partials, 18 scope tokens whose only carrier was the legacy flat engine
+// (`designer/assets/webui-engine*.js`, deleted by WA-05 / W3-C2-SERVE and
+// asserted retired from every active source).
 
 @Suite("ClientFeatureCensus")
 struct ClientFeatureCensusTests {
@@ -128,8 +129,9 @@ struct ClientFeatureCensusTests {
 	}
 
 	/// the scope tokens that no module in the modular tree declares: they are
-	/// the virtual-list pool and the media open/save probe, still carried by the
-	/// legacy flat engine bytes until W3-C2-SERVE deletes those files.
+	/// the virtual-list pool and the media open/save probe, carried only by the
+	/// legacy flat engine bytes until W3-C2-SERVE (WA-05) deleted those files.
+	/// they stay retired — the census asserts no active JS spells one again.
 	static let legacyOnlyTokens: Set<String> = [
 		"data-open-into", "data-open-state", "data-save-from", "data-save-name",
 		"data-save-state", "data-virtual-count", "data-virtual-format",
@@ -348,7 +350,8 @@ struct ClientFeatureCensusTests {
 
 		// every scope token is claimed by the modular tree — a feature module's
 		// attrs or binder, a core binder or read, or a typed conformer — except
-		// the legacy-only rows that still live in the flat engine bytes.
+		// the retired rows whose only carrier (the flat engine) was deleted by
+		// W3-C2-SERVE.
 		var claimed = Set<String>()
 		for module in modules {
 			claimed.formUnion(module.attrs)
@@ -363,10 +366,20 @@ struct ClientFeatureCensusTests {
 			missing: \(Self.legacyOnlyTokens.subtracting(unclaimed).sorted().joined(separator: ", ")); \
 			extra: \(unclaimed.subtracting(Self.legacyOnlyTokens).sorted().joined(separator: ", "))
 			""")
-		let legacy = try Self.read("designer/assets/webui-engine.js") + "\n" + Self.read("designer/assets/webui-engine-ext.js")
-		let legacyTokens = Self.dataTokens(in: legacy)
+		// the legacy flat engine that carried those 18 tokens was deleted by
+		// W3-C2-SERVE (WA-05): the tokens are retired with it, so no active
+		// source may spell one again without a scope claim. read every active
+		// client js (the top-level assets + the modular tree) and require zero.
+		var activeJS = ""
+		let assetsDir = Self.packageRoot.appendingPathComponent("designer/assets")
+		if let enumerator = FileManager.default.enumerator(at: assetsDir, includingPropertiesForKeys: nil) {
+			for case let url as URL in enumerator where url.pathExtension == "js" {
+				activeJS += "\n" + ((try? String(contentsOf: url, encoding: .utf8)) ?? "")
+			}
+		}
+		let activeTokens = Self.dataTokens(in: activeJS)
 		for token in unclaimed {
-			#expect(legacyTokens.contains(token), "\(token) is claimed by neither the modular tree nor the legacy flat engine")
+			#expect(!activeTokens.contains(token), "\(token) was retired with the flat engine (W3-C2-SERVE) and must not re-enter active JS")
 		}
 
 		// the core engine reads one forms-owned token; it is the single exception.

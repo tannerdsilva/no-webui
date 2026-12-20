@@ -431,19 +431,19 @@ struct FrameBudgetTests {
 	@Test("the embedded engine refuses an over-budget frame before it is sent")
 	func embeddedEngineRefusesLocally() async throws {
 		// the built bytes, not the source file: what ships is what is pinned.
-		let engine = WebUIAssets.engine
-		#expect(engine.contains("maxFrameBytes: null"))
+		let engine = WebUIAssets.kernel
+		#expect(engine.contains("maxFrameBytes:null"))
 		#expect(engine.contains("function fitsBudget(frame)"))
 		#expect(engine.contains("webui:frame-too-large"))
 		// a page that never received the budget keeps sending: the guard is off
 		// when the config carries nothing.
-		#expect(engine.contains("if (!config.maxFrameBytes || config.maxFrameBytes <= 0) return true;"))
+		#expect(engine.contains("if(!config.maxFrameBytes||config.maxFrameBytes<=0)return true;"))
 
-		guard let guardAt = engine.range(of: "if (!fitsBudget(frame)) return;") else {
+		guard let guardAt = engine.range(of: "if(!fitsBudget(frame))return;") else {
 			Issue.record("the engine has no pre-send budget guard")
 			return
 		}
-		guard let sendAt = engine.range(of: "if (transmit(frame)) return;") else {
+		guard let sendAt = engine.range(of: "if(transmit(frame))return;") else {
 			Issue.record("the guarded send writes something other than the checked frame")
 			return
 		}

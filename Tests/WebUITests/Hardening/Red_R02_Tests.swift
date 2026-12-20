@@ -18,7 +18,7 @@ struct HardeningRedR02Tests {
 	private static func readEngine() -> String? {
 		let candidates = [
 			"designer/assets/engine/core/30-event-delegator.js",
-			"designer/assets/webui-engine.js",
+			"designer/assets/webui-kernel.js",
 		]
 		for relative in candidates {
 			let url = packageRoot.appendingPathComponent(relative)

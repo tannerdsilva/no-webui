@@ -124,37 +124,30 @@ struct WebUIGatePlugin: CommandPlugin {
 		}
 
 
-		// the served engine bytes are the asset tool's sorted, newline-joined
-		// assembly of `designer/assets/engine/core/*.js` (W1-I15); the flat
-		// `webui-engine.js` is the frozen legacy baseline the feature census
-		// still compares against until W3-C2-SERVE deletes it, so it can no
-		// longer be the reference for what the server ships.
-		let coreDir = context.package.directoryURL
-			.appendingPathComponent("designer/assets/engine/core")
-		let coreNames = ((try? FileManager.default.contentsOfDirectory(atPath: coreDir.path)) ?? [])
-			.filter { $0.hasSuffix(".js") }
-			.sorted()
-		let coreParts = coreNames.compactMap {
-			try? String(contentsOf: coreDir.appendingPathComponent($0), encoding: .utf8)
-		}
-		let engineSource = coreParts.count == coreNames.count && !coreNames.isEmpty
-			? Data(coreParts.joined(separator: "\n").utf8)
-			: nil
-		let extSource = context.package.directoryURL
-			.appendingPathComponent("designer/assets/webui-engine-ext.js")
-		if let servedEngine = await GET(session, "\(base)/ui/webui-engine.js"),
-		   let sourceEngine = engineSource,
-		   servedEngine == sourceEngine,
-		   let engineText = String(data: servedEngine, encoding: .utf8),
-		   !engineText.contains("/*"),
-		   let servedExt = await GET(session, "\(base)/ui/webui-engine-ext.js"),
-		   let sourceExt = try? Data(contentsOf: extSource),
-		   servedExt == sourceExt,
-		   let extText = String(data: servedExt, encoding: .utf8),
-		   !extText.contains("/*") {
-			ok("engine + extension served bytes == source, comment-free (\(sourceEngine.count) + \(sourceExt.count) bytes)")
+		// the served kernel bytes are the build's frozen kernel (WA-04/WA-05):
+		// the asset tool minifies `designer/assets/webui-kernel.js` before
+		// embedding, so the raw core sources are no longer the reference for
+		// what the server ships. compare the served bytes at both the
+		// compatibility `/ui/webui-engine.js` alias and the canonical
+		// `/ui/webui-kernel.js` row to the build product's `WebUIAssets.kernel`
+		// literal (one buffer, one budget row), and confirm the retired flat
+		// `/ui/webui-engine-ext.js` route no longer answers.
+		let kernelServed = await GET(session, "\(base)/ui/webui-kernel.js")
+		let engineServed = await GET(session, "\(base)/ui/webui-engine.js")
+		let kernelSource = generatedKernelBytes(packageDir: context.package.directoryURL)
+		let extReply = await GETWithHeaders(session, "\(base)/ui/webui-engine-ext.js")
+		let extRetired = extReply?.2 == 404
+		if let servedEngine = engineServed,
+		   let servedKernel = kernelServed,
+		   let sourceKernel = kernelSource,
+		   servedEngine == sourceKernel,
+		   servedKernel == sourceKernel,
+		   let kernelText = String(data: servedKernel, encoding: .utf8),
+		   !kernelText.contains("/*"),
+		   extRetired {
+			ok("kernel served bytes == WebUIAssets.kernel at /ui/webui-kernel.js and the /ui/webui-engine.js alias (comment-free, \(sourceKernel.count) bytes); /ui/webui-engine-ext.js is 404")
 		} else {
-			bad("engine or extension served bytes DIFFER from source, or carry comments")
+			bad("kernel or alias served bytes DIFFER from WebUIAssets.kernel, carry comments, or the retired /ui/webui-engine-ext.js route still answers")
 		}
 
 		// the embed plugin's dogfood, end to end: /ui/probe.css is served from the generated
@@ -612,6 +605,37 @@ struct WebUIGatePlugin: CommandPlugin {
 		return value.dropFirst(2).allSatisfy { character in
 			character.isASCII && (character.isNumber || (character.isLetter && character.isLowercase))
 		}
+	}
+
+	/// the minified kernel bytes the server serves, read back from the build
+	/// product itself: the generated `WebUIAssets.kernel` string literal in
+	/// `Assets+Generated.swift`. the asset tool minifies
+	/// `designer/assets/webui-kernel.js` before embedding (WA-04), so the raw
+	/// source is not the reference for the served bytes.
+	private func generatedKernelBytes(packageDir: URL) -> Data? {
+		let outputs = packageDir.appendingPathComponent(".build/plugins/outputs")
+		guard let packages = try? FileManager.default.contentsOfDirectory(
+			at: outputs, includingPropertiesForKeys: nil
+		) else { return nil }
+		for package in packages {
+			let file = package
+				.appendingPathComponent("WebUI/destination/WebUIBuildPlugin/Assets+Generated.swift")
+			guard
+				let source = try? String(contentsOf: file, encoding: .utf8),
+				let marker = source.range(of: "public static let kernel: String = \"\"\"\n")
+			else { continue }
+			let remainder = source[marker.upperBound...]
+			guard let close = remainder.range(of: "\n    \"\"\"") else { continue }
+			// the generator indents every emitted line by four spaces, and
+			// escapes a backslash as two (emitString); undo both.
+			let lines = String(remainder[..<close.lowerBound]).components(separatedBy: "\n")
+			let decoded = lines
+				.map { $0.hasPrefix("    ") ? String($0.dropFirst(4)) : $0 }
+				.joined(separator: "\n")
+				.replacingOccurrences(of: "\\\\", with: "\\")
+			return Data(decoded.utf8)
+		}
+		return nil
 	}
 
 	/// the `bodyBase64` payload of the generated embed file, decoded — the bytes the server

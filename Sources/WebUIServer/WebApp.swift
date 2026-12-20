@@ -598,10 +598,14 @@ public enum BuildStamp {
 	///
 	/// the asset list is fixed and ordered — the order is part of the derivation,
 	/// which is what makes the digest stable across processes of one build.
+	///
+	/// WA-05: the retired flat extension asset is gone; the frozen kernel and
+	/// the anchor fallback are the minified bytes the server serves, and the
+	/// remaining drivers are hashed as their embedded (minified) strings.
 	public static func mint() -> String {
 		let assets = [
-			WebUIAssets.engine,
-			WebUIAssets.engineExt,
+			WebUIAssets.kernel,
+			WebUIAssets.anchorFallback,
 			WebUIAssets.shell,
 			WebUIAssets.surface,
 			WebUIAssets.link,

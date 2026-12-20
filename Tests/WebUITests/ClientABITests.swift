@@ -316,8 +316,8 @@ struct ClientABITests {
 	@Test("the JS asset count stays inside its declared allowlist")
 	func jsAssetCountStaysInsideItsAllowlist() throws {
 		let allowlist: [String: String] = [
-			"webui-engine.js": "the client runtime — DOM morph + /ws",
-			"webui-engine-ext.js": "the frozen SSR behavior extension",
+			"webui-kernel.js": "the frozen client kernel — DOM morph + /ws",
+			"webui-anchor-fallback.js": "the capability-miss css anchor fallback",
 			"webui-shell.js": "the service worker (offline precache)",
 			"webui-worker.js": "the one lazy compute/OPFS worker",
 			"webui-dev-hud.js": "the dev-only HUD (never fetched in production)",
@@ -339,27 +339,52 @@ struct ClientABITests {
 			files.count == 7,
 			"designer/assets holds \(files.count) JS files; the Hard JS Boundary is exactly 7"
 		)
-		// the two files N3c retired are gone, not merely unreferenced.
-		for retired in ["webui-abi-gfx.js", "webui-abi-editor.js"] {
-			#expect(!files.contains(retired), "\(retired) was deleted by N3c and must not return")
+		// the two files N3c retired are gone, not merely unreferenced; the two
+		// flat files WA-05 retired (W3-C2-SERVE) are gone the same way.
+		for retired in ["webui-abi-gfx.js", "webui-abi-editor.js", "webui-engine.js", "webui-engine-ext.js"] {
+			#expect(!files.contains(retired), "\(retired) was deleted and must not return")
 		}
+	}
+
+	/// W3-C2-SERVE source-scan guard (WA-05): the dead flat `webui-engine.js` was
+	/// the only JS that carried the `.tree--interactive [role=treeitem]` click
+	/// hack. no active client JS — the kernel, the shards, or the modular tree
+	/// they are assembled from — may re-introduce it; the interactive tree is
+	/// server-rendered markup (and the CSS hook in `design-system.css`), not a
+	/// JS selector hack.
+	@Test("no active client JS carries the retired treeitem selector hack")
+	func activeJSCarriesNoTreeitemSelector() throws {
+		let assets = Self.packageRoot.appendingPathComponent("designer/assets")
+		var offenders: [String] = []
+		if let enumerator = FileManager.default.enumerator(at: assets, includingPropertiesForKeys: nil) {
+			for case let url as URL in enumerator where url.pathExtension == "js" {
+				guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+				guard text.contains(".tree--interactive")
+					|| text.contains("role=treeitem")
+					|| text.contains("role=\"treeitem\"")
+				else { continue }
+				offenders.append(url.lastPathComponent)
+			}
+		}
+		#expect(
+			offenders.isEmpty,
+			"active JS re-introduced the retired treeitem selector hack: \(offenders.sorted())"
+		)
 	}
 
 	/// Charter rule 2: zero app nouns. the seven files bridge browser APIs and
 	/// nothing else — no `canva`, `sheet`, `editor`, `signature`, `shape`,
 	/// `card`, `pose` or per-app selector in an identifier or a selector.
 	///
-	/// two legitimate exceptions survive, and each is named here so a new one
-	/// cannot enter silently:
+	/// two legitimate exceptions used to survive; none does now, and the slot
+	/// stays named here so a new one cannot enter silently:
 	///
-	///   * `doc` in `webui-engine-ext.js` is the sandboxed-frame protocol's
-	///     `data.doc` field — a wire name the server writes, so it must survive.
+	///   * (none at present — the `doc` exception retired with the flat
+	///     `webui-engine-ext.js`'s sandboxed-frame protocol at WA-05)
 	@Test("the JS assets carry no app nouns")
 	func jsAssetsCarryNoAppNouns() throws {
 		let nouns = ["canva", "sheet", "doc", "editor", "signature", "shape", "card", "pose", "cell"]
-		let allowed: [String: Set<String>] = [
-			"webui-engine-ext.js": ["doc"],
-		]
+		let allowed: [String: Set<String>] = [:]
 		var violations: [String] = []
 		for file in try Self.jsFiles() {
 			let text = try Self.source("designer/assets/\(file)")
@@ -695,45 +720,138 @@ struct ClientABITests {
 		return names
 	}
 
-	/// every `module.name` the engine's `islandHostImports` table serves.
+	/// one `name: value` member of a JS object literal, with the span its value
+	/// occupies in the character array.
+	private struct TableEntry {
+		let name: String
+		let valueStart: Int
+		let valueEnd: Int
+	}
+
+	/// every immediate `key:value` member of the object literal whose `{` is at
+	/// `open` and whose matching `}` is at `close` (exclusive of `close`).
 	///
-	/// the table *is* the declaration now (N3c deleted the parallel
-	/// `islandHostImportNames` array — a second list can only drift from the
-	/// functions that answer): `webui_x: {` opens a bucket and each
-	/// `name: function` / `name: abiDoor(` line is one import.
-	private static func declaredHostImports(in source: String) -> [String] {
-		guard let start = source.range(of: "function islandHostImports(") else { return [] }
-		var names: [String] = []
-		var module: String?
-		for line in source[start.upperBound...].split(separator: "\n", omittingEmptySubsequences: false) {
-			let text = String(line)
-			if text == "  }" { break }
-			if text.hasPrefix("      ") && !text.hasPrefix("       ") {
-				guard let colon = text.firstIndex(of: ":") else { continue }
-				let head = String(text[text.index(text.startIndex, offsetBy: 6)..<colon])
-				if head.hasPrefix("webui_") { module = head }
+	/// WA-04 minifies the client fragment, so the table is one line and the old
+	/// indentation-based reader found nothing. brace depth carries the structure
+	/// instead: a value is skipped over (nested braces/parens/brackets and
+	/// quoted strings included) up to the next top-level comma.
+	private static func tableEntries(in chars: [Character], open: Int, close: Int) -> [TableEntry] {
+		var result: [TableEntry] = []
+		var index = open + 1
+		while index < close {
+			while index < close, chars[index] == "," || chars[index].isWhitespace { index += 1 }
+			guard index < close else { break }
+			var keyEnd = index
+			while keyEnd < close, isIdentifierChar(chars[keyEnd]) { keyEnd += 1 }
+			guard keyEnd > index, keyEnd < close, chars[keyEnd] == ":" else {
+				guard let next = valueEnd(in: chars, from: index, limit: close) else { break }
+				index = max(next, index + 1)
 				continue
 			}
-			guard let module, text.hasPrefix("        "), !text.hasPrefix("         "),
-			      let colon = text.firstIndex(of: ":") else { continue }
-			let name = String(text[text.index(text.startIndex, offsetBy: 8)..<colon])
-			names.append(module + "." + name)
+			let name = String(chars[index..<keyEnd])
+			let valueStart = keyEnd + 1
+			guard let end = valueEnd(in: chars, from: valueStart, limit: close), end > index else { break }
+			result.append(TableEntry(name: name, valueStart: valueStart, valueEnd: end))
+			index = end
 		}
-		return names
+		return result
+	}
+
+	/// the index of the top-level `,` or the object's closing `}` at/after
+	/// `start`, skipping quoted strings and nested `{}`/`()`/`[]` groups.
+	private static func valueEnd(in chars: [Character], from start: Int, limit: Int) -> Int? {
+		var index = start
+		var depth = 0
+		var quote: Character?
+		while index < limit {
+			let c = chars[index]
+			if let active = quote {
+				if c == "\\" { index += 2; continue }
+				if c == active { quote = nil }
+			} else if c == "'" || c == "\"" || c == "`" {
+				quote = c
+			} else if c == "{" || c == "(" || c == "[" {
+				depth += 1
+			} else if c == "}" || c == ")" || c == "]" {
+				if depth == 0 { return index }
+				depth -= 1
+			} else if c == "," && depth == 0 {
+				return index
+			}
+			index += 1
+		}
+		return limit
+	}
+
+	/// the index just past the `}` that closes the `{` at `open`, skipping
+	/// quoted strings so a brace inside a literal cannot unbalance the count.
+	private static func matchingBrace(in chars: [Character], open: Int) -> Int? {
+		var depth = 0
+		var index = open
+		var quote: Character?
+		while index < chars.count {
+			let c = chars[index]
+			if let active = quote {
+				if c == "\\" { index += 2; continue }
+				if c == active { quote = nil }
+			} else if c == "'" || c == "\"" || c == "`" {
+				quote = c
+			} else if c == "{" {
+				depth += 1
+			} else if c == "}" {
+				depth -= 1
+				if depth == 0 { return index + 1 }
+			}
+			index += 1
+		}
+		return nil
+	}
+
+	private static func isIdentifierChar(_ c: Character) -> Bool {
+		c.isLetter || c.isNumber || c == "_" || c == "$"
+	}
+
+	/// the `islandHostImports` table: module name → its `(name, value prefix)`
+	/// entries, read structurally from the (minified) islands client module.
+	private static func hostImportTable(in source: String) -> [(module: String, entries: [(name: String, value: String)])]? {
+		guard let start = source.range(of: "function islandHostImports("),
+		      let body = source.range(of: "return{", range: start.upperBound..<source.endIndex)
+		else { return nil }
+		let chars = Array(source[body.lowerBound...])
+		// "return{" — the object's `{` is index 6
+		let open = 6
+		guard let close = matchingBrace(in: chars, open: open) else { return nil }
+		var modules: [(module: String, entries: [(name: String, value: String)])] = []
+		for member in tableEntries(in: chars, open: open, close: close - 1) {
+			guard member.valueStart < member.valueEnd, chars[member.valueStart] == "{" else { continue }
+			guard let moduleClose = matchingBrace(in: chars, open: member.valueStart) else { continue }
+			let entries = tableEntries(in: chars, open: member.valueStart, close: moduleClose - 1).map { entry -> (name: String, value: String) in
+				let prefixEnd = min(entry.valueStart + 16, entry.valueEnd)
+				return (entry.name, String(chars[entry.valueStart..<prefixEnd]))
+			}
+			modules.append((member.name, entries))
+		}
+		return modules
+	}
+
+	/// every `module.name` the engine's `islandHostImports` table serves.
+	///
+	/// the table *is* the declaration (`islandHostImportNames` was deleted by
+	/// N3c — a second list can only drift from the functions that answer).
+	private static func declaredHostImports(in source: String) -> [String] {
+		guard let table = hostImportTable(in: source) else { return [] }
+		return table.flatMap { module in module.entries.map { module.module + "." + $0.name } }
 	}
 
 	/// whether `islandHostImports`' bucket for `qualified` defines that name as a
 	/// function. the literal and the table can drift; this is what forbids it.
 	private static func engineServesHostImport(_ qualified: String, in source: String) -> Bool {
 		let parts = qualified.split(separator: ".")
-		guard parts.count == 2 else { return false }
-		guard let bucket = source.range(of: "      \(parts[0]): {") else { return false }
-		// the bucket ends at the next `      }` — a two-space-deeper close.
-		guard let end = source.range(of: "\n      }", range: bucket.upperBound..<source.endIndex) else { return false }
-		let body = source[bucket.upperBound..<end.lowerBound]
-		guard let entry = body.range(of: "        \(parts[1]): ") else { return false }
-		return body[entry.upperBound...].hasPrefix("function")
-			|| body[entry.upperBound...].hasPrefix("abiDoor(")
+		guard parts.count == 2, let table = hostImportTable(in: source) else { return false }
+		guard let module = table.first(where: { $0.module == String(parts[0]) }),
+		      let entry = module.entries.first(where: { $0.name == String(parts[1]) })
+		else { return false }
+		return entry.value.hasPrefix("function") || entry.value.hasPrefix("abiDoor(")
 	}
 
 	/// every `.js` file in `designer/assets`, sorted.

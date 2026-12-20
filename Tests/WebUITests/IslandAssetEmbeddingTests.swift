@@ -231,11 +231,11 @@ struct IslandAssetEmbeddingTests {
 
 	@Test("the engine fetches the published hashed url and keeps the alias as a fallback")
 	func enginePrefersHashedURL() throws {
-		let core = WebUIAssets.engine
+		let core = WebUIAssets.kernel
 		let engine = WebUIClientModules.fragments["islands"] ?? ""
 		#expect(!engine.isEmpty, "the islands client module is not generated")
 		// `init` copies only the keys DEFAULTS names, so the table must be one of them.
-		#expect(core.contains("islandURLs: null,"), "DEFAULTS would drop the published table")
+		#expect(core.contains("islandURLs:null,"), "DEFAULTS would drop the published table")
 
 		let start = try #require(engine.range(of: "function loadIsland"))
 		let end = try #require(engine.range(of: "function mountAllIslands"))
@@ -243,7 +243,7 @@ struct IslandAssetEmbeddingTests {
 		#expect(load.contains("fetch(url)"), "the extracted region does not look like loadIsland")
 
 		let published = try #require(load.range(of: "_islandConfig.islandURLs[name]"))
-		let fallback = try #require(load.range(of: "'/__assets/webui-' + name + '.wasm'"))
+		let fallback = try #require(load.range(of: "'/__assets/webui-'+name+'.wasm'"))
 		#expect(published.lowerBound < fallback.lowerBound, "the alias must be the fallback, never the first choice")
 	}
 

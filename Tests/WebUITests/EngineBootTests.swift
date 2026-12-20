@@ -58,6 +58,6 @@ func devHUDAssetEmbedded() {
 	#expect(WebUIAssets.devHUD.contains("WEBUI DEV HUD"))
 	#expect(!WebUIAssets.devHUD.contains("/*"))
 	#expect(!WebUIAssets.devHUD.contains("//"))
-	#expect(WebUIAssets.engine.contains("config.devHUD === true"))
-	#expect(WebUIAssets.engine.contains("/ui/webui-dev-hud.js"))
+	#expect(WebUIAssets.kernel.contains("config.devHUD===true"))
+	#expect(WebUIAssets.kernel.contains("/ui/webui-dev-hud.js"))
 }

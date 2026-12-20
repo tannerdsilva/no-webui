@@ -213,10 +213,16 @@ struct ExtensionHostViewTests {
 
 @Suite("extension host asset")
 struct ExtensionHostAssetTests {
-	private var asset: String { WebUIAssets.engineExt }
+	/// the shipped extension host runtime is the generated `extensions` client
+	/// module — WA-04 minified it, and WA-05 deleted the flat
+	/// `webui-engine-ext.js` it used to live in. the assertions read the
+	/// minified bytes a client receives, so token text holds while inter-token
+	/// spacing does not.
+	private var asset: String { WebUIClientModules.fragments["extensions"] ?? "" }
 
-	@Test("the host runtime ships in the engine extension")
+	@Test("the host runtime ships in the extensions client module")
 	func runtime() {
+		#expect(!asset.isEmpty, "the extensions client module is not generated")
 		#expect(asset.contains("MessageChannel"))
 		#expect(asset.contains("data-webui-extension"))
 		#expect(asset.contains("createExtensionHost"))
@@ -233,7 +239,7 @@ struct ExtensionHostAssetTests {
 
 	@Test("the runtime asserts the frame's opaque origin before minting a port")
 	func opaqueOrigin() {
-		#expect(asset.contains("event.origin !== 'null'"))
+		#expect(asset.contains("event.origin!=='null'"))
 	}
 
 	@Test("the host never evaluates extension input and never assigns markup")

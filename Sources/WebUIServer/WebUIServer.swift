@@ -19,8 +19,12 @@ import WebUIDesignSystem
 /// file: the rows are the only reader, and the bytes are still fixed at boot.
 enum CachedAssets {
 	static let css = ByteBuffer(string: DesignSystemAssets.minifiedCss)
-	static let engine = ByteBuffer(string: WebUIAssets.engine)
-	static let engineExt = ByteBuffer(string: WebUIAssets.engineExt)
+	/// the frozen kernel (WA-04/WA-05): one buffer served at both the canonical
+	/// `/ui/webui-kernel.js` and the compatibility `/ui/webui-engine.js` alias.
+	static let kernel = ByteBuffer(string: WebUIAssets.kernel)
+	/// the capability-miss anchor fallback (WA-04): lazy-loaded only when the
+	/// browser has no css anchor support.
+	static let anchorFallback = ByteBuffer(string: WebUIAssets.anchorFallback)
 	static let surface = ByteBuffer(string: WebUIAssets.surface)
 	static let link = ByteBuffer(string: WebUIAssets.link)
 	static let shell = ByteBuffer(string: WebUIAssets.shell)
@@ -30,8 +34,8 @@ enum CachedAssets {
 	/// `nil` when the build host had no `gzip`, in which case the raw bytes serve.
 	/// the runtime never compresses anything — see `WebUIAssetTool.gzipBase64`.
 	static let cssGzip = WebUIAssets.cssGzip.map { ByteBuffer(bytes: $0) }
-	static let engineGzip = WebUIAssets.engineGzip.map { ByteBuffer(bytes: $0) }
-	static let engineExtGzip = WebUIAssets.engineExtGzip.map { ByteBuffer(bytes: $0) }
+	static let kernelGzip = WebUIAssets.kernelGzip.map { ByteBuffer(bytes: $0) }
+	static let anchorFallbackGzip = WebUIAssets.anchorFallbackGzip.map { ByteBuffer(bytes: $0) }
 	static let surfaceGzip = WebUIAssets.surfaceGzip.map { ByteBuffer(bytes: $0) }
 	static let linkGzip = WebUIAssets.linkGzip.map { ByteBuffer(bytes: $0) }
 	static let shellGzip = WebUIAssets.shellGzip.map { ByteBuffer(bytes: $0) }
@@ -41,8 +45,8 @@ enum CachedAssets {
 	/// accepts `br`. `nil` when the build host had no `brotli`, in which case the
 	/// gzip variant (or the raw bytes) serves.
 	static let cssBrotli = WebUIAssets.cssBrotli.map { ByteBuffer(bytes: $0) }
-	static let engineBrotli = WebUIAssets.engineBrotli.map { ByteBuffer(bytes: $0) }
-	static let engineExtBrotli = WebUIAssets.engineExtBrotli.map { ByteBuffer(bytes: $0) }
+	static let kernelBrotli = WebUIAssets.kernelBrotli.map { ByteBuffer(bytes: $0) }
+	static let anchorFallbackBrotli = WebUIAssets.anchorFallbackBrotli.map { ByteBuffer(bytes: $0) }
 	static let surfaceBrotli = WebUIAssets.surfaceBrotli.map { ByteBuffer(bytes: $0) }
 	static let linkBrotli = WebUIAssets.linkBrotli.map { ByteBuffer(bytes: $0) }
 	static let shellBrotli = WebUIAssets.shellBrotli.map { ByteBuffer(bytes: $0) }
@@ -55,12 +59,12 @@ enum CachedAssets {
 	static let cssTag = entityTag(css)
 	static let cssGzipTag = cssGzip.map(entityTag)
 	static let cssBrotliTag = cssBrotli.map(entityTag)
-	static let engineTag = entityTag(engine)
-	static let engineGzipTag = engineGzip.map(entityTag)
-	static let engineBrotliTag = engineBrotli.map(entityTag)
-	static let engineExtTag = entityTag(engineExt)
-	static let engineExtGzipTag = engineExtGzip.map(entityTag)
-	static let engineExtBrotliTag = engineExtBrotli.map(entityTag)
+	static let kernelTag = entityTag(kernel)
+	static let kernelGzipTag = kernelGzip.map(entityTag)
+	static let kernelBrotliTag = kernelBrotli.map(entityTag)
+	static let anchorFallbackTag = entityTag(anchorFallback)
+	static let anchorFallbackGzipTag = anchorFallbackGzip.map(entityTag)
+	static let anchorFallbackBrotliTag = anchorFallbackBrotli.map(entityTag)
 	static let surfaceTag = entityTag(surface)
 	static let surfaceGzipTag = surfaceGzip.map(entityTag)
 	static let surfaceBrotliTag = surfaceBrotli.map(entityTag)
@@ -2282,8 +2286,8 @@ final class Runner: Sendable {
 			)
 		}
 		var entries: [(String, String)] = [
-			("/ui/webui-engine.js", SHA256Digest.hex(Array(WebUIAssets.engine.utf8))),
-			("/ui/webui-engine-ext.js", SHA256Digest.hex(Array(WebUIAssets.engineExt.utf8))),
+			("/ui/webui-kernel.js", SHA256Digest.hex(Array(WebUIAssets.kernel.utf8))),
+			("/ui/webui-anchor-fallback.js", SHA256Digest.hex(Array(WebUIAssets.anchorFallback.utf8))),
 			("/ui/webui-abi-surface.js", SHA256Digest.hex(Array(WebUIAssets.surface.utf8))),
 			("/ui/webui-abi-link.js", SHA256Digest.hex(Array(WebUIAssets.link.utf8))),
 			("/ui/webui-worker.js", SHA256Digest.hex(Array(WebUIAssets.worker.utf8))),

@@ -32,13 +32,6 @@ window.WebUIEngine = (function () {
   };
 
   var LOG_LEVELS = { debug: 0, info: 1, warn: 2, error: 3, silent: 4 };
-  var EVENT_TYPES = ['click', 'input', 'change', 'submit', 'keydown', 'keyup', 'keypress', 'focus', 'blur', 'focusin', 'focusout', 'mouseover', 'mouseout', 'mousedown', 'mouseup', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchstart', 'touchmove', 'touchend', 'dragstart', 'drag', 'dragend', 'dragover', 'drop', 'copy', 'cut', 'paste', 'wheel', 'dblclick', 'contextmenu', 'animationend', 'transitionend'];
-  var EVENT_CAPTURE_TYPES = ['pointerenter', 'pointerleave', 'dragenter', 'dragleave', 'scroll', 'play', 'pause', 'ended', 'timeupdate', 'loadedmetadata', 'error'];
-  var LOST_ANCHOR_WARNED = {};
-  var LOST_OPEN_WARNED = {};
-  var RETAINED_OPEN = {};
-  var THEME_PRESS = null;
-
   function readU16LE(bytes, at) { return bytes[at] | (bytes[at + 1] << 8); }
   function readU32LE(bytes, at) {
     return (bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16) | (bytes[at + 3] << 24)) >>> 0;
@@ -49,6 +42,8 @@ window.WebUIEngine = (function () {
   var readyHooks = [];
   var hookLog = null;
 
+  var BEHAVIORS = {};
+
   function runHooks(hooks, arg) {
     for (var i = 0; i < hooks.length; i++) {
       try {
@@ -58,6 +53,304 @@ window.WebUIEngine = (function () {
       }
     }
   }
+
+  function addHook(hooks, fn) {
+    if (typeof fn !== 'function') { return; }
+    hooks.push(fn);
+    return function () {
+      var i = hooks.indexOf(fn);
+      if (i !== -1) { hooks.splice(i, 1); }
+    };
+  }
+
+  function createLogger(level) {
+    var min = LOG_LEVELS[level] || LOG_LEVELS.warn;
+    return {
+      debug: function (msg) { if (LOG_LEVELS.debug >= min) console.log('[WebUIEngine] ' + msg); },
+      info:  function (msg) { if (LOG_LEVELS.info >= min)  console.info('[WebUIEngine] ' + msg); },
+      warn:  function (msg) { if (LOG_LEVELS.warn >= min)  console.warn('[WebUIEngine] ' + msg); },
+      error: function (msg) { if (LOG_LEVELS.error >= min) console.error('[WebUIEngine] ' + msg); },
+    };
+  }
+
+  var _statusEl = null;
+  var _statusText = null;
+  var _statusTimer = null;
+  var _statusState = 'reconnecting';
+  function ensureStatus() {
+    if (_statusEl || !document.body) { return; }
+    if (document.querySelector('[data-webui-status]')) { return; }
+    _statusEl = document.createElement('div');
+    _statusEl.className = 'engine-status';
+    _statusEl.setAttribute('role', 'status');
+    _statusEl.style.display = 'none';
+    var dot = document.createElement('span');
+    dot.className = 'engine-status__dot';
+    var text = document.createElement('span');
+    text.className = 'engine-status__text';
+    text.textContent = 'reconnecting\u2026';
+    _statusEl.appendChild(dot);
+    _statusEl.appendChild(text);
+    _statusText = text;
+    document.body.appendChild(_statusEl);
+  }
+  document.addEventListener('webui:disconnected', function () {
+    ensureStatus();
+    if (!_statusEl) { return; }
+    if (_statusTimer) { clearTimeout(_statusTimer); }
+    _statusTimer = setTimeout(function () {
+      _statusEl.className = 'engine-status engine-status--visible';
+      _statusEl.style.display = 'inline-flex';
+    }, 400);
+    updateStatusMirrors('reconnecting');
+  });
+  document.addEventListener('webui:connected', function () {
+    if (_statusTimer) { clearTimeout(_statusTimer); _statusTimer = null; }
+    if (_statusEl) {
+      _statusEl.className = 'engine-status';
+      _statusEl.style.display = 'none';
+    }
+    updateStatusMirrors('connected');
+  });
+
+  function updateStatusMirrors(state) {
+    _statusState = state;
+    var els = document.querySelectorAll('[data-webui-status]');
+    for (var i = 0; i < els.length; i++) {
+      els[i].setAttribute('data-webui-state', state);
+    }
+    if (_statusText) {
+      _statusText.textContent = state === 'connected' ? 'connected' : 'reconnecting\u2026';
+    }
+  }
+
+
+  var extState = 0;
+  var bootSettled = false;
+  var readyFired = false;
+  var extStop = null;
+
+  function registerBehavior(name, fn) {
+    if (typeof name === 'string' && typeof fn === 'function') { BEHAVIORS[name] = fn; }
+  }
+
+  function settle(log) {
+    if (extState !== 2 || !bootSettled || readyFired) { return; }
+    readyFired = true;
+    runHooks(readyHooks, document);
+  }
+
+  function loadShim(log, src, install, warning, failed) {
+    var script = document.createElement('script');
+    script.async = true;
+    script.src = src;
+    script.onload = function () {
+      try { install(); } catch (error) { log.warn(warning + ' (' + error + ')'); }
+    };
+    script.onerror = function () {
+      if (failed) { failed(); }
+      log.warn(warning + ' (fetch failed)');
+    };
+    (document.head || document.documentElement).appendChild(script);
+  }
+
+  function refreshIslandRegions(nodes) {
+    var api = window.WebUIEngineIslands;
+    if (api && typeof api.refresh === 'function') { api.refresh(nodes); }
+  }
+
+  function handleBinaryFrame(bytes, log) {
+    var api = window.WebUIEngineIslands;
+    if (api && typeof api.binary === 'function') { api.binary(bytes, log); }
+  }
+
+  function unobserveIsland(el) {
+    var api = window.WebUIEngineIslands;
+    if (api && typeof api.unobserve === 'function') { api.unobserve(el); }
+  }
+
+  function bootIslandModule() {
+    var api = window.WebUIEngineIslands;
+    if (api && typeof api.boot === 'function') { api.boot(); }
+  }
+
+  function init(opts) {
+    if (instance) {
+      console.warn('[WebUIEngine] Already initialized');
+      return;
+    }
+
+    var config = {};
+    for (var key in DEFAULTS) {
+      if (DEFAULTS.hasOwnProperty(key)) {
+        config[key] = (opts && opts[key] !== undefined) ? opts[key] : DEFAULTS[key];
+      }
+    }
+
+    var log = createLogger(config.logLevel);
+    log.info('Initializing WebUI Engine v1.0');
+
+    var stateStore = createStateStore(log);
+    var fragmentPatcher = createFragmentPatcher(log);
+    var router = createRouter(log);
+    var handleMessage = createMessageDispatcher(log, fragmentPatcher, stateStore, router, config);
+    var wsClient = createWSClient(log, handleMessage);
+    window.ws_send_binary = function (header, payload) {
+      return wsClient.sendBinary(header, payload);
+    };
+    var behaviors = createBehaviors(log, stateStore);
+    var eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors, router);
+    router.attachTransport(eventDelegator.sendNavigate);
+
+    wsClient.reset(config);
+    eventDelegator.reset(config);
+    fragmentPatcher.setSettle(config.optimisticSettleMs);
+
+
+    eventDelegator.mount();
+    behaviors.mount();
+
+    hookLog = log;
+    beforePatchHooks.push(behaviors.capture);
+    afterPatchHooks.push(behaviors.restore);
+    afterPatchHooks.push(function () { updateStatusMirrors(_statusState); });
+    wsClient.connect();
+
+    var bootIslands = function () {
+      ensureStatus();
+      behaviors.apply(document);
+      if (config && config.capabilities && config.capabilities.indexOf('offline') !== -1 && navigator.serviceWorker) {
+        navigator.serviceWorker.register('/ui/webui-shell.js', { scope: '/' }).catch(function () { });
+      }
+      window.addEventListener('online', function () {
+        if (instance && instance.wsClient) { instance.wsClient.connect(); }
+      });
+      var capabilities = (config && config.capabilities) || [];
+      if (capabilities.indexOf('input') !== -1 || document.querySelector('canvas[data-webui-gfx]')) {
+        loadShim(log, '/ui/webui-abi-surface.js', function () {
+          if (window.WebUIEngineGfx && typeof WebUIEngineGfx.attachAll === 'function') { WebUIEngineGfx.attachAll(); }
+        }, 'surface asset unavailable; the input doors stay inert');
+      }
+      if (~capabilities.indexOf('sync') || ~capabilities.indexOf('storage')) {
+        loadShim(log, '/ui/webui-abi-link.js', function () { }, 'no link; sync stays local');
+      }
+      if (config && config.devHUD === true && !window.WebUIEngineDevHUD) {
+        loadShim(log, '/ui/webui-dev-hud.js', function () {
+          var hud = window.WebUIEngineDevHUD;
+          if (!hud || typeof hud.mount !== 'function') { throw 'no installer'; }
+          hud.mount();
+        }, 'dev hud unavailable; the page is unaffected');
+      }
+      bootIslandModule();
+      bootSettled = true;
+      settle(log);
+    };
+
+    var popstateHandler = function () { router.syncFromLocation(); };
+    window.addEventListener('popstate', popstateHandler);
+
+    var host = {
+      behavior: function (name, fn) { return registerBehavior(name, fn); },
+      on: function (target, type, fn, capture) {
+        if (!target || typeof target.addEventListener !== 'function') { return; }
+        try { target.addEventListener(type, fn, !!capture); } catch (e) { }
+      },
+      toast: function (message, tone) {
+        var el = document.querySelector('[data-webui-toast]');
+        if (!el) {
+          el = document.createElement('div');
+          el.setAttribute('data-webui-toast', '');
+          el.setAttribute('role', 'status');
+          (document.body || document.documentElement).appendChild(el);
+        }
+        if (tone) { el.setAttribute('data-tone', String(tone)); } else { el.removeAttribute('data-tone'); }
+        el.textContent = String(message);
+        if (el.__webuiTimer) { clearTimeout(el.__webuiTimer); }
+        el.__webuiTimer = setTimeout(function () {
+          if (el.parentNode) { el.parentNode.removeChild(el); }
+        }, 2000);
+      },
+      copyText: function (text) {
+        var area = document.createElement('textarea');
+        area.value = String(text);
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        (document.body || document.documentElement).appendChild(area);
+        var copied = false;
+        try { area.select(); copied = document.execCommand('copy') !== false; } catch (e) { copied = false; }
+        if (area.parentNode) { area.parentNode.removeChild(area); }
+        return copied;
+      },
+      num: function (value) {
+        var t = String(value).replace(/[,\s]/g, '');
+        if (!t || isNaN(Number(t))) { return null; }
+        return Number(t);
+      },
+      liveEngine: function () { return instance; },
+      unreachable: function (message) { log.warn(message); },
+      registerApi: function (name, value) {
+        if (!name || !window.WebUIEngine || Object.prototype.hasOwnProperty.call(window.WebUIEngine, name)) { return; }
+        window.WebUIEngine[name] = value;
+      },
+    };
+
+    instance = {
+      config: config,
+      log: log,
+      wsClient: wsClient,
+      eventDelegator: eventDelegator,
+      fragmentPatcher: fragmentPatcher,
+      patch: fragmentPatcher.patch,
+      behaviors: behaviors,
+      stateStore: stateStore,
+      popstateHandler: popstateHandler,
+    };
+
+    window.WebUIEngineHost = host;
+    if (!extState) {
+      if (window.WebUIEngineExt && typeof window.WebUIEngineExt.install === 'function') {
+        try { extStop = window.WebUIEngineExt.install() || null; }
+        catch (e) { log.warn('shard install failed: ' + e); }
+      }
+      extState = 2;
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootIslands);
+    } else {
+      bootIslands();
+    }
+
+    log.info('WebUI Engine initialized');
+  }
+
+
+  function destroy() {
+    if (!instance) return;
+    instance.log.info('Destroying WebUI Engine');
+    if (instance.popstateHandler) {
+      window.removeEventListener('popstate', instance.popstateHandler);
+    }
+    instance.wsClient.disconnect();
+    instance.eventDelegator.unmount();
+    instance.behaviors.destroy();
+    instance.fragmentPatcher.reset();
+    instance.stateStore.clear();
+    if (window.WebUIEngineGfx && typeof WebUIEngineGfx.detachAll === 'function') {
+      try { WebUIEngineGfx.detachAll(); } catch (e) { }
+    }
+    if (extStop) { try { extStop(); } catch (e) { } extStop = null; }
+    if (window.WebUIEngineDevHUD && typeof window.WebUIEngineDevHUD.unmount === 'function') {
+      try { window.WebUIEngineDevHUD.unmount(); } catch (e) { }
+    }
+    extState = 0;
+    bootSettled = false;
+    readyFired = false;
+    instance = null;
+  }
+
+  window.addEventListener('beforeunload', destroy);
 
   (function () {
     var mql = null;
@@ -130,7 +423,6 @@ window.WebUIEngine = (function () {
       });
     }
     reflect();
-    THEME_PRESS = press;
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', press);
     } else {
@@ -138,15 +430,6 @@ window.WebUIEngine = (function () {
     }
   })();
 
-  function createLogger(level) {
-    var min = LOG_LEVELS[level] || LOG_LEVELS.warn;
-    return {
-      debug: function (msg) { if (LOG_LEVELS.debug >= min) console.log('[WebUIEngine] ' + msg); },
-      info:  function (msg) { if (LOG_LEVELS.info >= min)  console.info('[WebUIEngine] ' + msg); },
-      warn:  function (msg) { if (LOG_LEVELS.warn >= min)  console.warn('[WebUIEngine] ' + msg); },
-      error: function (msg) { if (LOG_LEVELS.error >= min) console.error('[WebUIEngine] ' + msg); },
-    };
-  }
 
   function createWSClient(log, onMessage) {
     var ws = null;
@@ -180,7 +463,7 @@ window.WebUIEngine = (function () {
         reconnectAttempts = 0;
         flush(messageQueue);
         flush(binaryQueue, 1);
-        if (config.buildStamp) send({ type: 'hello', buildStamp: config.buildStamp });
+        if (config.buildStamp) sendMessage({ type: 'hello', buildStamp: config.buildStamp });
         startPing();
         dispatchEvent('webui:connected', {});
       };
@@ -262,19 +545,24 @@ window.WebUIEngine = (function () {
       return false;
     }
 
-    function send(data) {
+    function transmit(payload) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(payload);
+        return true;
+      }
+      return false;
+    }
+
+    function sendMessage(data) {
       if (destroyed) return;
       var frame = JSON.stringify(data);
       if (!fitsBudget(frame)) return;
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(frame);
-      } else {
-        if (messageQueue.length >= config.maxQueueSize) {
-          messageQueue.shift();
-        }
-        messageQueue.push(frame);
-        if (!reconnectTimer) connect();
+      if (transmit(frame)) return;
+      if (messageQueue.length >= config.maxQueueSize) {
+        messageQueue.shift();
       }
+      messageQueue.push(frame);
+      if (!reconnectTimer) connect();
     }
 
     function sendBinary(header, payload) {
@@ -292,10 +580,7 @@ window.WebUIEngine = (function () {
         log.error('webui:frame-too-large — a ' + frame.length + '-byte binary frame exceeds the ' + config.maxFrameBytes + '-byte budget; not sent');
         return false;
       }
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(frame.buffer);
-        return true;
-      }
+      if (transmit(frame.buffer)) return true;
       if (binaryQueue.length >= config.maxQueueSize) {
         binaryQueue.shift();
       }
@@ -307,7 +592,7 @@ window.WebUIEngine = (function () {
     function flush(list, binary) {
       while (list.length) {
         var item = list.shift();
-        if (ws && ws.readyState === WebSocket.OPEN) { ws.send(binary ? item.buffer : item); } else { list.unshift(item); break; }
+        if (!transmit(binary ? item.buffer : item)) { list.unshift(item); break; }
       }
     }
 
@@ -317,7 +602,7 @@ window.WebUIEngine = (function () {
         if (ws && ws.readyState === WebSocket.OPEN) {
           var pingMsg = { type: 'ping' };
           if (config.renderToken) pingMsg.token = config.renderToken;
-          ws.send(JSON.stringify(pingMsg));
+          transmit(JSON.stringify(pingMsg));
 
           if (pongTimer) clearTimeout(pongTimer);
           pongTimer = setTimeout(function () {
@@ -346,14 +631,18 @@ window.WebUIEngine = (function () {
     return {
       connect: connect,
       disconnect: disconnect,
-      send: send,
+      send: sendMessage,
+      sendMessage: sendMessage,
       sendBinary: sendBinary,
       reset: reset,
       isConnected: function () { return isConnected; },
     };
   }
 
-  function createEventDelegator(log, send, fragmentPatcher, behaviors) {
+
+  var EVENT_TYPES = ['click', 'input', 'change', 'submit', 'keydown', 'keyup', 'keypress', 'focus', 'blur', 'focusin', 'focusout', 'mouseover', 'mouseout', 'mousedown', 'mouseup', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchstart', 'touchmove', 'touchend', 'dragstart', 'drag', 'dragend', 'dragover', 'drop', 'copy', 'cut', 'paste', 'wheel', 'dblclick', 'contextmenu', 'animationend', 'transitionend'];
+  var EVENT_CAPTURE_TYPES = ['pointerenter', 'pointerleave', 'dragenter', 'dragleave', 'scroll', 'play', 'pause', 'ended', 'timeupdate', 'loadedmetadata', 'error'];
+  function createEventDelegator(log, sendMessage, fragmentPatcher, behaviors, router) {
     var inputTimers = {};
     var listeners = [];
     var config = {};
@@ -411,67 +700,63 @@ window.WebUIEngine = (function () {
       return types;
     }
 
-    function platformIsMac(hint) {
-      if (typeof hint === 'string' && hint) {
-        var h = hint.toLowerCase();
-        return h === 'macos' || h === 'mac' || h === 'darwin' || h === 'macintel';
-      }
-      try {
-        if (navigator.userAgentData && typeof navigator.userAgentData.platform === 'string') {
-          return /mac/i.test(navigator.userAgentData.platform);
+    function declaredEventSpec(el) {
+      if (!el || typeof el.getAttribute !== 'function') return null;
+      if (el.hasAttribute && el.hasAttribute('data-events')) {
+        var raw = el.getAttribute('data-events') || '';
+        var parts = raw.split(',');
+        var names = [];
+        for (var i = 0; i < parts.length; i++) {
+          var name = parts[i].replace(/^\s+|\s+$/g, '');
+          if (name) names.push(name);
         }
-      } catch (e) { }
-      try { return /mac/i.test(navigator.platform || ''); } catch (e) { return false; }
-    }
-
-    function keymapMods(names, mac) {
-      var set = { shift: false, control: false, option: false, command: false };
-      for (var i = 0; i < names.length; i++) {
-        var name = names[i];
-        if (name === 'primary' || name === 'mod') { set[mac ? 'command' : 'control'] = true; }
-        else if (name === 'shift') { set.shift = true; }
-        else if (name === 'control' || name === 'ctrl') { set.control = true; }
-        else if (name === 'option' || name === 'alt') { set.option = true; }
-        else if (name === 'command' || name === 'meta' || name === 'cmd') { set.command = true; }
+        return { names: names, multi: true };
       }
-      return set;
+      var single = el.getAttribute('data-event');
+      if (single) return { names: [single], multi: false };
+      return null;
     }
 
-    function keymapMatch(event, config) {
-      var table = config && config.keymap;
-      if (!table || !table.length) { return null; }
-      if (event.isComposing || event.keyCode === 229) { return null; }
-      if (event.defaultPrevented) { return null; }
-      if (event.target && event.target.closest && event.target.closest('[data-webui-island]')) { return null; }
-      var mac = platformIsMac(config.platform);
-      var pressed = {
-        shift: !!event.shiftKey,
-        control: !!event.ctrlKey,
-        option: !!event.altKey,
-        command: !!event.metaKey,
-      };
-      for (var i = 0; i < table.length; i++) {
-        var binding = table[i];
-        if (!binding) { continue; }
-        var want = keymapMods(binding.mods || [], mac);
-        if (want.shift !== pressed.shift || want.control !== pressed.control ||
-            want.option !== pressed.option || want.command !== pressed.command) { continue; }
-        if (binding.code) {
-          if (event.code !== binding.code) { continue; }
-        } else if (binding.key) {
-          var typed = String(event.key || '');
-          var expected = String(binding.key);
-          if (typed.length === 1 && expected.length === 1) {
-            if (typed.toLowerCase() !== expected.toLowerCase()) { continue; }
-          } else if (typed !== expected) {
-            continue;
-          }
-        } else {
+    function specAccepts(spec, event) {
+      if (!spec) return true;
+      var types = effectiveTypes(event);
+      for (var i = 0; i < types.length; i++) {
+        if (spec.names.indexOf(types[i]) !== -1) return true;
+      }
+      return false;
+    }
+
+    function eventPath(event) {
+      if (typeof event.composedPath === 'function') {
+        return event.composedPath();
+      }
+      var path = [];
+      var el = event.target;
+      while (el && el !== document) {
+        path.push(el);
+        el = el.parentNode;
+      }
+      path.push(document);
+      return path;
+    }
+
+    function findDropPassthroughComponent(event, nearest) {
+      if (specAccepts(declaredEventSpec(nearest), event)) return nearest;
+      var path = eventPath(event);
+      var pastNearest = false;
+      for (var i = 0; i < path.length; i++) {
+        var current = path[i];
+        if (!current || current.nodeType !== 1 || !current.hasAttribute) continue;
+        if (!current.hasAttribute('data-component-id')) continue;
+        if (!pastNearest) {
+          if (current === nearest) pastNearest = true;
           continue;
         }
-        return binding;
+        if (current.hasAttribute('data-drop-passthrough') && specAccepts(declaredEventSpec(current), event)) {
+          return current;
+        }
       }
-      return null;
+      return nearest;
     }
 
     function handleEvent(event) {
@@ -486,27 +771,6 @@ window.WebUIEngine = (function () {
         }
         if (event.isComposing || event.keyCode === 229) { return; }
       }
-      if (event.type === 'keydown') {
-        var treeRow = event.target && event.target.closest && event.target.closest('.tree--interactive [role=treeitem]');
-        if (treeRow && (event.key === 'Enter' || event.key === ' ')) {
-          event.preventDefault();
-          treeRow.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-          return;
-        }
-      }
-      if (event.type === 'keydown' && event.key === 'Enter' && !event.shiftKey) {
-        var editTarget = event.target;
-        if (editTarget && editTarget.tagName === 'TEXTAREA' && editTarget.closest('form.composer')) {
-          event.preventDefault();
-          var form = editTarget.closest('form.composer');
-          if (typeof form.requestSubmit === 'function') {
-            form.requestSubmit();
-          } else {
-            form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-          }
-          return;
-        }
-      }
 
       if (event.type === 'keydown' && event.key === 'Escape') {
         behaviors.escape(event);
@@ -514,15 +778,20 @@ window.WebUIEngine = (function () {
 
       var componentEl = findComponent(event);
       if (!componentEl) {
+        if (event.type === 'click' && router && router.interceptLink && router.interceptLink(event)) { return; }
         warnUnwiredControl(event);
         return;
+      }
+      if (event.type === 'dragover' || event.type === 'drop') {
+        componentEl = findDropPassthroughComponent(event, componentEl);
       }
 
       var componentId = componentEl.getAttribute('data-component-id');
       if (!componentId) return;
 
-      var declaredEvent = componentEl.getAttribute('data-event');
-      if (declaredEvent && effectiveTypes(event).indexOf(declaredEvent) === -1) return;
+      var declaredSpec = declaredEventSpec(componentEl);
+      if (!specAccepts(declaredSpec, event)) return;
+      var declaredEvent = declaredSpec ? (declaredSpec.multi ? event.type : declaredSpec.names[0]) : event.type;
 
       if (event.type === 'contextmenu') {
         event.preventDefault();
@@ -577,7 +846,7 @@ window.WebUIEngine = (function () {
       }
 
       if (event.type === 'wheel' || event.type === 'scroll' || event.type === 'timeupdate') {
-        throttleEvent(componentId, declaredEvent || event.type, eventData);
+        throttleEvent(componentId, declaredEvent, eventData);
         return;
       }
 
@@ -585,7 +854,7 @@ window.WebUIEngine = (function () {
         applyPrediction(componentEl, componentId);
       }
 
-      sendFrame(componentId, declaredEvent || event.type, eventData);
+      sendFrame(componentId, declaredEvent, eventData);
     }
 
     var throttled = {};
@@ -617,7 +886,13 @@ window.WebUIEngine = (function () {
         data: eventData,
       };
       if (config.renderToken) eventMsg.token = config.renderToken;
-      send(eventMsg);
+      sendMessage(eventMsg);
+    }
+
+    function sendNavigate(url, replace) {
+      var navigateMsg = { type: 'navigate', url: url, replace: !!replace };
+      if (config.renderToken) navigateMsg.token = config.renderToken;
+      sendMessage(navigateMsg);
     }
 
 
@@ -909,12 +1184,7 @@ window.WebUIEngine = (function () {
         }
         entry.flush = null;
         entry.lastSent = Date.now();
-        send({
-          type: 'event',
-          component: componentId,
-          event: entry.eventType,
-          data: entry.data,
-        });
+        sendFrame(componentId, entry.eventType, entry.data);
       };
 
       if (now - entry.lastSent >= config.debounceMaxWaitMs) {
@@ -944,10 +1214,14 @@ window.WebUIEngine = (function () {
       config = config_;
     }
 
-    return { mount: mount, unmount: unmount, reset: reset };
+    return { mount: mount, unmount: unmount, reset: reset, sendNavigate: sendNavigate, sendEvent: sendFrame };
   }
 
+
+  var LOST_ANCHOR_WARNED = {};
+  var REPLACEMENT_ID_WARNED = {};
   function createFragmentPatcher(log) {
+    var stateRestore = createStateRestore(log);
     var lastSeq = -1;
     var pending = {};
     var settleMs = 5000;
@@ -1090,47 +1364,52 @@ window.WebUIEngine = (function () {
           clearPending(f.id);
         }
         var node = null;
-        switch (op) {
-          case 'text':
-            setTextContent(f.id, f.text === undefined || f.text === null ? '' : String(f.text));
-            node = document.getElementById(f.id);
-            break;
-          case 'append':
-            node = appendChildFragment(f.id, f.html, f.before);
-            break;
-          case 'morph':
-            node = morphElement(f.id, f.html);
-            break;
-          case 'setAttr':
-            node = setAttrOp(f.id, f.name, f.value);
-            break;
-          case 'removeAttr':
-            node = removeAttrOp(f.id, f.name);
-            break;
-          case 'setStyle':
-            node = setStyleOp(f.id, f.name, f.value);
-            break;
-          case 'toggleClass':
-            node = toggleClassOp(f.id, f.name, f.force);
-            break;
-          case 'setProp':
-            node = setPropOp(f.id, f.name, f.value);
-            break;
-          case 'reorder':
-            node = reorderOp(f.id, f.order);
-            break;
-          case 'remove':
-            node = removeOp(f.id);
-            break;
-          default:
-            replaceElement(f.id, f.html);
-            node = regionElement(f.id);
-            break;
+        try {
+          switch (op) {
+            case 'text':
+              setTextContent(f.id, f.text === undefined || f.text === null ? '' : String(f.text));
+              node = document.getElementById(f.id);
+              break;
+            case 'append':
+              node = appendChildFragment(f.id, f.html, f.before);
+              break;
+            case 'morph':
+              node = morphElement(f.id, f.html);
+              break;
+            case 'setAttr':
+              node = setAttrOp(f.id, f.name, f.value);
+              break;
+            case 'removeAttr':
+              node = removeAttrOp(f.id, f.name);
+              break;
+            case 'setStyle':
+              node = setStyleOp(f.id, f.name, f.value);
+              break;
+            case 'toggleClass':
+              node = toggleClassOp(f.id, f.name, f.force);
+              break;
+            case 'setProp':
+              node = setPropOp(f.id, f.name, f.value);
+              break;
+            case 'reorder':
+              node = reorderOp(f.id, f.order);
+              break;
+            case 'remove':
+              node = removeOp(f.id);
+              break;
+            default:
+              replaceElement(f.id, f.html);
+              node = regionElement(f.id);
+              break;
+          }
+        } catch (e) {
+          log.warn('Fragment op "' + op + '" failed for #' + f.id + ': ' + e);
         }
         if (node) { changed.push(node); }
         else if (existed) { removedAny = true; }
       }
-      if (changed.length || removedAny) { refreshIslandRegions(changed); runHooks(afterPatchHooks, changed); }
+      if (changed.length || removedAny) { refreshIslandRegions(changed); }
+      runHooks(afterPatchHooks, changed);
     }
 
     function setTextContent(id, value) {
@@ -1244,6 +1523,21 @@ window.WebUIEngine = (function () {
         return;
       }
 
+      var root = fragment.firstElementChild || null;
+      if (!root) {
+        var rootKids = fragment.childNodes;
+        for (var ri = 0; ri < rootKids.length; ri++) {
+          if (rootKids[ri].nodeType === 1) { root = rootKids[ri]; break; }
+        }
+      }
+      if (root && root.id !== id) {
+        root.setAttribute('id', id);
+        if (!REPLACEMENT_ID_WARNED[id]) {
+          REPLACEMENT_ID_WARNED[id] = true;
+          log.warn('Replacement for #' + id + ' lacked id="' + id + '" on its root — re-stamped id on the replacement root');
+        }
+      }
+
       if (el.hasAttribute && el.hasAttribute('data-component-id')) {
         var anchor = null;
         if (el.nodeType === 1) anchor = el.getAttribute('data-component-id');
@@ -1255,18 +1549,16 @@ window.WebUIEngine = (function () {
         }
       }
 
-      var savedState = saveInputState(el);
+      var savedState = stateRestore.saveInputState(el);
 
-      if (_islandObserver) {
-        _islandObserver.unobserve(el);
-        var oldIslands = el.querySelectorAll ? el.querySelectorAll('[data-webui-island]') : [];
-        for (var oi = 0; oi < oldIslands.length; oi++) { _islandObserver.unobserve(oldIslands[oi]); }
-      }
+      unobserveIsland(el);
+      var oldIslands = el.querySelectorAll ? el.querySelectorAll('[data-webui-island]') : [];
+      for (var oi = 0; oi < oldIslands.length; oi++) { unobserveIsland(oldIslands[oi]); }
       if (el.__webuiIslandTimer) { clearTimeout(el.__webuiIslandTimer); el.__webuiIslandTimer = null; }
 
       el.parentNode.replaceChild(fragment, el);
 
-      restoreInputState(id, savedState);
+      stateRestore.restoreInputState(id, savedState);
 
       log.debug('Replaced #' + id);
     }
@@ -1667,6 +1959,42 @@ window.WebUIEngine = (function () {
 
 
 
+
+    function reset() {
+      lastSeq = -1;
+      for (var id in pending) {
+        if (pending.hasOwnProperty(id) && pending[id].timer) {
+          clearTimeout(pending[id].timer);
+        }
+      }
+      pending = {};
+      queued = [];
+      transitionInFlight = false;
+      callbackPending = false;
+    }
+
+    function setSettle(ms) {
+      settleMs = ms;
+    }
+
+    return {
+      patch: patch,
+      reset: reset,
+      setSettle: setSettle,
+      sanitize: sanitizeFragment,
+      saveState: stateRestore.saveInputState,
+      restoreState: stateRestore.restoreInputStateIn,
+      morphInto: islandMorphInto,
+      binary: applyBinaryOps
+    };
+  }
+  function isSafeUrl(url) {
+    return !UNSAFE_PROTOCOLS.test(stripUrlControlChars(url));
+  }
+
+  var LOST_OPEN_WARNED = {};
+  var RETAINED_OPEN = {};
+  function createStateRestore(log) {
     function inputStateKey(el, index) {
       var form = el.form || (el.closest ? el.closest('form') : null);
       var scope = form ? (form.id || form.getAttribute('name') || '') : '';
@@ -1714,7 +2042,7 @@ window.WebUIEngine = (function () {
       try { active = document.activeElement; } catch (e) { active = null; }
       for (var i = 0; i < inputs.length; i++) {
         var el = inputs[i];
-        if (skipsRestore(el)) continue;
+        if (skipsRestore(el) || el.type === 'file') continue;
         var key = inputStateKey(el, i);
         var record = { value: el.value };
         if (el.type === 'checkbox' || el.type === 'radio') {
@@ -1820,12 +2148,16 @@ window.WebUIEngine = (function () {
       var focusState = null;
       for (var i = 0; i < inputs.length; i++) {
         var el = inputs[i];
-        if (skipsRestore(el)) continue;
+        if (skipsRestore(el) || el.type === 'file') continue;
         var key = inputStateKey(el, i);
         var saved = state[key];
         if (saved) {
           if (saved.value !== undefined && el.value !== saved.value) {
-            el.value = saved.value;
+            try {
+              el.value = saved.value;
+            } catch (e) {
+              log.warn('Could not restore value for ' + (el.id || el.name || 'input') + ': ' + e);
+            }
           }
           if (saved.checked !== undefined && (el.type === 'checkbox' || el.type === 'radio')) {
             el.checked = saved.checked;
@@ -1926,34 +2258,22 @@ window.WebUIEngine = (function () {
       }
     }
 
-    function reset() {
-      lastSeq = -1;
-      for (var id in pending) {
-        if (pending.hasOwnProperty(id) && pending[id].timer) {
-          clearTimeout(pending[id].timer);
-        }
-      }
-      pending = {};
-      queued = [];
-      transitionInFlight = false;
-      callbackPending = false;
-    }
-
-    function setSettle(ms) {
-      settleMs = ms;
-    }
-
     return {
-      patch: patch,
-      reset: reset,
-      setSettle: setSettle,
-      sanitize: sanitizeFragment,
-      saveState: saveInputState,
-      restoreState: restoreInputStateIn,
-      morphInto: islandMorphInto,
-      binary: applyBinaryOps
+      saveInputState: saveInputState,
+      restoreInputState: restoreInputState,
+      restoreInputStateIn: restoreInputStateIn
     };
   }
+
+  document.addEventListener('document', function (e) {
+    var msg = e && e.detail;
+    if (!msg) { return; }
+    var root = document.documentElement;
+    if (!root) { return; }
+    if (msg.lang !== undefined && msg.lang !== null) { root.lang = String(msg.lang); }
+    if (msg.dir !== undefined && msg.dir !== null) { root.dir = String(msg.dir); }
+  });
+
 
   var UNSAFE_PROTOCOLS = /^(javascript|data|vbscript):/i;
 
@@ -1961,28 +2281,74 @@ window.WebUIEngine = (function () {
     return String(url).replace(/[\u0000-\u001F\u007F]/g, '').replace(/^ +| +$/g, '');
   }
 
-  function isSafeUrl(url) {
-    return !UNSAFE_PROTOCOLS.test(stripUrlControlChars(url));
-  }
 
   function createRouter(log) {
+    var lastReportedRoute = location.pathname + location.search;
+    var sendNavigateImpl = null;
+
+    function attachTransport(sendNavigateFn) { sendNavigateImpl = sendNavigateFn; }
+
+    function navigate(url, replace) {
+      if (!url) { return; }
+      var clean = stripUrlControlChars(url);
+      if (!isSafeUrl(clean)) { log.warn('Router.navigate: blocked unsafe URL'); return; }
+      var target;
+      try { target = new URL(clean, location.href); }
+      catch (e) { return; }
+      if (target.origin !== location.origin) {
+        if (replace) { location.replace(target.href); } else { location.assign(target.href); }
+        return;
+      }
+      var route = target.pathname + target.search;
+      try {
+        if (replace) { history.replaceState(null, '', route); } else { history.pushState(null, '', route); }
+      } catch (e) { return; }
+      lastReportedRoute = route;
+      if (sendNavigateImpl) { sendNavigateImpl(route, !!replace); }
+    }
+
+    function syncFromLocation() {
+      var route = location.pathname + location.search;
+      if (route === lastReportedRoute) { return; }
+      lastReportedRoute = route;
+      if (sendNavigateImpl) { sendNavigateImpl(route, false); }
+    }
+
+    function interceptLink(event) {
+      if (!event || event.type !== 'click' || event.defaultPrevented) { return false; }
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) { return false; }
+      var link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+      if (!link) { return false; }
+      if (link.hasAttribute('download')) { return false; }
+      var target = link.getAttribute('target');
+      if (target && target !== '_self') { return false; }
+      var href = link.getAttribute('href');
+      if (!href || href.charAt(0) === '#') { return false; }
+      var clean = stripUrlControlChars(href);
+      if (!isSafeUrl(clean)) { return false; }
+      var resolved;
+      try { resolved = new URL(clean, location.href); }
+      catch (e) { return false; }
+      if (resolved.origin !== location.origin) { return false; }
+      if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') { return false; }
+      event.preventDefault();
+      navigate(resolved.href, false);
+      return true;
+    }
+
+    function redirect(url, replace) {
+      if (!url) return;
+      var clean = stripUrlControlChars(url);
+      if (!isSafeUrl(clean)) { log.warn('Router.redirect: blocked unsafe URL'); return; }
+      if (replace) location.replace(clean);
+      else location.href = clean;
+    }
+
+    function reload() { location.reload(); }
+
     return {
-      navigate: function (url) {
-        if (!url) return;
-        var clean = stripUrlControlChars(url);
-        if (!isSafeUrl(clean)) { log.warn('Router.navigate: blocked unsafe URL'); return; }
-        history.pushState(null, '', clean);
-      },
-
-      redirect: function (url, replace) {
-        if (!url) return;
-        var clean = stripUrlControlChars(url);
-        if (!isSafeUrl(clean)) { log.warn('Router.redirect: blocked unsafe URL'); return; }
-        if (replace) location.replace(clean);
-        else location.href = clean;
-      },
-
-      reload: function () { location.reload(); },
+      navigate: navigate, syncFromLocation: syncFromLocation, interceptLink: interceptLink,
+      attachTransport: attachTransport, redirect: redirect, reload: reload,
     };
   }
 
@@ -2071,6 +2437,10 @@ window.WebUIEngine = (function () {
           restoreModalFocus();
           break;
 
+        case 'navigate':
+          router.navigate(msg.url, msg.replace === true);
+          break;
+
         case 'redirect':
           router.redirect(msg.url, msg.replace === true);
           break;
@@ -2099,6 +2469,146 @@ window.WebUIEngine = (function () {
       }
     };
   }
+  function installStateBindings(stateStore) {
+    function bindValue(value) {
+      if (value === undefined || value === null) { return ''; }
+      return String(value);
+    }
+
+    function bindTruth(value) {
+      return !(value === undefined || value === null || value === false || value === 0 || value === '' || value === '0' || value === 'false');
+    }
+
+    function applyBinding(el, kind, name, value) {
+      if (kind === 'text') {
+        var text = bindValue(value);
+        if (el.textContent !== text) { el.textContent = text; }
+        return;
+      }
+      if (kind === 'attr') {
+        var attribute = bindValue(value);
+        if (!attribute) { el.removeAttribute(name); return; }
+        if (el.getAttribute(name) !== attribute) { el.setAttribute(name, attribute); }
+        return;
+      }
+      if (kind === 'class') {
+        try { el.classList.toggle(name, bindTruth(value)); } catch (e) { }
+        return;
+      }
+      var css = bindValue(value);
+      try {
+        if (!css) { el.style.removeProperty(name); }
+        else { el.style.setProperty(name, css); }
+      } catch (e) { }
+    }
+
+    function bindPairs(spec, kind) {
+      var pairs = [];
+      var parts = String(spec || '').split(',');
+      for (var i = 0; i < parts.length; i++) {
+        var part = parts[i].replace(/^ +| +$/g, '');
+        if (!part) { continue; }
+        if (kind === 'text') { pairs.push(['', part]); continue; }
+        var colon = part.indexOf(':');
+        if (colon <= 0) { continue; }
+        var name = part.slice(0, colon).replace(/^ +| +$/g, '');
+        var path = part.slice(colon + 1).replace(/^ +| +$/g, '');
+        if (!name || !path) { continue; }
+        pairs.push([name, path]);
+      }
+      return pairs;
+    }
+
+    function bindingWriter(el, kind, name) {
+      return function (value) { applyBinding(el, kind, name, value); };
+    }
+
+    function bindState(el, kind) {
+      var pairs = bindPairs(el.getAttribute('data-bind-' + kind), kind);
+      if (!pairs.length) { return; }
+      var marks = el.__webuiBindings || (el.__webuiBindings = Object.create(null));
+      for (var i = 0; i < pairs.length; i++) {
+        var name = pairs[i][0];
+        var path = pairs[i][1];
+        var key = kind + '|' + name + '|' + path;
+        if (!marks[key]) { marks[key] = stateStore.subscribe(path, bindingWriter(el, kind, name)); }
+        applyBinding(el, kind, name, stateStore.get(path));
+      }
+    }
+
+    BEHAVIORS['data-bind-text'] = function (el) { bindState(el, 'text'); };
+    BEHAVIORS['data-bind-attr'] = function (el) { bindState(el, 'attr'); };
+    BEHAVIORS['data-bind-class'] = function (el) { bindState(el, 'class'); };
+    BEHAVIORS['data-bind-style'] = function (el) { bindState(el, 'style'); };
+  }
+
+    function platformIsMac(hint) {
+      if (typeof hint === 'string' && hint) {
+        var h = hint.toLowerCase();
+        return h === 'macos' || h === 'mac' || h === 'darwin' || h === 'macintel';
+      }
+      try {
+        if (navigator.userAgentData && typeof navigator.userAgentData.platform === 'string') {
+          return /mac/i.test(navigator.userAgentData.platform);
+        }
+      } catch (e) { }
+      try { return /mac/i.test(navigator.platform || ''); } catch (e) { return false; }
+    }
+
+    function keymapMods(names, mac) {
+      var set = { shift: false, control: false, option: false, command: false };
+      for (var i = 0; i < names.length; i++) {
+        var name = names[i];
+        if (name === 'primary' || name === 'mod') { set[mac ? 'command' : 'control'] = true; }
+        else if (name === 'shift') { set.shift = true; }
+        else if (name === 'control' || name === 'ctrl') { set.control = true; }
+        else if (name === 'option' || name === 'alt') { set.option = true; }
+        else if (name === 'command' || name === 'meta' || name === 'cmd') { set.command = true; }
+      }
+      return set;
+    }
+
+    function keymapMatch(event, config) {
+      var table = config && config.keymap;
+      if (!table || !table.length) { return null; }
+      if (event.isComposing || event.keyCode === 229) { return null; }
+      if (event.defaultPrevented) { return null; }
+      if (event.target && event.target.closest && event.target.closest('[data-webui-island]')) { return null; }
+      var t = event.target;
+      var tag = t && t.tagName ? String(t.tagName).toUpperCase() : '';
+      var editable = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' ||
+        !!(t && (t.isContentEditable || (t.closest && t.closest('[contenteditable]'))));
+      var mac = platformIsMac(config.platform);
+      var pressed = {
+        shift: !!event.shiftKey,
+        control: !!event.ctrlKey,
+        option: !!event.altKey,
+        command: !!event.metaKey,
+      };
+      for (var i = 0; i < table.length; i++) {
+        var binding = table[i];
+        if (!binding) { continue; }
+        if (editable && binding.ignoresEditable !== true) { continue; }
+        var want = keymapMods(binding.mods || [], mac);
+        if (want.shift !== pressed.shift || want.control !== pressed.control ||
+            want.option !== pressed.option || want.command !== pressed.command) { continue; }
+        if (binding.code) {
+          if (event.code !== binding.code) { continue; }
+        } else if (binding.key) {
+          var typed = String(event.key || '');
+          var expected = String(binding.key);
+          if (typed.length === 1 && expected.length === 1) {
+            if (typed.toLowerCase() !== expected.toLowerCase()) { continue; }
+          } else if (typed !== expected) {
+            continue;
+          }
+        } else {
+          continue;
+        }
+        return binding;
+      }
+      return null;
+    }
 
   function dispatchEvent(name, detail) {
     try {
@@ -2111,12 +2621,17 @@ window.WebUIEngine = (function () {
   var modalFocus = null;
   var modalDeclared = null;
   function focusablesIn(root) {
-    var sel = 'button, [href], input, select, textarea, [tabindex], summary';
+    var sel = 'a[href], area[href], button, input, select, textarea, summary, [tabindex], [contenteditable]';
     var list = [];
     var all = root.querySelectorAll(sel);
     for (var i = 0; i < all.length; i++) {
       var el = all[i];
-      if (!el.disabled && el.getAttribute('tabindex') !== '-1') list.push(el);
+      if (el.disabled) { continue; }
+      if (el.getAttribute('tabindex') === '-1') { continue; }
+      if (el.tagName === 'INPUT' && String(el.getAttribute('type') || '').toLowerCase() === 'hidden') { continue; }
+      var rendered = el.getClientRects ? el.getClientRects().length > 0 : !!(el.offsetWidth || el.offsetHeight);
+      if (!rendered) { continue; }
+      list.push(el);
     }
     return list;
   }
@@ -2150,1117 +2665,31 @@ window.WebUIEngine = (function () {
   }, true);
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Tab') return;
-    if (!e.target || !e.target.closest) return;
-    var modal = e.target.closest('.modal-overlay');
+    var modal = e.target && e.target.closest ? e.target.closest('.modal-overlay') : null;
+    if (!modal) {
+      var modals = document.querySelectorAll('.modal-overlay');
+      modal = modals.length ? modals[modals.length - 1] : null;
+    }
     if (!modal) return;
     var f = focusablesIn(modal);
-    if (!f.length) return;
-    if (e.shiftKey && e.target === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
-    else if (!e.shiftKey && e.target === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+    if (!f.length) { e.preventDefault(); return; }
+    var active = document.activeElement;
+    var idx = f.indexOf(active);
+    var next;
+    if (idx === -1) {
+      next = e.shiftKey ? f[f.length - 1] : f[0];
+    } else if (e.shiftKey) {
+      next = f[(idx - 1 + f.length) % f.length];
+    } else {
+      next = f[(idx + 1) % f.length];
+    }
+    e.preventDefault();
+    try { next.focus(); } catch (err) { }
   }, true);
 
-  var ISLAND_MEMORY_START = PERF_TIER === 'constrained' ? 1048576 : 2097152;
-  var ISLAND_MEMORY_CEILING = 67108864;
-  var ISLAND_MEMORY_STEP = 262144;
-  var _islandMorph = null;
-  var _islandConfig = null;
-  var _wsSendBinary = null;
-  var islandModules = {};
-  var islandLoading = {};
-  var _islandObserver = null;
-  var islandRegionSeq = 0;
-  var islandTimerSlots = {};
-  var islandHostStats = { domApply: 0, domRefused: 0, pumpDrained: 0, traps: 0, recoveries: 0, memoryGrows: 0 };
-
-  function islandMemoryBytes(mod) {
-    var memory = mod && mod.exports ? mod.exports.memory : null;
-    return memory && memory.buffer ? memory.buffer.byteLength : 0;
-  }
-
-  function islandEnsureCapacity(mod, endOffset) {
-    var memory = mod && mod.exports ? mod.exports.memory : null;
-    if (!memory) { return true; }
-    if (endOffset <= memory.buffer.byteLength) { return true; }
-    if (endOffset > ISLAND_MEMORY_CEILING) { return false; }
-    var needed = Math.ceil((endOffset - memory.buffer.byteLength) / 65536);
-    var pages = Math.max(needed, ISLAND_MEMORY_STEP / 65536);
-    try { memory.grow(pages); } catch (e) { return false; }
-    islandHostStats.memoryGrows++;
-    return memory.buffer.byteLength >= endOffset;
-  }
-
-  function ensureIslandMemory(exports) {
-    if (!exports || !exports.memory) { return; }
-    var memory = exports.memory;
-    if (memory.buffer.byteLength >= ISLAND_MEMORY_START) { return; }
-    var pages = Math.ceil((ISLAND_MEMORY_START - memory.buffer.byteLength) / 65536);
-    try { memory.grow(pages); } catch (e) { }
-    islandHostStats.memoryGrows++;
-  }
-
-  function islandOverCeiling(mod) {
-    return islandMemoryBytes(mod) > ISLAND_MEMORY_CEILING;
-  }
-
-  function islandBudgetExceeded(mod) {
-    mod.dead = true;
-    islandStateAll(mod, 'unmapped');
-    _islandLog('island ' + mod.name + ' exceeded the 64 MiB host memory ceiling', 'warn');
-  }
-
-  function islandDomApply(mod, pointer, length) {
-    var memory = mod && mod.exports ? mod.exports.memory : null;
-    if (!memory || !pointer || length <= 0 || length > 1048576 || pointer + length > memory.buffer.byteLength) {
-      islandHostStats.domRefused++;
-      return -1;
-    }
-    if (!_islandMorph) { islandHostStats.domRefused++; return -1; }
-    var result = _islandMorph.binary(new Uint8Array(memory.buffer, pointer, length));
-    if (!result || result.malformed) { islandHostStats.domRefused++; return -1; }
-    islandHostStats.domApply += result.applied;
-    islandHostStats.domRefused += result.refused;
-    return result.applied;
-  }
-
-  function islandCanvasFlush(mod, pointer, length) {
-    if (!window.WebUIEngineGfx || typeof WebUIEngineGfx.flush !== 'function') { return 0; }
-    try { return WebUIEngineGfx.flush(mod, pointer, length); } catch (error) { return 0; }
-  }
-
-  function islandA11yFlush(mod, pointer, length) {
-    var name = mod && mod.name ? mod.name : '';
-    var memory = mod && mod.exports ? mod.exports.memory : null;
-    if (!name || !memory || !pointer || length <= 0 || pointer + length > memory.buffer.byteLength) { return 0; }
-    var text;
-    try { text = new TextDecoder().decode(new Uint8Array(memory.buffer, pointer, length)); } catch (error) { return 0; }
-    var gfx = window.WebUIEngineGfx;
-    if (!gfx || typeof gfx.a11yFlush !== 'function') { return 0; }
-    try { return gfx.a11yFlush(name, text); } catch (error) { return 0; }
-  }
-
-  var workerHost = {
-    worker: null,
-    alive: false,
-    ready: false,
-    spawned: 0,
-    terminated: 0,
-    requests: 0,
-    failures: 0,
-    lastMs: 0,
-    lastError: null,
-    lastTerminatedReason: null,
-    idleTimeoutMs: 30000,
-    idleTimer: null,
-    pending: {},
-    queue: [],
-    name: ''
-  };
-
-  function workerIdle(arm) {
-    if (workerHost.idleTimer) { clearTimeout(workerHost.idleTimer); workerHost.idleTimer = null; }
-    if (arm && workerHost.worker) {
-      workerHost.idleTimer = setTimeout(function () {
-        workerHost.idleTimer = null;
-        workerTerminate('idle');
-      }, workerHost.idleTimeoutMs);
-    }
-  }
-
-  function workerTerminate(reason) {
-    workerIdle(false);
-    if (workerHost.worker) {
-      try { workerHost.worker.terminate(); } catch (error) { }
-      workerHost.terminated++;
-    }
-    workerHost.worker = null;
-    workerHost.alive = false;
-    workerHost.ready = false;
-    workerHost.queue = [];
-    workerHost.pending = {};
-    workerHost.lastTerminatedReason = reason || 'manual';
-  }
-
-  function workerEnsure(name) {
-    if (workerHost.worker) {
-      if (name) { workerHost.name = name; }
-      return true;
-    }
-    var url = (_islandConfig && _islandConfig.islandURLs && _islandConfig.islandURLs[name])
-      || ('/__assets/webui-' + name + '.wasm');
-    try { url = new URL(url, location.href).href; } catch (error) { }
-    try {
-      var worker = new Worker('/ui/webui-worker.js');
-      workerHost.worker = worker;
-      workerHost.alive = true;
-      workerHost.ready = false;
-      workerHost.name = name || '';
-      workerHost.spawned++;
-      worker.onmessage = function (event) { workerMessage(event.data || {}); };
-      worker.onerror = function (event) {
-        workerHost.failures++;
-        workerHost.lastError = String(event && event.message ? event.message : 'worker error');
-      };
-      worker.postMessage({ kind: 'init', url: url });
-      return true;
-    } catch (error) {
-      workerHost.failures++;
-      workerHost.lastError = String(error && error.message ? error.message : error);
-      workerHost.worker = null;
-      workerHost.alive = false;
-      return false;
-    }
-  }
-
-  function workerSend(id) {
-    var entry = workerHost.pending[id];
-    if (!workerHost.worker || !workerHost.ready || !entry) { return; }
-    try {
-      var bytes = entry.bytes;
-      entry.bytes = null;
-      workerHost.worker.postMessage({ kind: 'exec', id: id, bytes: bytes }, [bytes]);
-    } catch (error) {
-      workerHost.failures++;
-      workerHost.lastError = String(error && error.message ? error.message : error);
-    }
-  }
-
-  function islandWorkerReply(name, request, ok, bytes) {
-    var mod = islandModules[name];
-    if (!mod) { return false; }
-    var payload = bytes || new Uint8Array(0);
-    var frame = new Uint8Array(9 + payload.length);
-    var view = new DataView(frame.buffer);
-    view.setUint32(0, request >>> 0, false);
-    frame[4] = ok ? 1 : 0;
-    view.setUint32(5, payload.length >>> 0, false);
-    frame.set(payload, 9);
-    return islandLinkSink(mod)(12, frame) === 1;
-  }
-
-  function workerMessage(data) {
-    if (data.kind === 'ready') {
-      workerHost.ready = true;
-      var queued = workerHost.queue;
-      workerHost.queue = [];
-      for (var i = 0; i < queued.length; i++) { workerSend(queued[i]); }
-      if (!queued.length) { workerIdle(true); }
-      return;
-    }
-    if (data.kind === 'failed') {
-      workerHost.failures++;
-      workerHost.lastError = data.message || 'worker failed';
-      workerTerminate('failed');
-      return;
-    }
-    if (data.kind === 'result' || data.kind === 'error') {
-      var entry = workerHost.pending[data.id];
-      delete workerHost.pending[data.id];
-      if (entry) {
-        if (data.kind === 'result') {
-          workerHost.lastMs = Number(data.ms) || 0;
-          islandWorkerReply(entry.name, data.id, true, new Uint8Array(data.bytes || 0));
-        } else {
-          workerHost.failures++;
-          workerHost.lastError = data.message || 'worker call failed';
-          islandWorkerReply(entry.name, data.id, false, new Uint8Array(0));
-        }
-      }
-      workerIdle(true);
-    }
-  }
-
-  function islandWorkerPost(mod, request, pointer, length) {
-    if (!mod || !pointer || length <= 0) { return 0; }
-    var memory = mod.exports ? mod.exports.memory : null;
-    if (!memory || pointer + length > memory.buffer.byteLength) { return 0; }
-    if (!workerEnsure(mod.name)) { return 0; }
-    workerHost.pending[request] = { name: mod.name, bytes: new Uint8Array(memory.buffer, pointer, length).slice().buffer };
-    workerHost.requests++;
-    workerIdle(false);
-    if (workerHost.ready) { workerSend(request); } else { workerHost.queue.push(request); }
-    return 1;
-  }
-
-  function islandWorkerCancel(request) {
-    delete workerHost.pending[request];
-    var index = workerHost.queue.indexOf(request);
-    if (index !== -1) { workerHost.queue.splice(index, 1); }
-    return 1;
-  }
-
-  function abiDoor(host, method) {
-    return function () {
-      var api = window[host];
-      if (!api || typeof api[method] !== 'function') { return 0; }
-      try { return api[method].apply(api, arguments) || 0; } catch (error) { return 0; }
-    };
-  }
-
-  var islandHandles = {};
-
-  function islandHandleRelease(kind, id) {
-    var key = kind + ':' + id;
-    var entry = islandHandles[key];
-    if (entry === undefined) { return; }
-    delete islandHandles[key];
-    try {
-      if (typeof entry === 'function') { entry(); }
-      else if (entry && typeof entry.close === 'function') { entry.close(); }
-    } catch (error) { }
-  }
-
-  function islandNow() {
-    return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-  }
-
-  function islandLinkBytes(mod, pointer, length) {
-    if (!mod || !mod.memory || !length) { return new Uint8Array(0); }
-    try { return new Uint8Array(mod.memory.buffer, pointer, length).slice(); } catch (error) { return new Uint8Array(0); }
-  }
-
-  function islandLinkString(mod, pointer, length) {
-    var bytes = islandLinkBytes(mod, pointer, length);
-    if (!bytes.length) { return ''; }
-    try { return new TextDecoder().decode(bytes); } catch (error) { return ''; }
-  }
-
-  function islandLinkCall(name, args) {
-    var link = window.WebUIABILink;
-    if (link && typeof link[name] === 'function') {
-      try { return link[name].apply(link, args) || 0; } catch (error) { return 0; }
-    }
-    (window.__webuiLink || (window.__webuiLink = [])).push(name, args);
-    return 0;
-  }
-
-
-  function islandLinkSink(mod) {
-    return function (channel, bytes) {
-      if (!mod || mod.dead || mod.poisoned) { return 0; }
-      var payload = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || 0);
-      var allocation = islandInvoke(mod, 'webui_alloc', [payload.length || 1]);
-      if (allocation.trapped) { recoverThen(mod, function () { }); return 0; }
-      var pointer = allocation.value;
-      if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length)) { return 0; }
-      try {
-        new Uint8Array(mod.memory.buffer, pointer, payload.length).set(payload);
-      } catch (error) {
-        return 0;
-      }
-      var delivered = islandInvoke(mod, 'webui_event', [channel, pointer, payload.length]);
-      islandInvoke(mod, 'webui_free', [pointer, payload.length]);
-      if (delivered.trapped) { recoverThen(mod, function () { }); return 0; }
-      return delivered.failed || delivered.missing ? 0 : 1;
-    };
-  }
-
-  function islandHostImports(mod) {
-    return {
-      webui_core: {
-        now_ms: function () { return islandNow(); },
-        request_frame: function () {
-          if (!mod || mod.frameRequested || mod.dead) { return; }
-          mod.frameRequested = true;
-          islandFrameCallback(function () {
-            mod.frameRequested = false;
-            if (mod.dead || mod.poisoned) { return; }
-            islandInvoke(mod, 'webui_frame', [islandNow()]);
-          });
-        },
-        timer_set: function (slot, milliseconds) {
-          var key = (mod && mod.name ? mod.name : '') + ':' + slot;
-          if (islandTimerSlots[key]) { clearTimeout(islandTimerSlots[key]); }
-          islandTimerSlots[key] = setTimeout(function () {
-            delete islandTimerSlots[key];
-            if (mod && mod.exports && typeof mod.exports.webui_pump === 'function' && !mod.dead && !mod.poisoned) {
-              islandInvoke(mod, 'webui_pump', []);
-            }
-          }, Math.max(0, milliseconds));
-        },
-        timer_cancel: function (slot) {
-          var key = (mod && mod.name ? mod.name : '') + ':' + slot;
-          if (islandTimerSlots[key]) { clearTimeout(islandTimerSlots[key]); delete islandTimerSlots[key]; }
-        },
-        handle_release: function (kind, id) { islandHandleRelease(kind, id); },
-        dom_apply: function (pointer, length) { return islandDomApply(mod, pointer, length); },
-        dom_measure: function () { return 0; },
-        dom_focus: function () { return 0; }
-      },
-      webui_gfx: {
-        surface_flush: function (pointer, length) { return islandCanvasFlush(mod, pointer, length); },
-        a11y_flush: function (pointer, length) { return islandA11yFlush(mod, pointer, length); },
-        image_decode: abiDoor('WebUIABISurface', 'imageDecode'),
-        font_measure: abiDoor('WebUIABISurface', 'fontMeasure'),
-        surface_export: abiDoor('WebUIABISurface', 'surfaceExport')
-      },
-      webui_input: {
-        ime_set_rect: abiDoor('WebUIABISurface', 'imeSetRect'),
-        ime_focus: abiDoor('WebUIABISurface', 'imeFocus'),
-        clipboard_write: abiDoor('WebUIABISurface', 'clipboardWrite'),
-        clipboard_read: abiDoor('WebUIABISurface', 'clipboardRead'),
-        keymap_register: abiDoor('WebUIABISurface', 'keymapRegister'),
-        file_open: abiDoor('WebUIABISurface', 'fileOpen'),
-        file_save: abiDoor('WebUIABISurface', 'fileSave')
-      },
-      webui_link: {
-        link_join: function (roomPointer, roomLength, peer) {
-          return islandLinkCall('join', [islandLinkString(mod, roomPointer, roomLength), peer, islandLinkSink(mod)]);
-        },
-        link_send: function (lane, kind, flags, pointer, length) {
-          return islandLinkCall('send', [lane, kind, flags, islandLinkBytes(mod, pointer, length)]);
-        },
-        log_append: function (request, origin, pointer, length) {
-          return islandLinkCall('logAppend', [request, origin, islandLinkBytes(mod, pointer, length), islandLinkSink(mod)]);
-        },
-        log_replay: function (request) {
-          return islandLinkCall('logReplay', [request, islandLinkSink(mod)]);
-        },
-        blob_put: function (request, idPointer, idLength, pointer, length) {
-          return islandLinkCall('blobPut', [request, islandLinkString(mod, idPointer, idLength), islandLinkBytes(mod, pointer, length), islandLinkSink(mod)]);
-        },
-        blob_get: function (request, idPointer, idLength) {
-          return islandLinkCall('blobGet', [request, islandLinkString(mod, idPointer, idLength), islandLinkSink(mod)]);
-        }
-      },
-      webui_worker: {
-        worker_call: function (request, pointer, length) { return islandWorkerPost(mod, request, pointer, length); },
-        worker_cancel: function (request) { return islandWorkerCancel(request); }
-      }
-    };
-  }
-
-  function buildImports(module, mod) {
-    var imports = {};
-    var declared = WebAssembly.Module.imports(module);
-    var host = islandHostImports(mod);
-    for (var i = 0; i < declared.length; i++) {
-      var imp = declared[i];
-      var bucket = imports[imp.module] || (imports[imp.module] = {});
-      var impl = host[imp.module] ? host[imp.module][imp.name] : null;
-      bucket[imp.name] = typeof impl === 'function' ? impl : function () { return 0; };
-    }
-    return imports;
-  }
-
-  function instantiateIsland(module, mod) {
-    return WebAssembly.instantiate(module, buildImports(module, mod)).then(function (result) {
-      var instance = result && result.instance ? result.instance : result;
-      mod.exports = instance.exports;
-      mod.memory = instance.exports.memory || null;
-      return instance.exports;
-    });
-  }
-
-  function islandState(el, state) {
-    el.setAttribute('data-webui-island-state', state);
-  }
-
-  function islandStateAll(mod, state) {
-    var regions = document.querySelectorAll('[data-webui-island="' + mod.name + '"]');
-    for (var i = 0; i < regions.length; i++) { islandState(regions[i], state); }
-  }
-
-  function islandRegionID(el) {
-    if (!el.__webuiIslandRegion) {
-      el.__webuiIslandRegion = 'r' + (++islandRegionSeq);
-    }
-    return el.__webuiIslandRegion;
-  }
-
-  function islandRuntimeTrap(error) {
-    if (!error) { return false; }
-    if (typeof WebAssembly.RuntimeError === 'function' && error instanceof WebAssembly.RuntimeError) { return true; }
-    return error.name === 'RuntimeError';
-  }
-
-  function islandInvoke(mod, name, args) {
-    var fn = mod && mod.exports ? mod.exports[name] : null;
-    if (typeof fn !== 'function') { return { missing: true, value: 0 }; }
-    try {
-      return { value: fn.apply(null, args || []) };
-    } catch (error) {
-      if (islandRuntimeTrap(error)) {
-        islandHostStats.traps++;
-        mod.trapsSinceSuccess = (mod.trapsSinceSuccess || 0) + 1;
-        return { trapped: true, error: error };
-      }
-      return { failed: true, error: error };
-    }
-  }
-
-  function recoverIsland(mod) {
-    if (mod.dead) { return Promise.resolve(null); }
-    if (mod.recovering) { return mod.recovering; }
-    if ((mod.trapsSinceSuccess || 0) > 5) {
-      mod.dead = true;
-      islandStateAll(mod, 'unmapped');
-      _islandLog('island ' + mod.name + ' trapped repeatedly; quarantined, the region stays server-rendered', 'warn');
-      return Promise.resolve(null);
-    }
-    mod.poisoned = true;
-    mod.recoveries++;
-    islandHostStats.recoveries++;
-    mod.recovering = WebAssembly.instantiate(mod.module, buildImports(mod.module, mod)).then(function (result) {
-      var instance = result && result.instance ? result.instance : result;
-      mod.exports = instance.exports;
-      mod.memory = instance.exports.memory || null;
-      if (typeof mod.exports._start === 'function') { mod.exports._start(); }
-      ensureIslandMemory(mod.exports);
-      mod.poisoned = false;
-      mod.recovering = null;
-      mod.trapsSinceSuccess = 0;
-      if (mod.kernel) {
-        mod.booted = false;
-        var boot = islandInvoke(mod, 'webui_boot', []);
-        if (boot.trapped || !(boot.value > 0)) { mod.dead = true; }
-      }
-      return mod;
-    }).catch(function (error) {
-      mod.recovering = null;
-      mod.dead = true;
-      islandStateAll(mod, 'unmapped');
-      _islandLog('island ' + mod.name + ' could not be re-instantiated after a trap (' + (error && error.message ? error.message : error) + '); the region stays server-rendered', 'warn');
-      return null;
-    });
-    return mod.recovering;
-  }
-
-  function recoverThen(mod, continuation) {
-    var pending = recoverIsland(mod);
-    if (!pending) { return; }
-    pending.then(function (recovered) {
-      if (!recovered || mod.dead) { return; }
-      if (typeof continuation === 'function') { continuation(); }
-    });
-  }
-
-  function islandApplyHTML(el, html) {
-    if (!el) { return false; }
-    var fragmentId = el.id || islandRegionID(el);
-    var saved = _islandMorph ? _islandMorph.saveState(el) : null;
-    if (_islandMorph) {
-      _islandMorph.morphInto(el, html);
-    } else {
-      while (el.firstChild) { el.removeChild(el.firstChild); }
-      el.innerHTML = html;
-    }
-    if (_islandMorph && saved) { _islandMorph.restoreState(el, saved, fragmentId); }
-    islandState(el, 'mounted');
-    return true;
-  }
-
-  function islandPatch(el, mod, outPointer, outLength) {
-    if (!outPointer || outLength <= 0) { islandState(el, 'unmapped'); return false; }
-    var memory = mod && mod.exports ? mod.exports.memory : null;
-    if (!memory || outPointer + outLength > memory.buffer.byteLength) { islandState(el, 'unmapped'); return false; }
-    var html = new TextDecoder().decode(new Uint8Array(memory.buffer, outPointer, outLength));
-    return islandApplyHTML(el, html);
-  }
-
-  function islandRender(el, name, mod, attempts) {
-    if (!mod || !mod.exports || typeof mod.exports.webui_render_region !== 'function') { islandState(el, 'unmapped'); return false; }
-    if (mod.dead || mod.poisoned) { return false; }
-    var args = {};
-    try { args = JSON.parse(el.getAttribute('data-webui-args') || '{}'); } catch (e) { }
-    if (el.getAttribute('data-webui-island-resize') === 'true') {
-      var measured = Math.round(el.getBoundingClientRect().width);
-      args.width = measured;
-      el.__webuiIslandWidth = measured;
-    }
-    var payload = new TextEncoder().encode(JSON.stringify({ name: name, args: args, region: islandRegionID(el) }));
-    if (payload.length > 65536) { islandState(el, 'unmapped'); return false; }
-    var pointerResult = islandInvoke(mod, 'webui_input_ptr', []);
-    if (pointerResult.trapped) {
-      recoverThen(mod, function () { if (attempts > 0) { islandRender(el, name, mod, attempts - 1); } });
-      return false;
-    }
-    var pointer = pointerResult.value;
-    if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length)) { islandState(el, 'unmapped'); return false; }
-    new Uint8Array(mod.exports.memory.buffer, pointer, payload.length).set(payload);
-    var renderResult = islandInvoke(mod, 'webui_render_region', [pointer, payload.length]);
-    if (renderResult.trapped) {
-      recoverThen(mod, function () { if (attempts > 0) { islandRender(el, name, mod, attempts - 1); } });
-      return false;
-    }
-    var lengthResult = islandInvoke(mod, 'webui_frame_len', []);
-    if (lengthResult.trapped) {
-      recoverThen(mod, function () { if (attempts > 0) { islandRender(el, name, mod, attempts - 1); } });
-      return false;
-    }
-    var patched = islandPatch(el, mod, renderResult.value, lengthResult.value);
-    if (patched) { mod.trapsSinceSuccess = 0; }
-    if (islandOverCeiling(mod)) { islandBudgetExceeded(mod); return false; }
-    el.setAttribute('data-webui-island-memory', String(islandMemoryBytes(mod)));
-    return patched;
-  }
-
-  function islandKernelModule(exports) {
-    return !!exports && typeof exports.webui_boot === 'function' && typeof exports.webui_frame === 'function'
-      && typeof exports.webui_render_region !== 'function';
-  }
-
-  function islandFrameCallback(callback) {
-    if (typeof requestAnimationFrame === 'function') { return requestAnimationFrame(callback); }
-    return setTimeout(callback, 16);
-  }
-
-  function kernelBoot(mod) {
-    if (mod.booted) { return true; }
-    var boot = islandInvoke(mod, 'webui_boot', []);
-    if (boot.trapped) { recoverThen(mod, function () { }); return false; }
-    if (!(boot.value > 0)) { mod.dead = true; islandStateAll(mod, 'unmapped'); return false; }
-    mod.booted = true;
-    return true;
-  }
-
-  function kernelLiveRegions(mod) {
-    for (var i = 0; i < mod.regions.length; i++) {
-      var el = mod.regions[i];
-      if (el && el.isConnected && el.getAttribute('data-webui-island-state') === 'mounted') { return true; }
-    }
-    return false;
-  }
-
-  function kernelFramePointer(mod, length) {
-    var memory = mod && mod.exports ? mod.exports.memory : null;
-    if (!memory) { return null; }
-    if (typeof mod.exports.webui_frame_ptr === 'function') {
-      var pointerResult = islandInvoke(mod, 'webui_frame_ptr', []);
-      if (pointerResult.trapped) { recoverThen(mod, function () { }); return null; }
-      if (pointerResult.value > 0) { return pointerResult.value; }
-    }
-    if (typeof mod.exports.webui_alloc_table === 'function') {
-      var tableResult = islandInvoke(mod, 'webui_alloc_table', []);
-      if (tableResult.trapped) { recoverThen(mod, function () { }); return null; }
-      var table = tableResult.value;
-      if (!table || table + 4 > memory.buffer.byteLength) { return null; }
-      var count = readU32LE(new Uint8Array(memory.buffer, table, 4), 0);
-      var limit = Math.min(count, 64);
-      for (var i = 0; i < limit; i++) {
-        var at = table + 4 + i * 8;
-        if (at + 8 > memory.buffer.byteLength) { break; }
-        var bytes = new Uint8Array(memory.buffer, at, 8);
-        var offset = readU32LE(bytes, 0);
-        var capacity = readU32LE(bytes, 4);
-        if (capacity >= length && offset + length <= memory.buffer.byteLength) { return offset; }
-      }
-    }
-    return null;
-  }
-
-  function kernelApplyFrame(mod, html) {
-    for (var i = 0; i < mod.regions.length; i++) {
-      var el = mod.regions[i];
-      if (!el || !el.isConnected) { continue; }
-      if (el.getAttribute('data-webui-island-state') !== 'mounted') { continue; }
-      islandApplyHTML(el, html);
-      el.setAttribute('data-webui-island-memory', String(islandMemoryBytes(mod)));
-    }
-  }
-
-  function kernelTick(mod) {
-    if (mod.dead || mod.poisoned || mod.recovering) { return false; }
-    if (!kernelBoot(mod)) { return false; }
-    var frameResult = islandInvoke(mod, 'webui_frame', [islandNow()]);
-    if (frameResult.trapped) { recoverThen(mod, function () { }); return false; }
-    if (frameResult.failed) {
-      _islandLog('kernel ' + mod.name + ' frame failed: ' + frameResult.error, 'warn');
-      return false;
-    }
-    var applied = false;
-    var produced = frameResult.value;
-    if (produced > 0) {
-      var pointer = kernelFramePointer(mod, produced);
-      if (pointer !== null) {
-        var html = new TextDecoder().decode(new Uint8Array(mod.exports.memory.buffer, pointer, produced));
-        kernelApplyFrame(mod, html);
-        applied = true;
-      } else {
-        _islandLog('kernel ' + mod.name + ' produced ' + produced + ' frame bytes with no readable buffer; region stays as rendered', 'warn');
-      }
-    }
-    var pumpResult = islandInvoke(mod, 'webui_pump', []);
-    if (pumpResult.trapped) { recoverThen(mod, function () { }); return applied; }
-    if (pumpResult.value > 0) {
-      mod.pumpDrained = (mod.pumpDrained || 0) + pumpResult.value;
-      islandHostStats.pumpDrained += pumpResult.value;
-      for (var i = 0; i < mod.regions.length; i++) {
-        if (mod.regions[i] && mod.regions[i].setAttribute) {
-          mod.regions[i].setAttribute('data-webui-pump-drained', String(mod.pumpDrained));
-        }
-      }
-    }
-    if (islandOverCeiling(mod)) { islandBudgetExceeded(mod); return applied; }
-    mod.idleTicks = (applied || produced > 0) ? 0 : (mod.idleTicks || 0) + 1;
-    return applied;
-  }
-
-  function kernelStart(mod) {
-    if (mod.rafActive || mod.dead) { return; }
-    mod.rafActive = true;
-    var step = function () {
-      mod.rafId = null;
-      if (mod.dead) { mod.rafActive = false; return; }
-      if (!kernelLiveRegions(mod)) { mod.rafActive = false; return; }
-      if (mod.poisoned || mod.recovering) { mod.rafId = islandFrameCallback(step); return; }
-      var applied = kernelTick(mod);
-      if (mod.dead) { mod.rafActive = false; return; }
-      if (!applied && (mod.idleTicks || 0) >= 2) { mod.rafActive = false; return; }
-      mod.rafId = islandFrameCallback(step);
-    };
-    mod.rafId = islandFrameCallback(step);
-  }
-
-  function kernelAttach(el, mod) {
-    if (!kernelBoot(mod)) { islandState(el, 'unmapped'); return false; }
-    if (mod.regions.indexOf(el) === -1) { mod.regions.push(el); }
-    islandState(el, 'mounted');
-    var applied = kernelTick(mod);
-    if (!mod.rafActive) { kernelStart(mod); }
-    el.setAttribute('data-webui-island-memory', String(islandMemoryBytes(mod)));
-    return applied;
-  }
-
-  function kernelDispatch(region, mod, action) {
-    if (!kernelBoot(mod)) { return false; }
-    var payload = new TextEncoder().encode(String(action));
-    if (!payload.length || payload.length > 4096) { return false; }
-    var allocation = islandInvoke(mod, 'webui_alloc', [payload.length]);
-    if (allocation.trapped) { recoverThen(mod, function () { }); return false; }
-    var pointer = allocation.value;
-    if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length)) { return false; }
-    new Uint8Array(mod.exports.memory.buffer, pointer, payload.length).set(payload);
-    var delivered = islandInvoke(mod, 'webui_event', [8, pointer, payload.length]);
-    islandInvoke(mod, 'webui_free', [pointer, payload.length]);
-    if (delivered.trapped) { recoverThen(mod, function () { }); return false; }
-    if (!mod.rafActive) { kernelStart(mod); }
-    return !delivered.failed && !delivered.missing;
-  }
-
-  function readWUI2Header(bytes) {
-    if (!bytes || bytes.byteLength < 16) { return null; }
-    var view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    if (view.getUint8(0) !== 2) { return null; }
-    var seq;
-    if (typeof view.getBigUint64 === 'function') {
-      seq = Number(view.getBigUint64(8));
-    } else {
-      seq = view.getUint32(8) * 4294967296 + view.getUint32(12);
-    }
-    return {
-      version: 2,
-      lane: view.getUint8(1),
-      msgKind: view.getUint8(2),
-      flags: view.getUint8(3),
-      roomID: view.getUint32(4),
-      seq: seq,
-      peerID: bytes.byteLength >= 20 ? view.getUint32(16) : 0,
-      payload: bytes.subarray(16)
-    };
-  }
-
-  function dispatchBinaryEvent(name, header) {
-    try {
-      document.dispatchEvent(new CustomEvent(name, {
-        detail: {
-          lane: header.lane,
-          msgKind: header.msgKind,
-          flags: header.flags,
-          roomID: header.roomID,
-          seq: header.seq,
-          peerID: header.peerID,
-          payload: header.payload
-        }
-      }));
-    } catch (e) { }
-  }
-
-  function deliverBinaryToKernels(bytes) {
-    var delivered = 0;
-    for (var name in islandModules) {
-      if (!Object.prototype.hasOwnProperty.call(islandModules, name)) { continue; }
-      var mod = islandModules[name];
-      if (!mod || !mod.kernel || !mod.exports || mod.dead || mod.poisoned) { continue; }
-      if (!kernelLiveRegions(mod)) { continue; }
-      var allocation = islandInvoke(mod, 'webui_alloc', [bytes.byteLength]);
-      if (allocation.trapped || !allocation.value) { continue; }
-      var pointer = allocation.value;
-      if (!islandEnsureCapacity(mod, pointer + bytes.byteLength)) {
-        islandInvoke(mod, 'webui_free', [pointer, bytes.byteLength]);
-        continue;
-      }
-      new Uint8Array(mod.exports.memory.buffer, pointer, bytes.byteLength).set(bytes);
-      var result = islandInvoke(mod, 'webui_event', [9, pointer, bytes.byteLength]);
-      islandInvoke(mod, 'webui_free', [pointer, bytes.byteLength]);
-      if (result.trapped || result.failed || result.missing) { continue; }
-      delivered++;
-      if (!mod.rafActive) { kernelStart(mod); }
-    }
-    return delivered;
-  }
-
-  function handleBinaryFrame(bytes, log) {
-    var header = readWUI2Header(bytes);
-    if (!header) {
-      log.warn('webui:binary-refused — a frame is shorter than 16 bytes or not WUI2');
-      return;
-    }
-    var delivered = deliverBinaryToKernels(bytes);
-    if (header.lane === 1) {
-      dispatchBinaryEvent('webui:presence', header);
-    } else if (header.lane === 3) {
-      dispatchBinaryEvent('webui:control', header);
-    } else {
-      dispatchBinaryEvent('webui:binary', header);
-    }
-    if (delivered === 0 && header.lane !== 1 && header.lane !== 3) {
-      log.debug('webui:binary-unclaimed — a ' + header.lane + '-lane frame arrived with no live kernel');
-    }
-  }
-
-  function islandMount(el, name) {
-    var mod = islandModules[name];
-    if (!mod || !mod.exports) { islandState(el, 'unmapped'); return false; }
-    if (mod.dead) { islandState(el, 'unmapped'); return false; }
-    var mounted = mod.kernel ? kernelAttach(el, mod) : islandRender(el, name, mod, 1);
-    if (mounted && window.WebUIEngineGfx && typeof WebUIEngineGfx.attachAll === 'function') {
-      WebUIEngineGfx.attachAll();
-    }
-    return mounted;
-  }
-
-  function dispatchIslandAction(el, action, value) {
-    var region = el.closest('[data-webui-island]');
-    if (!region || region.getAttribute('data-webui-island-state') !== 'mounted') { return false; }
-    var name = region.getAttribute('data-webui-island');
-    var mod = islandModules[name];
-    if (!mod || mod.dead || !mod.exports) { return false; }
-    if (mod.kernel) { return kernelDispatch(region, mod, action); }
-    if (typeof mod.exports.webui_dispatch_event !== 'function') { return false; }
-    var request = { region: islandRegionID(region), action: action };
-    if (value !== null) { request.value = value; }
-    var payload = new TextEncoder().encode(JSON.stringify(request));
-    if (payload.length > 65536) { return false; }
-    var pointerResult = islandInvoke(mod, 'webui_input_ptr', []);
-    if (pointerResult.trapped) {
-      recoverThen(mod, function () { islandRender(region, name, mod, 1); });
-      return false;
-    }
-    var pointer = pointerResult.value;
-    if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length)) { return false; }
-    new Uint8Array(mod.exports.memory.buffer, pointer, payload.length).set(payload);
-    var dispatchResult = islandInvoke(mod, 'webui_dispatch_event', [pointer, payload.length]);
-    if (dispatchResult.trapped) {
-      recoverThen(mod, function () { islandRender(region, name, mod, 1); });
-      return false;
-    }
-    var lengthResult = islandInvoke(mod, 'webui_frame_len', []);
-    if (lengthResult.trapped) {
-      recoverThen(mod, function () { islandRender(region, name, mod, 1); });
-      return false;
-    }
-    var outPointer = dispatchResult.value;
-    var outLength = lengthResult.value;
-    if (!outPointer || outLength <= 0) { return false; }
-    var patched = islandPatch(region, mod, outPointer, outLength);
-    if (patched) { mod.trapsSinceSuccess = 0; }
-    if (islandOverCeiling(mod)) { islandBudgetExceeded(mod); return false; }
-    region.setAttribute('data-webui-island-memory', String(islandMemoryBytes(mod)));
-    return patched;
-  }
-
-  function wireIslandActions() {
-    document.addEventListener('click', function (e) {
-      var t = e.target;
-      if (!t || !t.closest) { return; }
-      var el = t.closest('[data-island-action]');
-      if (!el) { return; }
-      if (dispatchIslandAction(el, el.getAttribute('data-island-action'), null)) { e.preventDefault(); }
-    }, true);
-    document.addEventListener('input', function (e) {
-      var t = e.target;
-      if (!t || !t.closest) { return; }
-      var el = t.closest('[data-island-action]');
-      if (!el) { return; }
-      dispatchIslandAction(el, el.getAttribute('data-island-action'), t.value == null ? '' : String(t.value));
-    }, true);
-  }
-
-  function loadIsland(name) {
-    if (islandModules[name]) { return Promise.resolve(islandModules[name]); }
-    if (islandLoading[name]) { return islandLoading[name]; }
-    var url = (_islandConfig && _islandConfig.islandURLs && _islandConfig.islandURLs[name]) || ('/__assets/webui-' + name + '.wasm');
-    islandLoading[name] = fetch(url)
-      .then(function (response) {
-        if (!response.ok) { throw new Error('island fetch ' + response.status); }
-        return response;
-      })
-      .then(function (response) {
-        if (typeof WebAssembly.compileStreaming === 'function' && response && response.body) {
-          return WebAssembly.compileStreaming(Promise.resolve(response));
-        }
-        return response.arrayBuffer().then(function (bytes) { return new WebAssembly.Module(bytes); });
-      })
-      .then(function (module) {
-        var mod = {
-          name: name,
-          module: module,
-          exports: null,
-          memory: null,
-          kernel: false,
-          booted: false,
-          regions: [],
-          rafActive: false,
-          rafId: null,
-          dead: false,
-          poisoned: false,
-          recovering: null,
-          trapsSinceSuccess: 0,
-          recoveries: 0,
-          pumpDrained: 0
-        };
-        return instantiateIsland(module, mod).then(function () {
-          ensureIslandMemory(mod.exports);
-          mod.kernel = islandKernelModule(mod.exports);
-          if (typeof mod.exports._start === 'function') {
-            try { mod.exports._start(); }
-            catch (error) {
-              if (!islandRuntimeTrap(error)) { throw error; }
-              islandHostStats.traps++;
-              mod.trapsSinceSuccess++;
-              return recoverIsland(mod).then(function (recovered) { return recovered; });
-            }
-          }
-          return mod;
-        });
-      })
-      .then(function (mod) {
-        if (!mod || mod.dead) { return null; }
-        islandModules[name] = mod;
-        return mod;
-      })
-      .catch(function (error) {
-        islandLoading[name] = null;
-        if (error && error.message) {
-          _islandLog('island ' + name + ' unavailable (' + error.message + '); page stays server-rendered', 'warn');
-        }
-        return null;
-      });
-    return islandLoading[name];
-  }
-
-  function mountAllIslands() {
-    var regions = document.querySelectorAll('[data-webui-island]');
-    for (var i = 0; i < regions.length; i++) {
-      (function (el) {
-        var name = el.getAttribute('data-webui-island');
-        if (!name) { return; }
-        if (_islandConfig && _islandConfig.capabilities && _islandConfig.capabilities.indexOf(name) === -1) {
-          islandState(el, 'unmapped');
-          return;
-        }
-        loadIsland(name).then(function (mod) {
-          if (mod) { islandMount(el, name); }
-          else { islandState(el, 'unmapped'); }
-        });
-      })(regions[i]);
-    }
-  }
-
-  function wireIslandInputs() {
-    document.addEventListener('input', function (e) {
-      var t = e.target;
-      if (!t || !t.getAttribute) { return; }
-      var regionId = t.getAttribute('data-island-input');
-      if (!regionId) { return; }
-      var region = document.getElementById(regionId);
-      if (!region || !region.getAttribute) { return; }
-      var name = region.getAttribute('data-webui-island');
-      if (!name || !islandModules[name]) { return; }
-      var args = {};
-      try { args = JSON.parse(region.getAttribute('data-webui-args') || '{}'); } catch (err) { }
-      args.value = t.value;
-      region.setAttribute('data-webui-args', JSON.stringify(args));
-      islandMount(region, name);
-    });
-  }
-
-  function scheduleIslandRerender(el, name) {
-    if (el.__webuiIslandTimer) { clearTimeout(el.__webuiIslandTimer); }
-    el.__webuiIslandTimer = setTimeout(function () {
-      el.__webuiIslandTimer = null;
-      if (!el.isConnected) { return; }
-      if (el.getAttribute('data-webui-island-state') !== 'mounted') { return; }
-      var width = Math.round(el.getBoundingClientRect().width);
-      if (width <= 0 || width === el.__webuiIslandWidth) { return; }
-      islandMount(el, name);
-    }, 120);
-  }
-
-  function observeIslandRegions() {
-    if (typeof ResizeObserver !== 'function') { return; }
-    if (!_islandObserver) {
-      _islandObserver = new ResizeObserver(function (entries) {
-        for (var i = 0; i < entries.length; i++) {
-          var el = entries[i].target;
-          if (el.getAttribute('data-webui-island-state') !== 'mounted') { continue; }
-          var name = el.getAttribute('data-webui-island');
-          if (!name || !islandModules[name]) { continue; }
-          var width = Math.round(el.getBoundingClientRect().width);
-          if (width <= 0 || width === el.__webuiIslandWidth) { continue; }
-          scheduleIslandRerender(el, name);
-        }
-      });
-    }
-    var regions = document.querySelectorAll('[data-webui-island][data-webui-island-resize="true"]');
-    for (var j = 0; j < regions.length; j++) { _islandObserver.observe(regions[j]); }
-  }
-
-  function refreshIslandRegions(nodes) {
-    var found = [];
-    for (var i = 0; i < nodes.length; i++) {
-      var node = nodes[i];
-      if (!node || node.nodeType !== 1) { continue; }
-      if (node.hasAttribute && node.hasAttribute('data-webui-island')) { found.push(node); }
-      if (node.querySelectorAll) {
-        var inner = node.querySelectorAll('[data-webui-island]');
-        for (var j = 0; j < inner.length; j++) { found.push(inner[j]); }
-      }
-    }
-    for (var k = 0; k < found.length; k++) {
-      var el = found[k];
-      var name = el.getAttribute('data-webui-island');
-      if (!name) { continue; }
-      if (_islandConfig && _islandConfig.capabilities && _islandConfig.capabilities.indexOf(name) === -1) {
-        islandState(el, 'unmapped');
-        continue;
-      }
-      if (islandModules[name]) {
-        islandMount(el, name);
-      } else {
-        loadIsland(name).then((function (target, islandName) {
-          return function (mod) {
-            if (mod) { islandMount(target, islandName); }
-            else { islandState(target, 'unmapped'); }
-          };
-        })(el, name));
-      }
-      if (el.getAttribute('data-webui-island-resize') === 'true' && _islandObserver) {
-        _islandObserver.observe(el);
-      }
-    }
-  }
-
-  function _islandLog(msg, level) {
-    try {
-      if (level === 'warn') { console.warn('[WebUIEngine] ' + msg); }
-      else { console.log('[WebUIEngine] ' + msg); }
-    } catch (e) { }
-  }
-
-  var _statusEl = null;
-  var _statusText = null;
-  var _statusTimer = null;
-  function ensureStatus() {
-    if (_statusEl || !document.body) { return; }
-    if (document.querySelector('[data-webui-status]')) { return; }
-    _statusEl = document.createElement('div');
-    _statusEl.className = 'engine-status';
-    _statusEl.setAttribute('role', 'status');
-    _statusEl.style.display = 'none';
-    var dot = document.createElement('span');
-    dot.className = 'engine-status__dot';
-    var text = document.createElement('span');
-    text.className = 'engine-status__text';
-    text.textContent = 'reconnecting\u2026';
-    _statusEl.appendChild(dot);
-    _statusEl.appendChild(text);
-    _statusText = text;
-    document.body.appendChild(_statusEl);
-  }
-  document.addEventListener('webui:disconnected', function () {
-    ensureStatus();
-    if (!_statusEl) { return; }
-    if (_statusTimer) { clearTimeout(_statusTimer); }
-    _statusTimer = setTimeout(function () {
-      _statusEl.className = 'engine-status engine-status--visible';
-      _statusEl.style.display = 'inline-flex';
-    }, 400);
-    updateStatusMirrors('reconnecting');
-  });
-  document.addEventListener('webui:connected', function () {
-    if (_statusTimer) { clearTimeout(_statusTimer); _statusTimer = null; }
-    if (_statusEl) {
-      _statusEl.className = 'engine-status';
-      _statusEl.style.display = 'none';
-    }
-    updateStatusMirrors('connected');
-  });
-
-  function updateStatusMirrors(state) {
-    var els = document.querySelectorAll('[data-webui-status]');
-    for (var i = 0; i < els.length; i++) {
-      els[i].setAttribute('data-webui-state', state);
-    }
-    if (_statusText) {
-      _statusText.textContent = state === 'connected' ? 'connected' : 'reconnecting\u2026';
-    }
-  }
-
-
-  var BEHAVIORS = {};
-
-  function createBehaviors(log, stateStore) {
-    var followMemo = {};
-    var draftMemo = {};
-    var scrollMemo = {};
-    var openMemo = {};
-    var focusMemo = null;
-    var openerMemo = {};
-    var removalMemo = null;
     var layers = [];
     var dismissEls = [];
     var dismissWatch = null;
-    var mounted = false;
-
-    function warn(name, el, e) {
-      log.warn('behavior ' + name + ' failed on ' + (el.id ? '#' + el.id : el.tagName) + ': ' + e);
-    }
-
-    function bind(el, name, fn) {
-      var marks = el.__webuiBound || (el.__webuiBound = {});
-      if (marks[name]) { return; }
-      marks[name] = true;
-      try { fn(el); } catch (e) { warn(name, el, e); }
-    }
-
-    function each(root, name) {
-      var out = [];
-      if (!root || (root.nodeType !== 1 && root.nodeType !== 9)) { return out; }
-      if (root.nodeType === 1 && root.hasAttribute(name)) { out.push(root); }
-      var list = root.querySelectorAll('[' + name + ']');
-      for (var i = 0; i < list.length; i++) { out.push(list[i]); }
-      return out;
-    }
-
-    function applyOne(el, name) {
-      if (el.closest && el.closest('[data-webui-island]')) { return; }
-      bind(el, name, BEHAVIORS[name]);
-    }
-
-    function applyAll(root) {
-      for (var name in BEHAVIORS) {
-        if (!BEHAVIORS.hasOwnProperty(name)) { continue; }
-        var els = each(root, name);
-        for (var i = 0; i < els.length; i++) { applyOne(els[i], name); }
-      }
-    }
-
-
-    function gap(el) {
-      return el.scrollHeight - el.scrollTop - el.clientHeight;
-    }
-
     function fire(el) {
       el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     }
@@ -3349,6 +2778,80 @@ window.WebUIEngine = (function () {
       if (el.tagName === 'DETAILS') { el.open = false; return; }
       fire(el.querySelector('button[data-dismiss], a[data-dismiss], [role=button][data-dismiss]') || el);
     }
+    function escape(e) {
+      var top = topLayer();
+      if (top) { closeLayer(top); return; }
+      var overlays = document.querySelectorAll('.modal-overlay');
+      var overlay = overlays.length ? overlays[overlays.length - 1] : null;
+      if (!overlay) { return; }
+      var control = overlay.querySelector('[data-dismiss]');
+      if (control) { fire(control); }
+      restoreModalFocus();
+    }
+
+  function createBehaviors(log, stateStore) {
+    var followMemo = {};
+    var draftMemo = {};
+    var scrollMemo = {};
+    var openMemo = {};
+    var focusMemo = null;
+    var openerMemo = {};
+    var removalMemo = null;
+    var mounted = false;
+
+    installStateBindings(stateStore);
+
+    function warn(name, el, e) {
+      log.warn('behavior ' + name + ' failed on ' + (el.id ? '#' + el.id : el.tagName) + ': ' + e);
+    }
+
+    function bind(el, name, fn) {
+      var marks = el.__webuiBound || (el.__webuiBound = {});
+      if (marks[name]) { return; }
+      marks[name] = true;
+      try { fn(el); } catch (e) { warn(name, el, e); }
+    }
+
+    function each(root, name) {
+      var out = [];
+      if (!root || (root.nodeType !== 1 && root.nodeType !== 9)) { return out; }
+      if (root.nodeType === 1 && root.hasAttribute(name)) { out.push(root); }
+      var list = root.querySelectorAll('[' + name + ']');
+      for (var i = 0; i < list.length; i++) { out.push(list[i]); }
+      return out;
+    }
+
+    function applyOne(el, name) {
+      if (el.closest && el.closest('[data-webui-island]')) { return; }
+      bind(el, name, BEHAVIORS[name]);
+    }
+
+    function applyAll(root) {
+      for (var name in BEHAVIORS) {
+        if (!BEHAVIORS.hasOwnProperty(name)) { continue; }
+        var els = each(root, name);
+        for (var i = 0; i < els.length; i++) { applyOne(els[i], name); }
+      }
+    }
+
+
+    function followReverse(el) {
+      try {
+        var style = window.getComputedStyle ? window.getComputedStyle(el) : null;
+        return !!style && style.flexDirection === 'column-reverse';
+      } catch (e) { return false; }
+    }
+
+    function gap(el) {
+      if (followReverse(el)) { return -el.scrollTop; }
+      return el.scrollHeight - el.scrollTop - el.clientHeight;
+    }
+
+    function scrollToBottom(el) {
+      if (followReverse(el)) { el.scrollTop = 0; }
+      else { el.scrollTop = el.scrollHeight; }
+    }
+
 
 
     BEHAVIORS['data-follow'] = function (el) {
@@ -3362,10 +2865,10 @@ window.WebUIEngine = (function () {
       var memo = followMemo[id];
       if (memo === undefined) {
         followMemo[id] = gap(el) <= 24;
-        if (followMemo[id]) { el.scrollTop = el.scrollHeight; }
+        if (followMemo[id]) { scrollToBottom(el); }
         return;
       }
-      if (memo) { el.scrollTop = el.scrollHeight; }
+      if (memo) { scrollToBottom(el); }
       else { el.setAttribute('data-follow-state', 'away'); }
     };
 
@@ -3442,8 +2945,6 @@ window.WebUIEngine = (function () {
       noteOpener(e.target);
     }
 
-    BEHAVIORS['data-focus-return'] = function () { };
-
     BEHAVIORS['data-dismiss'] = function (el) {
       if (isControl(el)) { return; }
       if (!el.__webuiDismiss) { el.__webuiDismiss = true; dismissEls.push(el); }
@@ -3454,84 +2955,12 @@ window.WebUIEngine = (function () {
     };
 
 
-    BEHAVIORS['data-theme-choice'] = function () { if (THEME_PRESS) { THEME_PRESS(); } };
-
     BEHAVIORS['data-preserve-open'] = function (el) {
       if (el.tagName !== 'DETAILS' || !el.id) { return; }
       if (openMemo[el.id] !== undefined) { el.open = openMemo[el.id]; }
     };
 
 
-    function bindValue(value) {
-      if (value === undefined || value === null) { return ''; }
-      return String(value);
-    }
-
-    function bindTruth(value) {
-      return !(value === undefined || value === null || value === false || value === 0 || value === '' || value === '0' || value === 'false');
-    }
-
-    function applyBinding(el, kind, name, value) {
-      if (kind === 'text') {
-        var text = bindValue(value);
-        if (el.textContent !== text) { el.textContent = text; }
-        return;
-      }
-      if (kind === 'attr') {
-        var attribute = bindValue(value);
-        if (!attribute) { el.removeAttribute(name); return; }
-        if (el.getAttribute(name) !== attribute) { el.setAttribute(name, attribute); }
-        return;
-      }
-      if (kind === 'class') {
-        try { el.classList.toggle(name, bindTruth(value)); } catch (e) { }
-        return;
-      }
-      var css = bindValue(value);
-      try {
-        if (!css) { el.style.removeProperty(name); }
-        else { el.style.setProperty(name, css); }
-      } catch (e) { }
-    }
-
-    function bindPairs(spec, kind) {
-      var pairs = [];
-      var parts = String(spec || '').split(',');
-      for (var i = 0; i < parts.length; i++) {
-        var part = parts[i].replace(/^ +| +$/g, '');
-        if (!part) { continue; }
-        if (kind === 'text') { pairs.push(['', part]); continue; }
-        var colon = part.indexOf(':');
-        if (colon <= 0) { continue; }
-        var name = part.slice(0, colon).replace(/^ +| +$/g, '');
-        var path = part.slice(colon + 1).replace(/^ +| +$/g, '');
-        if (!name || !path) { continue; }
-        pairs.push([name, path]);
-      }
-      return pairs;
-    }
-
-    function bindingWriter(el, kind, name) {
-      return function (value) { applyBinding(el, kind, name, value); };
-    }
-
-    function bindState(el, kind) {
-      var pairs = bindPairs(el.getAttribute('data-bind-' + kind), kind);
-      if (!pairs.length) { return; }
-      var marks = el.__webuiBindings || (el.__webuiBindings = Object.create(null));
-      for (var i = 0; i < pairs.length; i++) {
-        var name = pairs[i][0];
-        var path = pairs[i][1];
-        var key = kind + '|' + name + '|' + path;
-        if (!marks[key]) { marks[key] = stateStore.subscribe(path, bindingWriter(el, kind, name)); }
-        applyBinding(el, kind, name, stateStore.get(path));
-      }
-    }
-
-    BEHAVIORS['data-bind-text'] = function (el) { bindState(el, 'text'); };
-    BEHAVIORS['data-bind-attr'] = function (el) { bindState(el, 'attr'); };
-    BEHAVIORS['data-bind-class'] = function (el) { bindState(el, 'class'); };
-    BEHAVIORS['data-bind-style'] = function (el) { bindState(el, 'style'); };
 
     function syncFollow() {
       var list = document.querySelectorAll('[data-follow]');
@@ -3541,7 +2970,7 @@ window.WebUIEngine = (function () {
         if (!id || el.getAttribute('data-follow') === 'off') { continue; }
         if (el.closest && el.closest('[data-webui-island]')) { continue; }
         if (followMemo[id] === true) {
-          el.scrollTop = el.scrollHeight;
+          scrollToBottom(el);
           el.removeAttribute('data-follow-state');
         } else if (followMemo[id] === false) {
           el.setAttribute('data-follow-state', 'away');
@@ -3569,6 +2998,8 @@ window.WebUIEngine = (function () {
         draftMemo[el.id] = identity;
       }
     }
+
+
 
     function capture(fragments) {
       var replaced = false;
@@ -3634,25 +3065,81 @@ window.WebUIEngine = (function () {
       if (target && target.focus) { try { target.focus(); } catch (e) { } }
     }
 
-    function escape(e) {
-      var target = e.target;
-      var overlay = target && target.closest ? target.closest('.modal-overlay') : null;
-      if (overlay) {
-        var control = overlay.querySelector('[data-dismiss]');
-        if (control) { fire(control); }
-        restoreModalFocus();
-        return;
-      }
-      var top = topLayer();
-      if (top) { closeLayer(top); }
-    }
-
     function onDocClick(e) {
       if (e.target && e.target.closest && e.target.closest('[data-drawer-toggle]')) { return; }
       var top = topLayer();
       if (top && !top.contains(e.target)) { closeLayer(top); }
     }
 
+    var OPENER_TTL = 2000;
+    var openerPending = null;
+    var popoverWatch = null;
+
+    function clickControl(target) {
+      if (!target || !target.closest) { return null; }
+      return target.closest('button, a, [role=button], [data-component-id]');
+    }
+
+    function openPopoverLayers() {
+      return document.querySelectorAll('[data-open][data-dismiss]:not(button):not(a):not(input):not(select):not(textarea):not([role=button])');
+    }
+
+    function sameOpener(rec, hit, target) {
+      if (!rec) { return false; }
+      var component = hit.getAttribute('data-component-id') || '';
+      if (rec.node === hit) { return true; }
+      if (rec.id && rec.id === hit.id) { return true; }
+      if (rec.component && rec.component === component) { return true; }
+      if (component && rec.component && component !== rec.component) { return false; }
+      return !!(rec.node && rec.node.contains && rec.node.contains(target));
+    }
+
+    function scanOpened(node) {
+      if (!node || node.nodeType !== 1) { return; }
+      var list = node.hasAttribute('data-open') ? [node] : [];
+      var inner = node.querySelectorAll('[data-open]');
+      for (var i = 0; i < inner.length; i++) { list.push(inner[i]); }
+      for (var j = 0; j < list.length; j++) {
+        var el = list[j].hasAttribute('data-dismiss') ? list[j] : (list[j].closest ? list[j].closest('[data-dismiss]') : null);
+        if (!el || !el.hasAttribute('data-open') || el.__webuiOpener) { continue; }
+        if (!openerPending) { return; }
+        if (Date.now() - openerPending.at > OPENER_TTL) { openerPending = null; return; }
+        el.__webuiOpener = openerPending;
+        openerPending = null;
+      }
+    }
+
+    function onPopoverMutation(records) {
+      for (var i = 0; i < records.length; i++) {
+        var rec = records[i];
+        if (rec.type === 'attributes') {
+          if (rec.target.hasAttribute('data-open')) { scanOpened(rec.target); }
+          else { rec.target.__webuiOpener = null; }
+          continue;
+        }
+        for (var j = 0; j < rec.addedNodes.length; j++) { scanOpened(rec.addedNodes[j]); }
+      }
+    }
+
+    function onPopoverClick(e) {
+      var hit = clickControl(e.target);
+      if (!hit) { return; }
+      var list = openPopoverLayers();
+      for (var i = 0; i < list.length; i++) {
+        if (!sameOpener(list[i].__webuiOpener, hit, e.target)) { continue; }
+        list[i].removeAttribute('data-open');
+        openerPending = null;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      openerPending = {
+        node: hit,
+        id: hit.id || '',
+        component: hit.getAttribute ? (hit.getAttribute('data-component-id') || '') : '',
+        at: Date.now()
+      };
+    }
 
     function mount() {
       if (mounted) { return; }
@@ -3660,6 +3147,11 @@ window.WebUIEngine = (function () {
       document.addEventListener('click', onDocClick);
       document.addEventListener('click', onOpenerClick, true);
       document.addEventListener('keydown', onOpenerKey, true);
+      document.addEventListener('click', onPopoverClick, true);
+      if (typeof MutationObserver === 'function') {
+        popoverWatch = new MutationObserver(onPopoverMutation);
+        popoverWatch.observe(document, { attributes: true, childList: true, subtree: true, attributeFilter: ['data-open'] });
+      }
     }
 
     function destroy() {
@@ -3667,8 +3159,11 @@ window.WebUIEngine = (function () {
         document.removeEventListener('click', onDocClick);
         document.removeEventListener('click', onOpenerClick, true);
         document.removeEventListener('keydown', onOpenerKey, true);
+        document.removeEventListener('click', onPopoverClick, true);
       }
       mounted = false;
+      if (popoverWatch) { popoverWatch.disconnect(); popoverWatch = null; }
+      openerPending = null;
       layers = [];
       dismissEls = [];
       if (dismissWatch) { dismissWatch.disconnect(); dismissWatch = null; }
@@ -3691,239 +3186,18 @@ window.WebUIEngine = (function () {
     };
   }
 
-  var extState = 0;
-  var bootSettled = false;
-  var readyFired = false;
-  var extStop = null;
-
-  function registerBehavior(name, fn) {
-    if (typeof name === 'string' && typeof fn === 'function') { BEHAVIORS[name] = fn; }
-  }
-
-  function settle(log) {
-    if (extState !== 2 || !bootSettled || readyFired) { return; }
-    readyFired = true;
-    runHooks(readyHooks, document);
-  }
-
-  function loadShim(log, src, install, warning, failed) {
-    var script = document.createElement('script');
-    script.async = true;
-    script.src = src;
-    script.onload = function () {
-      try { install(); } catch (error) { log.warn(warning + ' (' + error + ')'); }
-    };
-    script.onerror = function () {
-      if (failed) { failed(); }
-      log.warn(warning + ' (fetch failed)');
-    };
-    (document.head || document.documentElement).appendChild(script);
-  }
-
-  function loadExt(log) {
-    if (extState) { return; }
-    if (window.WebUIEngineExt) { extState = 2; return; }
-    extState = 1;
-    loadShim(log, '/ui/webui-engine-ext.js', function () {
-      var ext = window.WebUIEngineExt;
-      if (!ext || typeof ext.install !== 'function') { throw 'no installer'; }
-      extStop = ext.install(registerBehavior) || null;
-      extState = 2;
-      if (instance) { instance.behaviors.apply(document); }
-      settle(log);
-    }, 'behavior extension unavailable; the main asset\'s behaviors are all this page has',
-    function () { extState = 2; settle(log); });
-  }
-
-  function init(opts) {
-    if (instance) {
-      console.warn('[WebUIEngine] Already initialized');
-      return;
-    }
-
-    var config = {};
-    for (var key in DEFAULTS) {
-      if (DEFAULTS.hasOwnProperty(key)) {
-        config[key] = (opts && opts[key] !== undefined) ? opts[key] : DEFAULTS[key];
-      }
-    }
-
-    var log = createLogger(config.logLevel);
-    log.info('Initializing WebUI Engine v1.0');
-
-    var stateStore = createStateStore(log);
-    var fragmentPatcher = createFragmentPatcher(log);
-    var router = createRouter(log);
-    var handleMessage = createMessageDispatcher(log, fragmentPatcher, stateStore, router, config);
-    var wsClient = createWSClient(log, handleMessage);
-    _wsSendBinary = wsClient.sendBinary;
-    window.ws_send_binary = function (header, payload) {
-      return wsClient.sendBinary(header, payload);
-    };
-    var behaviors = createBehaviors(log, stateStore);
-    var eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors);
-
-    wsClient.reset(config);
-    eventDelegator.reset(config);
-    fragmentPatcher.setSettle(config.optimisticSettleMs);
-
-    _islandMorph = fragmentPatcher;
-    _islandConfig = config;
-
-    eventDelegator.mount();
-    behaviors.mount();
-
-    hookLog = log;
-    beforePatchHooks.push(behaviors.capture);
-    afterPatchHooks.push(behaviors.restore);
-    wsClient.connect();
-
-    var bootIslands = function () {
-      ensureStatus();
-      behaviors.apply(document);
-      if (_islandConfig && _islandConfig.capabilities && _islandConfig.capabilities.indexOf('offline') !== -1 && navigator.serviceWorker) {
-        navigator.serviceWorker.register('/ui/webui-shell.js', { scope: '/' }).catch(function () { });
-      }
-      window.addEventListener('online', function () {
-        if (instance && instance.wsClient) { instance.wsClient.connect(); }
-      });
-      var capabilities = (_islandConfig && _islandConfig.capabilities) || [];
-      if (capabilities.indexOf('input') !== -1 || document.querySelector('canvas[data-webui-gfx]')) {
-        loadShim(log, '/ui/webui-abi-surface.js', function () {
-          if (window.WebUIEngineGfx && typeof WebUIEngineGfx.attachAll === 'function') { WebUIEngineGfx.attachAll(); }
-        }, 'surface asset unavailable; the input doors stay inert');
-      }
-      if (~capabilities.indexOf('sync') || ~capabilities.indexOf('storage')) {
-        loadShim(log, '/ui/webui-abi-link.js', function () { }, 'no link; sync stays local');
-      }
-      if (_islandConfig && _islandConfig.devHUD === true && !window.WebUIEngineDevHUD) {
-        loadShim(log, '/ui/webui-dev-hud.js', function () {
-          var hud = window.WebUIEngineDevHUD;
-          if (!hud || typeof hud.mount !== 'function') { throw 'no installer'; }
-          hud.mount();
-        }, 'dev hud unavailable; the page is unaffected');
-      }
-      wireIslandInputs(); wireIslandActions(); mountAllIslands(); observeIslandRegions();
-      bootSettled = true;
-      settle(log);
-    };
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', bootIslands);
-    } else {
-      bootIslands();
-    }
-
-    var lastReportedRoute = location.pathname + location.search;
-    var popstateHandler = function () {
-      var route = location.pathname + location.search;
-      if (route === lastReportedRoute) { return; }
-      lastReportedRoute = route;
-      wsClient.send({ type: 'navigate', url: route });
-    };
-    window.addEventListener('popstate', popstateHandler);
-
-    instance = {
-      config: config,
-      log: log,
-      wsClient: wsClient,
-      eventDelegator: eventDelegator,
-      fragmentPatcher: fragmentPatcher,
-      patch: fragmentPatcher.patch,
-      behaviors: behaviors,
-      stateStore: stateStore,
-      popstateHandler: popstateHandler,
-    };
-
-    loadExt(log);
-
-    log.info('WebUI Engine initialized');
-  }
-
-
-  function destroy() {
-    if (!instance) return;
-    instance.log.info('Destroying WebUI Engine');
-    if (instance.popstateHandler) {
-      window.removeEventListener('popstate', instance.popstateHandler);
-    }
-    instance.wsClient.disconnect();
-    instance.eventDelegator.unmount();
-    instance.behaviors.destroy();
-    instance.fragmentPatcher.reset();
-    instance.stateStore.clear();
-    if (window.WebUIEngineGfx && typeof WebUIEngineGfx.detachAll === 'function') {
-      try { WebUIEngineGfx.detachAll(); } catch (e) { }
-    }
-    if (extStop) { try { extStop(); } catch (e) { } extStop = null; }
-    if (window.WebUIEngineDevHUD && typeof window.WebUIEngineDevHUD.unmount === 'function') {
-      try { window.WebUIEngineDevHUD.unmount(); } catch (e) { }
-    }
-    extState = 0;
-    workerTerminate('destroy');
-    bootSettled = false;
-    readyFired = false;
-    instance = null;
-  }
-
-  window.addEventListener('beforeunload', destroy);
 
   return {
     init: init,
     destroy: destroy,
     perfTier: PERF_TIER,
 
-    graphics: {
-      module: function (name) { return islandModules[name] || null; },
-      recover: function (name) {
-        var mod = islandModules[name];
-        if (!mod) { return null; }
-        return recoverIsland(mod);
-      },
-      stats: function () {
-        return { traps: islandHostStats.traps, recoveries: islandHostStats.recoveries };
-      },
-    },
 
-    kernelStats: function () {
-      var copy = {};
-      for (var key in islandHostStats) {
-        if (Object.prototype.hasOwnProperty.call(islandHostStats, key)) { copy[key] = islandHostStats[key]; }
-      }
-      copy.start = ISLAND_MEMORY_START;
-      copy.ceiling = ISLAND_MEMORY_CEILING;
-      return copy;
-    },
 
-    worker: {
-      stats: function () {
-        var pending = 0;
-        for (var key in workerHost.pending) {
-          if (Object.prototype.hasOwnProperty.call(workerHost.pending, key)) { pending++; }
-        }
-        return {
-          alive: workerHost.alive,
-          ready: workerHost.ready,
-          spawned: workerHost.spawned,
-          terminated: workerHost.terminated,
-          requests: workerHost.requests,
-          failures: workerHost.failures,
-          pending: pending,
-          lastMs: workerHost.lastMs,
-          idleTimeoutMs: workerHost.idleTimeoutMs,
-          lastError: workerHost.lastError,
-          lastTerminatedReason: workerHost.lastTerminatedReason
-        };
-      },
-      terminate: function () { workerTerminate('manual'); },
-      setIdleTimeout: function (milliseconds) {
-        workerHost.idleTimeoutMs = Math.max(1000, Number(milliseconds) || 30000);
-        if (workerHost.alive) { workerArmIdle(); }
-      }
-    },
 
     on: {
-      afterPatch: function (fn) { if (typeof fn === 'function') { afterPatchHooks.push(fn); } },
-      ready: function (fn) { if (typeof fn === 'function') { readyHooks.push(fn); } },
+      afterPatch: function (fn) { return addHook(afterPatchHooks, fn); },
+      ready: function (fn) { return addHook(readyHooks, fn); },
     },
 
     sanitize: function (html, el) {

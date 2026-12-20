@@ -276,8 +276,8 @@ struct MorphAndBindingsTests {
 
 	@Test("the engine's op table names exactly the FragmentOp cases")
 	func engineOpTableMatchesFragmentOp() throws {
-		let engine = WebUIAssets.engine
-		guard let match = engine.firstMatch(of: /var OPS = \{([^}]+)\}/) else {
+		let engine = WebUIAssets.kernel
+		guard let match = engine.firstMatch(of: /var OPS=\s*\{([^}]+)\}/) else {
 			throw PinError.missing("the `var OPS` table")
 		}
 		let names = String(match.output.1)
@@ -292,16 +292,16 @@ struct MorphAndBindingsTests {
 
 	@Test("morphElement sanitizes into a detached subtree before it patches in place")
 	func morphSanitizesBeforePatching() throws {
-		let engine = WebUIAssets.engine
+		let engine = WebUIAssets.kernel
 		let body = try Self.functionBody(named: "morphElement", in: engine)
-		#expect(body.contains("sanitizeFragment(html, el)"), "the morph must parse with the target as context: \(body)")
-		guard let sanitize = body.range(of: "sanitizeFragment(html, el)"),
+		#expect(body.contains("sanitizeFragment(html,el)"), "the morph must parse with the target as context: \(body)")
+		guard let sanitize = body.range(of: "sanitizeFragment(html,el)"),
 		      let morph = body.range(of: "morphInto(") else {
 			Issue.record("morphElement no longer sanitizes then morphs: \(body)")
 			return
 		}
 		#expect(sanitize.lowerBound < morph.lowerBound, "the sanitizer must run before any in-place patch")
-		#expect(body.contains("replaceElement(id, html)"), "a tag change must fall back to a whole replacement")
+		#expect(body.contains("replaceElement(id,html)"), "a tag change must fall back to a whole replacement")
 	}
 
 	@Test("morphChildren matches by key and skips atomic subtrees")
@@ -313,7 +313,7 @@ struct MorphAndBindingsTests {
 		#expect(key.contains("data-webui-key"), "the key attribute must be read: \(key)")
 		#expect(key.contains("node.id"), "an id must win over the key attribute: \(key)")
 		#expect(body.contains("ATOMIC_TAGS"), "media/canvas subtrees must not be reconciled: \(body)")
-		#expect(engine.contains("CANVAS: 1") && engine.contains("VIDEO: 1"), "the atomic set lost a tag")
+		#expect(engine.contains("CANVAS:1") && engine.contains("VIDEO:1"), "the atomic set lost a tag")
 	}
 
 	@Test("reorder moves only what the LIS already places")
@@ -323,7 +323,7 @@ struct MorphAndBindingsTests {
 		#expect(reorder.contains("lisKeep("), "the reorder must consult the LIS: \(reorder)")
 		#expect(reorder.contains("insertBefore("), "a moved child must be inserted, never cloned")
 		let lis = try Self.functionBody(named: "lisKeep", in: engine)
-		#expect(lis.contains("while (low < high)"), "the LIS must be the O(n log n) patience pass: \(lis)")
+		#expect(lis.contains("while(low<high)"), "the LIS must be the O(n log n) patience pass: \(lis)")
 	}
 
 	@Test("the surgical ops refuse the sanitizer bypasses")
@@ -354,10 +354,10 @@ struct MorphAndBindingsTests {
 		// an object-literal `__proto__` key is a prototype setter, so it never
 		// becomes an own property and the old guard let the path through.
 		#expect(
-			body.contains("var PROTO_DENY = ['__proto__', 'constructor', 'prototype']"),
+			body.contains("var PROTO_DENY=['__proto__','constructor','prototype']"),
 			"the deny list must be an array: \(body)"
 		)
-		#expect(body.contains("PROTO_DENY.indexOf(key) === -1"), "the guard must test membership: \(body)")
+		#expect(body.contains("PROTO_DENY.indexOf(key)===-1"), "the guard must test membership: \(body)")
 		#expect(body.contains("Object.create(null)"), "the store must have no inherited prototype: \(body)")
 	}
 }

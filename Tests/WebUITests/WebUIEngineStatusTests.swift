@@ -18,9 +18,9 @@ struct WebUIEngineStatusTests {
 
 	@Test("engine re-syncs status mirrors after a fragment patch (GAP-1)")
 	func resyncsStatusMirrorsAfterPatch() {
-		let engine = WebUIAssets.engine
-		#expect(engine.contains("_statusState = state"))
-		#expect(engine.contains("afterPatchHooks.push(function () { updateStatusMirrors(_statusState); })"))
+		let engine = WebUIAssets.kernel
+		#expect(engine.contains("_statusState=state"))
+		#expect(engine.contains("afterPatchHooks.push(function(){updateStatusMirrors(_statusState);})"))
 	}
 }
 

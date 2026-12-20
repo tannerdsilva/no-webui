@@ -331,24 +331,24 @@ struct KeymapAndInputTests {
 
 	@Test("the engine delivers modified clicks and bails only on a native link")
 	func engineDeliversModifiedClicks() throws {
-		let engine = WebUIAssets.engine
-		#expect(!engine.contains("if (event.metaKey || event.ctrlKey || event.shiftKey) return;"),
+		let engine = WebUIAssets.kernel
+		#expect(!engine.contains("if(event.metaKey||event.ctrlKey||event.shiftKey)return;"),
 			"the early modifier bailout is back — it swallows every modified click")
-		#expect(engine.contains("if ((event.metaKey || event.ctrlKey || event.shiftKey) && href) return;"),
+		#expect(engine.contains("if((event.metaKey||event.ctrlKey||event.shiftKey)&&href)return;"),
 			"the link-only bailout is missing — a modified click on a real link would navigate")
-		#expect(engine.contains("clickData.shiftKey = true"))
-		#expect(engine.contains("clickData.metaKey = true"))
+		#expect(engine.contains("clickData.shiftKey=true"))
+		#expect(engine.contains("clickData.metaKey=true"))
 	}
 
 	@Test("the engine claims a keymap chord in the keydown task, before any frame")
 	func engineClaimsKeymapSynchronously() throws {
-		let engine = WebUIAssets.engine
-		#expect(engine.contains("event.isComposing || event.keyCode === 229"),
+		let engine = WebUIAssets.kernel
+		#expect(engine.contains("event.isComposing||event.keyCode===229"),
 			"the IME guard is missing")
-		#expect(engine.contains("event.code || ''"))
-		#expect(engine.contains("repeat: !!event.repeat"))
-		#expect(engine.contains("isComposing: !!(event.isComposing || event.keyCode === 229)"))
-		guard let call = engine.range(of: "keyBinding = keymapMatch(event, config)") else {
+		#expect(engine.contains("event.code||''"))
+		#expect(engine.contains("repeat:! !event.repeat"))
+		#expect(engine.contains("isComposing:! !(event.isComposing||event.keyCode===229)"))
+		guard let call = engine.range(of: "keyBinding=keymapMatch(event,config)") else {
 			Issue.record("the keymap matcher call is missing from handleEvent")
 			return
 		}
@@ -376,7 +376,7 @@ struct KeymapAndInputTests {
 		#expect(ext.contains("closest('[data-drop-target]')"))
 		#expect(ext.contains("getAttribute('data-drop-target')"))
 		#expect(ext.contains("webui-drop-line"))
-		#expect(ext.contains("scrollTop += dndScrollDir * 12"))
+		#expect(ext.contains("scrollTop+=dndScrollDir*12"))
 		#expect(ext.contains("application/x-webui-drag"))
 	}
 }

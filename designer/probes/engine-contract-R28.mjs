@@ -12,7 +12,7 @@
 // and a patch while following marks the scroller away instead of sticking.
 //
 // the probe is self-contained: a stdlib http server on :9328 serves the real
-// designer/assets/webui-engine.js and one fixture page (no Swift server).
+// designer/assets/webui-kernel.js and one fixture page (no Swift server).
 // run in either engine:
 //   BROWSER=chromium node designer/probes/engine-contract-R28.mjs < /dev/null
 //   BROWSER=webkit   node designer/probes/engine-contract-R28.mjs < /dev/null
@@ -47,7 +47,7 @@ if (BROWSER !== "chromium" && BROWSER !== "webkit") {
 }
 const launcher = BROWSER === "webkit" ? webkit : chromium;
 
-const ENGINE = readFileSync(join(ROOT, "designer", "assets", "webui-engine.js"), "utf8");
+const ENGINE = readFileSync(join(ROOT, "designer", "assets", "webui-kernel.js"), "utf8");
 const ROWS = (prefix, count) => {
   let out = "";
   for (let i = 0; i < count; i++) {

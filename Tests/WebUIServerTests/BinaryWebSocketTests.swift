@@ -645,23 +645,23 @@ struct BinaryWebSocketTests {
 	func engineBinaryPathPins() {
 		// the modular engine keeps the transport in the core and the WUI2 lane in
 		// the islands shard, so the binary path is pinned across both fragments.
-		let engine = WebUIAssets.engine
+		let engine = WebUIAssets.kernel
 		let islands = WebUIClientModules.fragments["islands"] ?? ""
 		#expect(!islands.isEmpty, "the islands shard must be generated into the client modules")
-		#expect(engine.contains("ws.binaryType = 'arraybuffer';"))
-		#expect(islands.contains("function handleBinaryFrame(bytes, passedLog)"))
+		#expect(engine.contains("ws.binaryType='arraybuffer';"))
+		#expect(islands.contains("function handleBinaryFrame(bytes,passedLog)"))
 		#expect(islands.contains("function readWUI2Header(bytes)"))
-		#expect(engine.contains("function sendBinary(header, payload)"))
-		#expect(engine.contains("window.ws_send_binary = function (header, payload)"))
-		#expect(engine.contains("if (transmit(frame.buffer)) return true;"))
+		#expect(engine.contains("function sendBinary(header,payload)"))
+		#expect(engine.contains("window.ws_send_binary=function(header,payload)"))
+		#expect(engine.contains("if(transmit(frame.buffer))return true;"))
 		#expect(
 			!engine.contains("webui_io: {"),
 			"the import table must expose only the five declared hostcall namespaces — webui_io was retired with HostABI v2"
 		)
 		#expect(islands.contains("webui_event"))
 
-		guard let binaryAt = engine.range(of: "if (e.data instanceof ArrayBuffer)"),
-			let parseAt = engine.range(of: "var msg = JSON.parse(e.data);")
+		guard let binaryAt = engine.range(of: "if(e.data instanceof ArrayBuffer)"),
+			let parseAt = engine.range(of: "var msg=JSON.parse(e.data);")
 		else {
 			Issue.record("the engine has no binary branch or no json branch")
 			return
@@ -671,9 +671,9 @@ struct BinaryWebSocketTests {
 			"the binary branch must precede the json parse — otherwise a binary frame is parsed as json"
 		)
 
-		guard let fnAt = islands.range(of: "function handleBinaryFrame(bytes, passedLog)") else { return }
+		guard let fnAt = islands.range(of: "function handleBinaryFrame(bytes,passedLog)") else { return }
 		let tail = islands[fnAt.lowerBound...]
-		let end = tail.range(of: "\n  function ")?.lowerBound ?? tail.endIndex
+		let end = tail.range(of: "function islandMount")?.lowerBound ?? tail.endIndex
 		let body = tail[..<end]
 		#expect(!body.contains("JSON.parse"), "the binary path must not parse json: \(body)")
 		#expect(body.contains("readWUI2Header"))

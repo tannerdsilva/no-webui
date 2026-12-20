@@ -50,7 +50,7 @@ struct HardeningRedR45Tests {
 				}
 			}
 		}
-		return [("webui-engine.js", try read("designer/assets/webui-engine.js"))]
+		return [("webui-kernel.js", try read("designer/assets/webui-kernel.js"))]
 	}
 
 	private static func combinedCoreSource() throws -> String {

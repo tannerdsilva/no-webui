@@ -7,10 +7,13 @@ import WebUI
 
 // MARK: - modular engine assembly
 //
-// the assembled engine and client fragments are the bytes a page downloads.
-// these cases pin the assembly contract: the nine `engine/core/*.js` partials
-// joined with `\n` in frozen order are `WebUIAssets.engine`, the eleven
-// `engine/features/*.js` modules are wrapped in the frozen envelope and cover
+// the assembled kernel and client fragments are the bytes a page downloads.
+// these cases pin the WA-04 pipeline contract: `designer/assets/webui-kernel.js`
+// is the nine `engine/core/*.js` partials joined with `\n` in frozen order (that
+// source file is the single kernel input), `WebUIAssets.kernel` is that source
+// minified through `JSMinify` (with a deprecated `engine` alias), the anchor
+// fallback placeholder is minified too, the eleven `engine/features/*.js`
+// modules are wrapped in the frozen envelope and minified into
 // `WebUIClientModules.fragments` in feature order, and no assembled byte
 // carries a prose comment.
 
@@ -57,6 +60,14 @@ struct ModularEngineAssemblyTests {
 		packageRoot.appendingPathComponent("designer/assets/engine/core")
 	}
 
+	static var kernelFile: URL {
+		packageRoot.appendingPathComponent("designer/assets/webui-kernel.js")
+	}
+
+	static var anchorFallbackFile: URL {
+		packageRoot.appendingPathComponent("designer/assets/webui-anchor-fallback.js")
+	}
+
 	static var featuresDirectory: URL {
 		packageRoot.appendingPathComponent("designer/assets/engine/features")
 	}
@@ -95,10 +106,10 @@ struct ModularEngineAssemblyTests {
 			+ body + "\n};\n"
 	}
 
-	// MARK: - core
+	// MARK: - kernel
 
-	@Test("assembled engine equals the core partials joined in frozen order and WebUIAssets.engine")
-	func coreAssemblyMatchesPartialsAndShippedEngine() throws {
+	@Test("kernel input equals the core partials joined in frozen order and WebUIAssets.kernel is minified")
+	func kernelAssemblyMatchesPartialsAndShippedKernel() throws {
 		let onDisk = try FileManager.default.contentsOfDirectory(atPath: Self.coreDirectory.path)
 			.filter { $0.hasSuffix(".js") }
 			.sorted()
@@ -106,15 +117,29 @@ struct ModularEngineAssemblyTests {
 		#expect(onDisk.count == 9)
 
 		let joined = try Self.diskJoinedCore()
+		let kernelSource = try String(contentsOf: Self.kernelFile, encoding: .utf8)
+		#expect(kernelSource == joined, "webui-kernel.js must be the partials joined with `\\n` in lexicographic order")
 		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
 		#expect(assembled == joined, "assembleEngineCore must join the partials with `\\n` in lexicographic order")
-		#expect(assembled == WebUIAssets.engine, "WebUIAssets.engine must be the assembled core partials")
-		#expect(!assembled.isEmpty)
+		#expect(WebUIAssets.kernel == (try JSMinify.minify(joined)), "WebUIAssets.kernel must be the minified kernel source")
+		#expect(WebUIAssets.kernel == WebUIAssets.engine, "the deprecated engine alias must name the same kernel bytes")
+		#expect(!WebUIAssets.kernel.isEmpty)
+	}
+
+	@Test("the anchor fallback is the minified placeholder carrying the frozen global")
+	func anchorFallbackIsMinifiedPlaceholder() throws {
+		let source = try String(contentsOf: Self.anchorFallbackFile, encoding: .utf8)
+		#expect(source.contains("window.WebUIAnchorFallback"))
+		for member in ["attach", "place", "open", "close", "refresh"] {
+			#expect(source.contains("\(member):function"), "anchor fallback placeholder missing \(member)")
+		}
+		#expect(WebUIAssets.anchorFallback == (try JSMinify.minify(source)),
+			"WebUIAssets.anchorFallback must be the minified fallback source")
 	}
 
 	// MARK: - features
 
-	@Test("assembled feature fragments cover the 11 modules in feature order")
+	@Test("assembled feature fragments cover the 11 modules in feature order and are minified")
 	func featureAssemblyCoversEveryModuleInOrder() throws {
 		let assembled = try WebUIAssetTool.assembleEngineFeatures(directory: Self.featuresDirectory.path)
 		#expect(assembled.count == 11)
@@ -129,8 +154,8 @@ struct ModularEngineAssemblyTests {
 			#expect(fragment == expected, "\(name): fragment must be the frozen envelope around the verbatim body")
 			#expect(fragment.contains("window.WebUIEngineExtModules[\"\(name)\"]=function(host){\n"),
 				"\(name): envelope must key the module by its feature name")
-			#expect(WebUIClientModules.fragments[name] == fragment,
-				"\(name): WebUIClientModules.fragments must carry the assembled fragment")
+			#expect(WebUIClientModules.fragments[name] == (try JSMinify.minify(fragment)),
+				"\(name): WebUIClientModules.fragments must carry the minified assembled fragment")
 		}
 
 		// the generator emits the fragments in feature order, not hash or filename order.
@@ -144,14 +169,17 @@ struct ModularEngineAssemblyTests {
 
 	// MARK: - prose guard on assembled bytes
 
-	@Test("assembled core and feature fragments carry no prose comments")
+	@Test("assembled kernel and feature fragments carry no prose comments")
 	func assembledBytesAreProseFree() throws {
 		let assembledCore = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
 		let coreFindings = ProseGuard.findings(in: assembledCore, language: .javaScript)
-		#expect(coreFindings.isEmpty, "assembled engine carries comments: \(coreFindings)")
+		#expect(coreFindings.isEmpty, "assembled kernel source carries comments: \(coreFindings)")
 
-		let shippedFindings = ProseGuard.findings(in: WebUIAssets.engine, language: .javaScript)
-		#expect(shippedFindings.isEmpty, "WebUIAssets.engine carries comments: \(shippedFindings)")
+		let shippedFindings = ProseGuard.findings(in: WebUIAssets.kernel, language: .javaScript)
+		#expect(shippedFindings.isEmpty, "WebUIAssets.kernel carries comments: \(shippedFindings)")
+
+		let fallbackFindings = ProseGuard.findings(in: WebUIAssets.anchorFallback, language: .javaScript)
+		#expect(fallbackFindings.isEmpty, "WebUIAssets.anchorFallback carries comments: \(fallbackFindings)")
 
 		let assembledFeatures = try WebUIAssetTool.assembleEngineFeatures(directory: Self.featuresDirectory.path)
 		var allFragments = ""

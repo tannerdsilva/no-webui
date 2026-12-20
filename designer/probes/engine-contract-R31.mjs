@@ -15,7 +15,7 @@
 // same island does retry — the clear is not the defect.
 //
 // the probe is self-contained: a stdlib http server on :9331 serves the real
-// designer/assets/webui-engine.js, one fixture page whose island artifact URL
+// designer/assets/webui-kernel.js, one fixture page whose island artifact URL
 // answers 404, and a control page with no island region (no Swift server).
 // run in either engine:
 //   BROWSER=chromium node designer/probes/engine-contract-R31.mjs < /dev/null
@@ -49,7 +49,7 @@ if (BROWSER !== "chromium" && BROWSER !== "webkit") {
 }
 const launcher = BROWSER === "webkit" ? webkit : chromium;
 
-const ENGINE = readFileSync(join(ROOT, "designer", "assets", "webui-engine.js"), "utf8");
+const ENGINE = readFileSync(join(ROOT, "designer", "assets", "webui-kernel.js"), "utf8");
 const WASM_PATH = "/__assets/webui-missing.wasm";
 // the body WebUIServer answers a missing route with (Router.swift:458)
 const NOT_FOUND_BODY = "not found";

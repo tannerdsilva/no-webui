@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import WebUI
+import WebUIBuild
 
 // p5-t5: the url policy is single-sourced in swift (`sanitizeURL`); the js
 // copy is a mechanical pre-pass. the SHARED fixture (designer/url-payloads.json)
@@ -56,17 +57,18 @@ struct URLPolicyFixtureTests {
 
 	@Test("the js probe mirror matches the shipped engine verbatim")
 	func probeMirrorsRuntime() throws {
-		let runtime = WebUIAssets.engine
+		let runtime = WebUIAssets.kernel
 		let probe = try String(contentsOfFile: "designer/url-smoke.mjs", encoding: .utf8)
 		// the exact spans the probe must carry and the engine must carry —
-		// drift on either side breaks the pin.
+		// drift on either side breaks the pin. the shipped kernel is minified, so
+		// the engine-side needles are the same spans through JSMinify.
 		let needles = [
 			"var UNSAFE_PROTOCOLS = /^(javascript|data|vbscript):/i;",
 			"function stripUrlControlChars(url) {",
 			"function isSafeUrl(url) {",
 		]
 		for needle in needles {
-			#expect(runtime.contains(needle), "engine lost \(needle)")
+			#expect(runtime.contains(try JSMinify.minify(needle)), "engine lost \(needle)")
 			#expect(probe.contains(needle), "probe lost \(needle)")
 		}
 	}

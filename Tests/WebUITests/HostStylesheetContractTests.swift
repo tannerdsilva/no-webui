@@ -123,22 +123,22 @@ struct EngineStatusChipContractTests {
 
 	@Test("the engine owns the chip's visibility, so it stays hidden without any sheet")
 	func chipVisibilityIsEngineOwned() {
-		let engine = WebUIAssets.engine
+		let engine = WebUIAssets.kernel
 		// hidden at creation, before any stylesheet has a say
-		#expect(engine.contains("_statusEl.style.display = 'none'"), "the chip is not hidden by the engine itself")
+		#expect(engine.contains("_statusEl.style.display='none'"), "the chip is not hidden by the engine itself")
 		// shown on disconnect, hidden again on reconnect — by cssom
-		#expect(engine.contains("_statusEl.style.display = 'inline-flex'"))
+		#expect(engine.contains("_statusEl.style.display='inline-flex'"))
 		#expect(!engine.contains("<style>"), "an injected sheet needs style-src unsafe-inline, which a host may not grant")
 		#expect(!engine.contains("createElement('style')"), "cssom writes are not csp-governed; an injected sheet is")
 		// the class toggles the browser gate drives stay intact
-		#expect(engine.contains("_statusEl.className = 'engine-status engine-status--visible'"))
+		#expect(engine.contains("_statusEl.className='engine-status engine-status--visible'"))
 	}
 
 	@Test("the chip text tracks the state, so it can never contradict the socket")
 	func chipTextTracksState() {
-		let engine = WebUIAssets.engine
+		let engine = WebUIAssets.kernel
 		#expect(engine.contains("_statusText"), "the chip text node is not tracked")
-		#expect(engine.contains("_statusText.textContent = state === 'connected' ? 'connected' : 'reconnecting\\u2026'"))
+		#expect(engine.contains("_statusText.textContent=state==='connected'?'connected':'reconnecting\\u2026'"))
 	}
 }
 

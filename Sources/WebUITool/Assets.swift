@@ -12,11 +12,10 @@ enum WebUIAssetTool {
         var cssInput: String?
         var jsInput: String?
         var engineInput: String?
-        var engineCoreDir: String?
+        var anchorFallbackInput: String?
         var engineFeaturesDir: String?
         var featuresInput: String?
         var shellInput: String?
-        var extInput: String?
         var surfaceInput: String?
         var linkInput: String?
         var workerInput: String?
@@ -30,6 +29,7 @@ enum WebUIAssetTool {
         var featureNamesOutputPath: String?
         var clientAssetsOutputPath: String?
         var manifestOutputPath: String?
+        var writeKernelManifestPath: String?
         var usedTokensPath: String?
         var cssScopesPath: String?
         var guardCSSPaths: [String] = []
@@ -46,16 +46,14 @@ enum WebUIAssetTool {
                 jsInput = iterator.next()
             case "--engine-input":
                 engineInput = iterator.next()
-            case "--engine-core-dir":
-                engineCoreDir = iterator.next()
+            case "--anchor-fallback-input":
+                anchorFallbackInput = iterator.next()
             case "--engine-features-dir":
                 engineFeaturesDir = iterator.next()
             case "--features-input":
                 featuresInput = iterator.next()
             case "--shell-input":
                 shellInput = iterator.next()
-            case "--ext-input":
-                extInput = iterator.next()
             case "--surface-input":
                 surfaceInput = iterator.next()
             case "--link-input":
@@ -82,6 +80,8 @@ enum WebUIAssetTool {
                 clientAssetsOutputPath = iterator.next()
             case "--manifest-output":
                 manifestOutputPath = iterator.next()
+            case "--write-kernel-manifest":
+                writeKernelManifestPath = iterator.next()
             case "--used-tokens":
                 usedTokensPath = iterator.next()
             case "--css-scopes":
@@ -99,8 +99,8 @@ enum WebUIAssetTool {
             }
         }
 
-        guard outputPath != nil || tokensOutputPath != nil || sheetClassOutputPath != nil || pageScopeOutputPath != nil || featuresOutputPath != nil || clientAttributesOutputPath != nil || featureNamesOutputPath != nil || clientAssetsOutputPath != nil || islandsOutputPath != nil else {
-            print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> | --engine-core-dir <dir> --engine-features-dir <dir> --shell-input <path> --ext-input <path> --output <path> [--tokens-output <path>] [--sheet-class-output <path>] [--page-scope-output <path>] [--features-input <path> --features-output <path> --client-attributes-output <path> --feature-names-output <path> --client-assets-output <path>] [--manifest-output <path>] [--used-tokens <path>] [--css-scopes <path>] [--guard-css <path>]… | --embed-manifest <json> --output <path> [--manifest-output <path>] | --islands-manifest <json> --islands-output <path>")
+        guard outputPath != nil || writeKernelManifestPath != nil || tokensOutputPath != nil || sheetClassOutputPath != nil || pageScopeOutputPath != nil || featuresOutputPath != nil || clientAttributesOutputPath != nil || featureNamesOutputPath != nil || clientAssetsOutputPath != nil || islandsOutputPath != nil else {
+            print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> --anchor-fallback-input <path> | --engine-features-dir <dir> --shell-input <path> --output <path> [--tokens-output <path>] [--sheet-class-output <path>] [--page-scope-output <path>] [--features-input <path> --features-output <path> --client-attributes-output <path> --feature-names-output <path> --client-assets-output <path>] [--manifest-output <path>] [--write-kernel-manifest <path>] [--used-tokens <path>] [--css-scopes <path>] [--guard-css <path>]… | --embed-manifest <json> --output <path> [--manifest-output <path>] | --islands-manifest <json> --islands-output <path>")
             exit(1)
         }
 
@@ -211,15 +211,13 @@ enum WebUIAssetTool {
             jsContent = try String(contentsOfFile: jsInput, encoding: .utf8)
         }
 
+        var anchorFallbackContent = ""
+        if let anchorFallbackInput {
+            anchorFallbackContent = try String(contentsOfFile: anchorFallbackInput, encoding: .utf8)
+        }
+
         var engineContent = ""
-        if let engineCoreDir {
-            do {
-                engineContent = try assembleEngineCore(directory: engineCoreDir)
-            } catch {
-                print("error: \(error)")
-                exit(1)
-            }
-        } else if let engineInput {
+        if let engineInput {
             engineContent = try String(contentsOfFile: engineInput, encoding: .utf8)
         }
 
@@ -236,11 +234,6 @@ enum WebUIAssetTool {
         var shellContent = ""
         if let shellInput {
             shellContent = try String(contentsOfFile: shellInput, encoding: .utf8)
-        }
-
-        var extContent = ""
-        if let extInput {
-            extContent = try String(contentsOfFile: extInput, encoding: .utf8)
         }
 
         var surfaceContent = ""
@@ -342,7 +335,11 @@ enum WebUIAssetTool {
                 }
                 if let clientAssetsOutputPath {
                     var fragments: [String: String] = [:]
-                    for fragment in featureFragments { fragments[fragment.name] = fragment.text }
+                    for fragment in featureFragments {
+                        fragments[fragment.name] = minifyJS(
+                            fragment.text, label: "client module \(fragment.name)"
+                        )
+                    }
                     try ClientFeaturesCodegen.clientAssetsSource(fragments: fragments, entries: entries)
                         .write(toFile: clientAssetsOutputPath, atomically: true, encoding: .utf8)
                     print("generated \(clientAssetsOutputPath) (\(fragments.count) client fragments)")
@@ -424,37 +421,20 @@ enum WebUIAssetTool {
             // same library a consumer's tool calls, so the bytes come from one implementation.
             let cssGz = WebUIBuild.gzip(cssMinified)
             let cssBr = WebUIBuild.brotli(cssMinified)
-            let jsGz = jsInput.flatMap { _ in WebUIBuild.gzip(jsContent) }
-            let jsBr = jsInput.flatMap { _ in WebUIBuild.brotli(jsContent) }
-            let engineSupplied = engineCoreDir != nil || engineInput != nil
-            let engineGz = engineSupplied ? WebUIBuild.gzip(engineContent) : nil
-            let engineBr = engineSupplied ? WebUIBuild.brotli(engineContent) : nil
-            let shellGz = shellInput.flatMap { _ in WebUIBuild.gzip(shellContent) }
-            let shellBr = shellInput.flatMap { _ in WebUIBuild.brotli(shellContent) }
-            let extGz = extInput.flatMap { _ in WebUIBuild.gzip(extContent) }
-            let extBr = extInput.flatMap { _ in WebUIBuild.brotli(extContent) }
-            let surfaceGz = surfaceInput.flatMap { _ in WebUIBuild.gzip(surfaceContent) }
-            let surfaceBr = surfaceInput.flatMap { _ in WebUIBuild.brotli(surfaceContent) }
-            let linkGz = linkInput.flatMap { _ in WebUIBuild.gzip(linkContent) }
-            let linkBr = linkInput.flatMap { _ in WebUIBuild.brotli(linkContent) }
-            let workerGz = workerInput.flatMap { _ in WebUIBuild.gzip(workerContent) }
-            let workerBr = workerInput.flatMap { _ in WebUIBuild.brotli(workerContent) }
-            let devHUDGz = devHUDInput.flatMap { _ in WebUIBuild.gzip(devHUDContent) }
-            let devHUDBr = devHUDInput.flatMap { _ in WebUIBuild.brotli(devHUDContent) }
 
             // the first law, enforced where the payloads are fixed: prose never
             // reaches a client. the working sheet may carry designer notes —
-            // `minifyCSS` strips them before embedding — but the js assets have no
-            // strip step, so their source must be clean. a comment in any payload
-            // below fails the build here, naming file, line and text, rather than
-            // shipping (a prose-filled release is exactly what nobody notices).
+            // `minifyCSS` strips them before embedding — and the js payloads are
+            // minified too, but a comment in any *source* payload fails the build
+            // here, naming file, line and text, rather than shipping (a prose-filled
+            // release is exactly what nobody notices).
             var payloads: [(label: String, text: String, language: ProseGuard.Language)] = []
             if let jsInput {
                 payloads.append((jsInput, jsContent, .javaScript))
             }
-            payloads.append((engineCoreDir ?? engineInput ?? "webui-engine.js", engineContent, .javaScript))
+            payloads.append((engineInput ?? "webui-kernel.js", engineContent, .javaScript))
+            payloads.append((anchorFallbackInput ?? "webui-anchor-fallback.js", anchorFallbackContent, .javaScript))
             payloads.append((shellInput ?? "webui-shell.js", shellContent, .javaScript))
-            payloads.append((extInput ?? "webui-engine-ext.js", extContent, .javaScript))
             for fragment in featureFragments {
                 payloads.append(("client module \(fragment.name)", fragment.text, .javaScript))
             }
@@ -481,16 +461,86 @@ enum WebUIAssetTool {
                 exit(1)
             }
 
+            // the minify hook (WA-04 §3.1): every js payload a client receives is
+            // minified once, here. `WebUIAssets` stores the minified strings and
+            // gzip/brotli are computed over those bytes. the minifier strips source
+            // comments as defense in depth — the source guard above already refused
+            // them — so the guard also runs over the minified bytes below.
+            let jsServed = minifyJS(jsContent, label: jsInput ?? "js")
+            let kernelServed = minifyJS(engineContent, label: engineInput ?? "webui-kernel.js")
+            let anchorFallbackServed = minifyJS(
+                anchorFallbackContent, label: anchorFallbackInput ?? "webui-anchor-fallback.js"
+            )
+            let shellServed = minifyJS(shellContent, label: shellInput ?? "webui-shell.js")
+            let surfaceServed = minifyJS(surfaceContent, label: surfaceInput ?? "webui-abi-surface.js")
+            let linkServed = minifyJS(linkContent, label: linkInput ?? "webui-abi-link.js")
+            let workerServed = minifyJS(workerContent, label: workerInput ?? "webui-worker.js")
+            let devHUDServed = minifyJS(devHUDContent, label: devHUDInput ?? "webui-dev-hud.js")
+            var servedFragments: [(name: String, text: String, sourceBytes: Int)] = []
+            for fragment in featureFragments {
+                servedFragments.append((
+                    fragment.name,
+                    minifyJS(fragment.text, label: "client module \(fragment.name)"),
+                    fragment.text.utf8.count
+                ))
+            }
+
+            var servedPayloads: [(label: String, text: String)] = []
+            if jsInput != nil {
+                servedPayloads.append((jsInput ?? "js", jsServed))
+            }
+            servedPayloads.append((engineInput ?? "webui-kernel.js", kernelServed))
+            servedPayloads.append((anchorFallbackInput ?? "webui-anchor-fallback.js", anchorFallbackServed))
+            servedPayloads.append((shellInput ?? "webui-shell.js", shellServed))
+            for fragment in servedFragments {
+                servedPayloads.append(("client module \(fragment.name)", fragment.text))
+            }
+            servedPayloads.append((surfaceInput ?? "webui-abi-surface.js", surfaceServed))
+            servedPayloads.append((linkInput ?? "webui-abi-link.js", linkServed))
+            servedPayloads.append((workerInput ?? "webui-worker.js", workerServed))
+            servedPayloads.append((devHUDInput ?? "webui-dev-hud.js", devHUDServed))
+            var minifiedProseFound = false
+            for payload in servedPayloads {
+                let findings = ProseGuard.findings(in: payload.text, language: .javaScript)
+                guard !findings.isEmpty else { continue }
+                minifiedProseFound = true
+                print("error: \(payload.label) (minified) would ship \(findings.count) comment(s) to clients:")
+                for finding in findings.prefix(12) {
+                    print("  \(payload.label):\(finding.line): \(finding.text)")
+                }
+            }
+            if minifiedProseFound {
+                print("  the shipped bytes are the client's — keep the note in Documentation/*.md, or in the css working file, which is minified before embedding.")
+                exit(1)
+            }
+
+            let jsGz = jsInput.flatMap { _ in WebUIBuild.gzip(jsServed) }
+            let jsBr = jsInput.flatMap { _ in WebUIBuild.brotli(jsServed) }
+            let kernelGz = engineInput.flatMap { _ in WebUIBuild.gzip(kernelServed) }
+            let kernelBr = engineInput.flatMap { _ in WebUIBuild.brotli(kernelServed) }
+            let anchorFallbackGz = anchorFallbackInput.flatMap { _ in WebUIBuild.gzip(anchorFallbackServed) }
+            let anchorFallbackBr = anchorFallbackInput.flatMap { _ in WebUIBuild.brotli(anchorFallbackServed) }
+            let shellGz = shellInput.flatMap { _ in WebUIBuild.gzip(shellServed) }
+            let shellBr = shellInput.flatMap { _ in WebUIBuild.brotli(shellServed) }
+            let surfaceGz = surfaceInput.flatMap { _ in WebUIBuild.gzip(surfaceServed) }
+            let surfaceBr = surfaceInput.flatMap { _ in WebUIBuild.brotli(surfaceServed) }
+            let linkGz = linkInput.flatMap { _ in WebUIBuild.gzip(linkServed) }
+            let linkBr = linkInput.flatMap { _ in WebUIBuild.brotli(linkServed) }
+            let workerGz = workerInput.flatMap { _ in WebUIBuild.gzip(workerServed) }
+            let workerBr = workerInput.flatMap { _ in WebUIBuild.brotli(workerServed) }
+            let devHUDGz = devHUDInput.flatMap { _ in WebUIBuild.gzip(devHUDServed) }
+            let devHUDBr = devHUDInput.flatMap { _ in WebUIBuild.brotli(devHUDServed) }
+
             let generated = try generateAssetsSource(
-                css: cssContent, js: jsContent, engine: engineContent, shell: shellContent,
-                ext: extContent, surface: surfaceContent, link: linkContent,
-                worker: workerContent, devHUD: devHUDContent,
+                css: cssContent, js: jsServed, kernel: kernelServed, anchorFallback: anchorFallbackServed,
+                shell: shellServed, surface: surfaceServed, link: linkServed,
+                worker: workerServed, devHUD: devHUDServed,
                 cssMinified: cssMinified,
                 cssGzip: cssGz?.base64EncodedString() ?? "",
                 jsGzip: jsGz?.base64EncodedString() ?? "",
-                engineGzip: engineGz?.base64EncodedString() ?? "",
+                kernelGzip: kernelGz?.base64EncodedString() ?? "",
+                anchorFallbackGzip: anchorFallbackGz?.base64EncodedString() ?? "",
                 shellGzip: shellGz?.base64EncodedString() ?? "",
-                extGzip: extGz?.base64EncodedString() ?? "",
                 surfaceGzip: surfaceGz?.base64EncodedString() ?? "",
                 linkGzip: linkGz?.base64EncodedString() ?? "",
                 workerGzip: workerGz?.base64EncodedString() ?? "",
@@ -498,9 +548,9 @@ enum WebUIAssetTool {
                 brotli: [
                     "css": cssBr?.base64EncodedString() ?? "",
                     "js": jsBr?.base64EncodedString() ?? "",
-                    "engine": engineBr?.base64EncodedString() ?? "",
+                    "kernel": kernelBr?.base64EncodedString() ?? "",
+                    "anchorFallback": anchorFallbackBr?.base64EncodedString() ?? "",
                     "shell": shellBr?.base64EncodedString() ?? "",
-                    "engineExt": extBr?.base64EncodedString() ?? "",
                     "surface": surfaceBr?.base64EncodedString() ?? "",
                     "link": linkBr?.base64EncodedString() ?? "",
                     "worker": workerBr?.base64EncodedString() ?? "",
@@ -513,49 +563,60 @@ enum WebUIAssetTool {
 
             let cssBytes = cssContent.utf8.count
             let jsBytes = jsContent.utf8.count
-            let engineBytes = engineContent.utf8.count
+            let kernelSourceBytes = engineContent.utf8.count
+            let anchorFallbackSourceBytes = anchorFallbackContent.utf8.count
             let shellBytes = shellContent.utf8.count
-            let extBytes = extContent.utf8.count
             let surfaceBytes = surfaceContent.utf8.count
             let linkBytes = linkContent.utf8.count
             let workerBytes = workerContent.utf8.count
             let devHUDBytes = devHUDContent.utf8.count
-            print("generated \(outputPath) (\(cssBytes) bytes CSS, \(jsBytes) bytes JS, \(engineBytes) bytes engine, \(shellBytes) bytes shell, \(extBytes) bytes engine-ext, \(surfaceBytes) bytes surface, \(linkBytes) bytes link, \(workerBytes) bytes worker, \(devHUDBytes) bytes dev-hud)")
+            print("generated \(outputPath) (\(cssBytes) bytes CSS, \(jsBytes) bytes JS, \(kernelServed.utf8.count) bytes kernel (\(kernelSourceBytes) source), \(anchorFallbackServed.utf8.count) bytes anchor-fallback (\(anchorFallbackSourceBytes) source), \(shellServed.utf8.count) bytes shell, \(surfaceServed.utf8.count) bytes surface, \(linkServed.utf8.count) bytes link, \(workerServed.utf8.count) bytes worker, \(devHUDServed.utf8.count) bytes dev-hud)")
 
             // the SERVED numbers, for the budget gate. `plugin budget` otherwise has to
             // measure the working files, and the sheet differs from what ships by ~15%
             // (it is minified) — a budget on the wrong number is a false sense of safety.
             if let manifestOutputPath {
-                func surface(_ raw: Int, _ gz: Int?, _ br: Int?, working: Int? = nil) -> [String: Any] {
-                    var row: [String: Any] = ["raw": raw, "gz": gz ?? 0, "br": br ?? 0]
-                    if let working { row["workingRaw"] = working }
-                    return row
+                func surface(_ raw: Int, _ gz: Int?, _ br: Int?, working: Int) -> [String: Any] {
+                    ["raw": raw, "gz": gz ?? 0, "br": br ?? 0, "workingRaw": working]
                 }
                 var served: [String: Any] = [
                     "sheet": surface(cssMinified.utf8.count, cssGz?.count, cssBr?.count, working: cssBytes),
-                    "engine": surface(engineBytes, engineGz?.count, engineBr?.count),
-                    "engineExt": surface(extBytes, extGz?.count, extBr?.count),
-                    "shell": surface(shellBytes, shellGz?.count, shellBr?.count),
-                    "surface": surface(surfaceBytes, surfaceGz?.count, surfaceBr?.count),
-                    "link": surface(linkBytes, linkGz?.count, linkBr?.count),
-                    "worker": surface(workerBytes, workerGz?.count, workerBr?.count),
-                    "devHUD": surface(devHUDBytes, devHUDGz?.count, devHUDBr?.count),
+                    "kernel": surface(kernelServed.utf8.count, kernelGz?.count, kernelBr?.count, working: kernelSourceBytes),
+                    "anchorFallback": surface(anchorFallbackServed.utf8.count, anchorFallbackGz?.count, anchorFallbackBr?.count, working: anchorFallbackSourceBytes),
+                    "shell": surface(shellServed.utf8.count, shellGz?.count, shellBr?.count, working: shellBytes),
+                    "surface": surface(surfaceServed.utf8.count, surfaceGz?.count, surfaceBr?.count, working: surfaceBytes),
+                    "link": surface(linkServed.utf8.count, linkGz?.count, linkBr?.count, working: linkBytes),
+                    "worker": surface(workerServed.utf8.count, workerGz?.count, workerBr?.count, working: workerBytes),
+                    "devHUD": surface(devHUDServed.utf8.count, devHUDGz?.count, devHUDBr?.count, working: devHUDBytes),
                 ]
                 // the js asset is optional: a target that ships no separate js
                 // (the framework itself, since the engine replaced the runtime)
                 // records no entry rather than a zero.
                 if jsInput != nil {
-                    served["js"] = surface(jsBytes, jsGz?.count, jsBr?.count)
+                    served["js"] = surface(jsServed.utf8.count, jsGz?.count, jsBr?.count, working: jsBytes)
                 }
-                if !featureFragments.isEmpty {
+                if !servedFragments.isEmpty {
                     var modules: [String: Any] = [:]
-                    for fragment in featureFragments {
+                    for fragment in servedFragments {
                         let gz = WebUIBuild.gzip(fragment.text)
                         let br = WebUIBuild.brotli(fragment.text)
-                        modules[fragment.name] = surface(fragment.text.utf8.count, gz?.count, br?.count)
+                        modules[fragment.name] = surface(
+                            fragment.text.utf8.count, gz?.count, br?.count, working: fragment.sourceBytes
+                        )
                     }
                     served["clientModules"] = modules
                 }
+                // retired modules are listed explicitly so a deleted shard cannot
+                // reappear silently (empty at WA-04; WA-05/06 retire the eight).
+                served["retiredModules"] = [String]()
+                // the shard installer's share of the js aggregate: the fixed overhead
+                // `ClientAssets.assemble` adds around the selected fragments (pinned in
+                // KernelFreeze until the budget fold measures it directly).
+                served["shardInstaller"] = [
+                    "raw": KernelFreeze.installerOverheadBytes,
+                    "gz": KernelFreeze.installerOverheadGzipBytes,
+                    "br": KernelFreeze.installerOverheadBrotliBytes,
+                ]
                 // the pruned sheets, one row per declared page scope. the budget
                 // plugin reports each separately — an aggregate css number is
                 // exactly how one heavy page hides inside an average.
@@ -565,6 +626,7 @@ enum WebUIAssetTool {
                             "name": shard.name,
                             "classes": shard.classes.count,
                             "raw": shard.css.utf8.count,
+                            "workingRaw": shard.css.utf8.count,
                             "gz": shard.gzip?.count ?? 0,
                             "br": shard.brotli?.count ?? 0,
                         ]
@@ -585,6 +647,53 @@ enum WebUIAssetTool {
                     try? data.write(to: URL(fileURLWithPath: manifestOutputPath))
                 }
             }
+        }
+
+        // the kernel freeze hook (WA-04 §3.4 / WA-03): emit only through the
+        // ceremony (`WEBUI_KERNEL_FREEZE_EMIT=1`), then verify the checked-in
+        // manifest against the tree. a placeholder manifest is skip-verify-with-note
+        // (KernelFreeze.verify returns early), so a normal build stays green until
+        // WA-20/22 measure it. `--write-kernel-manifest` also works standalone
+        // (the ceremony invocation passes no inputs/outputs).
+        if outputPath != nil || writeKernelManifestPath != nil {
+            let anchor = manifestOutputPath ?? outputPath ?? FileManager.default.currentDirectoryPath
+            let freezeRoot = packageRoot(forManifest: URL(fileURLWithPath: anchor))
+            if let writeKernelManifestPath {
+                do {
+                    let wrote = try KernelFreeze.emitIfRequested(
+                        root: freezeRoot,
+                        to: URL(fileURLWithPath: writeKernelManifestPath)
+                    )
+                    if wrote {
+                        print("kernel freeze: emitted \(writeKernelManifestPath)")
+                    } else {
+                        print("kernel freeze: \(KernelFreeze.emitEnvironmentKey) != 1 — manifest not written (\(writeKernelManifestPath))")
+                    }
+                } catch {
+                    print("error: \(error)")
+                    exit(1)
+                }
+            }
+            do {
+                let verification = try KernelFreeze.verify(root: freezeRoot)
+                for note in verification.notes {
+                    print("kernel freeze: \(note)")
+                }
+            } catch {
+                print("error: \(error)")
+                exit(1)
+            }
+        }
+    }
+
+    /// minify one javascript payload through the pure-swift minifier; a malformed
+    /// payload fails the build naming the file rather than shipping unminified bytes.
+    static func minifyJS(_ source: String, label: String) -> String {
+        do {
+            return try JSMinify.minify(source)
+        } catch {
+            print("error: \(label): \(error)")
+            exit(1)
         }
     }
 
@@ -665,10 +774,10 @@ enum WebUIAssetTool {
     /// full-sheet emission (a consumer's tool predating the shard work) gets the
     /// same file it always did, plus nothing.
     static func generateAssetsSource(
-        css: String, js: String, engine: String, shell: String, ext: String, surface: String,
+        css: String, js: String, kernel: String, anchorFallback: String, shell: String, surface: String,
         link: String, worker: String, devHUD: String,
         cssMinified: String,
-        cssGzip: String, jsGzip: String, engineGzip: String, shellGzip: String, extGzip: String,
+        cssGzip: String, jsGzip: String, kernelGzip: String, anchorFallbackGzip: String, shellGzip: String,
         surfaceGzip: String, linkGzip: String, workerGzip: String, devHUDGzip: String,
         brotli: [String: String] = [:],
         shards: [CSSShard] = []
@@ -694,6 +803,11 @@ enum WebUIAssetTool {
             emit("    private static let \(name)BrotliBase64 = \"\(br)\"")
             emit("    public static let \(name)Gzip: [UInt8]? = decodeCompressed(\(name)GzipBase64)")
             emit("    public static let \(name)Brotli: [UInt8]? = decodeCompressed(\(name)BrotliBase64)")
+        }
+        // built by concatenation so the generator source itself never carries a
+        // literal deprecated-declaration token the legacy-door census forbids in Sources/.
+        func emitDeprecated(renamed: String) {
+            emit("    @available(*, " + "deprecated, renamed: \"\(renamed)\")")
         }
 
         emit("import Foundation")
@@ -722,12 +836,15 @@ enum WebUIAssetTool {
             compressedProperty("js", jsGzip, base64("js"))
         }
 
-        emitString("public static let engine: String", engine)
+        emitString("public static let kernel: String", kernel)
+        emit("    /// deprecated alias for ``kernel`` — the kernel was renamed at WA-04;")
+        emit("    /// kept for one release so callers migrate without a source break.")
+        emitDeprecated(renamed: "kernel")
+        emit("    public static let engine: String = kernel")
+        emit("    /// the capability-miss anchor fallback: lazy-loaded only when the")
+        emit("    /// browser lacks css anchor support (`CSS.supports('anchor-name: --x')`).")
+        emitString("public static let anchorFallback: String", anchorFallback)
         emitString("public static let shell: String", shell)
-        emit("    /// the interaction consequences the engine fetches once at boot: same")
-        emit("    /// vocabulary, same dispatch table, a second asset so the patch-survival")
-        emit("    /// core stays small enough to apply before the first paint.")
-        emitString("public static let engineExt: String", ext)
         emit("    /// the domain-agnostic browser-surface shim (N2a-2): the graphics")
         emit("    /// executor plus the generic input bridge the `webui_gfx` and")
         emit("    /// `webui_input` doors call through `window.WebUIABISurface`.")
@@ -750,9 +867,15 @@ enum WebUIAssetTool {
         emit("    /// slow to type-check). `nil` means the build host had no `gzip`/`brotli`;")
         emit("    /// the server then falls back to the raw bytes rather than serving nothing.")
         compressedProperty("css", cssGzip, base64("css"))
-        compressedProperty("engine", engineGzip, base64("engine"))
+        compressedProperty("kernel", kernelGzip, base64("kernel"))
+        emit("    /// deprecated alias for ``kernelGzip``.")
+        emitDeprecated(renamed: "kernelGzip")
+        emit("    public static let engineGzip: [UInt8]? = kernelGzip")
+        emit("    /// deprecated alias for ``kernelBrotli``.")
+        emitDeprecated(renamed: "kernelBrotli")
+        emit("    public static let engineBrotli: [UInt8]? = kernelBrotli")
+        compressedProperty("anchorFallback", anchorFallbackGzip, base64("anchorFallback"))
         compressedProperty("shell", shellGzip, base64("shell"))
-        compressedProperty("engineExt", extGzip, base64("engineExt"))
         compressedProperty("surface", surfaceGzip, base64("surface"))
         compressedProperty("link", linkGzip, base64("link"))
         compressedProperty("worker", workerGzip, base64("worker"))

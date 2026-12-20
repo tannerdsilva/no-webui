@@ -11,7 +11,7 @@
 // fragments in the same patch are dropped and after-patch hooks never run.
 //
 // The probe is self-contained: a stdlib http server on :9320 serves the real
-// designer/assets/webui-engine.js and one fixture page (no Swift server).
+// designer/assets/webui-kernel.js and one fixture page (no Swift server).
 // Run in either engine:
 //   BROWSER=chromium node designer/probes/engine-contract-R20.mjs < /dev/null
 //   BROWSER=webkit   node designer/probes/engine-contract-R20.mjs < /dev/null
@@ -39,7 +39,7 @@ if (BROWSER !== "chromium" && BROWSER !== "webkit") {
 }
 const launcher = BROWSER === "webkit" ? webkit : chromium;
 
-const ENGINE = readFileSync(join(ROOT, "designer", "assets", "webui-engine.js"), "utf8");
+const ENGINE = readFileSync(join(ROOT, "designer", "assets", "webui-kernel.js"), "utf8");
 const PAGE = `<!doctype html><html><head>
 <meta name="webui-config" content='{"wsUrl":"ws://127.0.0.1:${PORT}/ws","wsReconnect":false,"logLevel":"critical"}'>
 </head><body>

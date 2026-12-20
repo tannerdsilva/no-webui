@@ -67,18 +67,18 @@ func runtimeComposerEnterSubmits() throws {
 	// core engine: `plain` submits on Enter and leaves Shift+Enter to insert a
 	// newline; the bare legacy rule exempts a textarea; the IME guard and the
 	// `data-prevent-enter="false"` opt-out hold in every mode.
-	let engine = WebUIAssets.engine
+	let engine = WebUIAssets.kernel
 	#expect(!engine.contains("closest('form.composer')"), "the deleted form.composer Enter hack is back in the core engine")
 	#expect(!engine.contains("form.composer"), "the core engine still special-cases a composer form")
 	let forms = WebUIClientModules.fragments["forms"] ?? ""
 	#expect(!forms.isEmpty, "the forms client module is not generated")
 	#expect(forms.contains("BEHAVIORS['data-submit-on-enter']"), "the forms module lost the Enter-to-submit binder")
-	#expect(forms.contains("mode === 'plain'"), "the plain-mode branch is missing")
-	#expect(forms.contains("submit = !e.shiftKey;"), "plain mode must submit on Enter and let Shift+Enter insert a newline")
-	#expect(forms.contains("mode === 'meta'"), "the meta-mode branch is missing")
-	#expect(forms.contains("el.tagName !== 'TEXTAREA'"), "the legacy mode must leave a textarea exempt")
-	#expect(forms.contains("e.isComposing || e.keyCode === 229"), "the IME guard is missing")
-	#expect(forms.contains("getAttribute('data-prevent-enter') === 'false'"), "the per-control opt-out is missing")
+	#expect(forms.contains("mode==='plain'"), "the plain-mode branch is missing")
+	#expect(forms.contains("submit=!e.shiftKey;"), "plain mode must submit on Enter and let Shift+Enter insert a newline")
+	#expect(forms.contains("mode==='meta'"), "the meta-mode branch is missing")
+	#expect(forms.contains("el.tagName!=='TEXTAREA'"), "the legacy mode must leave a textarea exempt")
+	#expect(forms.contains("e.isComposing||e.keyCode===229"), "the IME guard is missing")
+	#expect(forms.contains("getAttribute('data-prevent-enter')==='false'"), "the per-control opt-out is missing")
 	#expect(forms.contains("form.requestSubmit()"), "the submit path must requestSubmit")
 	#expect(!forms.contains("form.composer"), "the composer hack must not survive in the forms module")
 	// the typed door serializes the same attribute: empty for the bare legacy
@@ -92,11 +92,11 @@ func runtimeComposerEnterSubmits() throws {
 
 @Test("an empty fragment html removes the element (ElementRef.remove() contract)")
 func runtimeEmptyFragmentRemovesElement() throws {
-	let js = WebUIAssets.engine
+	let js = WebUIAssets.kernel
 	// ElementRef.remove()/me.remove() emit FragmentUpdate(id:, html: "") — the
 	// runtime must treat an empty fragment as "remove the element", never as a
 	// no-op replace. this is the pinned contract behind the .onDismiss API.
-	#expect(js.contains("if (!fragment.firstChild)"), "runtime lost the empty-fragment removal branch (ElementRef.remove() would no-op)")
+	#expect(js.contains("if(!fragment.firstChild)"), "runtime lost the empty-fragment removal branch (ElementRef.remove() would no-op)")
 	#expect(js.contains("el.remove()"), "runtime lost the element removal call")
 }
 
@@ -267,37 +267,37 @@ func alertCloseContrast() {
 
 @Test("runtime debounces input with trailing + max-wait semantics")
 func runtimeInputDebounceSemantics() {
-	let js = WebUIAssets.engine
-	#expect(js.contains("setTimeout(entry.flush, config.debounceInputMs)"), "input debounce no longer schedules a trailing flush on debounceInputMs")
+	let js = WebUIAssets.kernel
+	#expect(js.contains("setTimeout(entry.flush,config.debounceInputMs)"), "input debounce no longer schedules a trailing flush on debounceInputMs")
 	#expect(js.contains("config.debounceMaxWaitMs"), "input debounce lost its max-wait cap")
 	#expect(js.contains("entry.lastSent"), "input debounce lost its last-send timestamp (max-wait would stop enforcing)")
 }
 
 @Test("runtime clears the keepalive timer when a pong arrives")
 func runtimePongClearsKeepalive() {
-	let js = WebUIAssets.engine
-	#expect(js.contains("msg.type === 'pong'"), "runtime no longer detects pong messages")
+	let js = WebUIAssets.kernel
+	#expect(js.contains("msg.type==='pong'"), "runtime no longer detects pong messages")
 	#expect(js.contains("clearTimeout(pongTimer)"), "pong no longer cancels the pending reconnect timer (liveness detection is dead)")
 }
 
 @Test("runtime preserves focus across fragment patches")
 func runtimePreservesFocusOnPatch() {
-	let js = WebUIAssets.engine
+	let js = WebUIAssets.kernel
 	#expect(js.contains("document.activeElement"), "runtime no longer records which input had focus before a patch")
-	#expect(js.contains("record.focused = true"), "runtime lost the per-input focused flag")
+	#expect(js.contains("record.focused=true"), "runtime lost the per-input focused flag")
 	#expect(js.contains("focusTarget.focus()"), "runtime no longer restores focus after replacing a fragment")
 }
 
 @Test("runtime coerces multi-select form values to a string for the wire protocol")
 func runtimeStringifiesMultiSelect() {
-	let js = WebUIAssets.engine
+	let js = WebUIAssets.kernel
 	#expect(js.contains("values.join(',')"), "select-multiple now sends an array, but WSIncoming.data is [String: String] (Swift decode would reject the form)")
 }
 
 @Test("runtime guards against a missing WebSocket")
 func runtimeHandlesNoWebSocket() {
-	let js = WebUIAssets.engine
-	#expect(js.contains("typeof WebSocket === 'undefined'"), "runtime lost its guard for environments without WebSocket")
+	let js = WebUIAssets.kernel
+	#expect(js.contains("typeof WebSocket==='undefined'"), "runtime lost its guard for environments without WebSocket")
 }
 
 @Test("shipped page carries a single nexus token set (no stale teal block)")
@@ -337,15 +337,15 @@ func documentedTokensExistInCss() throws {
 
 @Test("runtime wires the router with its logger in scope")
 func runtimeRouterLoggerInScope() {
-	let js = WebUIAssets.engine
+	let js = WebUIAssets.kernel
 	#expect(js.contains("function createRouter(log)"), "router lost its logger param — redirect/navigate would reference an out-of-scope log")
-	#expect(js.contains("createMessageDispatcher(log, fragmentPatcher, stateStore, router, config)"), "dispatcher no longer receives the router and config — the client redirect/token-refresh paths are dead")
-	#expect(js.contains("if (msg.token) config.renderToken = msg.token"), "runtime lost the in-place render-token refresh handler")
+	#expect(js.contains("createMessageDispatcher(log,fragmentPatcher,stateStore,router,config)"), "dispatcher no longer receives the router and config — the client redirect/token-refresh paths are dead")
+	#expect(js.contains("if(msg.token)config.renderToken=msg.token"), "runtime lost the in-place render-token refresh handler")
 }
 
 @Test("runtime preserves the server-minted render token in init")
 func runtimeInitPreservesRenderToken() {
-	let js = WebUIAssets.engine
+	let js = WebUIAssets.kernel
 	// `init` builds `config` by copying only the keys named in `DEFAULTS`.
 	// the server mints a per-render token into the bootstrap config; if it is
 	// not listed in `DEFAULTS`, `init` silently drops it and every subsequent
@@ -353,28 +353,28 @@ func runtimeInitPreservesRenderToken() {
 	// the page and closes the socket (a logged-in user bounced to /chat after
 	// idling). pin the key so the whitelist cannot regress.
 	#expect(
-		js.contains("renderToken: null"),
+		js.contains("renderToken:null"),
 		"renderToken missing from the init() DEFAULTS whitelist — the bootstrap render token would be dropped and the token-gated server would close the socket"
 	)
 }
 
 @Test("runtime applies optimistic predictions before sending the event")
 func runtimeAppliesOptimisticPredictions() {
-	let js = WebUIAssets.engine
+	let js = WebUIAssets.kernel
 	#expect(js.contains("data-optimistic"), "runtime lost the optimistic prediction hook")
 	#expect(js.contains("optimisticSettleMs"), "runtime lost the optimistic settle timeout knob")
-	#expect(js.contains("patch(pred, null, true)"), "runtime no longer patches predictions with the optimistic flag before send")
+	#expect(js.contains("patch(pred,null,true)"), "runtime no longer patches predictions with the optimistic flag before send")
 }
 
 @Test("runtime EVENT_TYPES covers every fluent event modifier")
 func runtimeEventTypesCoverFluentModifiers() {
-	let js = WebUIAssets.engine
-	#expect(js.contains("'click', 'input', 'change', 'submit', 'keydown', 'keyup', 'keypress', 'focus', 'blur', 'focusin', 'focusout', 'mouseover', 'mouseout', 'mousedown', 'mouseup'"), "EVENT_TYPES drifted from the delivered set")
+	let js = WebUIAssets.kernel
+	#expect(js.contains("'click','input','change','submit','keydown','keyup','keypress','focus','blur','focusin','focusout','mouseover','mouseout','mousedown','mouseup'"), "EVENT_TYPES drifted from the delivered set")
 }
 
 @Test("runtime saves and restores scroll position across fragment patches")
 func runtimePreservesScrollOnPatch() {
-	let js = WebUIAssets.engine
+	let js = WebUIAssets.kernel
 	#expect(js.contains("saveScroll"), "runtime lost the scroll-snapshot helper")
 	#expect(js.contains("scrollTop") && js.contains("scrollLeft"), "runtime no longer reads scroll positions")
 	#expect(js.contains("'scroll:'"), "runtime scroll records missing")
