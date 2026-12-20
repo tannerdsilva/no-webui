@@ -1,3 +1,8 @@
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 import Synchronization
 import Testing
 import WebUI
@@ -287,7 +292,9 @@ struct ArenaDepthTests {
 	// of M modifiers copied M/2 attributes per step. the pin is a ratio, not a
 	// budget: 4,000 attributes should cost about four times what 1,000 costs,
 	// while a quadratic chain reads ~16x. each size is the minimum of three
-	// passes, because one sample on a loaded box can read double.
+	// passes, because one sample on a loaded box can read double. the passes
+	// are timed in thread CPU seconds, not wall time, so descheduling under
+	// parallel load does not move the ratio.
 	@Test("4,000 attribute additions on one node stay at depth one and scale linearly")
 	func attributeChainScalesLinearly() {
 		let baseline = Self.attributeChainSample(count: 1_000)
@@ -513,8 +520,8 @@ struct ArenaDepthTests {
 		#expect(!plain.harvestedManifest.usesDesignSystem)
 	}
 
-	/// one scaling measurement: every pass's seconds, the best (minimum) of
-	/// them, and what the last pass produced.
+	/// one scaling measurement: every pass's thread CPU seconds, the best
+	/// (minimum) of them, and what the last pass produced.
 	private struct Sample<Output> {
 		let best: Double
 		let runs: [Double]
@@ -535,14 +542,13 @@ struct ArenaDepthTests {
 		var last = ViewNode.empty
 		for _ in 0..<runs {
 			var node = ViewNode.element(tag: .div, attributes: [], children: .text("leaf"))
-			let clock = ContinuousClock()
-			let elapsed = clock.measure {
-				for index in 0..<count {
-					node = Self.settleOne(consume node, index)
-				}
+			let t0 = threadCPUSeconds()
+			for index in 0..<count {
+				node = Self.settleOne(consume node, index)
 			}
+			let elapsed = threadCPUSeconds() - t0
 			last = node
-			samples.append(seconds(elapsed))
+			samples.append(elapsed)
 		}
 		return Sample(best: samples.min() ?? .infinity, runs: samples, output: last)
 	}
@@ -559,8 +565,8 @@ struct ArenaDepthTests {
 		var last: [UInt8] = []
 		for _ in 0..<runs {
 			var buffer = HTMLBuffer(capacity: 1 << 16)
-			let clock = ContinuousClock()
-			let elapsed = clock.measure {
+			let t0 = threadCPUSeconds()
+			do {
 				var parts: [ViewNode] = []
 				parts.reserveCapacity(rows)
 				for index in 0..<rows {
@@ -572,8 +578,9 @@ struct ArenaDepthTests {
 				}
 				ViewNode.group(parts).render(into: &buffer)
 			}
+			let elapsed = threadCPUSeconds() - t0
 			last = buffer.bytes
-			samples.append(seconds(elapsed))
+			samples.append(elapsed)
 		}
 		return Sample(best: samples.min() ?? .infinity, runs: samples, output: last)
 	}
@@ -621,27 +628,26 @@ struct ArenaDepthTests {
 		for _ in 0..<runs {
 			var buffer = HTMLBuffer(capacity: 1 << 18)
 			var manifest: DocumentManifest? = DocumentManifest()
-			let clock = ContinuousClock()
-			let elapsed = clock.measure {
-				var chain = ViewNode.text("depth-marker")
-				for level in 0..<depth {
-					if level % 100 == 0 {
-						chain = ViewNode.styleContext(
-							InheritedStyleContext(controlSize: ControlSize.md.wireIndex),
-							children: chain
-						)
-					} else {
-						chain = ViewNode.element(tag: .div, children: chain)
-					}
+			let t0 = threadCPUSeconds()
+			var chain = ViewNode.text("depth-marker")
+			for level in 0..<depth {
+				if level % 100 == 0 {
+					chain = ViewNode.styleContext(
+						InheritedStyleContext(controlSize: ControlSize.md.wireIndex),
+						children: chain
+					)
+				} else {
+					chain = ViewNode.element(tag: .div, children: chain)
 				}
-				chain = ViewNode.styleScope(depthStyles, children: chain)
-				chain.render(into: &buffer, harvesting: &manifest)
-				chain = .empty
 			}
+			chain = ViewNode.styleScope(depthStyles, children: chain)
+			chain.render(into: &buffer, harvesting: &manifest)
+			chain = .empty
+			let elapsed = threadCPUSeconds() - t0
 			lastHTML = String(decoding: buffer.bytes, as: UTF8.self)
 			lastCSS = manifest?.compiledStyles.css ?? ""
 			lastRules = manifest?.compiledStyles.ruleCount ?? 0
-			samples.append(seconds(elapsed))
+			samples.append(elapsed)
 		}
 		return StyledSample(
 			best: samples.min() ?? .infinity,
@@ -663,8 +669,8 @@ struct ArenaDepthTests {
 		for _ in 0..<runs {
 			var buffer = HTMLBuffer(capacity: 1 << 18)
 			var manifest: DocumentManifest? = DocumentManifest()
-			let clock = ContinuousClock()
-			let elapsed = clock.measure {
+			let t0 = threadCPUSeconds()
+			do {
 				var parts: [ViewNode] = []
 				parts.reserveCapacity(rows)
 				for index in 0..<rows {
@@ -681,10 +687,11 @@ struct ArenaDepthTests {
 				list.render(into: &buffer, harvesting: &manifest)
 				list = .empty
 			}
+			let elapsed = threadCPUSeconds() - t0
 			lastHTML = String(decoding: buffer.bytes, as: UTF8.self)
 			lastCSS = manifest?.compiledStyles.css ?? ""
 			lastRules = manifest?.compiledStyles.ruleCount ?? 0
-			samples.append(seconds(elapsed))
+			samples.append(elapsed)
 		}
 		return StyledSample(
 			best: samples.min() ?? .infinity,
@@ -1083,21 +1090,20 @@ struct ArenaDepthTests {
 		var lastHTML = ""
 		for _ in 0..<runs {
 			var buffer = HTMLBuffer(capacity: 1 << 18)
-			let clock = ContinuousClock()
-			let elapsed = clock.measure {
-				var chain = ViewNode.text("depth-marker")
-				for level in 0..<depth {
-					if level % 2 == 0 {
-						chain = chain.idScope(UInt64(level))
-					} else {
-						chain = ViewNode.element(tag: .div, children: chain)
-					}
+			let t0 = threadCPUSeconds()
+			var chain = ViewNode.text("depth-marker")
+			for level in 0..<depth {
+				if level % 2 == 0 {
+					chain = chain.idScope(UInt64(level))
+				} else {
+					chain = ViewNode.element(tag: .div, children: chain)
 				}
-				chain.render(into: &buffer)
-				chain = .empty
 			}
+			chain.render(into: &buffer)
+			chain = .empty
+			let elapsed = threadCPUSeconds() - t0
 			lastHTML = String(decoding: buffer.bytes, as: UTF8.self)
-			samples.append(seconds(elapsed))
+			samples.append(elapsed)
 		}
 		return ScopeSample(best: samples.min() ?? .infinity, runs: samples, html: lastHTML)
 	}
@@ -1109,8 +1115,8 @@ struct ArenaDepthTests {
 		var lastHTML = ""
 		for _ in 0..<runs {
 			var buffer = HTMLBuffer(capacity: 1 << 18)
-			let clock = ContinuousClock()
-			let elapsed = clock.measure {
+			let t0 = threadCPUSeconds()
+			do {
 				var parts: [ViewNode] = []
 				parts.reserveCapacity(rows)
 				for index in 0..<rows {
@@ -1124,8 +1130,9 @@ struct ArenaDepthTests {
 				list.render(into: &buffer)
 				list = .empty
 			}
+			let elapsed = threadCPUSeconds() - t0
 			lastHTML = String(decoding: buffer.bytes, as: UTF8.self)
-			samples.append(seconds(elapsed))
+			samples.append(elapsed)
 		}
 		return ScopeSample(best: samples.min() ?? .infinity, runs: samples, html: lastHTML)
 	}
@@ -1181,11 +1188,17 @@ private func render(_ node: ViewNode) -> String {
 	return String(decoding: buffer.bytes, as: UTF8.self)
 }
 
-/// a duration as fractional seconds, from the clock's own components — no
-/// `DispatchTime`, so the measurement never touches a queue.
-private func seconds(_ duration: Duration) -> Double {
-	let parts = duration.components
-	return Double(parts.seconds) + Double(parts.attoseconds) / 1e18
+/// the CPU time, in seconds, the calling thread has consumed so far.
+///
+/// scaling passes are timed with this rather than a wall clock: a thread that
+/// is descheduled under parallel load accrues no CPU time, so contention cannot
+/// inflate the measured cost of a pass. the call must bracket synchronous work
+/// on this one thread — a thread that `await`s charges the time it runs, not
+/// the time it waits.
+private func threadCPUSeconds() -> Double {
+	var ts = timespec()
+	guard clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) == 0 else { return 0 }
+	return Double(ts.tv_sec) + Double(ts.tv_nsec) / 1_000_000_000
 }
 
 /// how many times `needle` appears in `haystack`, scanned over utf-8 bytes so

@@ -137,27 +137,27 @@ private func cookieGET(_ url: String, sid: String?) async throws -> (String, Int
 /// upgrade handler has removed itself and nothing in that path answers it), so
 /// the cap below is what keeps the attempt bounded. this helper asserts nothing
 /// about the answer: the claim under test is the observer's silence.
+/// the child runs through the harness's background helper, so the blocking
+/// child calls stay off the cooperative pool; only the termination status is
+/// observed.
 @discardableResult
-private func upgradeAttempt(_ url: String) throws -> Int32 {
+private func upgradeAttempt(_ url: String) async throws -> Int32 {
 	guard FileManager.default.isExecutableFile(atPath: "/usr/bin/curl") else {
 		Issue.record("curl is not available — a refused upgrade cannot be driven")
 		return -1
 	}
-	let process = Process()
-	process.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
-	process.arguments = [
-		"-s", "-m", "1", "-o", "/dev/null",
-		"-H", "Connection: Upgrade",
-		"-H", "Upgrade: websocket",
-		"-H", "Sec-WebSocket-Version: 13",
-		"-H", "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
-		url,
-	]
-	process.standardOutput = Pipe()
-	process.standardError = Pipe()
-	try process.run()
-	process.waitUntilExit()
-	return process.terminationStatus
+	let result = try await runProcess(
+		executable: URL(fileURLWithPath: "/usr/bin/curl"),
+		arguments: [
+			"-s", "-m", "1", "-o", "/dev/null",
+			"-H", "Connection: Upgrade",
+			"-H", "Upgrade: websocket",
+			"-H", "Sec-WebSocket-Version: 13",
+			"-H", "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+			url,
+		]
+	)
+	return result.code
 }
 
 #if !os(Linux)
@@ -265,7 +265,7 @@ struct WireSeamTests {
 			// `upgrade` header), and a real upgrade attempt for a path the
 			// upgrader refuses.
 			_ = try? await cookieGET("http://127.0.0.1:\(port)/ws", sid: "alpha")
-			try upgradeAttempt("http://127.0.0.1:\(port)/not-a-socket")
+			try await upgradeAttempt("http://127.0.0.1:\(port)/not-a-socket")
 			#expect(log.announcements.isEmpty, "a connection that fails before upgrading owns no session")
 
 			// positive control: the observer does speak for a socket that

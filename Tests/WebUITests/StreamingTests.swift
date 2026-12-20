@@ -213,6 +213,10 @@ struct StreamingWireTests {
 	/// raw chunked-wire GET through curl. `--raw` disables curl's transfer
 	/// decoding, so the body comes back with the chunk-size framing intact —
 	/// the instrument that does not lie about what arrived.
+	///
+	/// the child runs through the harness's background helper: every blocking
+	/// child call happens on the libdispatch global pool, never on a
+	/// cooperative thread.
 	private func rawChunkedGET(_ url: String, extra: [String]) async throws -> (String, Data) {
 		guard FileManager.default.isExecutableFile(atPath: "/usr/bin/curl") else {
 			Issue.record("curl is not available — the wire bytes cannot be observed")
@@ -221,33 +225,30 @@ struct StreamingWireTests {
 		let headerFile = FileManager.default.temporaryDirectory
 			.appendingPathComponent("stream-headers-\(UUID().uuidString)")
 		defer { try? FileManager.default.removeItem(at: headerFile) }
-		let process = Process()
-		process.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
-		process.arguments = ["-s", "--raw", "-N", "--max-time", "5", "-D", headerFile.path, "-o", "-"]
-			+ extra + [url]
-		let pipe = Pipe()
-		process.standardOutput = pipe
-		try process.run()
-		let body = pipe.fileHandleForReading.readDataToEndOfFile()
-		process.waitUntilExit()
+		let result = try await runProcess(
+			executable: URL(fileURLWithPath: "/usr/bin/curl"),
+			arguments: ["-s", "--raw", "-N", "--max-time", "5", "-D", headerFile.path, "-o", "-"]
+				+ extra + [url]
+		)
 		let headers = (try? String(contentsOf: headerFile, encoding: .utf8)) ?? ""
-		return (headers, body)
+		return (headers, result.out)
 	}
 
 	/// connect, let the first events arrive, then kill curl: process death
 	/// closes the tcp connection, which is the disconnect under test.
+	///
+	/// spawning, terminating and joining all run on the libdispatch global
+	/// pool through the harness's background process; the 600 ms pause is an
+	/// async sleep on the cooperative pool — no cooperative thread ever blocks
+	/// on the child.
 	private func curlThenDisconnect(url: String) async throws -> String {
-		let process = Process()
-		process.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
-		process.arguments = ["-sN", "--max-time", "10", url]
-		let pipe = Pipe()
-		process.standardOutput = pipe
-		process.standardError = pipe
-		try process.run()
+		let child = BackgroundProcess(
+			executable: URL(fileURLWithPath: "/usr/bin/curl"),
+			arguments: ["-sN", "--max-time", "10", url]
+		)
+		try await child.start()
 		try? await Task.sleep(for: .milliseconds(600))
-		process.terminate()
-		process.waitUntilExit()
-		let data = pipe.fileHandleForReading.readDataToEndOfFile()
+		let data = await child.terminateAndCollect()
 		return String(decoding: data, as: UTF8.self)
 	}
 

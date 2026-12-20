@@ -530,6 +530,55 @@ func runProcess(
 	}
 }
 
+/// a child process the test keeps open across an async pause: spawned on the
+/// libdispatch global pool, then terminated and joined there too.
+///
+/// `runProcess` is the wait-for-exit form; this is the handle for a test that
+/// kills the child itself (a streaming client whose disconnect is the claim).
+/// the blocking calls — `run`, `terminate`, `waitUntilExit`, the pipe read —
+/// never touch a cooperative thread.
+final class BackgroundProcess: Sendable {
+	private let process = Process()
+	private let pipe = Pipe()
+
+	init(executable: URL, arguments: [String]) {
+		process.executableURL = executable
+		process.arguments = arguments
+		process.standardOutput = pipe
+		process.standardError = pipe
+	}
+
+	/// spawn the child off the cooperative pool; returns once it has launched.
+	func start() async throws {
+		let process = self.process
+		try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+			DispatchQueue.global(qos: .userInitiated).async {
+				do {
+					try process.run()
+					continuation.resume()
+				} catch {
+					continuation.resume(throwing: error)
+				}
+			}
+		}
+	}
+
+	/// terminate the child, wait for it to exit and return every byte it wrote
+	/// to stdout or stderr — all on the libdispatch global pool.
+	func terminateAndCollect() async -> Data {
+		let process = self.process
+		let pipe = self.pipe
+		return await withCheckedContinuation { (continuation: CheckedContinuation<Data, Never>) in
+			DispatchQueue.global(qos: .userInitiated).async {
+				process.terminate()
+				process.waitUntilExit()
+				let collected = pipe.fileHandleForReading.readDataToEndOfFile()
+				continuation.resume(returning: collected)
+			}
+		}
+	}
+}
+
 enum SeamTestError: Error {
 	case notReady
 	case stillServing
