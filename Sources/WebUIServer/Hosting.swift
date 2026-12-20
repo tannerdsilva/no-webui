@@ -55,3 +55,15 @@ public protocol SocketLifecycleObserver: Sendable {
 	/// the socket the server named `connection` closed, on every exit path.
 	func socketClosed(session: SessionKey, connection: UInt64) async
 }
+
+/// decides whether a render token belongs to the session authenticated on a
+/// websocket connection.
+///
+/// when present on ``WebUIServerConfig/renderTokenAuthorizer``, the server
+/// refuses any `.event`, `.ping`, or `.navigate` frame whose render token does
+/// not belong to the socket's upgrade principal — preventing a live render
+/// token minted for session B from dispatching through session A's socket.
+public protocol RenderTokenAuthorizer: Sendable {
+	/// true when `renderToken` was minted for `session` and is still live.
+	func owns(renderToken: String, session: SessionKey) async -> Bool
+}

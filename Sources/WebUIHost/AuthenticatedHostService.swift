@@ -81,6 +81,21 @@ public struct HostAuthorizer: RequestAuthorizer {
 	}
 }
 
+/// answers the server's ``RenderTokenAuthorizer`` from the host's router table,
+/// ensuring a websocket frame's render token belongs to the session authenticated
+/// at upgrade time.
+public struct HostRenderTokenAuthorizer: RenderTokenAuthorizer {
+	private let routers: any SessionRouterTable
+
+	public init(routers: any SessionRouterTable) {
+		self.routers = routers
+	}
+
+	public func owns(renderToken: String, session: SessionKey) async -> Bool {
+		await routers.router(for: session, renderToken: RenderKey(value: renderToken)) != nil
+	}
+}
+
 /// keeps the store registry's liveness table in step with the sockets the
 /// server opened and closed.
 ///
@@ -218,6 +233,7 @@ public struct AuthenticatedHostService: Service, Sendable {
 		var serverConfig = config
 		serverConfig.authorizer = HostAuthorizer(resolver: resolver)
 		serverConfig.socketObserver = SessionLivenessObserver(stores: stores, revocation: revocation)
+		serverConfig.renderTokenAuthorizer = HostRenderTokenAuthorizer(routers: routers)
 		serverConfig.requireSessionAtUpgrade = true
 		self.init(
 			host: host,

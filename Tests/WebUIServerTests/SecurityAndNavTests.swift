@@ -231,23 +231,23 @@ struct SecurityAndNavTests {
 	}
 
 	@Test("navigableSession: explicit token wins, unknown token is refused, unbound falls back only without token enforcement")
-	func navigableSessionUnit() {
+	func navigableSessionUnit() async {
 		let router = EventRouter(maxHandlers: 100, maxSessions: 100)
 		let known = RenderSessionID("tok-a")
 		router.begin(known)
 
 		let strict = makeRunner(config: WebUIServerConfig(requireRenderToken: true), router: router)
-		#expect(strict.navigableSession(token: "tok-a", connection: 1) == known)
-		#expect(strict.navigableSession(token: "tok-unknown", connection: 1) == nil)
-		#expect(strict.navigableSession(token: "", connection: 1) == nil)
-		#expect(strict.navigableSession(token: nil, connection: 99) == nil)
+		#expect(await strict.navigableSession(token: "tok-a", connection: 1) == known)
+		#expect(await strict.navigableSession(token: "tok-unknown", connection: 1) == nil)
+		#expect(await strict.navigableSession(token: "", connection: 1) == nil)
+		#expect(await strict.navigableSession(token: nil, connection: 99) == nil)
 
 		let lax = makeRunner(config: WebUIServerConfig(requireRenderToken: false), router: router)
-		#expect(lax.navigableSession(token: "tok-a", connection: 1) == known)
+		#expect(await lax.navigableSession(token: "tok-a", connection: 1) == known)
 		// `boundSession` maps an unknown token to the shared default only
 		// when tokens are not enforced.
-		#expect(lax.navigableSession(token: "tok-unknown", connection: 1) == .default)
-		#expect(lax.navigableSession(token: nil, connection: 99) == .default)
+		#expect(await lax.navigableSession(token: "tok-unknown", connection: 1) == .default)
+		#expect(await lax.navigableSession(token: nil, connection: 99) == .default)
 	}
 
 	// MARK: the wire frame

@@ -1813,7 +1813,7 @@ final class Runner: Sendable {
 			let msg = try WSIncoming(jsonText: payload)
 			switch msg {
 			case .event(let component, let event, let data, let token):
-				guard let session = boundSession(token) else {
+				guard let session = await authorizedSession(token, principal: principal) else {
 					try? await writeJSON(
 						WSOutgoing.error(code: "token", message: "unknown or missing render token"),
 						outbound: outbound
@@ -1844,7 +1844,7 @@ final class Runner: Sendable {
 					try await writeJSON(frame, outbound: outbound)
 				}
 			case .ping(let token):
-				guard let session = boundSession(token) else {
+				guard let session = await authorizedSession(token, principal: principal) else {
 					try? await writeJSON(
 						WSOutgoing.error(code: "token", message: "unknown or missing render token"),
 						outbound: outbound
@@ -1860,7 +1860,7 @@ final class Runner: Sendable {
 				// never silently re-bound), else the session the socket's
 				// last token-bearing frame bound, else the shared default
 				// only when tokens are not required.
-				guard let session = navigableSession(token: token, connection: connection) else {
+				guard let session = await navigableSession(token: token, connection: connection, principal: principal) else {
 					try? await writeJSON(
 						WSOutgoing.error(code: "token", message: "unknown or missing render token"),
 						outbound: outbound
@@ -1982,6 +1982,20 @@ final class Runner: Sendable {
 		let session = RenderSessionID(token)
 		guard router.contains(session) else {
 			return config.requireRenderToken ? nil : .default
+		}
+		return session
+	}
+
+	/// resolve `token` and enforce session-scoped ownership when both a socket
+	/// upgrade `principal` and a ``RenderTokenAuthorizer`` are present.
+	package func authorizedSession(_ token: String?, principal: SessionKey?) async -> RenderSessionID? {
+		guard let session = boundSession(token) else { return nil }
+		if let principal, let tokenAuthorizer = config.renderTokenAuthorizer,
+			let token, !token.isEmpty
+		{
+			guard await tokenAuthorizer.owns(renderToken: token, session: principal) else {
+				return nil
+			}
 		}
 		return session
 	}

@@ -136,4 +136,29 @@ struct SessionScopeTests {
 		#expect(dispatch.isRefused, "a frame whose session ended must resolve to nothing")
 		#expect(host.stores.count == 0)
 	}
+
+	@Test("cross-session render token is refused by HostRenderTokenAuthorizer")
+	func crossSessionRenderTokenRefused() async throws {
+		let fixture = try await HostedFixture.make(portBase: 52_360)
+		let host = fixture.host
+		let alice = fixture.login
+		let bob = try await Fixture.logIn(store: fixture.store, identityID: "bob")
+
+		_ = try await markup(in: host, cookie: alice.cookie)
+		_ = try await markup(in: host, cookie: bob.cookie)
+
+		let aliceToken = try #require(fixture.table.renderTokens(for: alice.sessionKey).last)
+		let bobToken = try #require(fixture.table.renderTokens(for: bob.sessionKey).last)
+
+		let tokenAuth = HostRenderTokenAuthorizer(routers: fixture.table)
+		#expect(await tokenAuth.owns(renderToken: aliceToken.value, session: alice.sessionKey))
+		#expect(await tokenAuth.owns(renderToken: bobToken.value, session: bob.sessionKey))
+		#expect(!(await tokenAuth.owns(renderToken: bobToken.value, session: alice.sessionKey)))
+		#expect(!(await tokenAuth.owns(renderToken: aliceToken.value, session: bob.sessionKey)))
+
+		// verify AuthenticatedHostService wires renderTokenAuthorizer automatically
+		let wired = try #require(fixture.service.config.renderTokenAuthorizer)
+		#expect(await wired.owns(renderToken: aliceToken.value, session: alice.sessionKey))
+		#expect(!(await wired.owns(renderToken: bobToken.value, session: alice.sessionKey)))
+	}
 }

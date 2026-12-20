@@ -12,9 +12,9 @@ extension Runner {
 	/// re-bound to another session), else the session the socket's last
 	/// token-bearing frame bound, else the shared default only when tokens are
 	/// not required.
-	func navigableSession(token: String?, connection: Int) -> RenderSessionID? {
+	func navigableSession(token: String?, connection: Int, principal: SessionKey? = nil) async -> RenderSessionID? {
 		if let token, !token.isEmpty {
-			return boundSession(token)
+			return await authorizedSession(token, principal: principal)
 		}
 		if let bound = session(ofConnection: connection) { return bound }
 		return config.requireRenderToken ? nil : .default

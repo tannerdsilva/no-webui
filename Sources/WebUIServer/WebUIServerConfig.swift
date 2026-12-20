@@ -171,6 +171,11 @@ public struct WebUIServerConfig: Sendable {
 	/// an observer and no authorizer announces nothing.
 	public var socketObserver: (any SocketLifecycleObserver)?
 
+	/// optional session-scoped render-token ownership check. when present alongside
+	/// an ``authorizer``, a websocket frame carrying a render token minted for a
+	/// different session is refused with a `token` error and the socket is closed.
+	public var renderTokenAuthorizer: (any RenderTokenAuthorizer)?
+
 	/// a host's room transport, mounted on the binary (WUI2) lane.
 	///
 	/// `nil` — the default — keeps the pre-D12 behaviour: a binary frame is
@@ -247,6 +252,7 @@ public struct WebUIServerConfig: Sendable {
 		maxRoomCacheBytes: Int = 256 * 1024 * 1024,
 		authorizer: (any RequestAuthorizer)? = nil,
 		socketObserver: (any SocketLifecycleObserver)? = nil,
+		renderTokenAuthorizer: (any RenderTokenAuthorizer)? = nil,
 		binaryIngress: (any BinaryFrameIngress)? = nil,
 		refreshPolicy: RegionPolicy = .default,
 		crossOriginIsolation: Bool = false,
@@ -285,6 +291,7 @@ public struct WebUIServerConfig: Sendable {
 		self.maxRoomCacheBytes = maxRoomCacheBytes
 		self.authorizer = authorizer
 		self.socketObserver = socketObserver
+		self.renderTokenAuthorizer = renderTokenAuthorizer
 		self.binaryIngress = binaryIngress
 		self.refreshPolicy = refreshPolicy
 		self.crossOriginIsolation = crossOriginIsolation
@@ -318,7 +325,8 @@ public struct WebUIServerConfig: Sendable {
 		themeSheet: ThemeSheet? = nil,
 		assets: [WebUIAsset] = [],
 		authorizer: (any RequestAuthorizer)? = nil,
-		socketObserver: (any SocketLifecycleObserver)? = nil
+		socketObserver: (any SocketLifecycleObserver)? = nil,
+		renderTokenAuthorizer: (any RenderTokenAuthorizer)? = nil
 	) -> WebUIServerConfig {
 		WebUIServerConfig(
 			host: host,
@@ -344,6 +352,7 @@ public struct WebUIServerConfig: Sendable {
 			maxRoomCacheBytes: 64 * 1024 * 1024,
 			authorizer: authorizer,
 			socketObserver: socketObserver,
+			renderTokenAuthorizer: renderTokenAuthorizer,
 			refreshPolicy: .default,
 			crossOriginIsolation: false,
 			devReload: false,
