@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-19: 11494 symbols across 12 modules.
+# re-measured 2026-12-20: 11500 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -10841,6 +10841,8 @@ RenderToken.mint()
 RenderToken.mint(using:)
 RenderToken.session
 RenderToken.value
+RenderTokenAuthorizer
+RenderTokenAuthorizer.owns(renderToken:session:)
 RequestAuthorizer
 RequestAuthorizer.authorize(_:)
 RequestBody
@@ -11123,7 +11125,7 @@ WebUIServerConfig.devIslandDirectory
 WebUIServerConfig.devReload
 WebUIServerConfig.handlerFailurePolicy
 WebUIServerConfig.host
-WebUIServerConfig.init(host:port:maxConnections:maxSessions:maxHandlers:readIdleSeconds:assetCacheSeconds:pagePath:themeSheet:assets:requireRenderToken:requireSessionAtUpgrade:handlerFailurePolicy:onRenderFailure:maxBodyBytes:maxMultipartParts:maxFrameSize:maxBinaryFrameSize:maxOutboundBytesPerSocket:maxOutboundFramesPerSocket:maxRoomCacheBytes:authorizer:socketObserver:binaryIngress:refreshPolicy:crossOriginIsolation:devReload:devIslandDirectory:)
+WebUIServerConfig.init(host:port:maxConnections:maxSessions:maxHandlers:readIdleSeconds:assetCacheSeconds:pagePath:themeSheet:assets:requireRenderToken:requireSessionAtUpgrade:handlerFailurePolicy:onRenderFailure:maxBodyBytes:maxMultipartParts:maxFrameSize:maxBinaryFrameSize:maxOutboundBytesPerSocket:maxOutboundFramesPerSocket:maxRoomCacheBytes:authorizer:socketObserver:renderTokenAuthorizer:binaryIngress:refreshPolicy:crossOriginIsolation:devReload:devIslandDirectory:)
 WebUIServerConfig.maxBinaryFrameSize
 WebUIServerConfig.maxBodyBytes
 WebUIServerConfig.maxConnections
@@ -11136,10 +11138,11 @@ WebUIServerConfig.maxRoomCacheBytes
 WebUIServerConfig.maxSessions
 WebUIServerConfig.onRenderFailure
 WebUIServerConfig.pagePath
-WebUIServerConfig.pi5_2GB(host:port:pagePath:themeSheet:assets:authorizer:socketObserver:)
+WebUIServerConfig.pi5_2GB(host:port:pagePath:themeSheet:assets:authorizer:socketObserver:renderTokenAuthorizer:)
 WebUIServerConfig.port
 WebUIServerConfig.readIdleSeconds
 WebUIServerConfig.refreshPolicy
+WebUIServerConfig.renderTokenAuthorizer
 WebUIServerConfig.requireRenderToken
 WebUIServerConfig.requireSessionAtUpgrade
 WebUIServerConfig.socketObserver
@@ -11232,6 +11235,9 @@ EventDispatch.tokenRefusalCode
 HostAuthorizer
 HostAuthorizer.authorize(_:)
 HostAuthorizer.init(resolver:)
+HostRenderTokenAuthorizer
+HostRenderTokenAuthorizer.init(routers:)
+HostRenderTokenAuthorizer.owns(renderToken:session:)
 HostRoomAuthorizer
 HostRoomAuthorizer.Policy
 HostRoomAuthorizer.denyAll
