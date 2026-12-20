@@ -181,9 +181,7 @@ struct WebUIServerSeamsTests {
 		let task = Task { try await server.start() }
 		_ = try await waitForServe(port: port)
 
-		let socket = URLSession(configuration: .ephemeral)
-			.webSocketTask(with: URL(string: "ws://127.0.0.1:\(port)/ws")!)
-		socket.resume()
+		let socket = openTestSocket(port: port)
 		defer { socket.cancel(with: .normalClosure, reason: nil) }
 
 		// the accept side registers the sink on upgrade — wait for that rather
@@ -202,13 +200,7 @@ struct WebUIServerSeamsTests {
 			FragmentUpdate(id: target, html: "<span id=\"\(target)\">after</span>")
 		])
 
-		let message = try await socket.receive()
-		let text: String
-		switch message {
-		case .string(let value): text = value
-		case .data(let data): text = String(decoding: data, as: UTF8.self)
-		@unknown default: text = ""
-		}
+		let text = try await receiveText(socket)
 		#expect(text.contains("\"update\""))
 		#expect(text.contains("after"))
 
@@ -380,8 +372,7 @@ struct WebUIServerSeamsTests {
 			requestRender: { _ in "<p>page</p>" },
 			router: EventRouter(),
 			assets: [],
-			themeSheet: bare,
-			portBase: 22000
+			themeSheet: bare
 		) { port in
 			let (headers, body) = try await rawGET(
 				"http://127.0.0.1:\(port)\(bare.url)", acceptEncoding: "gzip"

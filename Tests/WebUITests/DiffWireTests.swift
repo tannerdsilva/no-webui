@@ -81,22 +81,6 @@ struct DiffWireTests {
 
 	// MARK: harness
 
-	private func openSocket(port: Int) -> URLSessionWebSocketTask {
-		let socket = URLSession(configuration: .ephemeral)
-			.webSocketTask(with: URL(string: "ws://127.0.0.1:\(port)/ws")!)
-		socket.resume()
-		return socket
-	}
-
-	private func receiveText(_ socket: URLSessionWebSocketTask) async throws -> String {
-		let message = try await socket.receive()
-		switch message {
-		case .data(let data): return String(decoding: data, as: UTF8.self)
-		case .string(let string): return string
-		@unknown default: return ""
-		}
-	}
-
 	/// the token the page minted, read out of its own `webui-config` meta.
 	///
 	/// the meta's content is html-escaped (`htmlEscape` on the config json), so
@@ -145,7 +129,7 @@ struct DiffWireTests {
 			}
 		}
 
-		try await withRouterServer(router, portBase: 44_000) { port in
+		try await withRouterServer(router) { port in
 			let (page, status) = try await get("http://127.0.0.1:\(port)/")
 			#expect(status == 200)
 			guard let token = renderToken(in: page) else {
@@ -153,7 +137,7 @@ struct DiffWireTests {
 				return
 			}
 
-			let socket = openSocket(port: port)
+			let socket = openTestSocket(port: port)
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 
 			// bind the socket to the page's render session: the navigate frame
@@ -191,7 +175,7 @@ struct DiffWireTests {
 			}
 		}
 
-		try await withRouterServer(router, portBase: 44_100) { port in
+		try await withRouterServer(router) { port in
 			let (page, status) = try await get("http://127.0.0.1:\(port)/")
 			#expect(status == 200)
 			guard let token = renderToken(in: page) else {
@@ -199,7 +183,7 @@ struct DiffWireTests {
 				return
 			}
 
-			let socket = openSocket(port: port)
+			let socket = openTestSocket(port: port)
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 
 			try await socket.send(.string("{\"type\":\"ping\",\"token\":\"\(token)\"}"))
@@ -232,7 +216,7 @@ struct DiffWireTests {
 			}
 		}
 
-		try await withRouterServer(router, portBase: 44_200) { port in
+		try await withRouterServer(router) { port in
 			let (page, status) = try await get("http://127.0.0.1:\(port)/")
 			#expect(status == 200)
 			guard let token = renderToken(in: page) else {
@@ -240,7 +224,7 @@ struct DiffWireTests {
 				return
 			}
 
-			let socket = openSocket(port: port)
+			let socket = openTestSocket(port: port)
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 			try await socket.send(.string("{\"type\":\"ping\",\"token\":\"\(token)\"}"))
 			#expect(try await frameType(receiveText(socket)) == "pong")

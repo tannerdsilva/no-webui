@@ -56,22 +56,6 @@ struct TokenBindingTests {
 		return WebUIDocument(title: "token test", body: { Raw(.trusted("<div\(attrs)>x</div>")) }).markup.html
 	}
 
-	private func openSocket(port: Int) -> URLSessionWebSocketTask {
-		let socket = URLSession(configuration: .ephemeral)
-			.webSocketTask(with: URL(string: "ws://127.0.0.1:\(port)/ws")!)
-		socket.resume()
-		return socket
-	}
-
-	private func receiveText(_ socket: URLSessionWebSocketTask) async throws -> String {
-		let message = try await socket.receive()
-		switch message {
-		case .data(let data): return String(decoding: data, as: UTF8.self)
-		case .string(let string): return string
-		@unknown default: return ""
-		}
-	}
-
 	@Test("the token a render minted routes to that render's handlers")
 	func mintedTokenRoutes() async throws {
 		let router = EventRouter()
@@ -81,8 +65,7 @@ struct TokenBindingTests {
 			requestRender: { request in pageWithControl(request: request, box: box) },
 			router: router,
 			assets: [],
-			requireRenderToken: true,
-			portBase: 26_000
+			requireRenderToken: true
 		) { port in
 			// render the page so the server mints a token and opens the session.
 			let (page, status) = try await get("http://127.0.0.1:\(port)/")
@@ -95,7 +78,7 @@ struct TokenBindingTests {
 			}
 			#expect(!token.isEmpty)
 
-			let socket = openSocket(port: port)
+			let socket = openTestSocket(port: port)
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 
 			let envelope = """
@@ -117,13 +100,12 @@ struct TokenBindingTests {
 			requestRender: { request in pageWithControl(request: request, box: box) },
 			router: router,
 			assets: [],
-			requireRenderToken: true,
-			portBase: 26_000
+			requireRenderToken: true
 		) { port in
 			_ = try await get("http://127.0.0.1:\(port)/")
 			_ = await box.wait()
 
-			let socket = openSocket(port: port)
+			let socket = openTestSocket(port: port)
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 
 			let envelope = """
@@ -136,7 +118,7 @@ struct TokenBindingTests {
 
 			// the refusal closes the connection, so the next read must fail.
 			var closed = false
-			do { _ = try await socket.receive() } catch { closed = true }
+			do { _ = try await receiveText(socket) } catch SeamTestError.timedOut { closed = false } catch { closed = true }
 			#expect(closed, "a refused token must close the socket")
 		}
 	}
@@ -150,13 +132,12 @@ struct TokenBindingTests {
 			requestRender: { request in pageWithControl(request: request, box: box) },
 			router: router,
 			assets: [],
-			requireRenderToken: true,
-			portBase: 26_000
+			requireRenderToken: true
 		) { port in
 			_ = try await get("http://127.0.0.1:\(port)/")
 			_ = await box.wait()
 
-			let socket = openSocket(port: port)
+			let socket = openTestSocket(port: port)
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 
 			try await socket.send(.string(
@@ -182,12 +163,11 @@ struct TokenBindingTests {
 			},
 			router: router,
 			assets: [],
-			requireRenderToken: false,
-			portBase: 26_000
+			requireRenderToken: false
 		) { port in
 			_ = try await get("http://127.0.0.1:\(port)/")
 
-			let socket = openSocket(port: port)
+			let socket = openTestSocket(port: port)
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 
 			try await socket.send(.string(

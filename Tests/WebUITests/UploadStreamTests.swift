@@ -388,7 +388,7 @@ struct UploadStreamTests {
 				)
 			}
 		}
-		try await withRouterServer(router, portBase: Self.portBase) { port in
+		try await withRouterServer(router) { port in
 			let client = ChunkedUploadClient(port: port)
 			defer { client.closeConnection() }
 			try await client.openConnection()
@@ -462,7 +462,7 @@ struct UploadStreamTests {
 				return HTTPResponse(body: .text("received \(observation.total)"))
 			}
 		}
-		try await withRouterServer(router, portBase: Self.limitPortBase) { port in
+		try await withRouterServer(router) { port in
 			let client = ChunkedUploadClient(port: port)
 			defer { client.closeConnection() }
 			try await client.openConnection()
@@ -517,7 +517,7 @@ struct UploadStreamTests {
 				return HTTPResponse(body: .text("accepted"))
 			}
 		}
-		try await withRouterServer(router, portBase: Self.limitPortBase) { port in
+		try await withRouterServer(router) { port in
 			let client = ChunkedUploadClient(port: port)
 			defer { client.closeConnection() }
 			try await client.openConnection()
@@ -574,7 +574,7 @@ struct UploadStreamTests {
 				return HTTPResponse(body: .text("accepted \(observation.total)"))
 			}
 		}
-		try await withRouterServer(router, portBase: Self.limitPortBase) { port in
+		try await withRouterServer(router) { port in
 			let client = ChunkedUploadClient(port: port)
 			defer { client.closeConnection() }
 			try await client.openConnection()
@@ -651,7 +651,7 @@ struct UploadStreamTests {
 				return HTTPResponse(body: .text("accepted \(observation.total)"))
 			}
 		}
-		try await withRouterServer(router, portBase: Self.limitPortBase) { port in
+		try await withRouterServer(router) { port in
 			let client = ChunkedUploadClient(port: port)
 			defer { client.closeConnection() }
 			try await client.openConnection()
@@ -721,7 +721,7 @@ struct UploadStreamTests {
 				return HTTPResponse(body: .text("accepted \(observation.total)"))
 			}
 		}
-		try await withRouterServer(router, portBase: Self.limitPortBase) { port in
+		try await withRouterServer(router) { port in
 			let client = ChunkedUploadClient(port: port)
 			defer { client.closeConnection() }
 			try await client.openConnection()
@@ -773,7 +773,7 @@ struct UploadStreamTests {
 				return HTTPResponse(body: .text("read \(observation.total)"))
 			}
 		}
-		try await withRouterServer(router, portBase: Self.limitPortBase) { port in
+		try await withRouterServer(router) { port in
 			let client = ChunkedUploadClient(port: port)
 			try await client.openConnection()
 			let head = "POST /upload/drain HTTP/1.1\r\n"

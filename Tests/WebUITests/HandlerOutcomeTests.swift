@@ -168,15 +168,6 @@ struct HandlerOutcomeTests {
 @Suite("handler outcomes over the wire", .serialized)
 struct HandlerOutcomeWireTests {
 
-    private func receiveText(_ socket: URLSessionWebSocketTask) async throws -> String {
-        let message = try await socket.receive()
-        switch message {
-        case .data(let data): return String(decoding: data, as: UTF8.self)
-        case .string(let string): return string
-        @unknown default: return ""
-        }
-    }
-
     @Test("a redirect handler makes WebUIServer send a redirect frame")
     func redirectReachesTheWire() async throws {
         let router = EventRouter()
@@ -187,13 +178,10 @@ struct HandlerOutcomeWireTests {
         try await withServer(
             requestRender: { _ in "<!DOCTYPE html><html><body>x</body></html>" },
             router: router,
-            assets: [],
-            portBase: 27_000
+            assets: []
         ) { port in
             _ = try await get("http://127.0.0.1:\(port)/")
-            let socket = URLSession(configuration: .ephemeral)
-                .webSocketTask(with: URL(string: "ws://127.0.0.1:\(port)/ws")!)
-            socket.resume()
+            let socket = openTestSocket(port: port)
             defer { socket.cancel(with: .normalClosure, reason: nil) }
 
             try await socket.send(.string(
@@ -213,13 +201,10 @@ struct HandlerOutcomeWireTests {
         try await withServer(
             requestRender: { _ in "<!DOCTYPE html><html><body>x</body></html>" },
             router: router,
-            assets: [],
-            portBase: 27_000
+            assets: []
         ) { port in
             _ = try await get("http://127.0.0.1:\(port)/")
-            let socket = URLSession(configuration: .ephemeral)
-                .webSocketTask(with: URL(string: "ws://127.0.0.1:\(port)/ws")!)
-            socket.resume()
+            let socket = openTestSocket(port: port)
             defer { socket.cancel(with: .normalClosure, reason: nil) }
 
             try await socket.send(.string(

@@ -122,83 +122,12 @@ struct ProducerRefreshTests {
 
 	// MARK: the wire
 
-	private func openSocket(port: Int) -> URLSessionWebSocketTask {
-		let socket = URLSession(configuration: .ephemeral)
-			.webSocketTask(with: URL(string: "ws://127.0.0.1:\(port)/ws")!)
-		socket.resume()
-		return socket
-	}
-
-	private func receiveText(_ socket: URLSessionWebSocketTask) async throws -> String {
-		let message = try await socket.receive()
-		switch message {
-		case .data(let data): return String(decoding: data, as: UTF8.self)
-		case .string(let string): return string
-		@unknown default: return ""
-		}
-	}
-
-	/// a frame await that cannot hang the suite.
-	///
-	/// `withThrowingTaskGroup` WAITS for a cancelled child, and
-	/// `URLSessionWebSocketTask.receive()` does not return when its task is
-	/// cancelled — so the textbook timeout shape wedges the run instead of failing
-	/// it. here the continuation is resumed exactly once, by whichever finishes
-	/// first: the read, or a deadline task. the losing read is left to unwind when
-	/// the socket closes in the caller's `defer`.
+	/// a frame await bounded by the harness's `receiveText` deadline.
 	private func nextFrame(
 		_ socket: URLSessionWebSocketTask,
 		timeout: Duration = .seconds(5)
 	) async throws -> String {
-		let gate = ResumeGate()
-		return try await withCheckedThrowingContinuation { continuation in
-			gate.install(continuation)
-			Task {
-				do { gate.resume(.success(try await receiveText(socket))) }
-				catch { gate.resume(.failure(error)) }
-			}
-			Task {
-				try? await Task.sleep(for: timeout)
-				gate.resume(.failure(FrameDeadlineExceeded()))
-			}
-		}
-	}
-
-	/// a `CheckedContinuation` resumed at most once, from either of two racing
-	/// tasks. a second resume traps, so the guard is not optional politeness — it
-	/// is what turns "the deadline fired" into a test failure instead of a crash.
-	private final class ResumeGate: Sendable {
-		private struct State: Sendable {
-			var continuation: CheckedContinuation<String, any Error>?
-			var resumed = false
-		}
-
-		private let state = Mutex(State())
-
-		func install(_ continuation: CheckedContinuation<String, any Error>) {
-			let alreadyResumed = state.withLock { state -> Bool in
-				guard !state.resumed else { return true }
-				state.continuation = continuation
-				return false
-			}
-			if alreadyResumed { continuation.resume(throwing: FrameDeadlineExceeded()) }
-		}
-
-		func resume(_ result: Result<String, any Error>) {
-			let continuation = state.withLock { state -> CheckedContinuation<String, any Error>? in
-				guard !state.resumed else { return nil }
-				state.resumed = true
-				let pending = state.continuation
-				state.continuation = nil
-				return pending
-			}
-			guard let continuation else { return }
-			continuation.resume(with: result)
-		}
-	}
-
-	struct FrameDeadlineExceeded: Error, CustomStringConvertible {
-		var description: String { "no frame arrived within the deadline" }
+		try await receiveText(socket, timeout: timeout)
 	}
 
 	private func frameType(_ frame: String) -> String? {
@@ -239,8 +168,7 @@ struct ProducerRefreshTests {
 			requestRender: { page($0, counter: counter, journal: journal) },
 			router: router,
 			assets: [],
-			requireRenderToken: true,
-			portBase: 52_000
+			requireRenderToken: true
 		) { server, port in
 			// render A, then render B: two renders, two tokens, two sessions.
 			let indexA = journal.count()
@@ -258,9 +186,9 @@ struct ProducerRefreshTests {
 			#expect(!tokenA.isEmpty && !tokenB.isEmpty)
 			#expect(tokenA != tokenB, "two renders must mint two sessions")
 
-			let socketA = openSocket(port: port)
+			let socketA = openTestSocket(port: port)
 			defer { socketA.cancel(with: .normalClosure, reason: nil) }
-			let socketB = openSocket(port: port)
+			let socketB = openTestSocket(port: port)
 			defer { socketB.cancel(with: .normalClosure, reason: nil) }
 
 			// binding is LAZY: a socket that only connects is not in the index.
@@ -330,8 +258,7 @@ struct ProducerRefreshTests {
 			router: router,
 			assets: [],
 			requireRenderToken: true,
-			maxSessions: 1,
-			portBase: 52_100
+			maxSessions: 1
 		) { server, port in
 			let indexA = journal.count()
 			_ = try await get("http://127.0.0.1:\(port)/")
@@ -340,7 +267,7 @@ struct ProducerRefreshTests {
 				return
 			}
 
-			let socketA = openSocket(port: port)
+			let socketA = openTestSocket(port: port)
 			defer { socketA.cancel(with: .normalClosure, reason: nil) }
 			// bind while A is still the router's session: a ping naming an evicted
 			// token is refused (requireRenderToken), so the order is load → bind →
@@ -390,8 +317,7 @@ struct ProducerRefreshTests {
 			requestRender: { page($0, counter: counter, journal: journal) },
 			router: router,
 			assets: [],
-			requireRenderToken: true,
-			portBase: 52_200
+			requireRenderToken: true
 		) { _, port in
 			let index = journal.count()
 			_ = try await get("http://127.0.0.1:\(port)/")
@@ -400,7 +326,7 @@ struct ProducerRefreshTests {
 				return
 			}
 
-			let socket = openSocket(port: port)
+			let socket = openTestSocket(port: port)
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 			try await socket.send(.string(pingFrame(token)))
 			#expect(try await frameType(nextFrame(socket)) == "pong")

@@ -87,75 +87,12 @@ struct DiffStateEvictionTests {
 
 	// MARK: - the wire
 
-	private func openSocket(port: Int) -> URLSessionWebSocketTask {
-		let socket = URLSession(configuration: .ephemeral)
-			.webSocketTask(with: URL(string: "ws://127.0.0.1:\(port)/ws")!)
-		socket.resume()
-		return socket
-	}
-
-	private func receiveText(_ socket: URLSessionWebSocketTask) async throws -> String {
-		let message = try await socket.receive()
-		switch message {
-		case .data(let data): return String(decoding: data, as: UTF8.self)
-		case .string(let string): return string
-		@unknown default: return ""
-		}
-	}
-
-	/// a frame await that cannot hang the suite — the same shape the producer
-	/// refresh suite drives, because `URLSessionWebSocketTask.receive()` does
-	/// not return when its task is cancelled.
+	/// a frame await bounded by the harness's `receiveText` deadline.
 	private func nextFrame(
 		_ socket: URLSessionWebSocketTask,
 		timeout: Duration = .seconds(5)
 	) async throws -> String {
-		let gate = ResumeGate()
-		return try await withCheckedThrowingContinuation { continuation in
-			gate.install(continuation)
-			Task {
-				do { gate.resume(.success(try await receiveText(socket))) }
-				catch { gate.resume(.failure(error)) }
-			}
-			Task {
-				try? await Task.sleep(for: timeout)
-				gate.resume(.failure(FrameDeadlineExceeded()))
-			}
-		}
-	}
-
-	private final class ResumeGate: Sendable {
-		private struct State: Sendable {
-			var continuation: CheckedContinuation<String, any Error>?
-			var resumed = false
-		}
-
-		private let state = Mutex(State())
-
-		func install(_ continuation: CheckedContinuation<String, any Error>) {
-			let alreadyResumed = state.withLock { state -> Bool in
-				guard !state.resumed else { return true }
-				state.continuation = continuation
-				return false
-			}
-			if alreadyResumed { continuation.resume(throwing: FrameDeadlineExceeded()) }
-		}
-
-		func resume(_ result: Result<String, any Error>) {
-			let continuation = state.withLock { state -> CheckedContinuation<String, any Error>? in
-				guard !state.resumed else { return nil }
-				state.resumed = true
-				let pending = state.continuation
-				state.continuation = nil
-				return pending
-			}
-			guard let continuation else { return }
-			continuation.resume(with: result)
-		}
-	}
-
-	struct FrameDeadlineExceeded: Error, CustomStringConvertible {
-		var description: String { "no frame arrived within the deadline" }
+		try await receiveText(socket, timeout: timeout)
 	}
 
 	private func frameType(_ frame: String) -> String? {
@@ -197,14 +134,13 @@ struct DiffStateEvictionTests {
 			router: router,
 			assets: [],
 			requireRenderToken: true,
-			maxSessions: 4,
-			portBase: 56_000
+			maxSessions: 4
 		) { server, port in
 			let oldestIndex = journal.count()
 			let url = URL(string: "http://127.0.0.1:\(port)/")!
-			let client = URLSession(configuration: .ephemeral)
+			let client = webUITestSession
 			var request = URLRequest(url: url)
-			request.timeoutInterval = 10
+			request.timeoutInterval = 15
 
 			func render() async throws -> Bool {
 				let (_, response) = try await client.data(for: request)
@@ -223,7 +159,7 @@ struct DiffStateEvictionTests {
 				Issue.record("the journal lost the first token")
 				return
 			}
-			let oldestSocket = openSocket(port: port)
+			let oldestSocket = openTestSocket(port: port)
 			defer { oldestSocket.cancel(with: .normalClosure, reason: nil) }
 			try await oldestSocket.send(.string(pingFrame(oldestToken)))
 			#expect(try await frameType(nextFrame(oldestSocket)) == "pong")
@@ -255,7 +191,7 @@ struct DiffStateEvictionTests {
 			}
 			#expect(oldestToken != newestToken)
 
-			let newestSocket = openSocket(port: port)
+			let newestSocket = openTestSocket(port: port)
 			defer { newestSocket.cancel(with: .normalClosure, reason: nil) }
 			try await newestSocket.send(.string(pingFrame(newestToken)))
 			#expect(try await frameType(nextFrame(newestSocket)) == "pong")

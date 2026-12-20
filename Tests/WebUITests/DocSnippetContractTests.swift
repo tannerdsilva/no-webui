@@ -172,10 +172,8 @@ struct DocSnippetCompileTests {
 		return URL(fileURLWithPath: path, isDirectory: true)
 	}
 
-	private static func run(_ arguments: [String]) throws -> (code: Int32, out: String, err: String) {
+	private static func run(_ arguments: [String]) async throws -> (code: Int32, out: String, err: String) {
 		let root = try canaryRoot()
-		let process = Process()
-		process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
 		// `--package-path` is an option of the subcommand (`swift run …`,
 		// `swift build …`), not of the driver: it goes right after the verb.
 		var argv = ["swift"]
@@ -185,18 +183,13 @@ struct DocSnippetCompileTests {
 		} else {
 			argv += ["--package-path", root.path]
 		}
-		process.arguments = argv
-		let outPipe = Pipe()
-		let errPipe = Pipe()
-		process.standardOutput = outPipe
-		process.standardError = errPipe
-		try process.run()
-		let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-		let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
-		process.waitUntilExit()
-		let out = String(data: outData, encoding: .utf8) ?? ""
-		let err = String(data: errData, encoding: .utf8) ?? ""
-		return (process.terminationStatus, out, err)
+		let result = try await runProcess(
+			executable: URL(fileURLWithPath: "/usr/bin/env"),
+			arguments: argv
+		)
+		let out = String(data: result.out, encoding: .utf8) ?? ""
+		let err = String(data: result.err, encoding: .utf8) ?? ""
+		return (result.code, out, err)
 	}
 
 	private struct Census: Decodable, Sendable {
@@ -220,8 +213,8 @@ struct DocSnippetCompileTests {
 	}
 
 	@Test("extractor document set equals the repo test's owned set", .enabled(if: gateAvailable, unavailable))
-	func extractorDocumentSetMatches() throws {
-		let result = try Self.run(["run", "DocSnippetExtractor", "--list-documents"])
+	func extractorDocumentSetMatches() async throws {
+		let result = try await Self.run(["run", "DocSnippetExtractor", "--list-documents"])
 		#expect(result.code == 0, "DocSnippetExtractor --list-documents exited \(result.code):\n\(result.err)")
 		var lines = result.out.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
 		while lines.last == "" { lines.removeLast() }
@@ -229,15 +222,15 @@ struct DocSnippetCompileTests {
 	}
 
 	@Test("every documented swift snippet compiles outside no-webui", .enabled(if: gateAvailable, unavailable))
-	func compileAllDocumentedSnippets() throws {
-		let extract = try Self.run([
+	func compileAllDocumentedSnippets() async throws {
+		let extract = try await Self.run([
 			"run", "DocSnippetExtractor",
 			"--repo", FrozenSurface.packageRoot().path,
 			"--canary", try Self.canaryRoot().path,
 		])
 		#expect(extract.code == 0, "DocSnippetExtractor failed (\(extract.code)):\n\(extract.err)")
 
-		let build = try Self.run(["build", "--target", "CanaryDocSnippets"])
+		let build = try await Self.run(["build", "--target", "CanaryDocSnippets"])
 		let tail = build.err.split(separator: "\n").suffix(40).joined(separator: "\n")
 		#expect(build.code == 0, "CanaryDocSnippets build failed (\(build.code)):\n\(tail)")
 

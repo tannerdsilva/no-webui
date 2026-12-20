@@ -47,16 +47,6 @@ private final class CallCounter: Sendable {
 	var value: Int { count.withLock { $0 } }
 }
 
-/// thrown when a required frame never arrives — the wire-level signature of a
-/// page that has gone quiet.
-private struct FrameTimeout: Error, CustomStringConvertible {
-	let seconds: TimeInterval
-	/// names the wait that timed out, so a red run says WHICH frame never came
-	/// rather than only that one did not.
-	let label: String
-	var description: String { "no websocket frame arrived within \(seconds)s (\(label))" }
-}
-
 #if !os(Linux)
 
 // the websocket leg is apple-only: `URLSessionWebSocketTask` does not exist in
@@ -65,71 +55,6 @@ private struct FrameTimeout: Error, CustomStringConvertible {
 
 @Suite("host-owned event router", .serialized)
 struct HostEventRouterSeamTests {
-
-	private func openSocket(port: Int) -> URLSessionWebSocketTask {
-		let socket = URLSession(configuration: .ephemeral)
-			.webSocketTask(with: URL(string: "ws://127.0.0.1:\(port)/ws")!)
-		socket.resume()
-		return socket
-	}
-
-	private func receiveText(_ socket: URLSessionWebSocketTask) async throws -> String {
-		let message = try await socket.receive()
-		switch message {
-		case .data(let data): return String(decoding: data, as: UTF8.self)
-		case .string(let string): return string
-		@unknown default: return ""
-		}
-	}
-
-	/// receive one frame, or throw if none arrives inside `timeout`.
-	///
-	/// the timeout is not decoration: the defect the navigate test below pins
-	/// manifests as a frame that is NEVER sent, so an unbounded `receive()`
-	/// HANGS instead of failing — and a hung test reads as an infrastructure
-	/// problem rather than a red assertion.
-	///
-	/// a `withThrowingTaskGroup` race would be the structured shape, but it
-	/// JOINS the losing child on scope exit, and `URLSessionWebSocketTask.receive()`
-	/// is not cancellation-aware — the losing `receive()` would never return and
-	/// the join would hang, which is the very failure this helper exists to
-	/// avoid. resolving one continuation from whichever side wins first, and
-	/// never awaiting the loser, is the only shape that cannot hang.
-	private func receiveText(
-		_ socket: URLSessionWebSocketTask,
-		timeout: TimeInterval,
-		_ label: String
-	) async throws -> String {
-		try await withCheckedThrowingContinuation { continuation in
-			let pending = Mutex(true)
-			socket.receive { result in
-				let claim = pending.withLock { held -> Bool in
-					defer { held = false }
-					return held
-				}
-				guard claim else { return }
-				switch result {
-				case .success(let message):
-					switch message {
-					case .data(let data): continuation.resume(returning: String(decoding: data, as: UTF8.self))
-					case .string(let string): continuation.resume(returning: string)
-					@unknown default: continuation.resume(returning: "")
-					}
-				case .failure(let error):
-					continuation.resume(throwing: error)
-				}
-			}
-			Task {
-				try? await Task.sleep(for: .seconds(timeout))
-				let claim = pending.withLock { held -> Bool in
-					defer { held = false }
-					return held
-				}
-				guard claim else { return }
-				continuation.resume(throwing: FrameTimeout(seconds: timeout, label: label))
-			}
-		}
-	}
 
 	@Test("a typed page route serves, and the host's own router receives the click")
 	func hostOwnedRouterReceivesTheClick() async throws {
@@ -169,7 +94,7 @@ struct HostEventRouterSeamTests {
 			// a `RuntimeConfig(renderToken:)`, so this host opts out of token
 			// enforcement (`requireRenderToken: false`) and this is the frame a
 			// token-less page really sends.
-			let socket = openSocket(port: port)
+			let socket = openTestSocket(port: port)
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 
 			let envelope = #"{"type":"event","component":"\#(ComponentID(seed: "ctrl").value)","event":"click","data":{}}"#
@@ -252,27 +177,26 @@ struct HostEventRouterSeamTests {
 		try await withHostRouterServer(
 			pageRouter,
 			eventRouter: events,
-			portBase: 31_600,
 			config: WebUIServerConfig(requireRenderToken: false)
 		) { port in
-			let socket = openSocket(port: port)
+			let socket = openTestSocket(port: port)
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 
 			// PRECONDITION: the handler routes before the navigate. assert it,
 			// or a harness mistake would read as the bug under test.
 			try await socket.send(.string(click))
-			let before = try await receiveText(socket, timeout: 3, "precondition: the boot click must answer")
+			let before = try await receiveText(socket, timeout: .seconds(3))
 			#expect(before.contains("boot-ok"), "precondition: the boot handler must route; got \(before)")
 
 			// the engine reports a popstate as a navigate frame. a hash-only
 			// history change sends exactly this, with the page's own path.
 			try await socket.send(.string(#"{"type":"navigate","url":"/"}"#))
-			var navigateReply = try await receiveText(socket, timeout: 3, "the navigate must be answered")
+			var navigateReply = try await receiveText(socket, timeout: .seconds(3))
 			// a first answer may carry a `.document` prefix (the `<html lang
 			// dir>` diff) ahead of the update; the update is the frame under
 			// test, so read past the prefix when it leads.
 			if !navigateReply.contains("\"update\"") {
-				navigateReply = try await receiveText(socket, timeout: 3, "the navigate must be answered with an update")
+				navigateReply = try await receiveText(socket, timeout: .seconds(3))
 			}
 			#expect(
 				navigateReply.contains("\"update\""),
@@ -281,7 +205,7 @@ struct HostEventRouterSeamTests {
 
 			// THE ASSERTION: the host's handler still routes afterwards.
 			try await socket.send(.string(click))
-			let after = try await receiveText(socket, timeout: 3, "the click AFTER the navigate must still answer")
+			let after = try await receiveText(socket, timeout: .seconds(3))
 			#expect(
 				after.contains("boot-ok"),
 				"a navigate re-render must not drop handlers registered outside a render pass; got \(after)"

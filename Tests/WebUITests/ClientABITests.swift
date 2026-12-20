@@ -397,7 +397,7 @@ struct ClientABITests {
 	/// (+116 B in webui-abi-surface.js, 363,771 raw / 73,298 br; brotli pin
 	/// unchanged at 73,300).
 	@Test("the JS aggregate stays inside its raw and brotli ceilings")
-	func jsAggregateStaysInsideItsCeiling() throws {
+	func jsAggregateStaysInsideItsCeiling() async throws {
 		let rawCeiling = 363_800
 		let brotliCeiling = 73_300
 		var raw = 0
@@ -407,7 +407,7 @@ struct ClientABITests {
 			let path = Self.packageRoot.appendingPathComponent("designer/assets/\(file)").path
 			let bytes = try Data(contentsOf: URL(fileURLWithPath: path))
 			raw += bytes.count
-			if let size = Self.brotliSize(of: path) { brotli += size } else { missingBrotli += 1 }
+			if let size = await Self.brotliSize(of: path) { brotli += size } else { missingBrotli += 1 }
 		}
 		#expect(raw <= rawCeiling, "the 7 JS files total \(raw) raw bytes > \(rawCeiling) — the Hard JS Boundary aggregate")
 		if missingBrotli > 0 {
@@ -757,22 +757,13 @@ struct ClientABITests {
 	}
 
 	/// brotli byte count for a file, or `nil` when the host has no compressor.
-	private static func brotliSize(of path: String) -> Int? {
-		let process = Process()
-		process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-		process.arguments = ["brotli", "-q", "11", "-c", path]
-		let pipe = Pipe()
-		process.standardOutput = pipe
-		process.standardError = Pipe()
-		do {
-			try process.run()
-		} catch {
-			return nil
-		}
-		let data = pipe.fileHandleForReading.readDataToEndOfFile()
-		process.waitUntilExit()
-		guard process.terminationStatus == 0, !data.isEmpty else { return nil }
-		return data.count
+	private static func brotliSize(of path: String) async -> Int? {
+		guard let result = try? await runProcess(
+			executable: URL(fileURLWithPath: "/usr/bin/env"),
+			arguments: ["brotli", "-q", "11", "-c", path]
+		) else { return nil }
+		guard result.code == 0, !result.out.isEmpty else { return nil }
+		return result.out.count
 	}
 
 	/// the quoted strings inside the `[...]` that follows `marker`.

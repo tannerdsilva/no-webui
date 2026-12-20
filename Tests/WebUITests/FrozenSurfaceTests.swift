@@ -101,48 +101,43 @@ enum FrozenSurface {
 		return URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 	}
 
-	private static func run(_ executable: String, _ arguments: [String]) throws -> (code: Int32, out: String, err: String) {
-		let process = Process()
-		process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-		process.arguments = [executable] + arguments
-		let outPipe = Pipe()
-		let errPipe = Pipe()
-		process.standardOutput = outPipe
-		process.standardError = errPipe
-		try process.run()
-		process.waitUntilExit()
-		let out = String(data: outPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-		let err = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-		return (process.terminationStatus, out, err)
+	private static func run(_ executable: String, _ arguments: [String]) async throws -> (code: Int32, out: String, err: String) {
+		let result = try await runProcess(
+			executable: URL(fileURLWithPath: "/usr/bin/env"),
+			arguments: [executable] + arguments
+		)
+		let out = String(data: result.out, encoding: .utf8) ?? ""
+		let err = String(data: result.err, encoding: .utf8) ?? ""
+		return (result.code, out, err)
 	}
 
-	static func extractorPath() throws -> String {
+	static func extractorPath() async throws -> String {
 		// PATH first, xcrun second: the extractor must be the SAME toolchain
 		// that built the modules. xcrun answers with Xcode's default
 		// toolchain, and a module built by a Swiftly toolchain is rejected by
 		// Xcode's extractor ("compiled module was created by a different
 		// version of the compiler"). a caller running a non-Xcode toolchain
 		// prefixes PATH with it, which is what the error message already says.
-		let viaWhich = try run("which", ["swift-symbolgraph-extract"])
+		let viaWhich = try await run("which", ["swift-symbolgraph-extract"])
 		if viaWhich.code == 0 {
 			let path = viaWhich.out.trimmingCharacters(in: .whitespacesAndNewlines)
 			if !path.isEmpty { return path }
 		}
-		let viaXcrun = try run("xcrun", ["-f", "swift-symbolgraph-extract"])
+		let viaXcrun = try await run("xcrun", ["-f", "swift-symbolgraph-extract"])
 		if viaXcrun.code == 0, !viaXcrun.out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
 			return viaXcrun.out.trimmingCharacters(in: .whitespacesAndNewlines)
 		}
 		throw FrozenSurfaceError.toolMissing
 	}
 
-	static func sdkPath() throws -> String {
-		let result = try run("xcrun", ["--show-sdk-path"])
+	static func sdkPath() async throws -> String {
+		let result = try await run("xcrun", ["--show-sdk-path"])
 		guard result.code == 0 else { throw FrozenSurfaceError.contextUnavailable("xcrun --show-sdk-path failed: \(result.err)") }
 		return result.out.trimmingCharacters(in: .whitespacesAndNewlines)
 	}
 
-	static func hostTriple() throws -> String {
-		let result = try run("swiftc", ["-print-target-info"])
+	static func hostTriple() async throws -> String {
+		let result = try await run("swiftc", ["-print-target-info"])
 		guard result.code == 0,
 			let data = result.out.data(using: .utf8),
 			let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -237,7 +232,7 @@ enum FrozenSurface {
 
 	// MARK: - extraction
 
-	static func extractModule(_ name: String, extractor: String, sdk: String, triple: String, includeDirs: [String], moduleMaps: [String]) throws -> Set<String> {
+	static func extractModule(_ name: String, extractor: String, sdk: String, triple: String, includeDirs: [String], moduleMaps: [String]) async throws -> Set<String> {
 		let workDir = URL(fileURLWithPath: NSTemporaryDirectory())
 			.appendingPathComponent("frozen-surface-\(UUID().uuidString)")
 		try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
@@ -249,7 +244,7 @@ enum FrozenSurface {
 		for map in moduleMaps { arguments += ["-Xcc", "-fmodule-map-file=\(map)"] }
 		arguments += ["-sdk", sdk, "-output-dir", workDir.path, "-target", triple, "-minimum-access-level", "public", "-pretty-print"]
 
-		let result = try run(extractor, arguments)
+		let result = try await run(extractor, arguments)
 		guard result.code == 0 else {
 			throw FrozenSurfaceError.extractionFailed(name, result.err)
 		}
@@ -277,17 +272,17 @@ enum FrozenSurface {
 		return symbols
 	}
 
-	static func extractAll(root: URL) throws -> Surface {
-		let extractor = try extractorPath()
-		let sdk = try sdkPath()
-		let triple = try hostTriple()
+	static func extractAll(root: URL) async throws -> Surface {
+		let extractor = try await extractorPath()
+		let sdk = try await sdkPath()
+		let triple = try await hostTriple()
 		let context = buildContext(root: root)
 		guard !context.includeDirs.isEmpty else {
 			throw FrozenSurfaceError.contextUnavailable("no .build product modules found (\(root.path)/.build); run `swift build` first")
 		}
 		var surface = Surface()
 		for module in modules {
-			surface.symbols[module] = try extractModule(module, extractor: extractor, sdk: sdk, triple: triple, includeDirs: context.includeDirs, moduleMaps: context.moduleMaps)
+			surface.symbols[module] = try await extractModule(module, extractor: extractor, sdk: sdk, triple: triple, includeDirs: context.includeDirs, moduleMaps: context.moduleMaps)
 		}
 		return surface
 	}
@@ -377,9 +372,9 @@ enum FrozenSurfaceError: Error, CustomStringConvertible {
 	// the committed list and a fresh toolchain extraction diverge, naming the
 	// added and removed symbols. to move the surface, run with
 	// `FROZEN_SURFACE_EMIT=1` and commit the rewritten file with the change.
-	@Test func frozenSurfaceIsGeneratedAndComplete() throws {
+	@Test func frozenSurfaceIsGeneratedAndComplete() async throws {
 		let root = FrozenSurface.packageRoot()
-		let live = try FrozenSurface.extractAll(root: root)
+		let live = try await FrozenSurface.extractAll(root: root)
 
 		if ProcessInfo.processInfo.environment["FROZEN_SURFACE_EMIT"] == "1" {
 			let text = FrozenSurface.render(live)

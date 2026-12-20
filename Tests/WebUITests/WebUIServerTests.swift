@@ -91,15 +91,12 @@ struct WebUIServerTests {
 		// raw-socket bench drives `ping`/`event` frames against this same server
 		// and asserts the `update` reply (`run-bench.sh`, ws + wsburst modes).
 		#if !os(Linux)
-		let socket = URLSession(configuration: .ephemeral)
-			.webSocketTask(with: URL(string: "ws://127.0.0.1:\(port)/ws")!)
-		socket.resume()
+		let socket = openTestSocket(port: port)
 		defer { socket.cancel(with: .normalClosure, reason: nil) }
 		let envelope =
 			"{\"type\":\"event\",\"component\":\"\(ComponentID(seed: "test-btn").value)\",\"event\":\"click\",\"data\":{}}"
 		try await socket.send(.string(envelope))
-		let data = try await receiveData(socket)
-		let text = String(decoding: data, as: UTF8.self)
+		let text = try await receiveText(socket)
 		#expect(text.contains("\"update\""))
 		#expect(text.contains("round-trip-ok"))
 		#endif
@@ -107,24 +104,11 @@ struct WebUIServerTests {
 
 	private func get(_ url: String) async throws -> (String, Int) {
 		var request = URLRequest(url: URL(string: url)!)
-		request.timeoutInterval = 5
-		let (data, response) = try await URLSession(configuration: .ephemeral).data(for: request)
+		request.timeoutInterval = 15
+		let (data, response) = try await webUITestSession.data(for: request)
 		return (String(decoding: data, as: UTF8.self), (response as? HTTPURLResponse)?.statusCode ?? 0)
 	}
 
-	#if !os(Linux)
-	private func receiveData(_ socket: URLSessionWebSocketTask) async throws -> Data {
-		let message = try await socket.receive()
-		switch message {
-		case .data(let data):
-			return data
-		case .string(let string):
-			return Data(string.utf8)
-		@unknown default:
-			return Data()
-		}
-	}
-	#endif
 }
 
 // MARK: - W3.4 typed responses from a render
@@ -153,8 +137,7 @@ struct TypedResponseTests {
 				Route.get("/moved") { _ in
 					HTTPResponse(body: .redirect(to: "/elsewhere", status: HTTPStatus(302)))
 				}
-			},
-			portBase: 34000
+			}
 		) { port in
 			let (_, status, headers) = try await getWithHeaders("http://127.0.0.1:\(port)/go")
 			#expect(status == 303)
@@ -185,8 +168,7 @@ struct TypedResponseTests {
 						body: .html(.trusted(html))
 					)
 				}
-			},
-			portBase: 34050
+			}
 		) { port in
 			let (html, status, headers) = try await getWithHeaders("http://127.0.0.1:\(port)/")
 			#expect(status == 200)
