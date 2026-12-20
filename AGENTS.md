@@ -11,7 +11,7 @@ one Package.swift, one family — the swiftui-for-web stack:
    runtime. the host of the design-system assets (embedded at build time).
    actively developed — this is where most work happens.
 2. **WebUIDesignSystem** — the nexus design system: 174 css custom properties
-   (the `:root` token vocabulary) and 133 component types. mature, stable. the
+   (the `:root` token vocabulary) and 97 component types. mature, stable. the
    counts are measured, not asserted — re-measure rather than trust them:
    the authoritative token count is `DesignToken.tokenCount` in the generated
    `DesignTokens+Generated.swift` (every `swift build` prints it: "generated … (174
@@ -30,6 +30,11 @@ one Package.swift, one family — the swiftui-for-web stack:
 
 the low-level core libraries (ip, futures, fifo, pthread) were removed from
 the manifest — the package is web-ui only now.
+
+the manifest declares 44 targets (17 library targets, 13 executable targets,
+6 test targets, 1 macro target, 7 plugin targets) and 22 products (15 library,
+5 executable, 2 plugin) — count the declaration lines in the `targets:` and
+`products:` arrays, not a bare grep for `.target(` (dependency entries match).
 
 ## first law — comments allowed in swift, none in shipped bytes
 
@@ -53,7 +58,7 @@ inline comments explain code, markdown files explain architecture and APIs.
 
 ```bash
 swift build             # includes WebUIBuildPlugin (auto-generates Assets+Generated.swift, DesignTokens+Generated.swift, SheetClass+Generated.swift, PageScope+Generated.swift and IconLibrary.swift; WebUIEmbedPlugin for a target shipping its own Assets/webui-assets.json)
-swift test              # 4230 @Test declarations — re-count rather than trust: grep -rc '@Test' Tests/ | awk -F: '{s+=$2} END {print s}'
+swift test              # 4735 @Test declarations — re-count rather than trust: grep -rc '@Test' Tests/ | awk -F: '{s+=$2} END {print s}'
 swift run WebUIExample  # example server on :9090
 ```
 
@@ -93,10 +98,11 @@ wasm survives as capability islands declared per page (see `Documentation/ISLAND
 capability islands have three doors: `Island` (render once), `ResizableIsland` (the
 client re-render loop), and `TypedIsland`/`TypedResizableIsland` (a versioned binary
 frame in `data-webui-args`, decoded without a json parse). the island side is four
-narrow targets — `WebUIIslandWire` (the contract both sides implement),
-`WebUIIslandRuntime` (the wasi harness), one target per capability, and the fixtures —
-with library products `WebUIIslandWire` + `WebUIIslandRuntime` (there is no
-`WebUIIslandCore`). the authoring contract is `Documentation/ISLANDS.md`.
+narrow groups — `WebUIWire` (the foundation-free wire leaf both sides implement),
+`WebUIClientRuntime` (the wasi harness), one target per capability, and
+`WebUIIslandFixtures` — with library products `WebUIWire` + `WebUIClientRuntime`
+(there is no `WebUIIslandCore`; the old `WebUIIslandWire`/`WebUIIslandRuntime` names
+are gone from the manifest). the authoring contract is `Documentation/ISLANDS.md`.
 
 all project tooling is command plugins — there are no shell scripts. see
 `Documentation/ASSEMBLY.md` for the full stage map and `designer/README.md`
@@ -114,7 +120,7 @@ for the designer workflow.
 | `dev watch` | `swift package --disable-sandbox plugin dev watch [--port N] [--product P] [--dry-run]` | rebuild-and-reload loop that keeps a server up across edits. |
 | `showcase` | `swift package plugin showcase --allow-writing-to-package-directory` | regenerates `designer/previews/showcase.html` directly (declared `writeToPackageDirectory`). add `--output <path>` for ad-hoc targets. |
 | `dev showcase-serve` | `swift package --disable-sandbox plugin dev showcase-serve [--port 9092]` | hosts the live swift-generated showcase server on :9092. binds require the sandbox to be disabled. |
-| `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--product TheirIsland] [--no-strip]` | cross-builds a capability island with the wasm SDK into `.build/wasm-island-scratch` (an isolated build root), gates the artifact (dependency-graph shape, symbol provenance, export surface — any violation fails the build), strips custom sections (unless `--no-strip`) and copies the artifact to `.build/out/Products/Release-webassembly-wasm32/<product>.wasm`. binds require the sandbox to be disabled. |
+| `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...` | cross-builds capability island products with the wasm SDK's embedded variant (`--all` is the default; `--product X` narrows to one), each sdk in its own scratch root `.build/wasm-island-scratch/<sdk>`, gates the artifact (dependency-graph shape, symbol provenance, export surface — any violation fails the build), strips custom sections (unless `--no-strip`), pre-gzips it and records every product in `.build/wasm-islands/IslandsManifest.json`; copies the artifact to `.build/out/Products/Release-webassembly-wasm32/<product>.wasm`. `--shared-module <Module>` (or a package-root `webui-islands.json` `{"schema": 1, "sharedModules": [...]}`) declares a consumer module shared with every island — see `Documentation/ISLANDS.md`. binds require the sandbox to be disabled. |
 | `budget` | `swift package plugin budget` | fails when any shipped surface (engine, sheet, shell, island artifact) exceeds its pinned size ceiling. read-only, no sandbox flag. |
 
 svg icon toolset (an executable target, not a plugin — the plugin
@@ -208,8 +214,9 @@ invocation. gates host their own server, check, and tear down in one call.
   requirement, inherited from `BufferRendering`. pure function, no side effects.
   the materializer is `BufferRendering.markup: UnsafeMarkup` — `View` refines
   `BufferRendering`, as do `HTMLDocument`/`WebUIDocument`/`CSSStylesheet` (a
-  document is not a view). the 1.x spelling `render() -> String` is deprecated
-  (`markup.html`); `renderThroughBuffer()`/`renderedString()` are deleted.
+  document is not a view). `render()` is deleted — use `render(into:)` or the
+  materialized `.markup.html`; `renderThroughBuffer()`/`renderedString()` are
+  deleted too.
 - **ViewModifier protocol** — ONE requirement,
   `decorate<C: View>(_ content: C, into buffer: inout HTMLBuffer)`: a modifier
   writes into the buffer. `apply(to html: String) -> String` still exists, but it
@@ -255,16 +262,21 @@ invocation. gates host their own server, check, and tear down in one call.
   reports none.
   `focus`/`blur` are delivered via the bubbling `focusin`/`focusout` and
   normalized to the declared event name.
-- **typed component handlers** — `ElementRef` + `controlAttributes(id:event:handler:)`
-  give components self-wiring interactive controls: `WebUITable`
+- **typed component handlers** — `ElementRef` + the in-package
+  `wiredControlAttributes(id:event:outcome:)` / `wiredControlAttributeList`
+  (`Sources/WebUI/EventHandling.swift`) give components self-wiring interactive
+  controls: `WebUITable`
   (`.onSort`/`.onSelectAll`/`.onSelect`/`.onToggleExpand`), `WebUIPagination`
   (`.onPageChange`/`.onRowsPerPageChange`), `WebUIChart` (`.onSelectMark`),
   and dismissibles (`.onDismiss`) each register their controls under stable ids
   at page build and hand the handler an `ElementRef` + typed payload — no
   `targetId`/`targetClass` string matching, no container handler. `me.remove()`
   relies on the pinned empty-fragment-removes-element runtime branch.
-  `controlAttributes` re-emits the stable id on context-free fragment re-renders
-  without re-registering, which is what keeps routing alive across patches.
+  the public doors are `.control(id:on:perform:)` (plus the typed `target:`/
+  `token:`/`elementID:` overloads) and `.wire(_:)` on `View`; the free
+  `controlAttributes(id:event:handler:)` is gone. the wiring helpers re-emit the
+  stable id on context-free fragment re-renders without re-registering, which is
+  what keeps routing alive across patches.
 - **`RuntimeConfig`** — passed to `HTMLDocument`/`WebUIDocument` to tune the
   js runtime (debounce, reconnect, settle, log level, `wsUrl`). a non-empty
   config turns the bootstrap into `WebUIRuntime.init({...})`; the default
@@ -294,6 +306,10 @@ invocation. gates host their own server, check, and tear down in one call.
   every case resolves to a token in `design-system.css` (deployment-guarded).
 - **fragment save/restore** — scroll position and non-form `[tabindex]` focus
   survive a patch alongside value/checked/caret for form controls.
+- **`RegionPolicy`** — the differ's default is `.default` = `.elementID`
+  identity, `.coarse` coverage, `.nearestTrackedAncestor` escalation
+  (`Sources/WebUIServer/Patch.swift:725`); `.excludedFromDiff()` is a
+  `View`/`ViewNode` modifier, not a policy method.
 - **cascade layers** — the sheet ships inside `@layer webui, webui.utilities;`
   (declared in `design-system.css`), and the asset tool wraps the prepended
   `LayoutStyles` rules in `webui.utilities`. unlayered css outranks the framework
@@ -302,6 +318,10 @@ invocation. gates host their own server, check, and tear down in one call.
   must outrank the base sheet's tokens). pinned structurally by
   `Tests/WebUITests/CascadeLayerTests.swift` and in a real browser by
   `designer/browser-smoke.mjs`.
+- **dark selector is dual** — the sheet carries `[data-theme="dark"]` rules and
+  the system-scheme block `@media (prefers-color-scheme: dark)` on
+  `:root:not([data-theme="light"])` (`designer/assets/design-system.css:7776`);
+  both paths must stay in sync.
 - **inline scripts need their nonce in the csp** — `HTMLDocument` emits the
   pre-paint theme prelude inline, so the served default policy carries the render
   nonce (`ClientBoot.csp(nonce:)`); a host policy that names no `'nonce-…'` source
@@ -384,6 +404,12 @@ these must never be weakened:
     that mints tokens routes each message against the session's current render
     tokens and closes the socket on unknown/missing ones. a stale page from a
     different (or former) session can never drive another user's router.
+    `WebUIServerConfig.requireRenderToken` defaults `true`; a 1.x host opts out
+    with `false`.
+12. **Upgrade session gate** — `WebUIServerConfig.requireSessionAtUpgrade`
+    defaults `false` in raw config; `AuthenticatedHostService` sets it `true`
+    beside its authorizer, declining an unauthenticated `GET /ws` at accept time
+    with `403 text/plain; charset=utf-8` and `Connection: close`.
 
 ## common workflows
 
@@ -410,6 +436,10 @@ these must never be weakened:
 1. run `swift package plugin showcase --allow-writing-to-package-directory`
 2. review `designer/previews/showcase.html` in a browser
 
+`ShowcaseWiringTests` pins the runtime-less `ShowcasePage` snapshot at 172,697
+bytes (`showcaseBytePin`, not the styled artifact): a page change updates the
+pin, a style-only change moves only `designer/previews/showcase.html`.
+
 ### adding a new icon
 
 1. add the icon object to `designer/icons/icon-manifest.json` (name, category,
@@ -430,7 +460,7 @@ see `Documentation/ICONS.md` for the full guide.
 
 ```bash
 swift build
-swift test                                  # 4230 @Test declarations — read the run's own summary
+swift test                                  # 4735 @Test declarations — read the run's own summary
 swift package plugin budget                 # shipped-surface ceilings: engine/sheet/shell/island
 swift package --disable-sandbox plugin gate smoke
 swift package --disable-sandbox plugin gate fullstack-smoke
@@ -450,14 +480,14 @@ node designer/a11y-audit.mjs                # the six-rule accessibility gate (r
 node designer/cascade-probe.mjs             # host StyleSheet wins by cascade origin
 node designer/theme-default-probe.mjs       # typed-theme contract on computed style
 node designer/engine-theme-default-probe.mjs # engine theme-default contract
-swift run WebUIShowcase --generate /tmp/showcase.html && wc -c < /tmp/showcase.html   # 168671
+swift run WebUIShowcase --generate /tmp/showcase.html && wc -c < /tmp/showcase.html   # 183410
 ```
 
 the dispatch gate exists because the other gates cannot see this failure: `smoke`
 checks served bytes, `fullstack-smoke` drives the *smoke* page, and the unit pins count
 handler registrations without ever dispatching one. `showcase-ws-smoke` spawns
-`WebUIShowcaseServer`, clicks a stable-id control (`controlAttributes`, e.g. a table sort
-header) in a real browser, captures the websocket frames and requires both the outbound
+`WebUIShowcaseServer`, clicks a stable-id control (e.g. a table sort header wired through
+`WebUITable`'s typed `.onSort` door) in a real browser, captures the websocket frames and requires both the outbound
 `event` and an inbound `update`. a click that sends but never receives is exactly the
 class of break that shipped invisibly on :9092.
 
@@ -510,14 +540,14 @@ are measuring, and make every probe assert its own preconditions.
   reports `server did not become ready — run with --disable-sandbox`.
 - **the `.build` lock** — a running plugin (e.g. `serve`) blocks every other
   `swift package` command until it exits. never launch a gate while `serve` is up.
-- **island code is foundation-free; rawdog is opt-in.** `WebUIIslandWire`,
-  `WebUIIslandRuntime`, and every capability target build for wasm32-wasi: no
-  Foundation, and no `WebUIWire` (it links swift-log). rawdog 22.1 builds for embedded
-  wasm, so a fixed-layout `@RAW_staticbuff` type satisfies the payload pair through
-  `RAWIslandPayload` (the opt-in `WebUIIslandWireRAW` product — string islands never
-  link it); variable-length payloads still hand-roll the pair.
+- **island code is foundation-free; rawdog is opt-in.** `WebUIWire`,
+  `WebUIClientRuntime`, and every capability target build for wasm32-wasi: no
+  Foundation, and no swift-log (the host modules `WebUI`/`WebUIServer` link it).
+  rawdog 22.1 builds for embedded wasm, so a fixed-layout `@RAW_staticbuff` type
+  satisfies the payload pair through `RAWIslandPayload` in `WebUIWire` (string
+  islands link no rawdog code); variable-length payloads still hand-roll the pair.
 - **the embedded unicode tables are a target linker setting, not a global flag.**
-  `WebUIIslandRuntime` declares `swiftUnicodeDataTables` `.when(platforms: [.wasi])`.
+  `WebUIClientRuntime` declares `swiftUnicodeDataTables` `.when(platforms: [.wasi])`.
   never move that back into the plugin's `-Xswiftc` arguments: a global flag also lands
   on the host link of any macro target in the graph (rawdog's `RAW_macros`), where ld
   rejects the wasm archive with `not a mach-o file`.
@@ -530,12 +560,12 @@ are measuring, and make every probe assert its own preconditions.
   exceptions. a consumer package invokes the verb through the dependency graph;
   attaching a command plugin to a target via `plugins:` is planned as a build tool and
   fails.
-- **smoke pins the interactive count** — the smoke gate asserts exactly 27
-  `data-component-id` attributes on the smoke page: 6 auto-minted (3 counter +
-  2 progress + 1 echo), the column menu, 12 routed table controls (select-all +
-  3 sort + 4 select + 4 expand), 6 routed chart bars, the island re-render
-  button, and the upload form. that breakdown is a sentence and sentences rot —
-  count them off the served page before changing anything:
+- **smoke pins the interactive count** — the smoke gate asserts exactly 16
+  `data-component-id` attributes on the smoke page: 3 counter + 2 progress + 1
+  echo, 1 column menu, 1 table root binding (the table dispatches its
+  sorted/selected/expanded controls through the root), 6 routed chart bars, 1
+  upload form, and 1 island re-render control. that breakdown is a sentence and
+  sentences rot — count them off the served page before changing anything:
   `curl -s http://127.0.0.1:9123/ | grep -o 'data-component-id=' | wc -l`.
   adding or removing
   an interactive component there means updating the expected count in
