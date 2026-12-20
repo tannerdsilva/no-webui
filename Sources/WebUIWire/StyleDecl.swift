@@ -379,7 +379,9 @@ public struct GridTemplate: Sendable, Hashable {
 	/// tracks) over the default `auto-fit` (collapse them); `maximum` is the
 	/// `fr` factor, printed through the one double formatter so `1` is `1fr`.
 	public static func adaptive(minimum: Int, maximum: Double = 1, fill: Bool = false) -> GridTemplate {
-		GridTemplate([
+		precondition(minimum > 0, "adaptive grid minimum must be positive")
+		precondition(maximum.isFinite && maximum > 0, "adaptive grid maximum must be positive and finite")
+		return GridTemplate([
 			.repeated(
 				fill ? .autoFill : .autoFit,
 				.minmax(.length(.custom("min(\(minimum)px, 100%)")), .fr(maximum))
@@ -798,10 +800,11 @@ public struct Transition: Sendable, Hashable {
 	/// the easing keyword.
 	public let easing: TransitionEasing
 
-	/// one transition entry; the easing defaults to `ease`.
+	/// one transition entry; the easing defaults to `ease` and a negative
+	/// duration clamps to `0` (a negative time is not a transition).
 	public init(property: CSSProperty, durationMs: Int, easing: TransitionEasing = .ease) {
 		self.property = property
-		self.durationMs = durationMs
+		self.durationMs = Swift.max(durationMs, 0)
 		self.easing = easing
 	}
 
@@ -818,16 +821,18 @@ public struct Transition: Sendable, Hashable {
 public struct CSSColorStop: Sendable, Hashable {
 	/// the stop's colour.
 	public let color: CSSColor
-	/// where the colour sits, as a typed length.
-	public let position: CSSLength
+	/// where the colour sits, as a typed length; `nil` leaves the position to
+	/// the gradient's own distribution (the first stop of the slot-08 radial
+	/// gradient spells its colour alone).
+	public let position: CSSLength?
 
-	/// one stop from its colour and position.
-	public init(color: CSSColor, position: CSSLength) {
+	/// one stop from its colour and an optional position.
+	public init(color: CSSColor, position: CSSLength? = nil) {
 		self.color = color
 		self.position = position
 	}
 
-	/// the css text: `<color> <position>`.
+	/// the css text: `<color>` or `<color> <position>`.
 	public var cssText: String {
 		var bytes: [UInt8] = []
 		bytes.reserveCapacity(32)
@@ -910,6 +915,9 @@ extension TransitionEasing: CSSWritable {
 
 extension FilterValue: CSSWritable {
 	/// append the filter function's css text.
+	///
+	/// every factor clamps to a finite non-negative value: `brightness(-1)` or
+	/// `brightness(.nan)` is not a filter css can apply, so it becomes `0`.
 	public func writeCSS(into buffer: inout [UInt8]) {
 		switch self {
 			case .blur(let radius):
@@ -918,26 +926,32 @@ extension FilterValue: CSSWritable {
 				buffer.append(UInt8(ascii: ")"))
 			case .brightness(let factor):
 				writeStatic("brightness(", into: &buffer)
-				writeCSSDouble(factor, into: &buffer)
+				writeCSSDouble(clampedFilterFactor(factor), into: &buffer)
 				buffer.append(UInt8(ascii: ")"))
 			case .saturate(let factor):
 				writeStatic("saturate(", into: &buffer)
-				writeCSSDouble(factor, into: &buffer)
+				writeCSSDouble(clampedFilterFactor(factor), into: &buffer)
 				buffer.append(UInt8(ascii: ")"))
 			case .contrast(let factor):
 				writeStatic("contrast(", into: &buffer)
-				writeCSSDouble(factor, into: &buffer)
+				writeCSSDouble(clampedFilterFactor(factor), into: &buffer)
 				buffer.append(UInt8(ascii: ")"))
 			case .grayscale(let factor):
 				writeStatic("grayscale(", into: &buffer)
-				writeCSSDouble(factor, into: &buffer)
+				writeCSSDouble(clampedFilterFactor(factor), into: &buffer)
 				buffer.append(UInt8(ascii: ")"))
 			case .opacity(let factor):
 				writeStatic("opacity(", into: &buffer)
-				writeCSSDouble(factor, into: &buffer)
+				writeCSSDouble(clampedFilterFactor(factor), into: &buffer)
 				buffer.append(UInt8(ascii: ")"))
 		}
 	}
+}
+
+/// a filter factor clamped to a finite non-negative number.
+private func clampedFilterFactor(_ factor: Double) -> Double {
+	guard factor.isFinite else { return 0 }
+	return Swift.max(factor, 0)
 }
 
 extension Transition: CSSWritable {
@@ -952,21 +966,27 @@ extension Transition: CSSWritable {
 }
 
 extension CSSColorStop: CSSWritable {
-	/// append `<color> <position>`.
+	/// append `<color>` or `<color> <position>`.
 	public func writeCSS(into buffer: inout [UInt8]) {
 		color.writeCSS(into: &buffer)
-		buffer.append(UInt8(ascii: " "))
-		position.writeCSS(into: &buffer)
+		if let position {
+			buffer.append(UInt8(ascii: " "))
+			position.writeCSS(into: &buffer)
+		}
 	}
 }
 
 extension CSSImage: CSSWritable {
 	/// append the image's css text.
+	///
+	/// a gradient needs at least two stops to be a gradient; a shorter list is
+	/// a programmer error rather than a css value that silently renders wrong.
 	public func writeCSS(into buffer: inout [UInt8]) {
 		switch self {
 			case .none:
 				writeStatic("none", into: &buffer)
 			case .linear(let angle, let stops):
+				precondition(stops.count >= 2, "linear-gradient needs at least two colour stops")
 				writeStatic("linear-gradient(", into: &buffer)
 				writeCSSDouble(angle, into: &buffer)
 				writeStatic("deg", into: &buffer)
@@ -976,6 +996,7 @@ extension CSSImage: CSSWritable {
 				}
 				buffer.append(UInt8(ascii: ")"))
 			case .radial(let radiusX, let radiusY, let centerX, let centerY, let stops):
+				precondition(stops.count >= 2, "radial-gradient needs at least two colour stops")
 				writeStatic("radial-gradient(", into: &buffer)
 				radiusX.writeCSS(into: &buffer)
 				buffer.append(UInt8(ascii: " "))
@@ -1428,13 +1449,18 @@ extension StyleDecl {
 	}
 
 	/// `aspect-ratio: <ratio>;` — one number, e.g. `1.5`.
+	///
+	/// a ratio must be positive and finite: `0` or a negative ratio is not a
+	/// size css can resolve, so it is a programmer error rather than a state.
 	public static func aspectRatio(_ ratio: Double) -> StyleDecl {
-		.aspectRatioNumber(ratio)
+		precondition(ratio.isFinite && ratio > 0, "aspectRatio must be positive and finite")
+		return .aspectRatioNumber(ratio)
 	}
 
 	/// `aspect-ratio: <width>/<height>;` — the ratio the corpus spells `4/3`.
 	public static func aspectRatio(width: Int, height: Int) -> StyleDecl {
-		.aspectRatioFraction(width: width, height: height)
+		precondition(width > 0 && height > 0, "aspectRatio(width:height:) needs positive dimensions")
+		return .aspectRatioFraction(width: width, height: height)
 	}
 #endif
 
@@ -1741,16 +1767,18 @@ extension StyleDecl {
 	}
 
 	/// `box-shadow: [inset ]<x>px <y>px <blur>px <spread>px <colour>;` — the
-	/// spread and inset doors the sheet's focus ring needs.
+	/// spread, inset and `CSSColor` doors the sheet's focus ring needs.
 	///
-	/// `spread` and `color` carry **no default**, so the three shorter doors
-	/// (`shadow()`, `shadow(x:y:blur:color:)`, `shadow(_:)`) stay unambiguous:
-	/// a call that names `spread` or a `CSSColor` resolves here and nowhere else.
+	/// `spread` defaults to `0` and `color` (the `CSSColor` door) carries **no
+	/// default**, so the three shorter doors (`shadow()`, `shadow(x:y:blur:color:)`,
+	/// `shadow(_:)`) stay unambiguous: a call that names a `CSSColor` resolves
+	/// here and nowhere else, and a call with neither `spread` nor a `CSSColor`
+	/// resolves to the `ColorToken` overload.
 	public static func shadow(
 		x: Int = 0,
 		y: Int = 0,
 		blur: Int = 4,
-		spread: Int,
+		spread: Int = 0,
 		color: CSSColor,
 		inset: Bool = false
 	) -> StyleDecl {
@@ -1798,15 +1826,25 @@ extension StyleDecl {
 
 	/// `filter: <filters>;` — the filter list, comma-space separated:
 	/// `.filter([.brightness(1.06), .saturate(1.2)])` is
-	/// `filter: brightness(1.06), saturate(1.2);`.
+	/// `filter: brightness(1.06), saturate(1.2);`. an empty list is a
+	/// programmer error — the declaration would carry no value at all.
 	public static func filter(_ filters: [FilterValue]) -> StyleDecl {
-		.filterValues(filters)
+		precondition(!filters.isEmpty, "filter needs at least one filter function")
+		return .filterValues(filters)
+	}
+
+	/// `filter: <filter>;` — the one-filter convenience, so a single filter
+	/// does not need the brackets: `.filter(.brightness(1.06))`.
+	public static func filter(_ filter: FilterValue) -> StyleDecl {
+		.filterValues([filter])
 	}
 
 	/// `transition: <transitions>;` — the transition list, comma-space
-	/// separated. durations are milliseconds, so `150` emits `150ms`.
+	/// separated. durations are milliseconds, so `150` emits `150ms`; an
+	/// empty list is a programmer error.
 	public static func transition(_ transitions: [Transition]) -> StyleDecl {
-		.transitionValues(transitions)
+		precondition(!transitions.isEmpty, "transition needs at least one transition entry")
+		return .transitionValues(transitions)
 	}
 
 	/// `background-image: <image>;` — a typed gradient or `none`.
@@ -2414,6 +2452,12 @@ extension StyleDecl {
 	/// typed property and none of them is a lie.
 	public var cssProperty: CSSProperty {
 		switch self {
+			case .backgroundToken:
+				return .background
+#if !hasFeature(Embedded)
+			case .backgroundValue:
+				return .background
+#endif
 			case .backgroundColorToken, .backgroundColorValue:
 				return .backgroundColor
 			case .colorToken, .colorValue:
@@ -2538,6 +2582,10 @@ extension StyleDecl {
 				return .transition
 			case .backgroundImageValue:
 				return .backgroundImage
+			case .transformValue:
+				return .transform
+			case .opacityNumber:
+				return .opacity
 			case .lineHeightNumber:
 				return .lineHeight
 			case .whiteSpaceValue:

@@ -65,6 +65,9 @@ public enum CSSProperty: Sendable, Hashable {
 	case transition
 	case backgroundImage
 	case outlineOffset
+	case transform
+	case opacity
+	case background
 	/// a name the vocabulary does not carry. indirect, so the property is one
 	/// machine word and the declaration that pairs it with a value stays inside
 	/// the 24-byte `StyleDecl` budget (B06).
@@ -128,6 +131,9 @@ public enum CSSProperty: Sendable, Hashable {
 			case .transition: return "transition"
 			case .backgroundImage: return "background-image"
 			case .outlineOffset: return "outline-offset"
+			case .transform: return "transform"
+			case .opacity: return "opacity"
+			case .background: return "background"
 			case .custom(let v): return v
 		}
 	}

@@ -131,7 +131,7 @@ struct IslandAnatomyPinsTests {
 			ProductPin(
 				product: "WebUICanvaWorkspaceIsland",
 				bytes: 560799,
-				sha256: "19b70187184f85f4f639d8c600634f126bedff3a75a5e6df32cfcf212a494dd6",
+				sha256: "0f94f6e426046a9d50c8f3925b586cb6c8bb380daf3a7156995889fe7e94f7d6",
 				exports: [
 					"_start",
 					"memory",
@@ -169,7 +169,7 @@ struct IslandAnatomyPinsTests {
 					"webui_link.log_replay",
 				],
 				dataSectionBytes: 89614,
-				dataContentSHA256: "fb0b9faa8028160186bc27fa4bf9d94868eb320b1330ca72b0298036375ebead",
+				dataContentSHA256: "78548554d2624b8af48f87f5f4b650122c025f0a71e5bdbe596af900bc476f98",
 				unicodeBytes: 76833,
 				unicodeOffset: 7728,
 				unicodeSHA256: "0523a70ce48c627c29c83d75d9da67a558acd0e87fd87647ae694223d377adf0",
@@ -179,7 +179,7 @@ struct IslandAnatomyPinsTests {
 			ProductPin(
 				product: "WebUIChartIsland",
 				bytes: 699421,
-				sha256: "fa7c4af486b7068341f316234739f1e8948912f29f378e818f1b41c8007d73fc",
+				sha256: "173191d3498564be2fed9ea95be88fbaf65e07b6a52b3b5bbbedde8bd0f4caf0",
 				exports: [
 					"_start",
 					"memory",
@@ -200,7 +200,7 @@ struct IslandAnatomyPinsTests {
 					"wasi_snapshot_preview1.random_get",
 				],
 				dataSectionBytes: 88833,
-				dataContentSHA256: "1a7634ee3ca7236a0a8ad7fe333a119db4c2e98bc0781c94b910f18a9eab17e1",
+				dataContentSHA256: "ef9cecc41a76116f0d661633d4a0e3713e30dc3f5ec228f6e1f8958b3f10393d",
 				unicodeBytes: 74628,
 				unicodeOffset: 8544,
 				unicodeSHA256: "c4de83e4dc65bd28bb8a044f86aae57baa2369a1a652ca574bdbbbee95554b99",
@@ -210,7 +210,7 @@ struct IslandAnatomyPinsTests {
 			ProductPin(
 				product: "WebUICounterIsland",
 				bytes: 409650,
-				sha256: "ab4b687e9bfff521bcc1e90b867c96d7559836993f73e6107ef9ad8066d276ea",
+				sha256: "e1405aaf75cdc85302a626be9225d229641ef3007ee449dc013bcebf5fe8e923",
 				exports: [
 					"_start",
 					"memory",
@@ -231,7 +231,7 @@ struct IslandAnatomyPinsTests {
 					"wasi_snapshot_preview1.random_get",
 				],
 				dataSectionBytes: 84369,
-				dataContentSHA256: "d6de186a90f99d8c42715e75668d3818029b4aabf3bc7cc56dbad9e1a0d21b5d",
+				dataContentSHA256: "f4850a5703b46aa19b677b429bdb382af796cfcf8649f469c854a5010bba9dcb",
 				unicodeBytes: 74628,
 				unicodeOffset: 5456,
 				unicodeSHA256: "c4de83e4dc65bd28bb8a044f86aae57baa2369a1a652ca574bdbbbee95554b99",
@@ -241,7 +241,7 @@ struct IslandAnatomyPinsTests {
 			ProductPin(
 				product: "WebUIEditorIsland",
 				bytes: 695527,
-				sha256: "d98a0d2143533899048f1c3a34b36ee9a08d5225be100444a067c2e38770a96d",
+				sha256: "a15108605e72999c713df5f188c49d25209a2271046c48cb9ebce631c09c13d5",
 				exports: [
 					"_start",
 					"memory",
@@ -282,7 +282,7 @@ struct IslandAnatomyPinsTests {
 					"webui_link.log_replay",
 				],
 				dataSectionBytes: 92046,
-				dataContentSHA256: "5bc56a79d08d49db9e74d810323ffa9ead90651e57d327457559a1cedf4ae354",
+				dataContentSHA256: "4828776a6fca23d0a7260bd33e3cda0a7f7b9cdfa00f9be59decf019182cba41",
 				unicodeBytes: 76833,
 				unicodeOffset: 8640,
 				unicodeSHA256: "588d40041adfdc8c91abf011202ca89ef05b77b3294eba03ca666f42e3952a3f",
@@ -292,7 +292,7 @@ struct IslandAnatomyPinsTests {
 			ProductPin(
 				product: "WebUISignatureIsland",
 				bytes: 452897,
-				sha256: "7edb7447916b5807039991c995bc299dec40a51120cd7a8b610b98422a1effce",
+				sha256: "6860195325a9b2bc09f2dc7b8f0ba5b2ab3371ae84bc14c2e1101776ad4203bf",
 				exports: [
 					"_start",
 					"memory",
@@ -324,7 +324,7 @@ struct IslandAnatomyPinsTests {
 					"webui_gfx.surface_flush",
 				],
 				dataSectionBytes: 87406,
-				dataContentSHA256: "dc1093bd0911496001f8791b162829fe209aa83c6954e105b9b0b22ad184b8ec",
+				dataContentSHA256: "ac67fdbcb80a4a2c905c4da2b92f0cced05b3c261dab6599fc5ad4b45f235372",
 				unicodeBytes: 76833,
 				unicodeOffset: 6000,
 				unicodeSHA256: "65f2419cf6defcaa36782d0c7f1f357319a425fb593a3c0ac3666b433fcc1f8e",
@@ -334,7 +334,7 @@ struct IslandAnatomyPinsTests {
 			ProductPin(
 				product: "WebUIValidateIsland",
 				bytes: 382591,
-				sha256: "79ba69c8e0b1e169e9dee6f1c819a3a03c482e12b0904cb1101f79285baa27cd",
+				sha256: "0d6221c635cfaaf2f5e0921aca186f41c0c5f2d5649cf036c1d244c43e8eac4f",
 				exports: [
 					"_start",
 					"memory",
@@ -355,7 +355,7 @@ struct IslandAnatomyPinsTests {
 					"wasi_snapshot_preview1.random_get",
 				],
 				dataSectionBytes: 84225,
-				dataContentSHA256: "193856e2bdfa63d195304c066f48bd7ca2f7b5ab1b733a9b3f41a60a47f4a9e5",
+				dataContentSHA256: "bf209a1045728b0ad1e4d49667a227b599579ea53d311bba298f5a70e12473b6",
 				unicodeBytes: 74628,
 				unicodeOffset: 5424,
 				unicodeSHA256: "c4de83e4dc65bd28bb8a044f86aae57baa2369a1a652ca574bdbbbee95554b99",
@@ -365,7 +365,7 @@ struct IslandAnatomyPinsTests {
 			ProductPin(
 				product: "WebUIWidthProbeIsland",
 				bytes: 375545,
-				sha256: "7aadeacb9defb116b596a5c53a9358cf2c64a8697be918c18dc9ef1bcd924307",
+				sha256: "6c74fd95e9d7320d040dff0069cae32e7d59a73603f53b5293c329a008f3d85d",
 				exports: [
 					"_start",
 					"memory",
@@ -386,7 +386,7 @@ struct IslandAnatomyPinsTests {
 					"wasi_snapshot_preview1.random_get",
 				],
 				dataSectionBytes: 84017,
-				dataContentSHA256: "6d0077c5f8d1fde8724c04919d4b9e276c767eb9eee66f2cce8ab1340c70ed58",
+				dataContentSHA256: "53dde8ca82702ae91b0136ec450a26005f612f10ed90997b52417380c75b5275",
 				unicodeBytes: 74628,
 				unicodeOffset: 5232,
 				unicodeSHA256: "c4de83e4dc65bd28bb8a044f86aae57baa2369a1a652ca574bdbbbee95554b99",
@@ -396,7 +396,7 @@ struct IslandAnatomyPinsTests {
 			ProductPin(
 				product: "WebUIWorkspacesIsland",
 				bytes: 668001,
-				sha256: "b207e9f66274e5869d5c5f522c9c91124ec832362d6cc6a969a4a0c8e9b6ebbb",
+				sha256: "4acd1a4e3a062dddf5002a5d2804abf4f9d50b20ddc26e403c23c3f63615a0a6",
 				exports: [
 					"_start",
 					"memory",
@@ -433,7 +433,7 @@ struct IslandAnatomyPinsTests {
 					"webui_worker.worker_call",
 				],
 				dataSectionBytes: 91806,
-				dataContentSHA256: "2503bb1f63b31bf05baa1489c7c8748a3d98c124ede476a3351a728a2fbdcaea",
+				dataContentSHA256: "b36b215689fa46e51ce4ea9f86ccb20d2e0c28baeac42c18fb1ec8449cf77f29",
 				unicodeBytes: 76833,
 				unicodeOffset: 8768,
 				unicodeSHA256: "8bf88a11b5ed89b06fc2b97bd3a5a2f6b866e783970dc34f0f89e985afc414e8",

@@ -243,8 +243,9 @@ public struct HexColor: Sendable, Hashable {
 	public let text: String
 
 	/// one validated hex colour, or `nil` when `text` is not `#rgb` / `#rrggbb` /
-	/// `#rrggbbaa`.
-	public init?(_ text: String) {
+	/// `#rrggbbaa` — the runtime door. a string literal goes through the
+	/// non-failable ``init(stringLiteral:)`` instead (`HexColor("#a5b4fc")`).
+	public init?(validating text: String) {
 		guard let canonical = HexColor.canonical(text) else { return nil }
 		self.text = canonical
 	}
@@ -286,22 +287,55 @@ extension HexColor: CSSWritable {
 
 extension HexColor: StyleValue {}
 
+extension HexColor: ExpressibleByStringLiteral {
+	/// an authored hex colour: `#rgb`, `#rrggbb` or `#rrggbbaa`.
+	///
+	/// a literal that is not one is a programmer error and traps at the literal,
+	/// the way `StyleDecl.raw` treats authored text — it never reaches the
+	/// the bytes of the literal's canonical spelling, validated at compile time.
+	/// a runtime string goes through the failable ``init?(validating:)`` instead:
+	/// `HexColor(validating:)` is the door that can refuse.
+	public init(stringLiteral value: String) {
+		guard let canonical = HexColor.canonical(value) else {
+			preconditionFailure("HexColor literal '\(value)' is not #rgb, #rrggbb or #rrggbbaa")
+		}
+		self.text = canonical
+	}
+}
+
+// MARK: CSSColorSpace
+
+/// one css colour-interpolation space for `color-mix()`.
+public enum CSSColorSpace: String, Sendable, Hashable, CaseIterable {
+	/// `in srgb`.
+	case srgb
+}
+
+extension CSSColorSpace: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
 // MARK: CSSColor
 
-/// one typed css colour: a sheet token, a hex, an `rgba()` or the three keywords.
+/// one typed css colour: a sheet token, a hex, an `rgba()`, a `color-mix()` or
+/// the three keywords.
 ///
 /// no static conveniences live here on purpose: `.white` and `.surface` name
 /// `ColorToken` cases, and a convenience of the same spelling would make
-/// `.background(.white)` ambiguous. a token is spelled `.token(.white)` and a
-/// hex `.hex(HexColor("#ffffff")!)`; the declaration factories take either this
+/// `.background(.white)` ambiguous. a token is spelled `.token(.white)`, a hex
+/// `.hex("#ffffff")` (a string literal is validated at compile time through
+/// `HexColor`'s literal initializer) and a runtime hex
+/// `.hex(HexColor(runtimeString))`; the declaration factories take either this
 /// type or `ColorToken`, so the two doors never collide.
 public enum CSSColor: Sendable, Hashable {
 	/// `var(--color-…)` — a semantic sheet token.
 	case token(ColorToken)
 	/// `#rgb` / `#rrggbb` / `#rrggbbaa` — a validated hex.
 	case hex(HexColor)
-	/// `rgba(<r>, <g>, <b>, <a>)`.
+	/// `rgba(<r>, <g>, <b>, <a>)`; channels clamp to `0...255`, alpha to `0...1`.
 	case rgba(r: Int, g: Int, b: Int, a: Double)
+	/// `color-mix(in <space>, <color> <percent>%, <with>)` — a mix of two colours.
+	indirect case mix(space: CSSColorSpace, color: CSSColor, percent: Double, with: CSSColor)
 	/// `transparent`.
 	case transparent
 	/// `inherit`.
@@ -320,6 +354,11 @@ public enum CSSColor: Sendable, Hashable {
 
 extension CSSColor: CSSWritable {
 	/// append the colour's css text.
+	///
+	/// the `rgba()` channels clamp to `0...255` and its alpha to `0...1` (a
+	/// non-finite alpha becomes `0` or `1`); a `color-mix` weight clamps to
+	/// `0...100`. an out-of-range value therefore emits the nearest color css
+	/// can show rather than an invalid `rgba(300, -1, …)`.
 	public func writeCSS(into buffer: inout [UInt8]) {
 		switch self {
 		case .token(let token):
@@ -328,13 +367,23 @@ extension CSSColor: CSSWritable {
 			hex.writeCSS(into: &buffer)
 		case .rgba(let r, let g, let b, let a):
 			writeStatic("rgba(", into: &buffer)
-			writeCSSInt(r, into: &buffer)
+			writeCSSInt(clampedChannel(r), into: &buffer)
 			writeStatic(", ", into: &buffer)
-			writeCSSInt(g, into: &buffer)
+			writeCSSInt(clampedChannel(g), into: &buffer)
 			writeStatic(", ", into: &buffer)
-			writeCSSInt(b, into: &buffer)
+			writeCSSInt(clampedChannel(b), into: &buffer)
 			writeStatic(", ", into: &buffer)
-			writeCSSDouble(a, into: &buffer)
+			writeCSSDouble(clampedAlpha(a), into: &buffer)
+			buffer.append(UInt8(ascii: ")"))
+		case .mix(let space, let color, let percent, let with):
+			writeStatic("color-mix(in ", into: &buffer)
+			space.writeCSS(into: &buffer)
+			writeStatic(", ", into: &buffer)
+			color.writeCSS(into: &buffer)
+			buffer.append(UInt8(ascii: " "))
+			writeCSSDouble(clampedPercent(percent), into: &buffer)
+			writeStatic("%, ", into: &buffer)
+			with.writeCSS(into: &buffer)
 			buffer.append(UInt8(ascii: ")"))
 		case .transparent:
 			writeStatic("transparent", into: &buffer)
@@ -344,6 +393,23 @@ extension CSSColor: CSSWritable {
 			writeStatic("currentColor", into: &buffer)
 		}
 	}
+}
+
+/// an `rgba` channel clamped to `0...255`.
+private func clampedChannel(_ value: Int) -> Int {
+	Swift.min(Swift.max(value, 0), 255)
+}
+
+/// an `rgba` alpha clamped to `0...1`; a non-finite value snaps to its bound.
+private func clampedAlpha(_ value: Double) -> Double {
+	guard value.isFinite else { return value > 0 ? 1 : 0 }
+	return Swift.min(Swift.max(value, 0), 1)
+}
+
+/// a `color-mix` weight clamped to `0...100`; a non-finite value becomes `0`.
+private func clampedPercent(_ value: Double) -> Double {
+	guard value.isFinite else { return 0 }
+	return Swift.min(Swift.max(value, 0), 100)
 }
 
 extension CSSColor: StyleValue {}

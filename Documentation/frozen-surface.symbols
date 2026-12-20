@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-20: 12057 symbols across 12 modules.
+# re-measured 2026-12-20: 12066 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -666,10 +666,15 @@ CSSColor.cssText
 CSSColor.current
 CSSColor.hex(_:)
 CSSColor.inherit
+CSSColor.mix(space:color:percent:with:)
 CSSColor.rgba(r:g:b:a:)
 CSSColor.token(_:)
 CSSColor.transparent
 CSSColor.writeCSS(into:)
+CSSColorSpace
+CSSColorSpace.init(rawValue:)
+CSSColorSpace.srgb
+CSSColorSpace.writeCSS(into:)
 CSSColorStop
 CSSColorStop.color
 CSSColorStop.cssText
@@ -718,6 +723,7 @@ CSSMediaQuery.writeCSS(into:)
 CSSProperty
 CSSProperty.alignItems
 CSSProperty.aspectRatio
+CSSProperty.background
 CSSProperty.backgroundColor
 CSSProperty.backgroundImage
 CSSProperty.border
@@ -752,6 +758,7 @@ CSSProperty.maxWidth
 CSSProperty.minHeight
 CSSProperty.minWidth
 CSSProperty.objectFit
+CSSProperty.opacity
 CSSProperty.outlineOffset
 CSSProperty.overflow
 CSSProperty.overflowWrap
@@ -770,6 +777,7 @@ CSSProperty.textAlign
 CSSProperty.textDecoration
 CSSProperty.textOverflow
 CSSProperty.textTransform
+CSSProperty.transform
 CSSProperty.transition
 CSSProperty.whiteSpace
 CSSProperty.width
@@ -2160,7 +2168,8 @@ HexCodec.encode(_:)
 HexCodec.nibble(_:)
 HexColor
 HexColor.cssText
-HexColor.init(_:)
+HexColor.init(stringLiteral:)
+HexColor.init(validating:)
 HexColor.text
 HexColor.writeCSS(into:)
 HorizontalAlignment

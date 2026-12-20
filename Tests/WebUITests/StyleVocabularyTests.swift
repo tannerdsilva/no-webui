@@ -101,16 +101,35 @@ struct StyleVocabularyTests {
 	@Test("CSSColor emits each case")
 	func cssColorBytes() {
 		#expect(CSSColor.token(.primary).cssText == "var(--color-primary-500)")
-		#expect(CSSColor.hex(HexColor("#a5b4fc")!).cssText == "#a5b4fc")
+		#expect(CSSColor.hex(HexColor(validating: "#a5b4fc")!).cssText == "#a5b4fc")
 		#expect(CSSColor.rgba(r: 6, g: 9, b: 16, a: 0.72).cssText == "rgba(6, 9, 16, 0.72)")
 		#expect(CSSColor.rgba(r: 255, g: 0, b: 0, a: 1).cssText == "rgba(255, 0, 0, 1)")
 		#expect(CSSColor.transparent.cssText == "transparent")
 		#expect(CSSColor.inherit.cssText == "inherit")
 		#expect(CSSColor.current.cssText == "currentColor")
 
+		// a string literal is an authored hex (validated through HexColor's
+		// literal initializer, no force unwrap at the call site).
+		#expect(CSSColor.hex("#a5b4fc") == CSSColor.hex(HexColor(validating: "#a5b4fc")!))
+		#expect(text(.color(.hex("#a5b4fc"))) == "color:#a5b4fc;")
+
+		// rgba channels clamp to 0...255 and alpha clamps to 0...1; a
+		// non-finite alpha snaps to its bound.
+		#expect(CSSColor.rgba(r: 300, g: -1, b: 16, a: 2).cssText == "rgba(255, 0, 16, 1)")
+		#expect(CSSColor.rgba(r: 0, g: 0, b: 0, a: -0.5).cssText == "rgba(0, 0, 0, 0)")
+		#expect(CSSColor.rgba(r: 0, g: 0, b: 0, a: .nan).cssText == "rgba(0, 0, 0, 0)")
+		#expect(CSSColor.rgba(r: 0, g: 0, b: 0, a: .infinity).cssText == "rgba(0, 0, 0, 1)")
+
+		// color-mix.
+		#expect(
+			CSSColor.mix(space: .srgb, color: .token(.primary), percent: 22, with: .transparent).cssText
+				== "color-mix(in srgb, var(--color-primary-500) 22%, transparent)"
+		)
+		#expect(CSSColorSpace.allCases == [.srgb])
+
 		let colors: [CSSColor] = [
 			.token(.danger),
-			.hex(HexColor("#0b1120")!),
+			.hex(HexColor(validating: "#0b1120")!),
 			.rgba(r: 6, g: 9, b: 16, a: 0.72),
 			.transparent,
 			.inherit,
@@ -121,29 +140,29 @@ struct StyleVocabularyTests {
 			#expect(valueText(color) == color.cssText)
 		}
 		#expect(valueText(CSSColor.rgba(r: 6, g: 9, b: 16, a: 0.72)) == "rgba(6, 9, 16, 0.72)")
-		#expect(valueText(HexColor("#abc")!) == "#abc")
+		#expect(valueText(HexColor(validating: "#abc")!) == "#abc")
 	}
 
 	@Test("HexColor validates at init and canonicalises")
 	func hexColorValidation() {
-		#expect(HexColor("#abc")?.text == "#abc")
-		#expect(HexColor("#aabbcc")?.text == "#aabbcc")
-		#expect(HexColor("#aabbccdd")?.text == "#aabbccdd")
-		#expect(HexColor("#A5B4FC")?.text == "#a5b4fc")
-		#expect(HexColor("#aabbcc") == HexColor("#AABBCC"))
-		#expect(HexColor("#aabbcc")?.cssText == "#aabbcc")
+		#expect(HexColor(validating: "#abc")?.text == "#abc")
+		#expect(HexColor(validating: "#aabbcc")?.text == "#aabbcc")
+		#expect(HexColor(validating: "#aabbccdd")?.text == "#aabbccdd")
+		#expect(HexColor(validating: "#A5B4FC")?.text == "#a5b4fc")
+		#expect(HexColor(validating: "#aabbcc") == HexColor(validating: "#AABBCC"))
+		#expect(HexColor(validating: "#aabbcc")?.cssText == "#aabbcc")
 
 		// refused: wrong digit count, non-hex digits, no leading `#`
-		#expect(HexColor("#12") == nil)
-		#expect(HexColor("#gggggg") == nil)
-		#expect(HexColor("abc") == nil)
-		#expect(HexColor("#abcd") == nil)
-		#expect(HexColor("") == nil)
-		#expect(HexColor("#") == nil)
-		#expect(HexColor("#1234567") == nil)
-		#expect(HexColor("#12345g") == nil)
-		#expect(HexColor("#12 3456") == nil)
-		#expect(HexColor("##aabbcc") == nil)
+		#expect(HexColor(validating: "#12") == nil)
+		#expect(HexColor(validating: "#gggggg") == nil)
+		#expect(HexColor(validating: "abc") == nil)
+		#expect(HexColor(validating: "#abcd") == nil)
+		#expect(HexColor(validating: "") == nil)
+		#expect(HexColor(validating: "#") == nil)
+		#expect(HexColor(validating: "#1234567") == nil)
+		#expect(HexColor(validating: "#12345g") == nil)
+		#expect(HexColor(validating: "#12 3456") == nil)
+		#expect(HexColor(validating: "##aabbcc") == nil)
 	}
 
 	@Test("the colour declarations take either door without ambiguity")
@@ -155,8 +174,8 @@ struct StyleVocabularyTests {
 		#expect(text(.borderColor(.border)) == "border-color:var(--color-border);")
 
 		// the CSSColor door.
-		#expect(text(.color(.hex(HexColor("#a5b4fc")!))) == "color:#a5b4fc;")
-		#expect(text(.background(.hex(HexColor("#0b1120")!))) == "background:#0b1120;")
+		#expect(text(.color(.hex(HexColor(validating: "#a5b4fc")!))) == "color:#a5b4fc;")
+		#expect(text(.background(.hex(HexColor(validating: "#0b1120")!))) == "background:#0b1120;")
 		#expect(
 			text(.backgroundColor(.rgba(r: 6, g: 9, b: 16, a: 0.72)))
 				== "background-color:rgba(6, 9, 16, 0.72);"
@@ -173,15 +192,15 @@ struct StyleVocabularyTests {
 
 	@Test("a typed colour projects its property and rides a typed custom property")
 	func colorProjections() {
-		#expect(StyleDecl.color(.hex(HexColor("#abc")!)).property == "color")
-		#expect(StyleDecl.color(.hex(HexColor("#abc")!)).value == "#abc")
-		#expect(StyleDecl.color(.hex(HexColor("#abc")!)).cssProperty == .color)
+		#expect(StyleDecl.color(.hex(HexColor(validating: "#abc")!)).property == "color")
+		#expect(StyleDecl.color(.hex(HexColor(validating: "#abc")!)).value == "#abc")
+		#expect(StyleDecl.color(.hex(HexColor(validating: "#abc")!)).cssProperty == .color)
 		#expect(StyleDecl.backgroundColor(.transparent).cssProperty == .backgroundColor)
 		#expect(StyleDecl.borderColor(.inherit).cssProperty == .borderColor)
-		#expect(StyleDecl.background(.hex(HexColor("#0b1120")!)).property == "background")
+		#expect(StyleDecl.background(.hex(HexColor(validating: "#0b1120")!)).property == "background")
 
 		let variable = StyleVar<CSSColor>("accent", file: "s-b01", line: 7)
-		#expect(text(.set(variable, .hex(HexColor("#a5b4fc")!))) == "\(variable.cssName):#a5b4fc;")
+		#expect(text(.set(variable, .hex(HexColor(validating: "#a5b4fc")!))) == "\(variable.cssName):#a5b4fc;")
 		#expect(
 			StyleDecl.set(variable, .rgba(r: 6, g: 9, b: 16, a: 0.72)).value
 				== "rgba(6, 9, 16, 0.72)"
@@ -468,7 +487,7 @@ struct StyleVocabularyTests {
 		#expect(solid.cssProperty == .border)
 
 		#expect(
-			text(.border(.px(1), .dashed, .hex(HexColor("#cbd5e1")!)))
+			text(.border(.px(1), .dashed, .hex(HexColor(validating: "#cbd5e1")!)))
 				== "border:1px dashed #cbd5e1;"
 		)
 		#expect(text(.border(.thick, .dotted, .transparent)) == "border:var(--border-width-2) dotted transparent;")
@@ -480,7 +499,7 @@ struct StyleVocabularyTests {
 		)
 		#expect(text(.border(.right, .px(2), .solid, .token(.border))) == "border-right:2px solid var(--color-border);")
 		#expect(text(.border(.bottom, .px(1), .dotted, .inherit)) == "border-bottom:1px dotted inherit;")
-		#expect(text(.border(.left, .thick, .dashed, .hex(HexColor("#a5b4fc")!))) == "border-left:var(--border-width-2) dashed #a5b4fc;")
+		#expect(text(.border(.left, .thick, .dashed, .hex(HexColor(validating: "#a5b4fc")!))) == "border-left:var(--border-width-2) dashed #a5b4fc;")
 		#expect(StyleDecl.border(.top, .hairline, .dashed, .token(.danger)).cssProperty == .custom("border-top"))
 		#expect(StyleDecl.border(.left, .thick, .dotted, .token(.border)).cssProperty == .custom("border-left"))
 
@@ -508,7 +527,7 @@ struct StyleVocabularyTests {
 				== "outline:2px dashed var(--color-primary-500);"
 		)
 		#expect(
-			text(.outline(.dashed(.hairline, .hex(HexColor("#a5b4fc")!))))
+			text(.outline(.dashed(.hairline, .hex(HexColor(validating: "#a5b4fc")!))))
 				== "outline:var(--border-width) dashed #a5b4fc;"
 		)
 
@@ -533,14 +552,22 @@ struct StyleVocabularyTests {
 				== "box-shadow:0px 1px 2px var(--color-border-strong);"
 		)
 
-		// the spread + CSSColor door: spread and color carry no default, so
-		// these calls resolve here and nowhere else.
+		// the spread + CSSColor door: `color` carries no default (so the shorter
+		// ColorToken doors stay unambiguous) and `spread` defaults to 0.
 		#expect(
 			text(.shadow(x: 0, y: 0, blur: 0, spread: 1, color: .token(.primary)))
 				== "box-shadow:0px 0px 0px 1px var(--color-primary-500);"
 		)
 		#expect(
-			text(.shadow(x: 2, y: 0, blur: 0, spread: 0, color: .hex(HexColor("#000000")!), inset: true))
+			text(.shadow(x: 0, y: 0, blur: 0, color: .hex("#000000")))
+				== "box-shadow:0px 0px 0px 0px #000000;"
+		)
+		#expect(
+			text(.shadow(x: 0, y: 0, blur: 0, color: .token(.success), inset: true))
+				== "box-shadow:inset 0px 0px 0px 0px var(--color-success);"
+		)
+		#expect(
+			text(.shadow(x: 2, y: 0, blur: 0, spread: 0, color: .hex(HexColor(validating: "#000000")!), inset: true))
 				== "box-shadow:inset 2px 0px 0px 0px #000000;"
 		)
 		#expect(
@@ -607,6 +634,15 @@ struct StyleVocabularyTests {
 		#expect(single.value == "brightness(1.06)")
 		#expect(single.cssProperty == .filter)
 
+		// the one-filter convenience needs no brackets.
+		#expect(text(.filter(.brightness(1.06))) == "filter:brightness(1.06);")
+		#expect(StyleDecl.filter(.brightness(1.06)) == single)
+
+		// a negative or non-finite factor clamps to 0 — css cannot apply it.
+		#expect(FilterValue.brightness(-1).cssText == "brightness(0)")
+		#expect(FilterValue.saturate(.nan).cssText == "saturate(0)")
+		#expect(FilterValue.contrast(.infinity).cssText == "contrast(0)")
+
 		let many = StyleDecl.filter([.blur(.px(4)), .brightness(1.06), .saturate(1.2), .contrast(0.9), .grayscale(0.5), .opacity(0.8)])
 		#expect(
 			text(many)
@@ -622,7 +658,7 @@ struct StyleVocabularyTests {
 		// the corpus spells `.15s`; the vocabulary picks milliseconds and emits
 		// `150ms`, so a duration is one integer and never a decimal string.
 		let corpus = StyleDecl.transition([
-			Transition(property: .custom("transform"), durationMs: 150, easing: .ease),
+			Transition(property: .transform, durationMs: 150, easing: .ease),
 			Transition(property: .borderColor, durationMs: 150, easing: .ease),
 		])
 		#expect(text(corpus) == "transition:transform 150ms ease, border-color 150ms ease;")
@@ -637,6 +673,9 @@ struct StyleVocabularyTests {
 		let entry = Transition(property: .color, durationMs: 0, easing: .linear)
 		#expect(entry.cssText == "color 0ms linear")
 		#expect(Transition(property: .color, durationMs: 100).easing == .ease)
+		// a negative duration clamps to 0 — a transition cannot run backwards.
+		#expect(Transition(property: .color, durationMs: -5).durationMs == 0)
+		#expect(text(.transition([Transition(property: .color, durationMs: -5)])) == "transition:color 0ms ease;")
 		#expect(entry.property == .color)
 		#expect(entry.durationMs == 0)
 	}
@@ -671,10 +710,31 @@ struct StyleVocabularyTests {
 		#expect(radial.cssProperty == .backgroundImage)
 
 		let linear = StyleDecl.backgroundImage(.linear(angle: 180, stops: [
-			CSSColorStop(color: .hex(HexColor("#0b1120")!), position: .zero),
-			CSSColorStop(color: .hex(HexColor("#1e293b")!), position: .percent(100)),
+			CSSColorStop(color: .hex(HexColor(validating: "#0b1120")!), position: .zero),
+			CSSColorStop(color: .hex(HexColor(validating: "#1e293b")!), position: .percent(100)),
 		]))
 		#expect(text(linear) == "background-image:linear-gradient(180deg, #0b1120 0, #1e293b 100%);")
+
+		// a stop without a position emits its colour alone, and a color-mix stop
+		// covers slot 08's corpus gradient (Styles.swift:95).
+		#expect(CSSColorStop(color: .transparent).cssText == "transparent")
+		let slot08 = StyleDecl.backgroundImage(.radial(
+			radiusX: .px(900),
+			radiusY: .px(320),
+			centerX: .percent(8),
+			centerY: .percent(-20),
+			stops: [
+				CSSColorStop(color: .mix(space: .srgb, color: .token(.primary), percent: 22, with: .transparent)),
+				CSSColorStop(color: .transparent, position: .percent(70)),
+			]
+		))
+		#expect(
+			text(slot08)
+				== "background-image:radial-gradient(900px 320px at 8% -20%, color-mix(in srgb, var(--color-primary-500) 22%, transparent), transparent 70%);"
+		)
+		// the mix weight clamps to 0...100.
+		#expect(CSSColor.mix(space: .srgb, color: .token(.primary), percent: 150, with: .transparent).cssText
+			== "color-mix(in srgb, var(--color-primary-500) 100%, transparent)")
 	}
 
 	// MARK: - the CSSProperty mirror
@@ -699,8 +759,11 @@ struct StyleVocabularyTests {
 			(.transition, "transition"),
 			(.backgroundImage, "background-image"),
 			(.outlineOffset, "outline-offset"),
+			(.transform, "transform"),
+			(.opacity, "opacity"),
+			(.background, "background"),
 		]
-		#expect(added.count == 17)
+		#expect(added.count == 20)
 		for (property, rawValue) in added {
 			#expect(property.rawValue == rawValue)
 			#expect(
@@ -740,6 +803,10 @@ struct StyleVocabularyTests {
 			(.filter, .filter([.brightness(1.06)])),
 			(.transition, .transition([Transition(property: .color, durationMs: 150)])),
 			(.backgroundImage, .backgroundImage(.none)),
+			(.transform, .transform(.scale(2))),
+			(.opacity, .opacity(0.5)),
+			(.background, .background(.token(.primary))),
+			(.background, .background(.hex("#0b1120"))),
 		]
 		for (property, declaration) in declarations {
 			#expect(declaration.cssProperty == property, "\(declaration.property) answered .\(declaration.cssProperty.rawValue)")

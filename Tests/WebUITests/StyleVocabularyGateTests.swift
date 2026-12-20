@@ -332,9 +332,9 @@ struct StyleVocabularyGateTests {
 		// `CSSProperty` vocabulary does not carry its name (so `cssProperty` is
 		// `.custom(<property>)`). the `.custom` projections are: the physical
 		// border edge (`border-top` / `border-right` / `border-bottom` /
-		// `border-left`), `position` (`PositionValue.static`), `outline`
-		// (`OutlineValue`), and `background` (`backgroundToken` /
-		// `backgroundValue` — the color door projects through `.custom`).
+		// `border-left`), `position` (`PositionValue.static`) and `outline`
+		// (`OutlineValue`). `background` is a named case again (B1 veto fix), so
+		// `.background(...)` projects `.background`.
 		let matrix: [(label: String, declaration: StyleDecl, customProjection: Bool)] = [
 			// grid tracks
 			(
@@ -355,8 +355,8 @@ struct StyleVocabularyGateTests {
 			// typed colours
 			("color(.token(.primary))", .color(.token(.primary)), false),
 			("color(.token(.white))", .color(.token(.white)), false),
-			("background(.hex(HexColor(\"#0b1120\")))", .background(.hex(HexColor("#0b1120")!)), true),
-			("background(.token(.surface))", .background(.token(.surface)), true),
+			("background(.hex(HexColor(\"#0b1120\")))", .background(.hex(HexColor(validating: "#0b1120")!)), false),
+			("background(.token(.surface))", .background(.token(.surface)), false),
 			(
 				"backgroundColor(.rgba(r: 6, g: 9, b: 16, a: 0.72))",
 				.backgroundColor(.rgba(r: 6, g: 9, b: 16, a: 0.72)),
@@ -402,7 +402,7 @@ struct StyleVocabularyGateTests {
 			),
 			(
 				"border(.left, .thick, .dotted, .hex(HexColor(\"#a5b4fc\")))",
-				.border(.left, .thick, .dotted, .hex(HexColor("#a5b4fc")!)),
+				.border(.left, .thick, .dotted, .hex(HexColor(validating: "#a5b4fc")!)),
 				true
 			),
 			("borderNone()", .borderNone(), false),
@@ -415,7 +415,7 @@ struct StyleVocabularyGateTests {
 			),
 			(
 				"shadow(x: 2, y: 0, blur: 0, spread: 0, color: .hex(#000000), inset: true)",
-				.shadow(x: 2, y: 0, blur: 0, spread: 0, color: .hex(HexColor("#000000")!), inset: true),
+				.shadow(x: 2, y: 0, blur: 0, spread: 0, color: .hex(HexColor(validating: "#000000")!), inset: true),
 				false
 			),
 			// layout, filter, transition, background-image
@@ -429,16 +429,16 @@ struct StyleVocabularyGateTests {
 				false
 			),
 			(
-				"transition([Transition(property: .custom(\"transform\"), durationMs: 150, easing: .ease)])",
-				.transition([Transition(property: .custom("transform"), durationMs: 150, easing: .ease)]),
+				"transition([Transition(property: .transform, durationMs: 150, easing: .ease)])",
+				.transition([Transition(property: .transform, durationMs: 150, easing: .ease)]),
 				false
 			),
 			("backgroundImage(.none)", .backgroundImage(.none), false),
 			(
 				"backgroundImage(.linear(angle: 180, stops: [...]))",
 				.backgroundImage(.linear(angle: 180, stops: [
-					CSSColorStop(color: .hex(HexColor("#0b1120")!), position: .zero),
-					CSSColorStop(color: .hex(HexColor("#1e293b")!), position: .percent(100)),
+					CSSColorStop(color: .hex(HexColor(validating: "#0b1120")!), position: .zero),
+					CSSColorStop(color: .hex(HexColor(validating: "#1e293b")!), position: .percent(100)),
 				])),
 				false
 			),
@@ -568,10 +568,10 @@ struct StyleVocabularyGateTests {
 			}
 		}
 
-		// the measured count: 56 named cases + `.custom(String)` = 57.
-		#expect(caseNames.count == 57, "CSSProperty case count was \(caseNames.count): \(caseNames)")
+		// the measured count: 59 named cases + `.custom(String)` = 60.
+		#expect(caseNames.count == 60, "CSSProperty case count was \(caseNames.count): \(caseNames)")
 		#expect(caseNames.contains("custom"), "CSSProperty lost its .custom door")
-		#expect(rawValues.count == 56, "rawValue arm count was \(rawValues.count)")
+		#expect(rawValues.count == 59, "rawValue arm count was \(rawValues.count)")
 
 		let named = caseNames.filter { $0 != "custom" }
 		let unarmed = named.filter { rawValues[$0] == nil }
@@ -594,7 +594,7 @@ struct StyleVocabularyGateTests {
 			"CSSProperty rawValue spellings off the kebab-case vocabulary: \(badSpellings.joined(separator: ", "))"
 		)
 
-		// the 17 new B1 cases, exact spellings.
+		// the 20 new B1 cases, exact spellings.
 		let added: [(CSSProperty, String)] = [
 			(.font, "font"),
 			(.fontVariantNumeric, "font-variant-numeric"),
@@ -613,8 +613,11 @@ struct StyleVocabularyGateTests {
 			(.transition, "transition"),
 			(.backgroundImage, "background-image"),
 			(.outlineOffset, "outline-offset"),
+			(.transform, "transform"),
+			(.opacity, "opacity"),
+			(.background, "background"),
 		]
-		#expect(added.count == 17)
+		#expect(added.count == 20)
 		for (property, spelling) in added {
 			#expect(property.rawValue == spelling, "CSSProperty rawValue was \(property.rawValue), expected \(spelling)")
 			#expect(rawValues[String(describing: property)] == spelling, "rawValue switch disagrees for .\(property)")
@@ -641,6 +644,10 @@ struct StyleVocabularyGateTests {
 			(.transition, .transition([Transition(property: .color, durationMs: 150)])),
 			(.backgroundImage, .backgroundImage(.none)),
 			(.outlineOffset, .outlineOffset(.px(2))),
+			(.transform, .transform(.scale(2))),
+			(.opacity, .opacity(0.5)),
+			(.background, .background(.token(.primary))),
+			(.background, .background(.hex("#0b1120"))),
 		]
 		for (property, declaration) in declarations {
 			#expect(
