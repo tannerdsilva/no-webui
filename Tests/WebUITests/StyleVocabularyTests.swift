@@ -1,5 +1,7 @@
 import Testing
 import Foundation
+import WebUI
+import WebUIDesignSystem
 import WebUIWire
 
 // the colour / track / length vocabulary of the B-D1 style slice.
@@ -315,6 +317,434 @@ struct StyleVocabularyTests {
 				sheet.contains("--\(token.rawValue):"),
 				"--\(token.rawValue) is not declared in designer/assets/design-system.css"
 			)
+		}
+	}
+
+	// MARK: - typography: font-variant-numeric and the inherit doors
+
+	@Test("fontVariantNumeric emits every case and tabular-nums is the tabular door")
+	func fontVariantNumericBytes() {
+		let cases: [(FontVariantNumericValue, String)] = [
+			(.normal, "normal"),
+			(.tabularNums, "tabular-nums"),
+			(.liningNums, "lining-nums"),
+			(.oldstyleNums, "oldstyle-nums"),
+			(.slashedZero, "slashed-zero"),
+			(.diagonalFractions, "diagonal-fractions"),
+		]
+		#expect(FontVariantNumericValue.allCases.count == cases.count)
+		for (value, keyword) in cases {
+			#expect(value.rawValue == keyword)
+			#expect(valueText(value) == keyword)
+			let declaration = StyleDecl.fontVariantNumeric(value)
+			#expect(declaration.property == "font-variant-numeric")
+			#expect(declaration.value == keyword)
+			#expect(text(declaration) == "font-variant-numeric:\(keyword);")
+			#expect(declaration.cssProperty == .fontVariantNumeric)
+		}
+		#expect(attributeText(.fontVariantNumeric(.tabularNums)) == "font-variant-numeric: tabular-nums;")
+	}
+
+	@Test("monospacedDigit folds one font-variant-numeric declaration")
+	func monospacedDigitSugar() {
+		// the view modifier folds a one-declaration style, like the other
+		// `node.styled(Style([...]))` sugar on the same surface.
+		let node = Div { Text("x") }.monospacedDigit()
+		let page = WebUIDocument(body: node, title: "digit", includeRuntime: false, stylesheetURL: nil)
+		let style = Style([.fontVariantNumeric(.tabularNums)])
+		#expect(node.markup.html == "<div class=\"\(style.token.cssClass)\">x</div>")
+		#expect(page.harvestedManifest.compiledStyles.css.contains(".\(style.token.cssClass){font-variant-numeric:tabular-nums;}"))
+	}
+
+	@Test("the inherit doors emit the keyword for font-family and font")
+	func fontInheritDoors() {
+		let family = StyleDecl.fontFamilyInherit()
+		#expect(text(family) == "font-family:inherit;")
+		#expect(attributeText(family) == "font-family: inherit;")
+		#expect(family.property == "font-family")
+		#expect(family.value == "inherit")
+		#expect(family.cssProperty == .fontFamily)
+		#expect(CSSProperty.fontFamily.rawValue == "font-family")
+
+		let shorthand = StyleDecl.fontInherit()
+		#expect(text(shorthand) == "font:inherit;")
+		#expect(attributeText(shorthand) == "font: inherit;")
+		#expect(shorthand.property == "font")
+		#expect(shorthand.value == "inherit")
+		#expect(shorthand.cssProperty == .font)
+		#expect(CSSProperty.font.rawValue == "font")
+	}
+
+	// MARK: - text flow and box fit
+
+	@Test("text-flow vocabularies emit their raw keyword")
+	func textFlowBytes() {
+		let wordBreaks: [(WordBreakValue, String)] = [
+			(.normal, "normal"), (.breakAll, "break-all"), (.keepAll, "keep-all"), (.breakWord, "break-word"),
+		]
+		for (value, keyword) in wordBreaks {
+			#expect(text(.wordBreak(value)) == "word-break:\(keyword);")
+		}
+		let wraps: [(OverflowWrapValue, String)] = [
+			(.normal, "normal"), (.breakWord, "break-word"), (.anywhere, "anywhere"),
+		]
+		for (value, keyword) in wraps {
+			#expect(text(.overflowWrap(value)) == "overflow-wrap:\(keyword);")
+		}
+		let overflows: [(TextOverflowValue, String)] = [(.clip, "clip"), (.ellipsis, "ellipsis")]
+		for (value, keyword) in overflows {
+			#expect(text(.textOverflow(value)) == "text-overflow:\(keyword);")
+		}
+		let decorations: [(TextDecorationValue, String)] = [
+			(.none, "none"), (.underline, "underline"), (.lineThrough, "line-through"), (.overline, "overline"),
+		]
+		for (value, keyword) in decorations {
+			#expect(text(.textDecoration(value)) == "text-decoration:\(keyword);")
+		}
+		let fits: [(ObjectFitValue, String)] = [
+			(.contain, "contain"), (.cover, "cover"), (.fill, "fill"), (.none, "none"), (.scaleDown, "scale-down"),
+		]
+		for (value, keyword) in fits {
+			#expect(text(.objectFit(value)) == "object-fit:\(keyword);")
+		}
+		let pointers: [(PointerEventsValue, String)] = [(.auto, "auto"), (.none, "none")]
+		for (value, keyword) in pointers {
+			#expect(text(.pointerEvents(value)) == "pointer-events:\(keyword);")
+		}
+		#expect(WordBreakValue.allCases.count == 4)
+		#expect(OverflowWrapValue.allCases.count == 3)
+		#expect(TextOverflowValue.allCases.count == 2)
+		#expect(TextDecorationValue.allCases.count == 4)
+		#expect(ObjectFitValue.allCases.count == 5)
+		#expect(PointerEventsValue.allCases.count == 2)
+	}
+
+	@Test("the overflow axes and the two-axis shorthand emit their bytes")
+	func overflowAxes() {
+		#expect(text(.overflowX(.auto)) == "overflow-x:auto;")
+		#expect(text(.overflowY(.auto)) == "overflow-y:auto;")
+		#expect(text(.overflowX(.hidden)) == "overflow-x:hidden;")
+		#expect(text(.overflowY(.scroll)) == "overflow-y:scroll;")
+		#expect(text(.overflow(x: .hidden, y: .auto)) == "overflow:hidden auto;")
+		#expect(attributeText(.overflow(x: .hidden, y: .auto)) == "overflow: hidden auto;")
+		// the one-value overflow keeps its bytes.
+		#expect(text(.overflow(.hidden)) == "overflow:hidden;")
+		#expect(StyleDecl.overflow(x: .hidden, y: .auto).cssProperty == .overflow)
+		#expect(StyleDecl.overflowX(.auto).cssProperty == .overflowX)
+		#expect(StyleDecl.overflowY(.auto).cssProperty == .overflowY)
+	}
+
+	@Test("aspectRatio pins both the decimal and the fraction form")
+	func aspectRatioBytes() {
+		let decimal = StyleDecl.aspectRatio(1.5)
+		#expect(text(decimal) == "aspect-ratio:1.5;")
+		#expect(attributeText(decimal) == "aspect-ratio: 1.5;")
+		#expect(decimal.property == "aspect-ratio")
+		#expect(decimal.value == "1.5")
+		#expect(decimal.cssProperty == .aspectRatio)
+
+		// the corpus spells the ratio as a fraction: `4/3`.
+		let fraction = StyleDecl.aspectRatio(width: 4, height: 3)
+		#expect(text(fraction) == "aspect-ratio:4/3;")
+		#expect(attributeText(fraction) == "aspect-ratio: 4/3;")
+		#expect(fraction.property == "aspect-ratio")
+		#expect(fraction.value == "4/3")
+		#expect(fraction.cssProperty == .aspectRatio)
+
+		#expect(text(.aspectRatio(1)) == "aspect-ratio:1;")
+		#expect(text(.aspectRatio(width: 16, height: 9)) == "aspect-ratio:16/9;")
+	}
+
+	// MARK: - borders, outline and shadows
+
+	@Test("the styled border doors emit the width, style and typed colour")
+	func styledBorderBytes() {
+		#expect(BorderStyleValue.allCases.map(\.rawValue) == ["none", "solid", "dashed", "dotted"])
+
+		let solid = StyleDecl.border(.hairline, .solid, .token(.borderStrong))
+		#expect(text(solid) == "border:var(--border-width) solid var(--color-border-strong);")
+		#expect(solid.property == "border")
+		#expect(solid.value == "var(--border-width) solid var(--color-border-strong)")
+		#expect(solid.cssProperty == .border)
+
+		#expect(
+			text(.border(.px(1), .dashed, .hex(HexColor("#cbd5e1")!)))
+				== "border:1px dashed #cbd5e1;"
+		)
+		#expect(text(.border(.thick, .dotted, .transparent)) == "border:var(--border-width-2) dotted transparent;")
+
+		// the physical edge form names `border-<edge>`.
+		#expect(
+			text(.border(.top, .hairline, .dashed, .token(.danger)))
+				== "border-top:var(--border-width) dashed var(--color-danger);"
+		)
+		#expect(text(.border(.right, .px(2), .solid, .token(.border))) == "border-right:2px solid var(--color-border);")
+		#expect(text(.border(.bottom, .px(1), .dotted, .inherit)) == "border-bottom:1px dotted inherit;")
+		#expect(text(.border(.left, .thick, .dashed, .hex(HexColor("#a5b4fc")!))) == "border-left:var(--border-width-2) dashed #a5b4fc;")
+		#expect(StyleDecl.border(.top, .hairline, .dashed, .token(.danger)).cssProperty == .custom("border-top"))
+		#expect(StyleDecl.border(.left, .thick, .dotted, .token(.border)).cssProperty == .custom("border-left"))
+
+		#expect(text(.borderNone()) == "border:none;")
+		#expect(StyleDecl.borderNone().property == "border")
+		#expect(StyleDecl.borderNone().value == "none")
+		#expect(StyleDecl.borderNone().cssProperty == .border)
+
+		// the solid token overloads keep their bytes.
+		#expect(text(.border(.hairline, color: .border)) == "border:var(--border-width) solid var(--color-border);")
+		#expect(text(.borderTop(.hairline, color: .border)) == "border-top:var(--border-width) solid var(--color-border);")
+		#expect(text(.borderBottom(.thick, color: .danger)) == "border-bottom:var(--border-width-2) solid var(--color-danger);")
+		#expect(
+			text(.borderInlineStart(.hairline, color: .border))
+				== "border-inline-start:var(--border-width) solid var(--color-border);"
+		)
+	}
+
+	@Test("the outline gains a dashed ring and an offset")
+	func outlineDashedAndOffset() {
+		#expect(text(.outline(.none)) == "outline:none;")
+		#expect(text(.outline(.solid(.hairline, .primary))) == "outline:var(--border-width) solid var(--color-primary-500);")
+		#expect(
+			text(.outline(.dashed(.px(2), .token(.primary))))
+				== "outline:2px dashed var(--color-primary-500);"
+		)
+		#expect(
+			text(.outline(.dashed(.hairline, .hex(HexColor("#a5b4fc")!))))
+				== "outline:var(--border-width) dashed #a5b4fc;"
+		)
+
+		let offset = StyleDecl.outlineOffset(.px(2))
+		#expect(text(offset) == "outline-offset:2px;")
+		#expect(attributeText(offset) == "outline-offset: 2px;")
+		#expect(offset.property == "outline-offset")
+		#expect(offset.value == "2px")
+		#expect(offset.cssProperty == .outlineOffset)
+		#expect(text(.outlineOffset(.zero)) == "outline-offset:0;")
+		#expect(text(.outlineOffset(.rem(0.25))) == "outline-offset:0.25rem;")
+	}
+
+	@Test("the four shadow spellings resolve without ambiguity and emit exact bytes")
+	func shadowOverloadResolution() {
+		// the default door and the token door are unchanged.
+		#expect(text(.shadow()) == "box-shadow:0px 0px 4px var(--color-border-strong);")
+		#expect(text(.shadow(x: 0, y: 2, blur: 4)) == "box-shadow:0px 2px 4px var(--color-border-strong);")
+		#expect(text(.shadow(.sm)) == "box-shadow:var(--shadow-sm);")
+		#expect(
+			text(.shadow(x: 0, y: 1, blur: 2, color: .borderStrong))
+				== "box-shadow:0px 1px 2px var(--color-border-strong);"
+		)
+
+		// the spread + CSSColor door: spread and color carry no default, so
+		// these calls resolve here and nowhere else.
+		#expect(
+			text(.shadow(x: 0, y: 0, blur: 0, spread: 1, color: .token(.primary)))
+				== "box-shadow:0px 0px 0px 1px var(--color-primary-500);"
+		)
+		#expect(
+			text(.shadow(x: 2, y: 0, blur: 0, spread: 0, color: .hex(HexColor("#000000")!), inset: true))
+				== "box-shadow:inset 2px 0px 0px 0px #000000;"
+		)
+		#expect(
+			text(.shadow(spread: 3, color: .token(.infoSoft)))
+				== "box-shadow:0px 0px 4px 3px var(--color-info-soft);"
+		)
+		#expect(
+			text(.shadow(x: 0, y: 0, blur: 0, spread: 1, color: .rgba(r: 99, g: 102, b: 241, a: 0.4), inset: false))
+				== "box-shadow:0px 0px 0px 1px rgba(99, 102, 241, 0.4);"
+		)
+		#expect(StyleDecl.shadow(x: 0, y: 0, blur: 0, spread: 1, color: .token(.primary)).cssProperty == .boxShadow)
+	}
+
+	// MARK: - layout, filter, transition and background-image
+
+	@Test("position static projects its keyword")
+	func positionStatic() {
+		#expect(PositionValue.static.rawValue == "static")
+		#expect(valueText(PositionValue.static) == "static")
+		#expect(text(.position(.static)) == "position:static;")
+		#expect(attributeText(.position(.static)) == "position: static;")
+		#expect(StyleDecl.position(.static).cssProperty == .custom("position"))
+		#expect(PositionValue.allCases.contains(.static))
+	}
+
+	@Test("placeItems, resize and borderCollapse emit their keywords")
+	func layoutEffectValues() {
+		let placed: [(PlaceItemsValue, String)] = [
+			(.normal, "normal"), (.stretch, "stretch"), (.center, "center"), (.start, "start"), (.end, "end"),
+		]
+		for (value, keyword) in placed {
+			#expect(text(.placeItems(value)) == "place-items:\(keyword);")
+		}
+		let resizes: [(ResizeValue, String)] = [
+			(.none, "none"), (.both, "both"), (.horizontal, "horizontal"), (.vertical, "vertical"),
+		]
+		for (value, keyword) in resizes {
+			#expect(text(.resize(value)) == "resize:\(keyword);")
+		}
+		let collapses: [(BorderCollapseValue, String)] = [(.collapse, "collapse"), (.separate, "separate")]
+		for (value, keyword) in collapses {
+			#expect(text(.borderCollapse(value)) == "border-collapse:\(keyword);")
+		}
+		#expect(StyleDecl.placeItems(.center).cssProperty == .placeItems)
+		#expect(StyleDecl.resize(.vertical).cssProperty == .resize)
+		#expect(StyleDecl.borderCollapse(.collapse).cssProperty == .borderCollapse)
+	}
+
+	@Test("the filter list emits comma-space separated functions")
+	func filterBytes() {
+		#expect(FilterValue.blur(.px(4)).cssText == "blur(4px)")
+		#expect(FilterValue.brightness(1.06).cssText == "brightness(1.06)")
+		#expect(FilterValue.saturate(1.2).cssText == "saturate(1.2)")
+		#expect(FilterValue.contrast(0.9).cssText == "contrast(0.9)")
+		#expect(FilterValue.grayscale(0.5).cssText == "grayscale(0.5)")
+		#expect(FilterValue.opacity(0.8).cssText == "opacity(0.8)")
+		#expect(FilterValue.brightness(1).cssText == "brightness(1)")
+		#expect(valueText(FilterValue.blur(.px(4))) == "blur(4px)")
+
+		let single = StyleDecl.filter([.brightness(1.06)])
+		#expect(text(single) == "filter:brightness(1.06);")
+		#expect(attributeText(single) == "filter: brightness(1.06);")
+		#expect(single.property == "filter")
+		#expect(single.value == "brightness(1.06)")
+		#expect(single.cssProperty == .filter)
+
+		let many = StyleDecl.filter([.blur(.px(4)), .brightness(1.06), .saturate(1.2), .contrast(0.9), .grayscale(0.5), .opacity(0.8)])
+		#expect(
+			text(many)
+				== "filter:blur(4px), brightness(1.06), saturate(1.2), contrast(0.9), grayscale(0.5), opacity(0.8);"
+		)
+	}
+
+	@Test("the transition list emits milliseconds and the easing keyword")
+	func transitionBytes() {
+		#expect(TransitionEasing.allCases.map(\.rawValue) == ["ease", "linear", "ease-in", "ease-out", "ease-in-out"])
+		#expect(valueText(TransitionEasing.easeInOut) == "ease-in-out")
+
+		// the corpus spells `.15s`; the vocabulary picks milliseconds and emits
+		// `150ms`, so a duration is one integer and never a decimal string.
+		let corpus = StyleDecl.transition([
+			Transition(property: .custom("transform"), durationMs: 150, easing: .ease),
+			Transition(property: .borderColor, durationMs: 150, easing: .ease),
+		])
+		#expect(text(corpus) == "transition:transform 150ms ease, border-color 150ms ease;")
+		#expect(attributeText(corpus) == "transition: transform 150ms ease, border-color 150ms ease;")
+		#expect(corpus.property == "transition")
+		#expect(corpus.value == "transform 150ms ease, border-color 150ms ease")
+		#expect(corpus.cssProperty == .transition)
+
+		let one = StyleDecl.transition([Transition(property: .backgroundColor, durationMs: 200, easing: .easeInOut)])
+		#expect(text(one) == "transition:background-color 200ms ease-in-out;")
+
+		let entry = Transition(property: .color, durationMs: 0, easing: .linear)
+		#expect(entry.cssText == "color 0ms linear")
+		#expect(Transition(property: .color, durationMs: 100).easing == .ease)
+		#expect(entry.property == .color)
+		#expect(entry.durationMs == 0)
+	}
+
+	@Test("CSSImage emits none, the linear gradient and the radial gradient")
+	func backgroundImageBytes() {
+		let stop = CSSColorStop(color: .token(.primary), position: .zero)
+		#expect(stop.cssText == "var(--color-primary-500) 0")
+		#expect(CSSColorStop(color: .transparent, position: .percent(70)).cssText == "transparent 70%")
+
+		#expect(CSSImage.none.cssText == "none")
+		let none = StyleDecl.backgroundImage(.none)
+		#expect(text(none) == "background-image:none;")
+		#expect(none.property == "background-image")
+		#expect(none.value == "none")
+		#expect(none.cssProperty == .backgroundImage)
+
+		let radial = StyleDecl.backgroundImage(.radial(
+			radiusX: .px(900),
+			radiusY: .px(320),
+			centerX: .percent(8),
+			centerY: .percent(-20),
+			stops: [
+				CSSColorStop(color: .token(.primary), position: .zero),
+				CSSColorStop(color: .transparent, position: .percent(70)),
+			]
+		))
+		#expect(
+			text(radial)
+				== "background-image:radial-gradient(900px 320px at 8% -20%, var(--color-primary-500) 0, transparent 70%);"
+		)
+		#expect(radial.cssProperty == .backgroundImage)
+
+		let linear = StyleDecl.backgroundImage(.linear(angle: 180, stops: [
+			CSSColorStop(color: .hex(HexColor("#0b1120")!), position: .zero),
+			CSSColorStop(color: .hex(HexColor("#1e293b")!), position: .percent(100)),
+		]))
+		#expect(text(linear) == "background-image:linear-gradient(180deg, #0b1120 0, #1e293b 100%);")
+	}
+
+	// MARK: - the CSSProperty mirror
+
+	@Test("every new CSSProperty case is kebab-case and its declaration projects to it")
+	func newCSSPropertyMirror() {
+		let added: [(CSSProperty, String)] = [
+			(.font, "font"),
+			(.fontVariantNumeric, "font-variant-numeric"),
+			(.wordBreak, "word-break"),
+			(.overflowWrap, "overflow-wrap"),
+			(.textOverflow, "text-overflow"),
+			(.textDecoration, "text-decoration"),
+			(.overflowX, "overflow-x"),
+			(.overflowY, "overflow-y"),
+			(.objectFit, "object-fit"),
+			(.pointerEvents, "pointer-events"),
+			(.aspectRatio, "aspect-ratio"),
+			(.borderCollapse, "border-collapse"),
+			(.resize, "resize"),
+			(.filter, "filter"),
+			(.transition, "transition"),
+			(.backgroundImage, "background-image"),
+			(.outlineOffset, "outline-offset"),
+		]
+		#expect(added.count == 17)
+		for (property, rawValue) in added {
+			#expect(property.rawValue == rawValue)
+			#expect(
+				rawValue.wholeMatch(of: /[a-z]+(-[a-z]+)*/) != nil,
+				"\(rawValue) is not kebab-case"
+			)
+			// the property writes its raw value through the byte sink.
+			#expect(valueText(property) == rawValue)
+		}
+
+		let declarations: [(CSSProperty, StyleDecl)] = [
+			(.fontVariantNumeric, .fontVariantNumeric(.tabularNums)),
+			(.fontFamily, .fontFamilyInherit()),
+			(.font, .fontInherit()),
+			(.wordBreak, .wordBreak(.breakAll)),
+			(.overflowWrap, .overflowWrap(.anywhere)),
+			(.textOverflow, .textOverflow(.ellipsis)),
+			(.textDecoration, .textDecoration(.none)),
+			(.objectFit, .objectFit(.cover)),
+			(.pointerEvents, .pointerEvents(.auto)),
+			(.aspectRatio, .aspectRatio(1.5)),
+			(.aspectRatio, .aspectRatio(width: 4, height: 3)),
+			(.overflowX, .overflowX(.auto)),
+			(.overflowY, .overflowY(.auto)),
+			(.overflow, .overflow(x: .hidden, y: .auto)),
+			(.placeItems, .placeItems(.center)),
+			(.resize, .resize(.vertical)),
+			(.borderCollapse, .borderCollapse(.collapse)),
+			(.border, .border(.px(1), .solid, .token(.border))),
+			(.border, .borderNone()),
+			(.custom("border-top"), .border(.top, .px(1), .dashed, .token(.border))),
+			(.custom("border-right"), .border(.right, .px(1), .dashed, .token(.border))),
+			(.custom("border-bottom"), .border(.bottom, .px(1), .dashed, .token(.border))),
+			(.custom("border-left"), .border(.left, .px(1), .dashed, .token(.border))),
+			(.outlineOffset, .outlineOffset(.px(2))),
+			(.boxShadow, .shadow(x: 0, y: 0, blur: 0, spread: 1, color: .token(.primary))),
+			(.filter, .filter([.brightness(1.06)])),
+			(.transition, .transition([Transition(property: .color, durationMs: 150)])),
+			(.backgroundImage, .backgroundImage(.none)),
+		]
+		for (property, declaration) in declarations {
+			#expect(declaration.cssProperty == property, "\(declaration.property) answered .\(declaration.cssProperty.rawValue)")
+			#expect(declaration.names(declaration.cssProperty), "\(declaration.property) does not name its projected property")
+			#expect(declaration.property == property.rawValue, "\(declaration.property) != \(property.rawValue)")
 		}
 	}
 

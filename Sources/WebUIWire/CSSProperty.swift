@@ -48,6 +48,23 @@ public enum CSSProperty: Sendable, Hashable {
 	case paddingRight
 	case paddingBottom
 	case paddingLeft
+	case font
+	case fontVariantNumeric
+	case wordBreak
+	case overflowWrap
+	case textOverflow
+	case textDecoration
+	case overflowX
+	case overflowY
+	case objectFit
+	case pointerEvents
+	case aspectRatio
+	case borderCollapse
+	case resize
+	case filter
+	case transition
+	case backgroundImage
+	case outlineOffset
 	/// a name the vocabulary does not carry. indirect, so the property is one
 	/// machine word and the declaration that pairs it with a value stays inside
 	/// the 24-byte `StyleDecl` budget (B06).
@@ -94,6 +111,23 @@ public enum CSSProperty: Sendable, Hashable {
 			case .paddingRight: return "padding-right"
 			case .paddingBottom: return "padding-bottom"
 			case .paddingLeft: return "padding-left"
+			case .font: return "font"
+			case .fontVariantNumeric: return "font-variant-numeric"
+			case .wordBreak: return "word-break"
+			case .overflowWrap: return "overflow-wrap"
+			case .textOverflow: return "text-overflow"
+			case .textDecoration: return "text-decoration"
+			case .overflowX: return "overflow-x"
+			case .overflowY: return "overflow-y"
+			case .objectFit: return "object-fit"
+			case .pointerEvents: return "pointer-events"
+			case .aspectRatio: return "aspect-ratio"
+			case .borderCollapse: return "border-collapse"
+			case .resize: return "resize"
+			case .filter: return "filter"
+			case .transition: return "transition"
+			case .backgroundImage: return "background-image"
+			case .outlineOffset: return "outline-offset"
 			case .custom(let v): return v
 		}
 	}

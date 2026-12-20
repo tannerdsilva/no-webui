@@ -1116,6 +1116,15 @@ extension View {
         return node.dynamicStyle(.fontFamily, "var(--font-mono)")
     }
 
+    /// `font-variant-numeric: tabular-nums;` — swiftui's monospaced-digit
+    /// modifier: fixed-width figures, so a counter or a clock does not jitter
+    /// as its digits change. one declaration, folded into the style's rule.
+    public consuming func monospacedDigit() -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.styled(Style([.fontVariantNumeric(.tabularNums)]))
+    }
+
     /// one spacing step all round: `padding: var(--space-4);` — SwiftUI's `.padding()`.
     public consuming func padding() -> ViewNode {
         let node = viewNode
