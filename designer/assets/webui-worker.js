@@ -28,6 +28,7 @@
 	var rootDir = null;
 	var entries = new Map();
 	var used = 0;
+	var clock = 0;
 	function dir() {
 		if (rootDir) { return Promise.resolve(rootDir); }
 		return navigator.storage.getDirectory().then(function (handle) { rootDir = handle; return handle; });
@@ -48,7 +49,7 @@
 	function touch(id, size) {
 		var prior = entries.get(id);
 		if (prior) { used -= prior.size; }
-		entries.set(id, { size: size, at: Date.now() });
+		entries.set(id, { size: size, at: ++clock });
 		used += size;
 	}
 	function put(id, buffer, size) {
@@ -64,7 +65,7 @@
 						if (written !== view.length) { written = -1; }
 					} finally { access.close(); }
 					touch(id, size);
-					return trim().then(function () {
+					return trim(id).then(function () {
 						return { t: 'put', id: id, size: size, written: written, total: used };
 					});
 				});
@@ -82,28 +83,28 @@
 			});
 		});
 	}
-	function trim() {
-		if (used <= BUDGET) { return Promise.resolve({ t: 'trim', evicted: 0, total: used }); }
-		var limit = BUDGET;
+	function trim(keepId) {
+		if (used <= BUDGET) { return Promise.resolve({ t: 'trim', evicted: 0, total: used, over: false }); }
 		var queue = rows();
 		var evicted = 0;
 		queue.sort(function (a, b) { return a.at - b.at; });
 		return dir().then(function (root) {
 			function next() {
+				if (used <= BUDGET || !queue.length) { return Promise.resolve(); }
 				var item = queue.shift();
-				if (!item) { return Promise.resolve(); }
+				if (item.id === keepId) { return next(); }
 				return root.removeEntry(path(item.id)).then(function () {
 					entries.delete(item.id);
 					used -= item.size;
 					evicted++;
 				}).catch(function () { }).then(next);
 			}
-			return next().then(function () { return { t: 'trim', evicted: evicted, total: used }; });
+			return next().then(function () { return { t: 'trim', evicted: evicted, total: used, over: used > BUDGET }; });
 		});
 	}
 	function stats() {
 		var list = rows();
-		return { t: 'stats', entries: list.length, total: used, budget: BUDGET, ids: list };
+		return { t: 'stats', entries: list.length, total: used, budget: BUDGET, over: used > BUDGET, ids: list };
 	}
 	function reply(data, value) {
 		value.request = data.request;
