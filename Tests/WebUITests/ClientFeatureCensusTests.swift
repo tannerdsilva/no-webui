@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import WebUI
+@testable import WebUI
 import WebUIBuild
 import WebUIWire
 
@@ -18,9 +18,10 @@ import WebUIWire
 //      module reads resolves to a scope row (unknown lookups harvest `.core`
 //      and pull no bytes);
 //   3. every conformer's `clientFeature` equals `ClientFeatureTable.byAttribute`;
-//   4. `client-features.txt` equals `ScopeFile.render` of its parsed entries;
-//   5. every one-feature shard and the union carry exactly the selected
-//      fragments and installer lines;
+//   4. `client-features.txt` equals `ScopeFile.render` of its parsed entries
+//      modulo the comment lines that annotate the retired rows;
+//   5. every one-feature shard and the union carry exactly the present
+//      fragments and installer lines (retired modules ship zero bytes);
 //   6. rendering `UploadDestination` records `.upload` (plus `.core`) and
 //      links its shard before the engine; a `.core`-only page links no shard;
 //   7. a `Raw` body naming `data-anchor` resolves `.anchor` even when the
@@ -28,13 +29,41 @@ import WebUIWire
 //
 // measurements at this base (recorded in the slice reply): 12 scope rows, 131
 // unique tokens, 47 `AttributeRepresentable` conformers (46 C2 §2.4 rows plus
-// `DropPassthroughAttribute`, C1 §8 item 4), 11 feature modules, 9 core
-// partials, 18 scope tokens whose only carrier was the legacy flat engine
-// (`designer/assets/webui-engine*.js`, deleted by WA-05 / W3-C2-SERVE and
-// asserted retired from every active source).
+// `DropPassthroughAttribute`, C1 §8 item 4), 11 feature modules (3 active
+// capability modules `islands`/`extensions`/`upload` plus 8 retired feature
+// rows), 9 core partials, 18 scope tokens whose only carrier was the legacy
+// flat engine (`designer/assets/webui-engine*.js`, deleted by WA-05 /
+// W3-C2-SERVE and asserted retired from every active source).
 
 @Suite("ClientFeatureCensus")
 struct ClientFeatureCensusTests {
+
+	/// the eight features whose client fragment retires (WA-12..WA-18): their
+	/// bit and their tokens stay, their shard becomes zero bytes.
+	static let retiredFeatures: [String] = [
+		"anchor", "dnd", "split", "filter", "selection", "table", "forms", "a11yExt",
+	]
+
+	/// the three capability modules that stay active (plus `core`, the kernel).
+	static let activeCapabilities: [String] = ["islands", "extensions", "upload"]
+
+	/// the fragment-table key for a feature: `a11yExt` maps to `a11y-ext`.
+	static func fragmentKey(_ feature: String) -> String {
+		feature == "a11yExt" ? "a11y-ext" : feature
+	}
+
+	/// the selected modules that actually ship bytes: a retired module's
+	/// fragment is empty (or absent) and contributes nothing to the shard.
+	static func presentFragmentKeys(
+		for features: ClientFeatures,
+		fragments: [String: String]
+	) -> [String] {
+		ClientFeatures.orderedNames.filter { name in
+			guard name != "core", let feature = ClientFeatures.named(name),
+				features.contains(feature) else { return false }
+			return !(fragments[fragmentKey(name)] ?? "").isEmpty
+		}.map(fragmentKey)
+	}
 
 	// MARK: - repo access
 
@@ -481,7 +510,7 @@ struct ClientFeatureCensusTests {
 
 	// MARK: - 4. the scope file is the canonical render
 
-	@Test("client-features.txt equals ScopeFile.render of its parsed entries")
+	@Test("client-features.txt equals ScopeFile.render of its parsed entries modulo retired-row annotations")
 	func scopeFileIsCanonicalRender() throws {
 		let url = Self.clientFeaturesURL
 		let fileText = try String(contentsOf: url, encoding: .utf8)
@@ -489,19 +518,31 @@ struct ClientFeatureCensusTests {
 		#expect(entries == (try Self.entries()))
 		#expect(entries == (try ScopeFile.load(from: url.path, label: "client-features")))
 
+		// the parser ignores comments: the annotations add no scope and no token.
 		let header = Self.scopeFileHeader(of: fileText)
 		let rendered = ScopeFile.render(entries, header: header)
-		if ProcessInfo.processInfo.environment["WEBUI_FEATURES_EMIT"] == "1" {
-			try rendered.write(to: url, atomically: true, encoding: .utf8)
-			print("client-features: wrote \(url.path) (\(entries.count) scopes)")
+		#expect(try ScopeFile.parse(rendered, label: "client-features") == entries)
+
+		// the committed file is the canonical render plus whole-line comments
+		// annotating the retired rows: every non-comment line matches exactly.
+		let codeLines: (String) -> [String] = { text in
+			text.components(separatedBy: "\n").filter { line in
+				let trimmed = line.trimmingCharacters(in: .whitespaces)
+				return !trimmed.isEmpty && !trimmed.hasPrefix("#")
+			}
 		}
-		let committed = try String(contentsOf: url, encoding: .utf8)
-		#expect(committed == rendered, """
-			designer/assets/client-features.txt is not ScopeFile.render output — \
-			rerun with WEBUI_FEATURES_EMIT=1
+		#expect(codeLines(fileText) == codeLines(rendered), """
+			designer/assets/client-features.txt drifted from ScopeFile.render output — \
+			the rows (and their wrapping) must be the render; only `#` comment lines may differ
 			""")
-		#expect(try ScopeFile.parse(rendered, label: "client-features") == entries,
-			"the canonical render does not parse back to the same entries")
+
+		// every retired row is annotated, and no active row is.
+		for name in Self.retiredFeatures {
+			#expect(fileText.contains("# retired: \(name)"), "missing retired annotation for \(name)")
+		}
+		for name in ["core"] + Self.activeCapabilities {
+			#expect(!fileText.contains("# retired: \(name)"), "\(name) is active and must not be marked retired")
+		}
 	}
 
 	/// the scope file's leading comment block plus the blank separator line that
@@ -520,11 +561,14 @@ struct ClientFeatureCensusTests {
 
 	// MARK: - 5. shard composition
 
-	@Test("every one-feature shard and the union carry exactly the selected fragments and installer lines")
+	@Test("every one-feature shard and the union carry exactly the present fragments and installer lines")
 	func shardCompositionForEverySingleFeatureAndUnion() throws {
 		let fragments = WebUIClientModules.fragments
-		#expect(fragments.count == 11)
-		let fragmentKey: (String) -> String = { $0 == "a11yExt" ? "a11y-ext" : $0 }
+		#expect(fragments.count == 11, "one fragment row per non-core feature bit")
+		#expect(
+			Set(fragments.keys) == Set(ClientFeatures.orderedNames.filter { $0 != "core" }.map(Self.fragmentKey)),
+			"every non-core bit keeps a fragment row (the empty literal when retired)"
+		)
 
 		func installer(keys: [String]) -> String {
 			let lines = keys.map {
@@ -541,38 +585,56 @@ struct ClientFeatureCensusTests {
 		for name in ClientFeatures.orderedNames {
 			let feature = try #require(ClientFeatures.named(name))
 			let shard = ClientAssets.shard(for: feature)
-			let keys = name == "core" ? [] : [fragmentKey(name)]
+			let keys = name == "core" ? [] : Self.presentFragmentKeys(for: feature, fragments: fragments)
 			let expectedJS: String
 			if keys.isEmpty {
 				expectedJS = ""
 			} else {
-				expectedJS = (try keys.map { try #require(fragments[$0]) } + [installer(keys: keys)])
+				expectedJS = (keys.map { fragments[$0] ?? "" } + [installer(keys: keys)])
 					.joined(separator: "\n")
 			}
 			#expect(shard.features == feature.union(.core))
-			#expect(shard.js == expectedJS, "the shard for .\(name) is not exactly its fragment plus installer")
+			#expect(shard.js == expectedJS, "the shard for .\(name) is not exactly its present fragments plus installer")
 			let listed = shard.js.matches(of: installerPattern).map { String($0.output.1) }
 			#expect(listed == keys, "the installer for .\(name) lists \(listed), expected \(keys)")
+			// the byte math: present fragments + one newline join each + installer.
+			let fragmentBytes = keys.reduce(0) { $0 + (fragments[$1] ?? "").utf8.count }
+			let expectedBytes = keys.isEmpty ? 0 : fragmentBytes + keys.count + installer(keys: keys).utf8.count
+			#expect(shard.js.utf8.count == expectedBytes,
+				"the shard for .\(name) is not fragment bytes + newline joins + installer")
 			for other in nonCore where other != name {
-				let otherKey = fragmentKey(other)
-				let otherFragment = try #require(fragments[otherKey])
-				#expect(!shard.js.contains(otherFragment), "the shard for .\(name) carries the \(other) fragment")
+				let otherKey = Self.fragmentKey(other)
+				if let otherFragment = fragments[otherKey], !otherFragment.isEmpty {
+					#expect(!shard.js.contains(otherFragment), "the shard for .\(name) carries the \(other) fragment")
+				}
 				#expect(!shard.js.contains("window.WebUIEngineExtModules[\"\(otherKey)\"]"),
 					"the shard for .\(name) references the \(other) module")
 			}
 			#expect(shard.tag == String(SHA256.hex(Array(shard.js.utf8)).prefix(8)))
 		}
 
-		// the union carries every module fragment in bit order and lists them all.
+		// the union carries every present module fragment in bit order and lists them all.
 		let union = ClientFeatures.all
 		let unionShard = ClientAssets.shard(for: union)
-		let unionKeys = nonCore.map(fragmentKey)
-		let unionExpected = (try unionKeys.map { try #require(fragments[$0]) } + [installer(keys: unionKeys)])
+		let unionKeys = Self.presentFragmentKeys(for: union, fragments: fragments)
+		let unionExpected = (unionKeys.map { fragments[$0] ?? "" } + [installer(keys: unionKeys)])
 			.joined(separator: "\n")
 		#expect(unionShard.features == union)
 		#expect(unionShard.tag == String(SHA256.hex(Array(unionShard.js.utf8)).prefix(8)))
-		#expect(unionShard.js == unionExpected, "the union shard is not every fragment plus the union installer")
+		#expect(unionShard.js == unionExpected, "the union shard is not every present fragment plus the union installer")
 		#expect(unionShard.js.matches(of: installerPattern).map { String($0.output.1) } == unionKeys)
+		// the union lists present modules in bit order.
+		#expect(
+			unionKeys == nonCore.filter { unionKeys.contains(Self.fragmentKey($0)) }.map(Self.fragmentKey),
+			"the union installer is not in bit order"
+		)
+		// every active capability module is in the union's installer and bytes.
+		for active in Self.activeCapabilities {
+			#expect(unionKeys.contains(active), "the union dropped active module \(active)")
+			let fragment = try #require(fragments[active])
+			#expect(!fragment.isEmpty, "active capability module \(active) ships no bytes")
+			#expect(unionShard.js.contains(fragment))
+		}
 	}
 
 	// MARK: - 6. UploadDestination records .upload
@@ -629,24 +691,39 @@ struct ClientFeatureCensusTests {
 		let unionFeatures: ClientFeatures = [.core, .upload, .anchor]
 		#expect(ClientAssets.resolved(manifest: nil, declared: .upload, bodyMarkup: bodyMarkup) == unionFeatures)
 
-		let unionShard = ClientAssets.shard(for: unionFeatures)
-		let declaredTag = ClientAssets.shard(for: .upload).tag
-		let anchorTag = ClientAssets.shard(for: .anchor).tag
-		#expect(unionShard.tag != declaredTag)
-		#expect(unionShard.tag != anchorTag)
-		#expect(unionShard.features == unionFeatures)
+		// the retired anchor bit is still a bit in the wire: the attribute row
+		// survives, so the body resolves .anchor whether or not its module ships.
+		#expect(ClientFeatureTable.byAttribute["data-anchor"] == .anchor)
 
-		// the union shard carries both fragments and lists both modules; upload
-		// (bit 3) precedes anchor (bit 4).
-		let upload = try #require(WebUIClientModules.fragments["upload"])
-		let anchor = try #require(WebUIClientModules.fragments["anchor"])
-		#expect(unionShard.js.contains(upload))
-		#expect(unionShard.js.contains(anchor))
-		#expect(unionShard.js.contains("window.WebUIEngineExtModules[\"upload\"](host)"))
-		#expect(unionShard.js.contains("window.WebUIEngineExtModules[\"anchor\"](host)"))
-		let uploadRange = try #require(unionShard.js.range(of: upload))
-		let anchorRange = try #require(unionShard.js.range(of: anchor))
-		#expect(uploadRange.lowerBound < anchorRange.lowerBound)
+		let fragments = WebUIClientModules.fragments
+		let keys = Self.presentFragmentKeys(for: unionFeatures, fragments: fragments)
+		let unionShard = ClientAssets.shard(for: unionFeatures)
+		let declaredShard = ClientAssets.shard(for: .upload)
+		let anchorShard = ClientAssets.shard(for: .anchor)
+		#expect(unionShard.features == unionFeatures)
+		#expect(unionShard.tag == String(SHA256.hex(Array(unionShard.js.utf8)).prefix(8)))
+
+		if keys.contains("anchor") {
+			// anchor still ships: the union carries both fragments and lists both
+			// modules; upload (bit 3) precedes anchor (bit 4).
+			let upload = try #require(fragments["upload"])
+			let anchor = try #require(fragments["anchor"])
+			#expect(unionShard.tag != declaredShard.tag)
+			#expect(unionShard.tag != anchorShard.tag)
+			#expect(unionShard.js.contains(upload))
+			#expect(unionShard.js.contains(anchor))
+			#expect(unionShard.js.contains("window.WebUIEngineExtModules[\"upload\"](host)"))
+			#expect(unionShard.js.contains("window.WebUIEngineExtModules[\"anchor\"](host)"))
+			let uploadRange = try #require(unionShard.js.range(of: upload))
+			let anchorRange = try #require(unionShard.js.range(of: anchor))
+			#expect(uploadRange.lowerBound < anchorRange.lowerBound)
+		} else {
+			// anchor is retired (zero bytes): the union resolves the anchor bit
+			// but ships exactly the upload shard's bytes.
+			#expect(anchorShard.js.isEmpty)
+			#expect(unionShard.tag == declaredShard.tag)
+			#expect(unionShard.js == declaredShard.js)
+		}
 
 		// a document declaring .upload whose Raw body names data-anchor links the union shard.
 		let html = HTMLDocument(
@@ -657,8 +734,129 @@ struct ClientFeatureCensusTests {
 		let unionLine = "<script src=\"/__assets/client.\(unionShard.tag).js\" data-webui-client></script>"
 		#expect(unionLine == ClientAssets.scriptTag(for: unionFeatures))
 		let shardRange = try #require(html.range(of: unionLine), "the declared .upload + body .anchor union shard tag is missing")
-		#expect(!html.contains("/__assets/client.\(declaredTag).js"), "the page linked the upload-only shard")
+		if keys.contains("anchor") {
+			#expect(!html.contains("/__assets/client.\(declaredShard.tag).js"), "the page linked the upload-only shard")
+		}
 		let engineRange = try #require(html.range(of: "<script src=\"/ui/webui-engine.js\"></script>"))
 		#expect(shardRange.lowerBound < engineRange.lowerBound)
+	}
+
+	@Test("a Raw body with data-ext-id unions extensions and upload, ordering fragments by bit")
+	func rawBodyExtensionsUnionsWithUploadInBitOrder() throws {
+		let bodyMarkup = "<div data-ext-id=\"demo\">x</div>"
+		let unionFeatures: ClientFeatures = [.core, .extensions, .upload]
+		#expect(ClientAssets.resolved(manifest: nil, declared: .upload, bodyMarkup: bodyMarkup) == unionFeatures)
+
+		let fragments = WebUIClientModules.fragments
+		let extensions = try #require(fragments["extensions"])
+		let upload = try #require(fragments["upload"])
+		#expect(!extensions.isEmpty && !upload.isEmpty)
+
+		let shard = ClientAssets.shard(for: unionFeatures)
+		let keys = Self.presentFragmentKeys(for: unionFeatures, fragments: fragments)
+		#expect(keys == ["extensions", "upload"])
+		let installerPattern = /window\.WebUIEngineExtModules\["([a-z0-9-]+)"\]\(host\)/
+		#expect(shard.js.matches(of: installerPattern).map { String($0.output.1) } == ["extensions", "upload"])
+		let extensionsRange = try #require(shard.js.range(of: extensions))
+		let uploadRange = try #require(shard.js.range(of: upload))
+		#expect(extensionsRange.lowerBound < uploadRange.lowerBound)
+	}
+
+	// MARK: - 8. retired features keep their bits and rows
+
+	@Test("retired features keep their bits and attribute rows; the three capability modules stay active")
+	func retiredFeaturesKeepBitsAndRows() throws {
+		let entries = try Self.entries()
+		#expect(entries.map(\.name) == ["core"] + Self.activeCapabilities + Self.retiredFeatures)
+		for (index, entry) in entries.enumerated() {
+			#expect(ClientFeatures.named(entry.name)?.rawValue == UInt16(1) << UInt16(index),
+				"the bit for .\(entry.name) is not 1 << \(index)")
+			#expect(!entry.tokens.isEmpty, "scope '\(entry.name)' declares no tokens")
+		}
+
+		// a retired token still resolves to its bit, so a page's attribute set
+		// selects the (zero-byte) feature instead of falling through to core.
+		let retiredTokens: [String: ClientFeatures] = [
+			"data-anchor": .anchor,
+			"data-reorder": .dnd,
+			"data-split-pane": .split,
+			"data-filter-list": .filter,
+			"data-selection-quote": .selection,
+			"data-table-enhance": .table,
+			"data-autogrow": .forms,
+			"data-roving": .a11yExt,
+		]
+		for (token, feature) in retiredTokens {
+			#expect(ClientFeatureTable.byAttribute[token] == feature,
+				"retired token \(token) no longer selects .\(Self.featureName(of: feature) ?? "?")")
+			#expect(ClientAssets.features(declaring: "<div \(token)=\"1\">").contains(feature))
+		}
+		let retiredOnly = ClientAssets.resolved(manifest: nil, declared: [.anchor], bodyMarkup: "")
+		#expect(retiredOnly == [.core, .anchor])
+
+		// every non-core feature keeps a fragment row; each active capability
+		// module ships non-empty bytes and a retired row is the empty literal or
+		// its still-present shard.
+		let fragments = WebUIClientModules.fragments
+		#expect(fragments.count == 11)
+		#expect(Set(fragments.keys) == Set(entries.map(\.name).filter { $0 != "core" }.map(Self.fragmentKey)))
+		for name in Self.activeCapabilities {
+			#expect(!(fragments[name] ?? "").isEmpty, "active capability module \(name) ships no bytes")
+		}
+		for name in Self.retiredFeatures {
+			let key = Self.fragmentKey(name)
+			let fragment = try #require(fragments[key], "retired feature \(name) has no fragment row")
+			#expect(fragment.isEmpty || fragment.hasPrefix("window.WebUIEngineExtModules="),
+				"retired feature \(name) row is neither empty nor its module fragment")
+		}
+	}
+
+	@Test("fixture: a fragment map without a retired key emits empty fragments and assembles zero bytes")
+	func fixtureMissingRetiredFragmentEmitsEmptyAndAssemblesZeroBytes() throws {
+		// the eight retired modules have no fragment file (WA-12..WA-18 delete
+		// them): the codegen emits the empty literal for each, and the assembly
+		// consumes only the present fragments with the installer math intact.
+		let fragments = [
+			"islands": "window.islands=1;",
+			"extensions": "window.ext=1;",
+			"upload": "window.up=1;",
+		]
+		let entries = try Self.entries()
+		let source = ClientFeaturesCodegen.clientAssetsSource(fragments: fragments, entries: entries)
+		for name in Self.retiredFeatures {
+			#expect(source.contains("\t\t\"\(Self.fragmentKey(name))\": \"\","),
+				"missing empty fragment row for retired \(name)")
+		}
+		for active in Self.activeCapabilities {
+			#expect(source.contains("\t\t\"\(active)\": \"\(fragments[active]!)\","),
+				"active fragment \(active) was not emitted")
+		}
+		#expect(!source.contains("\t\t\"core\":"), "core must not be a fragment row")
+
+		// assembling a set that selects retired modules over the same map: only
+		// present fragments contribute bytes and installer lines.
+		let features: ClientFeatures = [.core, .upload, .anchor, .table]
+		let js = ClientAssets.shardJS(features: features, fragments: fragments)
+		let keys = Self.presentFragmentKeys(for: features, fragments: fragments)
+		#expect(keys == ["upload"])
+		let installer = "window.WebUIEngineExt={install:function(){var host=window.WebUIEngineHost;var stops=[];\n"
+			+ "if(window.WebUIEngineExtModules[\"upload\"]){stops.push(window.WebUIEngineExtModules[\"upload\"](host));}"
+			+ "\nreturn function(){for(var i=0;i<stops.length;i++){if(typeof stops[i]===\"function\"){stops[i]();}}};}};"
+		#expect(js == fragments["upload"]! + "\n" + installer)
+		#expect(js.utf8.count == fragments["upload"]!.utf8.count + installer.utf8.count + 1)
+
+		// empty-string rows (the generated form of a retired feature) behave
+		// exactly like absent keys: zero bytes, no installer line.
+		let withEmptyRows = [
+			"islands": "", "extensions": "", "upload": fragments["upload"]!,
+			"anchor": "", "dnd": "", "split": "", "filter": "", "selection": "",
+			"table": "", "forms": "", "a11y-ext": "",
+		]
+		#expect(ClientAssets.shardJS(features: features, fragments: withEmptyRows) == js)
+
+		// a retired-only selection ships zero bytes.
+		#expect(ClientAssets.shardJS(features: [.core, .anchor, .table], fragments: fragments).isEmpty)
+		#expect(ClientAssets.shardJS(features: [.core, .anchor, .table], fragments: withEmptyRows).isEmpty)
+		#expect(ClientAssets.shardJS(features: .core, fragments: fragments).isEmpty)
 	}
 }

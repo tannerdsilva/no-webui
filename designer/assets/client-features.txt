@@ -13,6 +13,12 @@
 #
 # format: `feature: token token …` (`#` starts a comment); a wrapped line is
 # indented and continues the feature above it.
+#
+# retired features (WA-12..WA-18): the three capability modules (islands,
+# extensions, upload) remain active. the eight rows annotated `# retired:` keep
+# their bit and their tokens so a page's attribute set still selects the bit,
+# but their client fragment is retired — zero bytes once the shard file is
+# deleted. comments are ignored by the parser; the bit order is unchanged.
 
 core: data-action data-active data-bind-attr data-bind-class data-bind-style data-bind-text
   data-component-id data-dismiss data-draft-id data-draft-value data-dragging data-drop-active
@@ -32,16 +38,24 @@ extensions: data-ext-capabilities data-ext-id data-webui-extension data-webui-ex
   data-webui-extension-status
 upload: data-no-upload-pick data-open-into data-save-from data-save-name data-upload-chunk
   data-upload-into data-upload-name-template data-upload-to data-webui-open data-webui-save
+# retired: anchor (bit 4 kept; fragment retired — zero bytes)
 anchor: data-anchor data-anchor-to data-overlay-context data-overlay-hover
   data-overlay-open-class data-overlay-trigger data-submenu-for
+# retired: dnd (bit 5 kept; fragment retired — zero bytes)
 dnd: data-copy data-copy-rich data-drag-source data-drop-input data-drop-target data-reorder
+# retired: split (bit 6 kept; fragment retired — zero bytes)
 split: data-split-collapse data-split-default data-split-grip data-split-max data-split-min
   data-split-orientation data-split-pane data-split-storage
+# retired: filter (bit 7 kept; fragment retired — zero bytes)
 filter: data-filter-clear data-filter-insert data-filter-list data-filter-template
+# retired: selection (bit 8 kept; fragment retired — zero bytes)
 selection: data-clamp data-selection-quote
+# retired: table (bit 9 kept; fragment retired — zero bytes)
 table: data-table-enhance data-table-filter
+# retired: forms (bit 10 kept; fragment retired — zero bytes)
 forms: data-autogrow data-clear-on-submit data-drawer-toggle data-inline-edit
   data-submit-on-enter
+# retired: a11yExt (bit 11 kept; fragment retired — zero bytes)
 a11yExt: data-focus-into data-focus-on-appear data-reltime data-roving data-scrollspy
   data-skip-to data-started data-virtual-count data-virtual-format data-virtual-item-height
   data-virtual-label data-virtual-list data-virtual-overscan data-virtual-page-height

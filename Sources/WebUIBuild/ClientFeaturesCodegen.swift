@@ -24,6 +24,13 @@ public enum ClientFeaturesCodegen {
 		}
 	}
 
+	/// the fragment key a feature's module ships under: `a11yExt` maps to the
+	/// hyphenated module name `a11y-ext`, every other feature is its own key.
+	/// the key is the module's `WebUIEngineExtModules["…"]` registration name.
+	static func fragmentKey(for feature: String) -> String {
+		feature == "a11yExt" ? "a11y-ext" : feature
+	}
+
 	/// maps an attribute token to its swift member name: strip the `data-`
 	/// prefix, then apply `PageScopeCodegen.identifier(for:)`.
 	public static func identifier(forToken token: String) -> String {
@@ -193,19 +200,26 @@ public enum ClientFeaturesCodegen {
 
 	/// emit `ClientAssets+Generated.swift`: the assembled client fragments keyed
 	/// by feature name, in feature file order.
+	///
+	/// every non-core scope entry keeps a row even when its fragment file is
+	/// gone: a retired feature emits the empty literal, zero bytes, so the bit
+	/// and the attribute table stay complete (a page's attribute set still
+	/// selects the bit) and `ClientAssets.assemble` consumes only present
+	/// fragments. `core` is the kernel, never a fragment row.
 	public static func clientAssetsSource(fragments: [String: String], entries: [ScopeEntry]) -> String {
 		var lines: [String] = []
 		func emit(_ line: String = "") { lines.append(line) }
 
 		emit("// generated from designer/assets/client-features.txt — do not edit.")
 		emit("public enum WebUIClientModules {")
-		emit("\t/// the assembled client fragments, keyed by feature name.")
+		emit("\t/// the assembled client fragments, keyed by feature name. a retired")
+		emit("\t/// feature keeps its row as the empty literal: it ships zero bytes.")
 		emit("\tpublic static let fragments: [String: String] = [")
 		var emitted = Set<String>()
-		for entry in entries where !emitted.contains(entry.name) {
-			guard let fragment = fragments[entry.name] else { continue }
-			emitted.insert(entry.name)
-			emit("\t\t\"\(escaped(entry.name))\": \(literal(fragment)),")
+		for entry in entries where entry.name != "core" {
+			let key = fragmentKey(for: entry.name)
+			guard emitted.insert(key).inserted else { continue }
+			emit("\t\t\"\(escaped(key))\": \(literal(fragments[key] ?? "")),")
 		}
 		for name in fragments.keys.sorted() where !emitted.contains(name) {
 			guard let fragment = fragments[name] else { continue }

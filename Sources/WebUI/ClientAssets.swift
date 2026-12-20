@@ -85,29 +85,45 @@ public enum ClientAssets {
 
 	// MARK: - assembly
 
+	/// the fragment key a feature's module ships under: `a11yExt` maps to the
+	/// hyphenated module name `a11y-ext`, every other feature is its own key.
+	private static func fragmentKey(forFeature name: String) -> String {
+		name == "a11yExt" ? "a11y-ext" : name
+	}
+
 	/// assemble the shard for one feature set: selected fragments in bit order,
-	/// skipping `core`, then the installer that calls each module with the host.
+	/// skipping `core`, then the installer that calls each present module with
+	/// the host.
 	private static func assemble(_ key: ClientFeatures) -> ClientShard {
+		let js = shardJS(features: key, fragments: WebUIClientModules.fragments)
+		let tag = String(SHA256.hex(Array(js.utf8)).prefix(8))
+		return ClientShard(features: key, js: js, tag: tag)
+	}
+
+	/// the shard js for one feature set over a fragment table: selected
+	/// fragments in bit order, skipping `core`, then the installer that calls
+	/// each module with the host.
+	///
+	/// only present fragments are consumed: a retired module's row is absent or
+	/// the empty literal (zero bytes), so it contributes no fragment bytes and
+	/// no installer line. the shard is exactly the present fragments joined by
+	/// newlines plus the installer, and the empty string when no selected
+	/// module ships bytes.
+	static func shardJS(features key: ClientFeatures, fragments table: [String: String]) -> String {
 		var fragments: [String] = []
 		var installLines: [String] = []
 		for name in ClientFeatures.orderedNames where name != "core" {
 			guard let feature = ClientFeatures.named(name), key.contains(feature) else { continue }
-			let fragmentKey = name == "a11yExt" ? "a11y-ext" : name
-			guard let fragment = WebUIClientModules.fragments[fragmentKey], !fragment.isEmpty else { continue }
+			let fragmentKey = fragmentKey(forFeature: name)
+			guard let fragment = table[fragmentKey], !fragment.isEmpty else { continue }
 			fragments.append(fragment)
 			installLines.append("if(window.WebUIEngineExtModules[\"\(fragmentKey)\"]){stops.push(window.WebUIEngineExtModules[\"\(fragmentKey)\"](host));}")
 		}
-		let js: String
-		if fragments.isEmpty {
-			js = ""
-		} else {
-			let installer = "window.WebUIEngineExt={install:function(){var host=window.WebUIEngineHost;var stops=[];\n"
-				+ installLines.joined(separator: "\n")
-				+ "\nreturn function(){for(var i=0;i<stops.length;i++){if(typeof stops[i]===\"function\"){stops[i]();}}};}};"
-			js = (fragments + [installer]).joined(separator: "\n")
-		}
-		let tag = String(SHA256.hex(Array(js.utf8)).prefix(8))
-		return ClientShard(features: key, js: js, tag: tag)
+		guard !fragments.isEmpty else { return "" }
+		let installer = "window.WebUIEngineExt={install:function(){var host=window.WebUIEngineHost;var stops=[];\n"
+			+ installLines.joined(separator: "\n")
+			+ "\nreturn function(){for(var i=0;i<stops.length;i++){if(typeof stops[i]===\"function\"){stops[i]();}}};}};"
+		return (fragments + [installer]).joined(separator: "\n")
 	}
 
 	/// every `data-…` attribute token in `markup`, in first-seen order. a token

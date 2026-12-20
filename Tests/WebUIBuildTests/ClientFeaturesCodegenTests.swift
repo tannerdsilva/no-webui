@@ -88,6 +88,31 @@ struct ClientFeaturesCodegenTests {
 		}
 	}
 
+	@Test("ScopeFile ignores whole-line comments between rows and inside continuations")
+	func scopeFileIgnoresComments() throws {
+		let text = """
+		# header
+		core: data-a data-b
+		# retired: anchor (bit kept; fragment retired)
+		anchor: data-anchor
+		  # a comment between continuation lines
+		  data-anchor-to
+		"""
+		let entries = try ScopeFile.parse(text, label: "client-features")
+		#expect(entries.map(\.name) == ["core", "anchor"])
+		#expect(entries[0].tokens == ["data-a", "data-b"])
+		#expect(entries[1].tokens == ["data-anchor", "data-anchor-to"])
+
+		// the committed file's retired-row annotations parse to the same twelve
+		// entries the file declared before they were added.
+		let committed = try Self.parsedEntries()
+		#expect(committed.count == 12)
+		#expect(committed.map(\.name) == [
+			"core", "islands", "extensions", "upload", "anchor", "dnd",
+			"split", "filter", "selection", "table", "forms", "a11yExt",
+		])
+	}
+
 	@Test("ScopeFile empty scope failure names label, name and token noun")
 	func scopeFileEmptyScopeFailure() {
 		do {
@@ -281,29 +306,103 @@ struct ClientFeaturesCodegenTests {
 		#expect(!source.contains("\t\t,\n"))
 	}
 
-	@Test("clientAssetsSource emits fragments in feature order deterministically")
-	func clientAssetsSourceShape() throws {
-		let entries = try Self.parsedEntries()
-		let fragments = ["split": "window.split=1;\n", "anchor": "window.anchor=\"ok\";"]
-		let source = ClientFeaturesCodegen.clientAssetsSource(fragments: fragments, entries: entries)
-		#expect(source == ClientFeaturesCodegen.clientAssetsSource(fragments: fragments, entries: entries))
-		#expect(source.contains("public enum WebUIClientModules {"))
-		#expect(source.contains("public static let fragments: [String: String] = ["))
-		#expect(source.contains("\"anchor\": \"window.anchor=\\\"ok\\\";\","))
-		#expect(source.contains("\"split\": \"window.split=1;\\n\","))
-		let anchorRow = try #require(source.range(of: "\"anchor\":"))
-		let splitRow = try #require(source.range(of: "\"split\":"))
-		#expect(anchorRow.lowerBound < splitRow.lowerBound)
 
-		let extra = ClientFeaturesCodegen.clientAssetsSource(
-			fragments: ["zeta": "z", "alpha": "a", "split": "s"],
-			entries: entries
-		)
-		let alphaRow = try #require(extra.range(of: "\"alpha\":"))
-		let zetaRow = try #require(extra.range(of: "\"zeta\":"))
-		#expect(alphaRow.lowerBound < zetaRow.lowerBound)
-	}
-
+		@Test("clientAssetsSource emits a row per non-core feature in feature order, empty for an absent fragment")
+		func clientAssetsSourceShape() throws {
+			let entries = try Self.parsedEntries()
+			let fragments = ["split": "window.split=1;\n", "anchor": "window.anchor=\"ok\";"]
+			let source = ClientFeaturesCodegen.clientAssetsSource(fragments: fragments, entries: entries)
+			#expect(source == ClientFeaturesCodegen.clientAssetsSource(fragments: fragments, entries: entries))
+			#expect(source.contains("public enum WebUIClientModules {"))
+			#expect(source.contains("public static let fragments: [String: String] = ["))
+			#expect(source.contains("\"anchor\": \"window.anchor=\\\"ok\\\";\","))
+			#expect(source.contains("\"split\": \"window.split=1;\\n\","))
+			let anchorRow = try #require(source.range(of: "\"anchor\":"))
+			let splitRow = try #require(source.range(of: "\"split\":"))
+			#expect(anchorRow.lowerBound < splitRow.lowerBound)
+	
+			// every non-core entry has a row in feature order; a feature with no
+			// fragment file keeps its row as the empty literal (retired = zero bytes).
+			for entry in entries where entry.name != "core" {
+				let key = ClientFeaturesCodegen.fragmentKey(for: entry.name)
+				#expect(source.contains("\t\t\"\(key)\": "), "missing fragment row for \(entry.name)")
+			}
+			for name in ["islands", "extensions", "upload", "dnd", "filter", "selection", "table", "forms"] {
+				#expect(source.contains("\t\t\"\(name)\": \"\","), "\(name) should be the empty literal")
+			}
+			#expect(source.contains("\t\t\"a11y-ext\": \"\","), "a11yExt maps to the hyphenated fragment key")
+			#expect(!source.contains("\t\t\"a11yExt\":"))
+			#expect(!source.contains("\t\t\"core\":"), "core is the kernel, never a fragment row")
+			let rows = source.split(separator: "\n").filter { $0.hasPrefix("\t\t\"") }
+			#expect(rows.count == 11, "one row per non-core feature bit")
+	
+			let extra = ClientFeaturesCodegen.clientAssetsSource(
+				fragments: ["zeta": "z", "alpha": "a", "split": "s"],
+				entries: entries
+			)
+			let alphaRow = try #require(extra.range(of: "\"alpha\":"))
+			let zetaRow = try #require(extra.range(of: "\"zeta\":"))
+			#expect(alphaRow.lowerBound < zetaRow.lowerBound)
+		}
+	
+		@Test("fixture: a retired feature with no fragment file emits zero bytes and keeps its bit and attribute rows")
+		func missingRetiredFragmentEmitsEmptyAndKeepsBit() throws {
+			let entries = try Self.parsedEntries()
+	
+			// only the three active capability modules ship fragments: the eight
+			// retired modules have no file (WA-12..WA-18 delete their shards).
+			let fragments = [
+				"islands": "window.islands=1;",
+				"extensions": "window.extensions=1;",
+				"upload": "window.upload=1;",
+			]
+			let source = ClientFeaturesCodegen.clientAssetsSource(fragments: fragments, entries: entries)
+	
+			// every retired feature still has a row, and the row is the empty literal:
+			// zero bytes, so `ClientAssets.assemble` adds no fragment and no installer line.
+			for name in ["anchor", "dnd", "split", "filter", "selection", "table", "forms"] {
+				#expect(source.contains("\t\t\"\(name)\": \"\","),
+					"retired \(name) must emit the empty fragment")
+			}
+			#expect(source.contains("\t\t\"a11y-ext\": \"\","), "retired a11yExt must emit the empty fragment")
+			for active in ["islands", "extensions", "upload"] {
+				#expect(source.contains("\t\t\"\(active)\": \"\(fragments[active]!)\","),
+					"active \(active) fragment was dropped")
+			}
+			#expect(!source.contains("\t\t\"core\":"))
+	
+			// an explicit empty fragment from the caller is the same empty literal.
+			let explicitEmpty = ClientFeaturesCodegen.clientAssetsSource(
+				fragments: fragments.merging(["anchor": ""]) { _, new in new },
+				entries: entries
+			)
+			#expect(explicitEmpty == source)
+	
+			// the bits and the attribute rows are unaffected by the missing fragment:
+			// the retired bit survives at its frozen position and every retired token
+			// still resolves to it, so a page's attribute set selects the (empty) shard.
+			let bits = ClientFeaturesCodegen.bitsSource(for: entries)
+			let attributes = ClientFeaturesCodegen.attributeSource(for: entries)
+			let retired: [(name: String, token: String)] = [
+				("anchor", "data-anchor"), ("dnd", "data-reorder"), ("split", "data-split-pane"),
+				("filter", "data-filter-list"), ("selection", "data-selection-quote"),
+				("table", "data-table-enhance"), ("forms", "data-autogrow"), ("a11yExt", "data-roving"),
+			]
+			for item in retired {
+				let index = try #require(entries.firstIndex { $0.name == item.name })
+				#expect(bits.contains("\t@inlinable public static var \(item.name): ClientFeatures { ClientFeatures(rawValue: 1 << \(index)) }"),
+					"the bit for retired \(item.name) moved or vanished")
+				#expect(bits.contains("\t\t\"\(item.token)\": .\(item.name),"),
+					"retired token \(item.token) lost its attribute row")
+				#expect(attributes.contains("feature: .\(item.name)"),
+					"retired \(item.name) lost its typed attribute")
+			}
+			#expect(bits.contains("all: ClientFeatures {\n\t\t[.core, .islands, .extensions, .upload, .anchor, .dnd, .split, .filter, .selection, .table, .forms, .a11yExt]"))
+			let generatedFileRows = source.split(separator: "\n").filter { $0.hasPrefix("\t\t\"") }
+			#expect(generatedFileRows.count == 11)
+		}
+	
+	
 	// MARK: - freshness gate (G1b)
 
 	@Test("G1b: committed leaf generated files match the generator")
