@@ -20,8 +20,9 @@ import WebUIAuth
 // server's KDF budget or to probe password guesses against a spent token.
 //
 // a failure re-renders the login view with a *fresh* token (the presented one
-// is spent) and the fresh token is reserved under the same outstanding budget a
-// page load draws from, so a failure loop cannot stockpile tokens.
+// is spent). that token is minted under the same 60/min mint throttle a page
+// load draws from and reserved under its own per-render key, so a failure loop
+// cannot stockpile tokens or spend another visitor's outstanding budget.
 //
 // the ceremony owns its CSRF scope: a scope's wire identity is its raw value, so
 // `PasswordLoginCeremony.Scope.login` mints and validates the payload the string
@@ -171,8 +172,8 @@ public struct PasswordLoginCeremony: Sendable {
 
 	// MARK: - the handlers
 
-	/// GET login: throttle the mint, reserve the single-use token under the
-	/// caller's outstanding budget, then render the login view.
+	/// GET login: throttle the mint, reserve the single-use token under its own
+	/// per-render key, then render the login view.
 	private func loginPage<Login: BufferRendering>(
 		_ request: HTTPRequest,
 		login: @Sendable (String?, String) -> Login
