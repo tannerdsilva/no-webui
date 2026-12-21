@@ -256,6 +256,38 @@ struct DocumentLocalePassTests {
 		#expect(html.contains("count 0"))
 	}
 
+	@Test("a hosted custom builder that wraps doc.body still ships one page region")
+	func hostedCustomWrappingBuilderShipsOneRegion() async throws {
+		let pages = SessionPages(stores: SessionStores(), events: EventRouter(), routers: RouterTable())
+		let login = try await Fixture.logIn(store: InMemoryAuthSessionStore())
+		let request = PageRequest(
+			path: "/",
+			principal: AuthContext(session: login.session, identity: Identity(id: "alice")),
+			renderToken: RenderToken("gbt-wrap-hosted")
+		)
+		let rendered = try await pages.render(ArabPage(), for: request, document: { doc in
+			WebUIDocument(
+				title: "Custom",
+				body: { Div(id: WebUIServer.pageRegion) { Raw(UnsafeMarkup.trusted(doc.body)) } },
+				runtimeConfig: RuntimeConfig(renderToken: doc.renderToken.value)
+			).markup.html
+		})
+		let html = rendered.html.html
+		#expect(count(of: pageRegionAttribute, in: html) == 1, "expected one page region, got: \(html.prefix(400))")
+		#expect(html.contains("count 0"))
+	}
+
+	@Test("the structural collapse tolerates whitespace between the wrappers")
+	func structuralCollapseToleratesWhitespace() {
+		let token = WebUIServer.pageRegion.idToken
+		let html = "<div id=\"\(token)\">\n<div id=\"\(token)\">body</div>\n</div>"
+		let collapsed = WebUIServer.strippingDuplicatePageRegion(in: html)
+		#expect(count(of: pageRegionAttribute, in: collapsed) == 1)
+		#expect(collapsed.contains("body"))
+		// no duplicate wrapper: nothing left to strip is a no-op
+		#expect(WebUIServer.strippingDuplicatePageRegion(in: collapsed) == collapsed)
+	}
+
 	@Test("a rendered-body scene document with no locale of its own carries the page's lang/dir")
 	func renderedSceneDocumentCarriesTheLocale() async throws {
 		let plan = makePlan(ArabStringSceneApp())

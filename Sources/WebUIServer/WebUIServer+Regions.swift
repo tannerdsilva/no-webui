@@ -59,8 +59,9 @@ extension WebUIServer {
 	///
 	/// structural, not body-matched: a body string recovered by re-rendering the
 	/// node would mint fresh component ids for unnamed controls and no longer
-	/// match the bytes the document emitted.
-	static func strippingDuplicatePageRegion(in html: String) -> String {
+	/// match the bytes the document emitted. whitespace between the outer open
+	/// tag and the inner element (and before the outer close) is tolerated.
+	public static func strippingDuplicatePageRegion(in html: String) -> String {
 		let token = WebUIServer.pageRegion.idToken
 		var bytes = Array(html.utf8)
 		var guardCount = 0
@@ -68,14 +69,20 @@ extension WebUIServer {
 			guardCount += 1
 			guard let outer = pageRegionOpenTag(in: bytes, from: 0, idToken: token),
 				let inner = pageRegionOpenTag(in: bytes, from: outer.end, idToken: token),
-				inner.start == outer.end,
-				let innerEnd = divElementEnd(in: bytes, openEnd: inner.end),
-				bytes[innerEnd...].starts(with: Array("</div>".utf8))
+				whitespaceOnly(bytes[outer.end..<inner.start]),
+				let innerEnd = divElementEnd(in: bytes, openEnd: inner.end)
 			else { break }
-			let outerCloseEnd = innerEnd + 6
+			var closeStart = innerEnd
+			while closeStart < bytes.count, isSpace(bytes[closeStart]) { closeStart += 1 }
+			guard bytes[closeStart...].starts(with: Array("</div>".utf8)) else { break }
+			let outerCloseEnd = closeStart + 6
 			bytes = Array(bytes[..<outer.start]) + Array(bytes[outer.end..<innerEnd]) + Array(bytes[outerCloseEnd...])
 		}
 		return String(decoding: bytes, as: UTF8.self)
+	}
+
+	private static func whitespaceOnly(_ slice: ArraySlice<UInt8>) -> Bool {
+		slice.allSatisfy(isSpace)
 	}
 
 	/// the range of the first `<div …>` open tag carrying `id="<idToken>"` at or
@@ -157,7 +164,7 @@ extension WebUIServer {
 				index = end
 				continue
 			}
-			if !isClose, name == "script" || name == "style" {
+			if !isClose && (name == "script" || name == "style") {
 				// raw-text element: its body is not markup — skip to its close tag
 				guard let close = find(Array("</\(name)".utf8), in: bytes, from: end),
 					let closeEnd = tagEnd(in: bytes, from: close)

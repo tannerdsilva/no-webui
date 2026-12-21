@@ -475,15 +475,18 @@ and per-session state (`Sources/WebUIHost/`).
   (session already holds another state type), `.renderBusy` (a pass coalesced
   into one in flight).
 - `public typealias DocumentBuilder = @Sendable (HostedDocument) -> String`.
-  `HostedDocument` carries `body: String`, `renderToken: RenderToken`, and
+  `HostedDocument` carries `body: String`, `renderToken: RenderToken`,
   `manifest: DocumentManifest` (the style catalogs, islands and framework
-  markup the render walk harvested). `SessionPages.plainDocument(title:)` is the
-  default builder: an `HTMLDocument` wrapping `Div(id: WebUIServer.pageRegion)`,
-  `rawStyles` from `doc.manifest.compiledStyles.css` when non-empty, and
+  markup the render walk harvested) and `localized: WebUILocalization?` (the
+  catalog the page named for the state it rendered; the builder runs under
+  `RenderContext.$documentLocalized` with it). `SessionPages.plainDocument(title:)`
+  is the default builder: a `WebUIDocument(rendered:)` over `doc.renderedBody`
+  wrapped with `inPageRegion()`, the manifest's compiled styles folded through
+  the rendered init (no `rawStyles`), `.locale(...)` from `doc.localized`, and
   `RuntimeConfig(renderToken: doc.renderToken.value)`. a custom builder that
-  wants the design sheet uses `WebUIDocument` (as `AuthDemo` does) and must
-  re-emit `doc.manifest.compiledStyles.css` (e.g. via `rawStyles:`) or
-  page-declared styles are dropped.
+  wants the design system sheet uses `WebUIDocument` (as `AuthDemo` does) and
+  hands it `doc.renderedBody` — or re-emits `doc.manifest.compiledStyles.css`
+  by hand — or page-declared styles are dropped.
 - `store<State>(for:initial:) async throws -> Store<State>` reaches a session's
   state without rendering; `SessionStores` (`maxSessions` default 1 024) is
   **idle-only** eviction — `markLive`/`markClosed` track open sockets, a live

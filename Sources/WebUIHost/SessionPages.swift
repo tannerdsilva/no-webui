@@ -448,7 +448,10 @@ public final class SessionPages: Sendable {
 		} else {
 			markup = document(hosted)
 		}
-		return RenderedPage(html: .trusted(markup), router: context.router, renderToken: request.renderToken)
+		// a custom builder that still wraps the loop's body in its own page-region
+		// element ships one page-region id, not two.
+		let html = WebUIServer.strippingDuplicatePageRegion(in: markup)
+		return RenderedPage(html: .trusted(html), router: context.router, renderToken: request.renderToken)
 	}
 
 	/// the store `session` holds, created from `initial` when it holds none.
