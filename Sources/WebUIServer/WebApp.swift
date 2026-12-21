@@ -70,6 +70,15 @@ public typealias SceneDocument = @Sendable (String, RuntimeConfig) -> String
 /// the string carried.
 public typealias ViewSceneDocument = @Sendable (ViewNode, RuntimeConfig) -> any BufferRendering
 
+/// how a scene turns a rendered **body** into the document a client receives.
+///
+/// the manifest-preserving counterpart of ``SceneDocument`` and the
+/// body-preserving twin of ``ViewSceneDocument``: the render loop hands over
+/// the bytes it rendered with the manifest the same walk harvested, so the
+/// document folds the styles, island mounts and framework markup without
+/// re-walking (or scanning) the body it was given — no `Raw` to re-trust.
+public typealias RenderedSceneDocument = @Sendable (RenderedBody, RuntimeConfig) -> any BufferRendering
+
 // MARK: - WebSceneItem
 
 /// one entry in a ``WebApp``'s route table.
@@ -92,6 +101,15 @@ public enum WebSceneItem: Sendable {
 	/// value and the two doors are different types — the `String` arm above
 	/// stays exactly what it was, so no existing scene changes shape.
 	case viewStateful(any RoutePath.Type, any SceneStatefulPage.Type, store: (any SceneStore)?, document: ViewSceneDocument)
+	/// a stateful page whose document is handed the rendered body: the same
+	/// loop, the same store, and a document that receives the body bytes with
+	/// the manifest the render walk harvested.
+	///
+	/// the arm ``WebSceneItem/stateful(_:_:store:document:)-(_,_,_,RenderedSceneDocument)``
+	/// builds. the manifest-preserving door: the document folds what the walk
+	/// recorded instead of re-scanning the bytes, and no `Raw` re-trusts the
+	/// body. the `String` arm above stays the legacy door.
+	case renderedStateful(any RoutePath.Type, any SceneStatefulPage.Type, store: (any SceneStore)?, document: RenderedSceneDocument)
 	/// an island-backed page: `island` names the capability the app grants every
 	/// page it serves, `page` renders the document that mounts it.
 	case island(any RoutePath.Type, any Island.Type, page: any WebPage.Type)
@@ -152,6 +170,25 @@ extension WebSceneItem {
 		document: @escaping ViewSceneDocument
 	) -> WebSceneItem {
 		.viewStateful(path, page, store: store, document: document)
+	}
+
+	/// a stateful page whose document is handed the rendered body and the
+	/// manifest the render walk harvested.
+	///
+	/// the manifest-preserving overload beside the `String` and `ViewNode`
+	/// doors: same page, same store, same render loop — the document receives
+	/// the body bytes the loop settled on together with the manifest that
+	/// pass's walk recorded, which is what a `WebUIDocument(rendered:)`
+	/// document folds. a closure whose `body` is used as a `RenderedBody`
+	/// resolves here; one that uses `body` as a `String` or a `ViewNode`
+	/// resolves to the legacy doors.
+	public static func stateful(
+		_ path: any RoutePath.Type,
+		_ page: any SceneStatefulPage.Type,
+		store: (any SceneStore)?,
+		document: @escaping RenderedSceneDocument
+	) -> WebSceneItem {
+		.renderedStateful(path, page, store: store, document: document)
 	}
 }
 
@@ -320,7 +357,9 @@ private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Ob
 	private let page: Page
 	/// the app's own store, or nil for one store per render session.
 	private let shared: Store<Page.State>?
-	private let document: SceneDocument
+	/// how the scene's document answers: the legacy string door or the
+	/// rendered-body door (the body bytes plus the walk's manifest).
+	private let document: SceneDocumentDoor
 	/// render token → that session's store and loop. one page per token, which is
 	/// one page per open document (a reconnect re-presents its token).
 	///
@@ -338,12 +377,23 @@ private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Ob
 	/// wire frames; bounded at the scene host's own `cap`.
 	private let observation: SceneObservation<Page>
 
-	init(page: Page, store: Store<Page.State>?, document: @escaping SceneDocument, cap: Int) {
+	init(page: Page, store: Store<Page.State>?, door: SceneDocumentDoor, cap: Int) {
 		self.page = page
 		self.shared = store
-		self.document = document
+		self.document = door
 		self.cap = max(1, cap)
 		self.observation = SceneObservation(capacity: cap)
+	}
+
+	/// the legacy string-document host: the document takes the body's bytes.
+	convenience init(page: Page, store: Store<Page.State>?, document: @escaping SceneDocument, cap: Int) {
+		self.init(page: page, store: store, door: .string(document), cap: cap)
+	}
+
+	/// the rendered-body host: the document takes the body bytes with the
+	/// manifest the render walk harvested.
+	convenience init(page: Page, store: Store<Page.State>?, renderedDocument: @escaping RenderedSceneDocument, cap: Int) {
+		self.init(page: page, store: store, door: .rendered(renderedDocument), cap: cap)
 	}
 
 	package func attachObservation(_ sink: any SessionPatchSink) {
@@ -363,12 +413,16 @@ private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Ob
 			store: row.store,
 			context: context,
 			runtime: runtime,
-			document: document
+			door: document
 		)
 		guard let patch = row.loop.patch(in: context) else {
 			throw WebSceneError.renderBusy
 		}
-		return TrustedPage(html: document(patch.html, runtime))
+		return TrustedPage(html: document.answer(
+			body: patch.html,
+			manifest: row.loop.lastRender?.manifest ?? DocumentManifest(),
+			runtime: runtime
+		))
 	}
 
 	private func row(for token: String) -> Row {
@@ -841,6 +895,25 @@ extension WebApp {
 						return HTTPResponse(try host.page(for: request, runtime: runtime).markup)
 					}
 				))
+			case .renderedStateful(let path, let page, let store, let document):
+				// the rendered-body arm: same route, same loop, same observation,
+				// and a document that receives the body bytes with the manifest
+				// the render walk harvested.
+				let host = Self.renderedSceneHost(
+					page,
+					store: store,
+					document: document,
+					cap: configuration.maxSessions
+				)
+				hosts.append(host)
+				routes.append(Route(
+					method: .get,
+					pattern: path.pattern,
+					responder: SceneResponder { request in
+						let runtime = Self.runtimeConfig(for: request, stamp: stamp, capabilities: capabilities)
+						return HTTPResponse(try host.page(for: request, runtime: runtime).markup)
+					}
+				))
 			case .post(let path, let handler):
 				routes.append(Route(
 					method: .post,
@@ -884,6 +957,21 @@ extension WebApp {
 			page: page.init(),
 			store: store as? Store<Page.State>,
 			document: document,
+			cap: cap
+		)
+	}
+
+	/// mint the type-erased host for one rendered-body stateful scene.
+	private static func renderedSceneHost<Page: SceneStatefulPage>(
+		_ page: Page.Type,
+		store: (any SceneStore)?,
+		document: @escaping RenderedSceneDocument,
+		cap: Int
+	) -> any AnyScenePage & ObservableSceneHost {
+		StatefulSceneHost(
+			page: page.init(),
+			store: store as? Store<Page.State>,
+			renderedDocument: document,
 			cap: cap
 		)
 	}

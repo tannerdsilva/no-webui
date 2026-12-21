@@ -509,6 +509,10 @@ let package = Package(
                 "WebUI",
                 "WebUIServer",
                 "WebUIAuth",
+                // `SessionPages.plainDocument` builds its default document through
+                // `WebUIDocument(rendered:)`, so the host target names the design
+                // system product directly (previously reached through `WebUIServer`).
+                "WebUIDesignSystem",
                 // the lifecycle half: the host's services (the idle-session
                 // reaper, and the hosting service beside it) run inside a
                 // `ServiceGroup`, so this target links the framework directly

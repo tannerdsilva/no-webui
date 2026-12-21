@@ -171,4 +171,47 @@ extension CanvaRenderer {
 		return UnsafeMarkup.trusted(root)
 	}
 }
+
+#if !hasFeature(Embedded)
+// MARK: - CanvaSVG
+
+/// a `CanvaRenderer` frame as a view: the rendered `<svg>` document, emitted
+/// verbatim at its place in the page.
+///
+/// the typed door for a host page that ships a static svg of a canvas frame:
+/// ``CanvaRenderer/svg(scene:camera:chrome:palette:accessibilityLabel:)``
+/// produces the markup (the leaf's trust token) and this view writes it — a
+/// page writes `CanvaSVG(scene: scene, camera: camera)` instead of
+/// `Raw(board())`.
+///
+/// host-only: the renderer's svg sink is a host concern, so the embedded
+/// build compiles none of this.
+public struct CanvaSVG: View {
+	/// the rendered svg document, root `<svg>` included.
+	public let markup: UnsafeMarkup
+
+	/// one frame as svg, from the renderer's own encoder.
+	public init(
+		scene: CanvaScene,
+		camera: CanvasCamera,
+		chrome: CanvaChrome = CanvaChrome(),
+		palette: SurfacePalette = SurfacePalette(appearance: .light),
+		accessibilityLabel: String? = nil
+	) {
+		self.markup = CanvaRenderer.svg(
+			scene: scene,
+			camera: camera,
+			chrome: chrome,
+			palette: palette,
+			accessibilityLabel: accessibilityLabel
+		)
+	}
+
+	/// the buffer route appends the svg verbatim — the renderer already
+	/// escaped its own text — through the framework-internal trust door.
+	public func render(into buffer: inout HTMLBuffer) {
+		Raw(markup).render(into: &buffer)
+	}
+}
+#endif
 #endif

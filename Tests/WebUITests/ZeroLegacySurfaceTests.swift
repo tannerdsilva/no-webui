@@ -160,14 +160,12 @@ struct ZeroLegacySurfaceTests {
 				),
 				Allowance(
 					path: "Sources/WebUIHost/SessionPages.swift",
-					count: 1,
+					count: 0,
 					why: """
-						`plainDocument`'s body is verbatim from C4 §2.10: the delivered \
-						document re-declares the page's own style catalogs, which the builder \
-						harvests into `HostedDocument.manifest.compiledStyles.css` and passes \
-						here as `rawStyles: css.isEmpty ? [] : [css]` (C9 #5). the allowance \
-						retires when the manifest carries a compiled sheet through \
-						`styleSheets:` instead.
+						retired: `plainDocument` now hands its `HostedDocument.renderedBody` \
+						to `WebUIDocument(rendered:)`, so the manifest's compiled sheet \
+						rides the document's own fold and no `rawStyles:` declaration \
+						remains in the host target (the allowance's own retirement note).
 						"""
 				),
 			]

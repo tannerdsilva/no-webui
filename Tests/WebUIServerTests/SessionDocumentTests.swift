@@ -1,6 +1,7 @@
 import Synchronization
 import Testing
 import WebUI
+import WebUIDesignSystem
 import WebUIServer
 import WebUIAuth
 import WebUIHost
@@ -90,12 +91,15 @@ struct SessionDocumentTests {
 		#expect(html.contains("renderToken"))
 		#expect(html.contains(token.value))
 
-		// no harvested styles: no rawStyles, and the bytes match the document
-		// the contract's plain builder spells.
-		let expected = HTMLDocument(
+		// no harvested styles: the bytes match the rendered-body document the
+		// contract's plain builder spells (no raw styles; the page region wraps
+		// the body; the design sheet is linked by default).
+		let expected = WebUIDocument(
 			title: "Plain Title",
-			body: { Div(id: WebUIServer.pageRegion) { Raw(UnsafeMarkup.trusted(body)) } },
-			rawStyles: [],
+			rendered: RenderedBody(
+				markup: .trusted("<div id=\"\(WebUIServer.pageRegion.idToken)\">\(body)</div>"),
+				manifest: DocumentManifest()
+			),
 			runtimeConfig: RuntimeConfig(renderToken: token.value)
 		).markup.html
 		#expect(Self.scrubbed(html) == Self.scrubbed(expected))
@@ -119,10 +123,12 @@ struct SessionDocumentTests {
 		#expect(html.contains(body))
 		#expect(html.contains(token.value))
 
-		let expected = HTMLDocument(
+		let expected = WebUIDocument(
 			title: "Styled Title",
-			body: { Div(id: WebUIServer.pageRegion) { Raw(UnsafeMarkup.trusted(body)) } },
-			rawStyles: [css],
+			rendered: RenderedBody(
+				markup: .trusted("<div id=\"\(WebUIServer.pageRegion.idToken)\">\(body)</div>"),
+				manifest: manifest
+			),
 			runtimeConfig: RuntimeConfig(renderToken: token.value)
 		).markup.html
 		#expect(Self.scrubbed(html) == Self.scrubbed(expected))

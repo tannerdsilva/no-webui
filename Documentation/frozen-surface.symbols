@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-20: 12066 symbols across 12 modules.
+# re-measured 2026-12-21: 12079 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -3157,6 +3157,11 @@ RenderEnvironment.init(controlAttributes:scopedControlAttributes:formWithoutRend
 RenderEnvironment.install(_:)
 RenderEnvironment.lostStyledClassInRawRender
 RenderEnvironment.scopedControlAttributes
+RenderedBody
+RenderedBody.init(markup:manifest:)
+RenderedBody.manifest
+RenderedBody.markup
+RenderedBody.render(into:)
 Reorder
 Reorder.attribute()
 Reorder.init(inputID:)
@@ -4503,6 +4508,10 @@ CanvaRenderer.render(scene:camera:chrome:palette:into:)
 CanvaRenderer.render(scene:camera:chrome:palette:visibleScratch:into:)
 CanvaRenderer.renderExport(scene:size:palette:into:)
 CanvaRenderer.svg(scene:camera:chrome:palette:accessibilityLabel:)
+CanvaSVG
+CanvaSVG.init(scene:camera:chrome:palette:accessibilityLabel:)
+CanvaSVG.markup
+CanvaSVG.render(into:)
 CanvaScene
 CanvaScene.PoseFields
 CanvaScene.PoseFields.init(x:y:rotation:scale:stamp:)
@@ -9698,6 +9707,7 @@ WebUIDocument.headContent
 WebUIDocument.includeRuntime
 WebUIDocument.init(body:title:head:contentSecurityPolicy:scripts:bodyAttributes:clientMode:devMode:lang:locale:strings:dir:direction:includeRuntime:runtimeConfig:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:theme:rawStyles:styleSheets:pageScope:stylesheetURL:themeStylesheetURL:checkClasses:scheme:)
 WebUIDocument.init(title:body:scripts:head:headContent:bodyAttributes:clientMode:devMode:lang:locale:strings:dir:direction:includeRuntime:runtimeConfig:contentSecurityPolicy:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:theme:rawStyles:styleSheets:pageScope:stylesheetURL:themeStylesheetURL:checkClasses:scheme:)
+WebUIDocument.init(title:rendered:runtimeConfig:includeRuntime:)
 WebUIDocument.lang
 WebUIDocument.locale
 WebUIDocument.minifiedDesignStyles
@@ -11244,6 +11254,7 @@ RenderToken.session
 RenderToken.value
 RenderTokenAuthorizer
 RenderTokenAuthorizer.owns(renderToken:session:)
+RenderedSceneDocument
 RequestAuthorizer
 RequestAuthorizer.authorize(_:)
 RequestBody
@@ -11489,6 +11500,7 @@ WebSceneItem.durable
 WebSceneItem.island(_:_:page:)
 WebSceneItem.page(_:_:)
 WebSceneItem.post(_:_:)
+WebSceneItem.renderedStateful(_:_:store:document:)
 WebSceneItem.responder(_:_:_:)
 WebSceneItem.routes(_:)
 WebSceneItem.sse(_:_:)
@@ -11650,6 +11662,7 @@ HostedDocument.body
 HostedDocument.init(body:renderToken:manifest:)
 HostedDocument.manifest
 HostedDocument.renderToken
+HostedDocument.renderedBody
 IdentityDirectory
 IdentityDirectory.identity(for:)
 IdleSessionReaper

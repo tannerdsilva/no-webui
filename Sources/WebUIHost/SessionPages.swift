@@ -3,6 +3,7 @@ import Synchronization
 import WebUI
 import WebUIServer
 import WebUIAuth
+import WebUIDesignSystem
 
 // MARK: - per-session pages
 //
@@ -208,12 +209,23 @@ private let hostLog = Logger(label: "webui.host")
 /// what a hosted document builder receives: the rendered body, the render token
 /// and the manifest the render walk harvested.
 public struct HostedDocument: Sendable {
-	/// the rendered page body (already carries the `pageRegion` wrapper).
+	/// the rendered page body, verbatim. kept as a normal accessor for a
+	/// builder that reads the bytes; `renderedBody` is the typed door.
 	public let body: String
 	/// the render token the socket binds with.
 	public let renderToken: RenderToken
 	/// the style catalogs, islands and framework markup the render walk harvested.
 	public let manifest: DocumentManifest
+
+	/// the rendered body as the typed door: the bytes and the manifest the
+	/// render walk harvested, in one value.
+	///
+	/// this is what a `WebUIDocument(rendered:)` builder folds — it cannot be
+	/// forged (the markup token has no public initializer) and it carries the
+	/// document facts a raw byte string loses.
+	public var renderedBody: RenderedBody {
+		RenderedBody(markup: .trusted(body), manifest: manifest)
+	}
 
 	public init(
 		body: String,
@@ -305,10 +317,11 @@ public final class SessionPages: Sendable {
 	/// the default document: a body, a title, the render token the client
 	/// echoes back on its socket, and the harvested style catalog.
 	///
-	/// the body arrives already rendered — it is the pass's bytes — so it enters
-	/// the document through `Raw`: the provenance is the render pass one frame
-	/// up the stack, not a caller's string, and re-materializing it through the
-	/// node walk would be the same bytes for a copy.
+	/// the body arrives as a ``RenderedBody`` — the pass's bytes and the
+	/// manifest its render walk harvested — and enters the design-system
+	/// document through its rendered initializer: no `Raw`, and the manifest's
+	/// compiled styles, island mounts and style tokens fold exactly as a typed
+	/// body document folds its own walk's facts.
 	///
 	/// the wrapper is `WebUIServer.pageRegion`, the typed target the server's
 	/// in-place `navigate` and whole-page `refresh` patch: the element the page
@@ -317,11 +330,12 @@ public final class SessionPages: Sendable {
 	/// spelled the region differently.
 	public static func plainDocument(title: String) -> DocumentBuilder {
 		{ doc in
-			let css = doc.manifest.compiledStyles.css
-			return HTMLDocument(
+			WebUIDocument(
 				title: title,
-				body: { Div(id: WebUIServer.pageRegion) { Raw(UnsafeMarkup.trusted(doc.body)) } },
-				rawStyles: css.isEmpty ? [] : [css],
+				rendered: RenderedBody(
+					markup: Div(id: WebUIServer.pageRegion) { doc.renderedBody }.markup,
+					manifest: doc.manifest
+				),
 				runtimeConfig: RuntimeConfig(renderToken: doc.renderToken.value)
 			).markup.html
 		}

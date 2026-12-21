@@ -209,3 +209,40 @@ public struct DocumentManifest: Sendable {
 		#endif
 	}
 }
+
+// MARK: - RenderedBody
+
+#if !hasFeature(Embedded)
+/// one rendered body, with the document facts the same walk harvested.
+///
+/// the typed door a render pass hands its document: the bytes and the
+/// ``DocumentManifest`` they were written with, so a document folds the
+/// styles, islands and framework markup without re-walking (or scanning) the
+/// markup it was given. `UnsafeMarkup` has no public initializer, so an app
+/// cannot forge one — only the render loop (`HostedDocument`, `SessionPages`,
+/// the scene hosts) hands one over.
+///
+/// as a `View` it writes its markup verbatim, which is the typed replacement
+/// for `Raw(.trusted(body))` at a document or page-region boundary.
+///
+/// host-only beside the manifest it carries: the wire leaf shares
+/// `DocumentManifest`, but only a host render pass produces a body.
+public struct RenderedBody: View {
+	/// the rendered bytes; the framework vouches for them.
+	public let markup: UnsafeMarkup
+	/// the styles, islands and framework markup the render walk recorded.
+	public let manifest: DocumentManifest
+
+	/// one rendered body and what its walk harvested.
+	public init(markup: UnsafeMarkup, manifest: DocumentManifest = DocumentManifest()) {
+		self.markup = markup
+		self.manifest = manifest
+	}
+
+	/// the buffer route appends the rendered bytes verbatim — the body is
+	/// already framework-produced markup, so re-escaping it would corrupt it.
+	public func render(into buffer: inout HTMLBuffer) {
+		buffer.append(markup.html)
+	}
+}
+#endif

@@ -1013,6 +1013,7 @@ the string policy and nothing merges into it.
 | Type | Shape | Description |
 |---|---|---|
 | `DocumentManifest` | `styles: [Style]`, `compiledStyles: CompiledStyleSheet`, `islands: [IslandDescriptor]`, `usesIcons: Bool`, `usesDesignSystem: Bool` | what one render walk recorded: styles deduped by token in first-seen cascade order, the compiled sheet, island mounts in first-seen order, and the two framework-markup flags |
+| `RenderedBody` | `markup: UnsafeMarkup`, `manifest: DocumentManifest`; `init(markup:manifest:)` (manifest defaults empty) | one rendered body and the document facts the same walk harvested, in one value — the typed door a render pass (`HostedDocument.renderedBody`, a scene loop) hands its document. `UnsafeMarkup` has no public initializer, so an app cannot forge one. host-gated beside the manifest it carries; as a `View` it writes its markup verbatim, the typed replacement for `Raw(.trusted(body))` at a document or page-region boundary |
 | `ViewNode.render(into:harvesting:)` | `func render(into buffer: inout HTMLBuffer, harvesting manifest: inout DocumentManifest?)` | the fused walk: write the bytes and record what was written. a `nil` manifest is the wasm path — no optional traffic, no harvest |
 | `IslandDescriptor` | `init(name:entryURL:capabilities:resizes:)`; `assetURL(for:)` | one island mount: the grant name, the artifact url (defaults to `/__assets/webui-<name>.wasm`), the hostcall capability set and the resize flag |
 | `Island.Styles` / `InteractiveIsland.Styles` | `associatedtype Styles: StyleScope = EmptyStyleScope` | the island's closed style catalog; `IslandView` reads it once and wraps the mount node in a `styleScope` catalog |
@@ -1063,6 +1064,18 @@ also accepts `locale: String?`, `strings: WebUIStrings?` (the string catalog the
 render binds into `RenderContext.localized`), `dir`/`direction` (the
 `<html dir>` attribute), `pageScope: PageScope?` (the generated page catalog),
 and `scheme: String?` (the `data-scheme` attribute for a scoped theme).
+
+`WebUIDocument` also takes a rendered body: `init(title:rendered:runtimeConfig:includeRuntime:)`
+(`title` defaults `"WebUI"`, `includeRuntime` `true`). `rendered` is a
+`RenderedBody` — the bytes a render pass produced and the manifest its walk
+harvested — installed verbatim as the body; `resolvedBody()` answers that
+manifest, so `render(into:)` folds exactly what an equivalent `@ViewBuilder`
+body document folds from its own walk: the compiled `@layer host` sheet, the
+island mounts (capabilities, `islandURLs`, the `ClientBoot` fold and the
+`'wasm-unsafe-eval'` grant that follows), and the style tokens `checkClasses`
+treats as declared. a rendered-body document emits the same bytes as the
+`@ViewBuilder` body document for the same body, and `harvestedManifest` reports
+the manifest it was handed.
 
 ### HTMLClassValidator
 
@@ -1250,6 +1263,7 @@ embedded wasm artifact unchanged.
 | `CanvasA11yMirror` | `Node`, `Role`, `markup`, `json`, `flush` | a non-visual tree built from the same frame the renderer encoded; `GridA11yMirror`/`DocA11yMirror` build the two concrete shapes |
 | `CanvasTextAlignment` | 3 cases | the `UInt8` text-alignment a `fillText` op carries; renamed from `TextAlignment` in 11.0 so it cannot shadow a style's text-alignment value |
 | `SurfacePalette` (in `WebUIWire`) | `init(appearance:)`, `color(_:)`, `translucent(_:alpha:)` | the dom sheet's `--color-*` vocabulary resolved to the `RGBA8` bytes a canvas frame carries, per appearance. every renderer that used to hardcode light-only literals takes one of these by value |
+| `CanvaSVG` | `init(scene:camera:chrome:palette:accessibilityLabel:)` (chrome, palette and label defaulted), `markup: UnsafeMarkup` | a `View` that renders `CanvaRenderer.svg(...)`'s markup verbatim: the typed door for a host page shipping a static svg of a canvas frame (`CanvaSVG(scene:camera:)` instead of `Raw(board())`). host-gated with the svg sink |
 
 text is not in the WebGL2 backend yet: a glyph atlas is its own slice, so
 `fillText` fails typed (`textUnsupported`) rather than silently dropping labels.
@@ -1710,6 +1724,8 @@ public protocol WebApp: Sendable {
   per render session; `document` is `@Sendable (String, RuntimeConfig) -> String`),
   the node-preserving `.viewStateful(…, document: ViewSceneDocument)` (also
   spelled `.stateful(…, document: (ViewNode, RuntimeConfig) -> any BufferRendering)`),
+  the rendered-body `.renderedStateful(…, document: RenderedSceneDocument)`
+  (also spelled `.stateful(…, document: (RenderedBody, RuntimeConfig) -> any BufferRendering)`),
   `.island(any RoutePath.Type, any Island.Type, page: any WebPage.Type)`,
   `.post(any RoutePath.Type, handler)`, `.upload(any RoutePath.Type, handler)`,
   `.sse(any RoutePath.Type, handler)`, `.responder(HTTPMethod, any RoutePath.Type,
@@ -1729,8 +1745,12 @@ public protocol WebApp: Sendable {
   through `withGracefulShutdownHandler`; a simple periodic task uses
   `PeriodicService`.
 - **known gap:** automatic observation (a stateful-scene diff pushed on commit)
-  covers the string-document `.stateful` arm; the node-preserving `.viewStateful`
-  arm has no `StatefulPageSession` in this release and is not auto-observed.
+  covers the string-document `.stateful` and rendered-body `.renderedStateful`
+  arms; the node-preserving `.viewStateful` arm has no `StatefulPageSession` in
+  this release and is not auto-observed. the rendered-body arm hands its
+  document the loop's body with the manifest the walk harvested
+  (`RenderedBody(markup:manifest:)`), so a `WebUIDocument(rendered:)` document
+  folds the styles, island grants and CSP source without re-trusting bytes.
 
 ### PeriodicService
 
@@ -1951,8 +1971,8 @@ not the transport's job.
 | `SessionKey` / `RenderKey` | the two routing keys (in `WebUI`): a session's token hash and one render token |
 | `SessionCookie` | `typealias` for `HTTPCookie` |
 | `AuthenticatedHostService` | the whole product as a `Service`: the server, the host's four ports, the per-session state layer and an `IdleSessionReaper` in one `ServiceGroup`, started and stopped together. the primary init takes the ports (`resolver:routers:revocation:sessions:stores:loginPath:cookieName:secureCookies:config:shutdownGrace:logger:routes:`) and builds the host, the catalog and the server — `routes` receives the `SessionPages` so a page value is never built before the store it renders is reachable — and wires `HostAuthorizer` + `SessionLivenessObserver` into the server config, with `requireRenderToken` default `true` and **`requireSessionAtUpgrade = true`** (an unauthenticated `/ws` upgrade is refused `403` before the `101`). `init(host:server:config:shutdownGrace:logger:extras:)` hosts a composition assembled elsewhere, which is the door an app needs when it serves routes of its own (a login form) beside the host's pages. producer doors: `broadcast(_ patches:)`, `refresh(session:)` |
-| `HostedDocument` | what a `DocumentBuilder` receives: `body: String` (the rendered page body, already carrying the page-region wrapper), `renderToken: RenderToken`, `manifest: DocumentManifest` (the styles, islands and framework markup the render walk harvested). a custom builder must re-emit `doc.manifest.compiledStyles.css` (and the manifest's islands) or the page ships with its declared styles missing |
-| `SessionPages` | the per-session render table: one `Store` per session (via `SessionStores`), one `HostedPage` (loop, and therefore the `RenderBaseline`) per session and page, and the `EventRouter` every pass registers into. `page(_:at:title:requiresRole:document:)` declares a page (`document: DocumentBuilder? = nil`, defaulting to `plainDocument(title:)`); `render(_:for:document:)` renders the session's own store; `store(for:initial:)` is the door a test or a background job reaches a session's state through. `DocumentBuilder` is `@Sendable (HostedDocument) -> String`; `SessionPageError` is `.stateTypeConflict` / `.renderBusy`. the server must be handed `events` (`WebUIServer.init(router:eventRouter:…)`), or a rendered page's controls are unreachable from its socket |
+| `HostedDocument` | what a `DocumentBuilder` receives: `body: String` (the rendered page body, verbatim), `renderedBody: RenderedBody` (the typed door: the same bytes with `manifest`, which cannot be forged), `renderToken: RenderToken`, `manifest: DocumentManifest` (the styles, islands and framework markup the render walk harvested). a custom builder passes `doc.renderedBody` to `WebUIDocument(rendered:)` — or re-emits `doc.manifest.compiledStyles.css` (and the manifest's islands) by hand — or the page ships with its declared styles missing |
+| `SessionPages` | the per-session render table: one `Store` per session (via `SessionStores`), one `HostedPage` (loop, and therefore the `RenderBaseline`) per session and page, and the `EventRouter` every pass registers into. `page(_:at:title:requiresRole:document:)` declares a page (`document: DocumentBuilder? = nil`, defaulting to `plainDocument(title:)`); `plainDocument(title:)` is the default document — a `WebUIDocument(rendered:)` that wraps the body in `WebUIServer.pageRegion`, folds the manifest and links the design-system sheet, no `Raw`; `render(_:for:document:)` renders the session's own store; `store(for:initial:)` is the door a test or a background job reaches a session's state through. `DocumentBuilder` is `@Sendable (HostedDocument) -> String`; `SessionPageError` is `.stateTypeConflict` / `.renderBusy`. the server must be handed `events` (`WebUIServer.init(router:eventRouter:…)`), or a rendered page's controls are unreachable from its socket |
 | `IdleSessionReaper` / `LifecycleClock` | a `Service` that ticks `SessionStores.reapIdle()` and drops each reaped session's routers. the interval is a dependency and the *sleeping* is one (`LifecycleClock`, production conformer `ContinuousLifecycleClock`), so a test drives the same loop with no real time. cleanup is the last thing `run()` does |
 
 ## Auth demo (`WebUIExample --auth`)

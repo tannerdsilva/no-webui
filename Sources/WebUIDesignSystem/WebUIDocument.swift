@@ -7,6 +7,10 @@ public struct WebUIDocument: View {
 	public let body: UnsafeMarkup
 	/// the typed body a `@ViewBuilder` initializer carried (see `HTMLDocument`).
 	private(set) public var bodyNode: ViewNode?
+	/// the manifest a rendered body arrived with: the facts its own walk
+	/// harvested, which no `bodyNode` walk here would see. nil for every other
+	/// door, whose manifest is the empty one or the walk's own.
+	private let renderedManifest: DocumentManifest?
 	public let scripts: String
 	/// Raw `<head>` markup, verbatim — the escape hatch; prefer ``headContent``.
 	public let head: String
@@ -75,6 +79,7 @@ public struct WebUIDocument: View {
 		title: String = "WebUI",
 		body: UnsafeMarkup,
 		bodyNode: ViewNode?,
+		renderedManifest: DocumentManifest? = nil,
 		scripts: String = "",
 		head: String = "",
 		headContent: HeadContent? = nil,
@@ -103,6 +108,7 @@ public struct WebUIDocument: View {
 		self.title = title
 		self.body = body
 		self.bodyNode = bodyNode
+		self.renderedManifest = renderedManifest
 		self.scripts = scripts
 		self.head = head
 		self.headContent = headContent
@@ -190,6 +196,32 @@ public struct WebUIDocument: View {
 			themeStylesheetURL: themeStylesheetURL,
 			checkClasses: checkClasses,
 			scheme: scheme
+		)
+	}
+
+	/// a rendered body: the bytes a render pass produced and the manifest the
+	/// same walk harvested.
+	///
+	/// the typed counterpart of a pre-rendered `Raw` body. the body enters
+	/// verbatim, and ``resolvedBody()`` answers the manifest it carries, so
+	/// ``render(into:)`` folds exactly the facts a `@ViewBuilder` body document
+	/// would have folded from its own walk: the compiled `@layer host` sheet,
+	/// the island mounts (their grants in `runtimeConfig.capabilities` /
+	/// `islandURLs`, the `ClientBoot` fold, and the `'wasm-unsafe-eval'` grant
+	/// that follows), and the style tokens `checkClasses` treats as declared.
+	public init(
+		title: String = "WebUI",
+		rendered: RenderedBody,
+		runtimeConfig: RuntimeConfig? = nil,
+		includeRuntime: Bool = true
+	) {
+		self.init(
+			title: title,
+			body: rendered.markup,
+			bodyNode: nil,
+			renderedManifest: rendered.manifest,
+			includeRuntime: includeRuntime,
+			runtimeConfig: runtimeConfig
 		)
 	}
 
@@ -296,11 +328,12 @@ public struct WebUIDocument: View {
 	///
 	/// a typed body renders once, into the buffer whose bytes become the page,
 	/// with the manifest attached — so the harvest costs no second pass over
-	/// finished markup. the plain markup door has no arena to walk: it carries
-	/// the caller's bytes and an empty manifest, and those bytes are the ones it
-	/// always emitted.
+	/// finished markup. a rendered body carries the manifest its own render
+	/// walk harvested, and answers it here. the plain markup door has no arena
+	/// to walk and carries no manifest: it carries the caller's bytes and an
+	/// empty manifest, and those bytes are the ones it always emitted.
 	private func resolvedBody() -> (markup: UnsafeMarkup, manifest: DocumentManifest) {
-		guard let bodyNode else { return (body, DocumentManifest()) }
+		guard let bodyNode else { return (body, renderedManifest ?? DocumentManifest()) }
 		var harvest: DocumentManifest? = DocumentManifest()
 		var bodyBuffer = HTMLBuffer()
 		if let override = localizedOverride {

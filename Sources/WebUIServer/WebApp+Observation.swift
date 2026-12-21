@@ -20,6 +20,31 @@ package protocol ObservableSceneHost: Sendable {
 	func attachObservation(_ sink: any SessionPatchSink)
 }
 
+/// how a stateful scene's document turns the loop's rendered body into the
+/// answer a client receives: the legacy string door or the rendered-body door.
+package enum SceneDocumentDoor: Sendable {
+	/// the legacy `(String, RuntimeConfig) -> String` door.
+	case string(SceneDocument)
+	/// the rendered-body door: the body bytes plus the walk's manifest.
+	case rendered(RenderedSceneDocument)
+
+	/// the document's answer for `body` under `runtime`, with `manifest` the
+	/// render walk harvested. the string door ignores the manifest (it has no
+	/// parameter for it); the rendered door receives it in the
+	/// ``RenderedBody``.
+	package func answer(body: String, manifest: DocumentManifest, runtime: RuntimeConfig) -> String {
+		switch self {
+		case .string(let document):
+			return document(body, runtime)
+		case .rendered(let document):
+			return document(
+				RenderedBody(markup: .trusted(body), manifest: manifest),
+				runtime
+			).markup.html
+		}
+	}
+}
+
 /// the observation table of one stateful scene: render token → subscription and queue.
 package final class SceneObservation<Page: StatefulPage>: Sendable {
 	/// one piece of work queued for a token's FIFO.
@@ -41,7 +66,7 @@ package final class SceneObservation<Page: StatefulPage>: Sendable {
 		/// the client config the scene's document was last rendered with.
 		var runtime: RuntimeConfig
 		/// how a rendered body becomes the document a client receives.
-		var document: SceneDocument
+		var document: SceneDocumentDoor
 		/// the store observer this token registered.
 		let subscription: PageSubscription<Page>
 		/// the revision of the newest patch enqueued for this token, so a
@@ -90,6 +115,7 @@ package final class SceneObservation<Page: StatefulPage>: Sendable {
 	}
 
 	/// register (or refresh) one render session's subscription.
+	///
 	/// idempotent per `token`: a second render updates the stored
 	/// runtime/document and does not create a second subscription.
 	package func register(
@@ -100,6 +126,46 @@ package final class SceneObservation<Page: StatefulPage>: Sendable {
 		runtime: RuntimeConfig,
 		document: @escaping SceneDocument
 	) {
+		register(
+			token: token,
+			loop: loop,
+			store: store,
+			context: context,
+			runtime: runtime,
+			door: .string(document)
+		)
+	}
+
+	/// register (or refresh) one render session whose document takes the
+	/// rendered body and the walk's manifest.
+	package func register(
+		token: String,
+		loop: StatefulPageSession<Page>,
+		store: Store<Page.State>,
+		context: RenderContext,
+		runtime: RuntimeConfig,
+		document: @escaping RenderedSceneDocument
+	) {
+		register(
+			token: token,
+			loop: loop,
+			store: store,
+			context: context,
+			runtime: runtime,
+			door: .rendered(document)
+		)
+	}
+
+	/// register (or refresh) one render session's subscription under either
+	/// document door.
+	package func register(
+		token: String,
+		loop: StatefulPageSession<Page>,
+		store: Store<Page.State>,
+		context: RenderContext,
+		runtime: RuntimeConfig,
+		door: SceneDocumentDoor
+	) {
 		let result = state.withLock { state -> (
 			connected: Bool?,
 			evicted: (token: String, subscription: PageSubscription<Page>)?
@@ -109,7 +175,7 @@ package final class SceneObservation<Page: StatefulPage>: Sendable {
 				// created on first sight stays the only one.
 				existing.context = context
 				existing.runtime = runtime
-				existing.document = document
+				existing.document = door
 				state.entries[token] = existing
 				return (nil, nil)
 			}
@@ -144,7 +210,7 @@ package final class SceneObservation<Page: StatefulPage>: Sendable {
 				store: store,
 				context: context,
 				runtime: runtime,
-				document: document,
+				document: door,
 				subscription: subscription
 			)
 			state.entries[token] = entry
@@ -311,19 +377,25 @@ package final class SceneObservation<Page: StatefulPage>: Sendable {
 		sink: any SessionPatchSink
 	) async {
 		// drop a patch a newer delivered revision already superseded, and
-		// snapshot the document/runtime the row currently carries.
-		let delivery = state.withLock { state -> (document: SceneDocument, runtime: RuntimeConfig)? in
+		// snapshot the document/runtime the row currently carries. the
+		// manifest is the loop's latest render's — the one the patch (or a
+		// newer render that superseded it) harvested.
+		let delivery = state.withLock { state -> (document: SceneDocumentDoor, runtime: RuntimeConfig, manifest: DocumentManifest)? in
 			guard var entry = state.entries[token] else { return nil }
 			guard patch.revision > entry.lastDeliveredRevision else { return nil }
 			entry.lastDeliveredRevision = patch.revision
 			state.entries[token] = entry
-			return (entry.document, entry.runtime)
+			return (entry.document, entry.runtime, entry.loop.lastRender?.manifest ?? DocumentManifest())
 		}
 		guard let delivery else { return }
 
 		let session = RenderSessionID(token)
 		if patch.isFullPage {
-			let document = delivery.document(patch.html, delivery.runtime)
+			let document = delivery.document.answer(
+				body: patch.html,
+				manifest: delivery.manifest,
+				runtime: delivery.runtime
+			)
 			let regionID = WebUIServer.pageRegion.idToken
 			if document.contains("id=\"\(regionID)\"") {
 				let update = FragmentUpdate(
