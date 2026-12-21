@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-21: 12207 symbols across 12 modules.
+# re-measured 2026-12-21: 12208 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -10277,7 +10277,8 @@ WebUITable.hiddenColumns
 WebUITable.hookPrefix
 WebUITable.hoverable
 WebUITable.id
-WebUITable.init(headers:rows:striped:hoverable:compact:responsive:wrapped:alignments:footer:emptyState:id:sortableColumns:hiddenColumns:sort:selectable:rowIds:selectedRows:expandedRows:rowDetails:hook:)
+WebUITable.init(headers:rows:striped:hoverable:compact:responsive:wrapped:alignments:footer:emptyState:id:sortableColumns:hiddenColumns:sort:selectable:rowIds:selectedRows:expandedRows:rowDetails:label:hook:)
+WebUITable.label
 WebUITable.onSelect
 WebUITable.onSelect(_:)
 WebUITable.onSelectAll

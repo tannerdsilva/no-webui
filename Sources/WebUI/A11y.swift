@@ -54,6 +54,26 @@ public struct A11yAudit {
 		return findings
 	}
 
+	/// audit a view's own rendered markup.
+	///
+	/// the view materializes its `viewNode` and renders it through the arena
+	/// walk into a buffer — the harvesting pass a page render takes, with a
+	/// manifest so every styled class is read off its attribute bag — and the
+	/// finished bytes go through the same rules. no `.markup.html` render is
+	/// needed, and an arena-backed view opens no raw-render site, so the
+	/// raw-render lost-styled-class warning cannot fire.
+	public static func audit(_ view: some View) -> [A11yFinding] {
+		audit(view.viewNode)
+	}
+
+	/// audit one materialized node through the arena walk.
+	public static func audit(_ node: ViewNode) -> [A11yFinding] {
+		var buffer = HTMLBuffer()
+		var manifest: DocumentManifest? = DocumentManifest()
+		node.render(into: &buffer, harvesting: &manifest)
+		return audit(buffer.finish())
+	}
+
 	// MARK: rules
 
 	/// the roles that carry required aria states/properties, and the
@@ -356,8 +376,11 @@ public struct A11yAudit {
 public extension View {
 	/// run the structural a11y audit over this view's rendered markup —
 	/// the preflight a test or a build check calls before shipping a page.
+	/// renders through the arena walk (`A11yAudit.audit(_:)` on the view), so a
+	/// styled class is harvested rather than lost and no `.markup.html`
+	/// materialization is needed.
 	func a11yAudit() -> [A11yFinding] {
-		A11yAudit.audit(markup.html)
+		A11yAudit.audit(self)
 	}
 }
 

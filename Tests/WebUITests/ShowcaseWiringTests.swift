@@ -68,7 +68,14 @@ import WebUIBlocks
 // defaulting to the `div class="field"` wrapper around its label/control pair
 // (20 fields × 25 bytes = `<div class="field">` + `</div>`). the label class
 // stays on the `<label>` and the `for=`/`id=` pair is unchanged.
-private let showcaseBytePin = 172537
+// 172,537 -> 172,783 (major hardening S-B13): +246 bytes — the interactive
+// demo table's three sort header spans gaining `role="button" tabindex="0"
+// data-key-activate` (+45 each), its select-all and three row checkbox spans
+// gaining `data-key-activate` (+18 each), the two titled `WebUICard`s in the
+// anatomy demo switching `<div>` to `<section>` (+8 each), and the showcase
+// `WebUIPanel` gaining `aria-label="Workspace"` (+23). no visible text
+// changed — semantics only.
+private let showcaseBytePin = 172783
 
 // pins the showcase's live interactive surface. if a wiring migration (like
 // the WebUIButton onTap flip, or a component dropping its typed handler)

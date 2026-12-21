@@ -262,7 +262,10 @@ public struct WebUICard: View {
         if disabled { classes += " card--disabled" }
         var attributes: [ElementAttribute] = [.class(ClassName(classes))]
         if let id { attributes.append(.id(id)) }
-        return Element(.div, attributes) {
+        // a titled card is a named piece of content, so it is a landmark region;
+        // an untitled one has no name to be a region under and stays a div.
+        let rootTag: Tag = (title?.isEmpty == false) ? .section : .div
+        return Element(rootTag, attributes) {
             if let media {
                 Element(.div, [.sheetClass(SheetClass.cardMedia)]) {
                     if let mediaBadge {
@@ -697,6 +700,10 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
     public let expandedRows: Set<RowID>
     /// Per-row expanded detail content, keyed by row id.
     public let rowDetails: [RowID: any View]?
+    /// an accessible name for the table itself, emitted as `aria-label` on the
+    /// `<table>` when present. `nil` (the default) adds no attribute, so the
+    /// bytes are unchanged for every existing call site.
+    public let label: String?
 
     /// sorted-column click; `nil` renders sort headers statically (no routing).
     public var onSort: TableSortHandler?
@@ -735,6 +742,7 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
         selectedRows: Set<RowID> = [],
         expandedRows: Set<RowID> = [],
         rowDetails: [RowID: any View]? = nil,
+        label: String? = nil,
         hook: (any TestHook)? = nil
     ) {
         self.headers = headers
@@ -756,6 +764,7 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
         self.selectedRows = selectedRows
         self.expandedRows = expandedRows
         self.rowDetails = rowDetails
+        self.label = label
         self.hookPrefix = hook?.testID
         self.onSort = nil
         self.onSelectAll = nil
@@ -820,15 +829,25 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
         var tableAttributes: [ElementAttribute] = []
         if let id { tableAttributes.append(.id(id)) }
         tableAttributes.append(.class(ClassName(classes)))
+        // the sheet has no `.sr-only` rule to hide a <caption> with, so the
+        // table's own name rides `aria-label` — no new class, no sheet move.
+        if let label, !label.isEmpty { tableAttributes.append(.aria([.label(label)])) }
         if let hookPrefix { tableAttributes.append(.testHook(hookPrefix)) }
 
         var sections: [ViewNode] = []
         if !headers.isEmpty {
             var cells: [ViewNode] = []
             if hasSelect {
+                // the select-all state is the intersection of what is selected
+                // with the rows this render actually shows: a selection set
+                // carrying ids from other pages must not read as "all selected".
+                // a table with no row ids cannot be all-selected, so it reads
+                // "false".
+                let pageSelected = rowIds.filter { selectedRows.contains($0) }
                 let state: String
-                if selectedRows.count == rowIds.count { state = "true" }
-                else if selectedRows.isEmpty { state = "false" }
+                if rowIds.isEmpty { state = "false" }
+                else if pageSelected.count == rowIds.count { state = "true" }
+                else if pageSelected.isEmpty { state = "false" }
                 else { state = "mixed" }
                 let selectAllID = controls.child("select-all")
                 var spanAttributes: [ElementAttribute] = [
@@ -837,6 +856,7 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                     .role(.checkbox),
                     .aria([.checked(AriaChecked(rawValue: state) ?? .no), .label(RenderContext.currentStrings.selectAllRows)]),
                     .tabindex(0),
+                    NativePrimitiveAttributes.keyActivate.elementAttribute,
                 ]
                 if let hookPrefix { spanAttributes.append(.testHook("\(hookPrefix)-select-all")) }
                 cells.append(Element(.th, [.class("table__select-col align-center"), .scope(.col)]) {
@@ -855,6 +875,9 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                     var spanAttributes: [ElementAttribute] = [
                         .class(ClassName(Self.activeSortClass(sort.direction))),
                         sortID.idAttribute,
+                        .role(.button),
+                        .tabindex(0),
+                        NativePrimitiveAttributes.keyActivate.elementAttribute,
                     ]
                     if let hookPrefix { spanAttributes.append(.testHook("\(hookPrefix)-sort-\(i)")) }
                     cells.append(Element(.th, [.class(ClassName(sortPrefix)), .aria([.sort(AriaSort(rawValue: aria) ?? .none)])]) {
@@ -867,6 +890,9 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                     var spanAttributes: [ElementAttribute] = [
                         .sheetClass(SheetClass.sort),
                         sortID.idAttribute,
+                        .role(.button),
+                        .tabindex(0),
+                        NativePrimitiveAttributes.keyActivate.elementAttribute,
                     ]
                     if let hookPrefix { spanAttributes.append(.testHook("\(hookPrefix)-sort-\(i)")) }
                     cells.append(Element(.th, [.class(ClassName(sortPrefix))]) {
@@ -919,6 +945,7 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                         .role(.checkbox),
                         .aria([.checked(selected ? .yes : .no), .label(RenderContext.currentStrings.selectRow(rowIDSuffix))]),
                         .tabindex(0),
+                        NativePrimitiveAttributes.keyActivate.elementAttribute,
                     ]
                     if let hookPrefix { spanAttributes.append(.testHook("\(hookPrefix)-select-\(rowIDSuffix)")) }
                     cells.append(Element(.td, [.class("table__select-col align-center")]) {

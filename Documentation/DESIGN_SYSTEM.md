@@ -833,6 +833,18 @@ hover treatment.
 
 CSS classes: `card card--{elevation}`
 
+a card with a `title` renders its root as `<section class="card …">` — a
+landmark region; an untitled card stays a `<div>`. the classes are unchanged.
+
+### Landmarks
+
+the shell components carry their landmark tags by default: `WebUIPanel` is a
+`<section class="panel …">` whose non-empty `title` adds `aria-label="<title>"`
+so a screen reader can jump to it by name; `WebUISidebar` is a
+`<nav class="sidebar">` with its classes and routing intact; a titled
+`WebUICard` is a `<section>` (see above). a `section` without a name is valid,
+so a panel with an empty title and an untitled card add no label.
+
 ### WebUIIcon
 
 ```swift,illustrative="abridged-example"
@@ -1053,6 +1065,9 @@ rows are `[[any View]]`, so cells can be any view (not just strings).
   rendered as a colspan `.table__empty` row when `rows` is empty. Compact
   in-table variant; the standalone `WebUIEmptyState` is the full-card
   version for outside-table contexts. All content is html-escaped.
+- **label** — optional `String?` (default `nil`): emitted as `aria-label` on
+  the `<table>`, naming the table for assistive tech. the default adds no
+  attribute, so today's bytes are unchanged.
 
 #### Interactive table (sort / select / expand)
 
@@ -1086,10 +1101,19 @@ WebUITable(
   with a `sort__arrow` glyph. The active column carries
   `aria-sort="ascending|descending"` and a `.sort--active .sort--desc`
   modifier. Rows must already be ordered by the caller (the server sorts).
+  the sort header `<span>` is a keyboard button: `role="button" tabindex="0"
+  data-key-activate`, so Enter/Space on a focused header takes the click path
+  (the kernel's `data-key-activate` hook synthesizes the click the table root
+  dispatches with `targetId` = `{id}-sort-{col}`).
 - **selectable / rowIds / selectedRows** — a leading select column with a
-  select-all control and one per-row control. Select-all reflects
-  `aria-checked="mixed"` when a subset is selected. Selected rows carry the
-  `.tr--selected` class (the CSS tints them above the stripe).
+  select-all control and one per-row control. Select-all reflects the
+  **intersection** of `selectedRows` with `rowIds`: `aria-checked="true"` when
+  every rendered row is selected, `"false"` when none is (or `rowIds` is
+  empty), `"mixed"` otherwise — so a selection set that also names ids from
+  another page never reads as mixed. Selected rows carry the `.tr--selected`
+  class (the CSS tints them above the stripe). the select-all and per-row
+  checkbox spans are `role="checkbox" tabindex="0" data-key-activate` with
+  `aria-checked` and an `aria-label`, keyboard-operable on Enter/Space.
 - **expandedRows / rowDetails** — a trailing expand column. A row with detail
   content gets a `.table__expand-btn` (rotates when open, `aria-expanded`);
   the revealed content renders in a `.table__detail-row` spanning all columns.

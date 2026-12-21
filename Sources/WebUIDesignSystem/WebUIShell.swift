@@ -523,6 +523,10 @@ public struct WebUIPanel: View {
     public var body: some View {
         var root: [ElementAttribute] = [.class(ClassName(Self.classFor(edge)))]
         if let id { root.append(.id(id)) }
+        // the panel is already a <section>; a title names that region, so a
+        // screen reader can jump to it by name. an empty title names nothing
+        // and adds no attribute.
+        if !title.isEmpty { root.append(.aria([.label(title)])) }
         return Element(.section, root) {
             Element(.header, [.sheetClass(SheetClass.panelHeader)]) {
                 Element(.div, [.sheetClass(SheetClass.panelTitle)]) {

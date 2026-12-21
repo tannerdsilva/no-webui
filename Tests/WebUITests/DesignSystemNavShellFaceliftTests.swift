@@ -258,7 +258,7 @@ private let menuItems: [MenuItem<String>] = [
 @Test func panelRendersExactBytes() {
     let html = WebUIPanel(title: "T", subtitle: "S", id: "p", edge: .trailing, actions: [Button("A").viewNode, Text("B").viewNode]) { Text("body") }.markup.html
     #expect(html == ##"""
-    <section class="panel panel--trailing" id="p"><header class="panel__header"><div class="panel__title">T<span class="panel__subtitle">S</span></div><div class="panel__actions"><button type="submit">A</button>B</div></header><div class="panel__body">body</div></section>
+    <section class="panel panel--trailing" id="p" aria-label="T"><header class="panel__header"><div class="panel__title">T<span class="panel__subtitle">S</span></div><div class="panel__actions"><button type="submit">A</button>B</div></header><div class="panel__body">body</div></section>
     """##)
 }
 @Test func engineStatusRendersExactBytes() {

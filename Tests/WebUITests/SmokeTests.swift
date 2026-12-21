@@ -464,8 +464,8 @@ struct BEMTests {
             sortableColumns: [0, 1]
         ).markup.html
         #expect(html.contains("<table id=\"staff\""))
-        #expect(html.contains("<span class=\"sort\" id=\"staff-sort-0\">Name"))
-        #expect(html.contains("<span class=\"sort\" id=\"staff-sort-1\">Age"))
+        #expect(html.contains("<span class=\"sort\" id=\"staff-sort-0\" role=\"button\" tabindex=\"0\" data-key-activate>Name"))
+        #expect(html.contains("<span class=\"sort\" id=\"staff-sort-1\" role=\"button\" tabindex=\"0\" data-key-activate>Age"))
         #expect(html.contains("sort-cell"))
         #expect(html.contains("<svg class=\"sort__arrow\""))
         // inactive columns have no aria-sort
@@ -482,9 +482,9 @@ struct BEMTests {
             sort: (column: 0, direction: .descending)
         ).markup.html
         #expect(html.contains("<th class=\"sort-cell\" aria-sort=\"descending\">"))
-        #expect(html.contains("<span class=\"sort sort--active sort--desc\" id=\"staff-sort-0\">Name"))
+        #expect(html.contains("<span class=\"sort sort--active sort--desc\" id=\"staff-sort-0\" role=\"button\" tabindex=\"0\" data-key-activate>Name"))
         // inactive sortable column ("Age"): sort affordance but no aria-sort
-        #expect(html.contains("<th class=\"sort-cell\"><span class=\"sort\" id=\"staff-sort-1\">Age"))
+        #expect(html.contains("<th class=\"sort-cell\"><span class=\"sort\" id=\"staff-sort-1\" role=\"button\" tabindex=\"0\" data-key-activate>Age"))
         // exactly one aria-sort on the page (the active column only)
         let ariaCount = html.components(separatedBy: "aria-sort").count - 1
         #expect(ariaCount == 1)
