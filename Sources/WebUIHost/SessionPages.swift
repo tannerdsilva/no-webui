@@ -230,8 +230,8 @@ private let hostLog = Logger(label: "webui.host")
 
 // MARK: - the session page table
 
-/// what a hosted document builder receives: the rendered body, the render token
-/// and the manifest the render walk harvested.
+/// what a hosted document builder receives: the rendered body, the render token,
+/// the manifest the render walk harvested and the catalog the page named.
 public struct HostedDocument: Sendable {
 	/// the rendered page body, verbatim. kept as a normal accessor for a
 	/// builder that reads the bytes; `renderedBody` is the typed door.
@@ -240,13 +240,18 @@ public struct HostedDocument: Sendable {
 	public let renderToken: RenderToken
 	/// the style catalogs, islands and framework markup the render walk harvested.
 	public let manifest: DocumentManifest
+	/// the catalog the page named for the state it rendered
+	/// (`StatefulPage.localization(for:)`), or nil for the ambient one — the
+	/// catalog the document renders `<html lang dir>` from when it sets no
+	/// locale of its own.
+	public let localized: WebUILocalization?
 
 	/// the rendered body as the typed door: the bytes and the manifest the
 	/// render walk harvested, in one value.
 	///
-	/// this is what a `WebUIDocument(rendered:)` builder folds — it cannot be
-	/// forged (the markup token has no public initializer) and it carries the
-	/// document facts a raw byte string loses.
+	/// this is what a `WebUIDocument(rendered:)` builder folds — it carries
+	/// the document facts a raw byte string loses. (`UnsafeMarkup.trusted` is
+	/// public, so this is a typed wrapper, not a capability.)
 	public var renderedBody: RenderedBody {
 		RenderedBody(markup: .trusted(body), manifest: manifest)
 	}
@@ -254,11 +259,13 @@ public struct HostedDocument: Sendable {
 	public init(
 		body: String,
 		renderToken: RenderToken,
-		manifest: DocumentManifest = DocumentManifest()
+		manifest: DocumentManifest = DocumentManifest(),
+		localized: WebUILocalization? = nil
 	) {
 		self.body = body
 		self.renderToken = renderToken
 		self.manifest = manifest
+		self.localized = localized
 	}
 }
 
@@ -357,11 +364,21 @@ public final class SessionPages: Sendable {
 	/// because two files spelled the region differently.
 	public static func plainDocument(title: String) -> DocumentBuilder {
 		{ doc in
-			WebUIDocument(
+			var document = WebUIDocument(
 				title: title,
-				rendered: Self.regionWrapped(doc),
-				runtimeConfig: RuntimeConfig(renderToken: doc.renderToken.value)
-			).markup.html
+				runtimeConfig: RuntimeConfig(renderToken: doc.renderToken.value),
+				rendered: Self.regionWrapped(doc)
+			)
+			if let localized = doc.localized {
+				// the page's catalog reaches the document too, so `<html lang dir>`
+				// agrees with the body — one call, no second locale on the document.
+				document = document.locale(
+					localized.locale,
+					strings: localized.strings,
+					direction: localized.direction
+				)
+			}
+			return document.markup.html
 		}
 	}
 
@@ -369,14 +386,7 @@ public final class SessionPages: Sendable {
 	/// renders one (the loop's own wrapper), in which case it passes through:
 	/// one wrapper, never a nested second element with the same id.
 	private static func regionWrapped(_ doc: HostedDocument) -> RenderedBody {
-		let region = WebUIServer.pageRegion.idToken
-		if doc.body.contains("id=\"\(region)\"") {
-			return doc.renderedBody
-		}
-		return RenderedBody(
-			markup: Div(id: WebUIServer.pageRegion) { doc.renderedBody }.markup,
-			manifest: doc.manifest
-		)
+		doc.renderedBody.inPageRegion()
 	}
 
 	// MARK: rendering
@@ -427,7 +437,8 @@ public final class SessionPages: Sendable {
 			HostedDocument(
 				body: patch.html,
 				renderToken: request.renderToken,
-				manifest: patch.manifest
+				manifest: patch.manifest,
+				localized: patch.localized
 			)
 		)
 		return RenderedPage(html: .trusted(markup), router: context.router, renderToken: request.renderToken)

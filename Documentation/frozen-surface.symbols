@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-21: 12119 symbols across 12 modules.
+# re-measured 2026-12-21: 12121 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -3161,7 +3161,6 @@ RenderedBody
 RenderedBody.init(markup:manifest:)
 RenderedBody.manifest
 RenderedBody.markup
-RenderedBody.render(into:)
 Reorder
 Reorder.attribute()
 Reorder.init(inputID:)
@@ -9709,6 +9708,7 @@ WebUIDocument.clientMode
 WebUIDocument.clientMode(_:)
 WebUIDocument.contentSecurityPolicy
 WebUIDocument.contentSecurityPolicy(_:)
+WebUIDocument.contentSecurityPolicy(raw:)
 WebUIDocument.contentSecurityPolicyCapabilities
 WebUIDocument.contentSecurityPolicyCapabilities(_:)
 WebUIDocument.contentSecurityPolicyExtras
@@ -9726,8 +9726,8 @@ WebUIDocument.headContent
 WebUIDocument.includeRuntime
 WebUIDocument.init(body:title:head:contentSecurityPolicy:scripts:bodyAttributes:clientMode:devMode:lang:locale:strings:dir:direction:includeRuntime:runtimeConfig:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:theme:rawStyles:styleSheets:pageScope:stylesheetURL:themeStylesheetURL:checkClasses:scheme:)
 WebUIDocument.init(title:body:scripts:head:headContent:bodyAttributes:clientMode:devMode:lang:locale:strings:dir:direction:includeRuntime:runtimeConfig:contentSecurityPolicy:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:theme:rawStyles:styleSheets:pageScope:stylesheetURL:themeStylesheetURL:checkClasses:scheme:)
-WebUIDocument.init(title:rendered:runtimeConfig:includeRuntime:)
 WebUIDocument.init(title:runtimeConfig:includeRuntime:body:)
+WebUIDocument.init(title:runtimeConfig:includeRuntime:rendered:)
 WebUIDocument.lang
 WebUIDocument.lang(_:)
 WebUIDocument.locale
@@ -11290,6 +11290,7 @@ RenderToken.session
 RenderToken.value
 RenderTokenAuthorizer
 RenderTokenAuthorizer.owns(renderToken:session:)
+RenderedBody.inPageRegion()
 RenderedSceneDocument
 RequestAuthorizer
 RequestAuthorizer.authorize(_:)
@@ -11697,7 +11698,8 @@ HostRoomAuthorizer.init(policy:)
 HostRoomAuthorizer.role(for:roomID:)
 HostedDocument
 HostedDocument.body
-HostedDocument.init(body:renderToken:manifest:)
+HostedDocument.init(body:renderToken:manifest:localized:)
+HostedDocument.localized
 HostedDocument.manifest
 HostedDocument.renderToken
 HostedDocument.renderedBody

@@ -218,16 +218,19 @@ public struct DocumentManifest: Sendable {
 /// the typed door a render pass hands its document: the bytes and the
 /// ``DocumentManifest`` they were written with, so a document folds the
 /// styles, islands and framework markup without re-walking (or scanning) the
-/// markup it was given. `UnsafeMarkup` has no public initializer, so an app
-/// cannot forge one — only the render loop (`HostedDocument`, `SessionPages`,
-/// the scene hosts) hands one over.
+/// markup it was given. `UnsafeMarkup.trusted` is public, so this is a typed
+/// wrapper — the manifest travels with the bytes — not a capability.
 ///
-/// as a `View` it writes its markup verbatim, which is the typed replacement
-/// for `Raw(.trusted(body))` at a document or page-region boundary.
+/// deliberately **not** a `View`: `WebUIDocument(rendered:)` reads the manifest
+/// this value carries, while a `@ViewBuilder` body would drop it silently. the
+/// rendered door is therefore the one document spelling for a pre-rendered
+/// body; a body that needs the page-region wrapper is wrapped as a
+/// `RenderedBody` (`WebUIServer`'s `RenderedBody.inPageRegion()`), not in a
+/// `ViewBuilder`.
 ///
 /// host-only beside the manifest it carries: the wire leaf shares
 /// `DocumentManifest`, but only a host render pass produces a body.
-public struct RenderedBody: View {
+public struct RenderedBody: Sendable {
 	/// the rendered bytes; the framework vouches for them.
 	public let markup: UnsafeMarkup
 	/// the styles, islands and framework markup the render walk recorded.
@@ -237,12 +240,6 @@ public struct RenderedBody: View {
 	public init(markup: UnsafeMarkup, manifest: DocumentManifest = DocumentManifest()) {
 		self.markup = markup
 		self.manifest = manifest
-	}
-
-	/// the buffer route appends the rendered bytes verbatim — the body is
-	/// already framework-produced markup, so re-escaping it would corrupt it.
-	public func render(into buffer: inout HTMLBuffer) {
-		buffer.append(markup.html)
 	}
 }
 #endif

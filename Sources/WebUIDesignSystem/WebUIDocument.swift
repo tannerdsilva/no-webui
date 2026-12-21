@@ -252,9 +252,9 @@ public struct WebUIDocument: View {
 	/// that follows), and the style tokens `checkClasses` treats as declared.
 	public init(
 		title: String = "WebUI",
-		rendered: RenderedBody,
 		runtimeConfig: RuntimeConfig? = nil,
-		includeRuntime: Bool = true
+		includeRuntime: Bool = true,
+		rendered: RenderedBody
 	) {
 		self.init(
 			title: title,
@@ -500,6 +500,16 @@ public struct WebUIDocument: View {
 			effectiveClientMode = ClientBoot(config: Self.folding(islands, into: RuntimeConfig()))
 		}
 
+		// the catalog a localized pass installed for the document itself: a
+		// document that declares no locale of its own (a pre-rendered body
+		// materialized inside `RenderContext.$documentLocalized`, a stateful
+		// scene whose lease carries the catalog) still emits `<html lang dir>`
+		// from it — one locale call, never a second one on the document.
+		let ambientLocalized: WebUILocalization? =
+			(locale == nil && dir == nil && direction == nil) ? RenderContext.documentLocalized : nil
+		let documentLocale = locale ?? ambientLocalized?.locale
+		let documentDirection = direction ?? (dir == nil ? ambientLocalized?.direction : nil)
+		let documentDir = dir ?? (direction == nil ? ambientLocalized?.direction.rawValue : nil)
 		let doc = HTMLDocument(
 			title: title,
 			body: body,
@@ -513,9 +523,9 @@ public struct WebUIDocument: View {
 			bodyAttributes: bodyAttributes,
 			clientMode: effectiveClientMode,
 			devMode: devMode,
-			lang: locale ?? lang,
-			dir: dir,
-			direction: direction,
+			lang: documentLocale ?? lang,
+			dir: documentDir,
+			direction: documentDirection,
 			includeRuntime: includeRuntime,
 			runtimeConfig: effectiveRuntimeConfig,
 			contentSecurityPolicy: contentSecurityPolicy,
@@ -627,18 +637,22 @@ extension WebUIDocument {
 
 	/// the document's locale, string catalog and base direction in one call:
 	/// `locale` feeds `<html lang>` and wins over `.lang(_:)`, `strings` binds
-	/// the render catalog, and `direction` is the `<html dir>` attribute
-	/// (mirrored into `dir`, so the raw field agrees with the typed one).
+	/// the render catalog, and a non-nil `direction` is the `<html dir>`
+	/// attribute (mirrored into `dir`, so the raw field agrees with the typed
+	/// one). a nil `direction` leaves the document's direction as it is, so
+	/// `.dir("rtl").locale("fr")` keeps `rtl`.
 	public func locale(
 		_ locale: String,
 		strings: WebUIStrings? = nil,
-		direction: Directionality = .ltr
+		direction: Directionality? = nil
 	) -> WebUIDocument {
 		var copy = self
 		copy.locale = locale
 		copy.strings = strings
-		copy.direction = direction
-		copy.dir = direction.rawValue
+		if let direction {
+			copy.direction = direction
+			copy.dir = direction.rawValue
+		}
 		return copy
 	}
 
@@ -705,8 +719,9 @@ extension WebUIDocument {
 	/// a raw content-security policy string (the legacy door). directives are
 	/// merged per name with ``contentSecurityPolicyExtras``; the typed
 	/// `contentSecurityPolicy(_: ContentSecurityPolicy)` door wins when both
-	/// are set.
-	public func contentSecurityPolicy(_ raw: String) -> WebUIDocument {
+	/// are set. labeled `raw:` so a string literal cannot silently pick this
+	/// door over the typed one.
+	public func contentSecurityPolicy(raw: String) -> WebUIDocument {
 		var copy = self
 		copy.contentSecurityPolicy = raw
 		return copy

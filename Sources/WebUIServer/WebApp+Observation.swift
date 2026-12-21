@@ -33,15 +33,19 @@ package enum SceneDocumentDoor: Sendable {
 	/// parameter for it); the rendered door receives it in the
 	/// ``RenderedBody``.
 	package func answer(body: String, manifest: DocumentManifest, runtime: RuntimeConfig) -> String {
+		let html: String
 		switch self {
 		case .string(let document):
-			return document(body, runtime)
+			html = document(body, runtime)
 		case .rendered(let document):
-			return document(
+			html = document(
 				RenderedBody(markup: .trusted(body), manifest: manifest),
 				runtime
 			).markup.html
 		}
+		// a document that still wraps the loop's already-wrapped body in its own
+		// `<div id="<pageRegion>">` ships one page-region element, not two.
+		return WebUIServer.strippingDuplicatePageRegion(in: html, body: body)
 	}
 }
 

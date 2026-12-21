@@ -418,11 +418,24 @@ private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Ob
 		guard let patch = row.loop.patch(in: context) else {
 			throw WebSceneError.renderBusy
 		}
-		return TrustedPage(html: document.answer(
-			body: patch.html,
-			manifest: row.loop.lastRender?.manifest ?? DocumentManifest(),
-			runtime: runtime
-		))
+		let lastRender = row.loop.lastRender
+		let answer = {
+			self.document.answer(
+				body: patch.html,
+				manifest: lastRender?.manifest ?? DocumentManifest(),
+				runtime: runtime
+			)
+		}
+		// the page's catalog rides the document's own build too: a document
+		// that sets no locale (`WebUIDocument(title:, rendered:)`) still emits
+		// `<html lang dir>` from the catalog the loop resolved.
+		let html: String
+		if let localized = lastRender?.localized {
+			html = RenderContext.$documentLocalized.withValue(localized) { answer() }
+		} else {
+			html = answer()
+		}
+		return TrustedPage(html: html)
 	}
 
 	private func row(for token: String) -> Row {
@@ -510,6 +523,9 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 	/// leaves the responder — not when the node was built.
 	private final class LeasedPage: BufferRendering {
 		private let document: any BufferRendering
+		/// the body node the document received: its html is the loop's wrapped
+		/// body, the bytes a duplicate document wrapper repeats.
+		private let bodyNode: ViewNode
 		/// the store binding the body rendered under, still in force while the
 		/// document materializes the node.
 		private let binding: StateBinding<Page.State>
@@ -520,11 +536,13 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 
 		init(
 			document: any BufferRendering,
+			bodyNode: ViewNode,
 			binding: StateBinding<Page.State>,
 			localized: WebUILocalization?,
 			release: @escaping @Sendable () -> Void
 		) {
 			self.document = document
+			self.bodyNode = bodyNode
 			self.binding = binding
 			self.localized = localized
 			self.release = release
@@ -532,12 +550,23 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 
 		func render(into buffer: inout HTMLBuffer) {
 			StateRenderScope.$current.withValue(binding) {
+				var rendered = HTMLBuffer()
 				if let localized {
 					RenderContext.$documentLocalized.withValue(localized) {
-						document.render(into: &buffer)
+						document.render(into: &rendered)
 					}
 				} else {
-					document.render(into: &buffer)
+					document.render(into: &rendered)
+				}
+				let html = rendered.finish()
+				if WebUIServer.pageRegionCount(in: html) > 1 {
+					// the document wrapped the loop's already-wrapped body in its
+					// own page-region element: drop the outer wrapper, keep one.
+					var scratch = HTMLBuffer()
+					bodyNode.render(into: &scratch)
+					buffer.append(WebUIServer.strippingDuplicatePageRegion(in: html, body: scratch.finish()))
+				} else {
+					buffer.append(html)
 				}
 			}
 		}
@@ -582,6 +611,7 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 		let rendered = render(row, in: context)
 		return LeasedPage(
 			document: document(rendered.node, runtime),
+			bodyNode: rendered.node,
 			binding: rendered.binding,
 			localized: rendered.localized,
 			release: { row.release() }
@@ -633,8 +663,13 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 						// the body node carries the page region the same way the
 						// string loop wraps its bytes: the document that
 						// materializes the node receives one region to patch, so a
-						// whole-page refresh is a region update, not a reload.
-						Div(id: WebUIServer.pageRegion) { page.body(state) }.viewNode
+						// whole-page refresh is a region update, not a reload. a
+						// body that already renders the region itself
+						// (`.region(WebUIServer.pageRegion)`) is left as it is —
+						// one wrapper, never two elements with the same id.
+						let body = page.body(state).viewNode
+						if body.declaresID(WebUIServer.pageRegion.idToken) { return body }
+						return Div(id: WebUIServer.pageRegion) { body }.viewNode
 					}
 				}
 			}

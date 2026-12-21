@@ -96,11 +96,11 @@ struct SessionDocumentTests {
 		// the body; the design sheet is linked by default).
 		let expected = WebUIDocument(
 			title: "Plain Title",
+			runtimeConfig: RuntimeConfig(renderToken: token.value),
 			rendered: RenderedBody(
 				markup: .trusted("<div id=\"\(WebUIServer.pageRegion.idToken)\">\(body)</div>"),
 				manifest: DocumentManifest()
-			),
-			runtimeConfig: RuntimeConfig(renderToken: token.value)
+			)
 		).markup.html
 		#expect(Self.scrubbed(html) == Self.scrubbed(expected))
 		#expect(!html.contains(Self.rule))
@@ -125,11 +125,11 @@ struct SessionDocumentTests {
 
 		let expected = WebUIDocument(
 			title: "Styled Title",
+			runtimeConfig: RuntimeConfig(renderToken: token.value),
 			rendered: RenderedBody(
 				markup: .trusted("<div id=\"\(WebUIServer.pageRegion.idToken)\">\(body)</div>"),
 				manifest: manifest
-			),
-			runtimeConfig: RuntimeConfig(renderToken: token.value)
+			)
 		).markup.html
 		#expect(Self.scrubbed(html) == Self.scrubbed(expected))
 	}

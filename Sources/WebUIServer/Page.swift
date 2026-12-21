@@ -176,6 +176,11 @@ package struct PageRender: Sendable {
 	package let digest: RenderDigest
 	/// the render walk's harvested document facts (styles, islands, features).
 	package let manifest: DocumentManifest
+	/// the catalog the page named for the state it rendered
+	/// (`StatefulPage.localization(for:)`), or nil for the ambient one — the
+	/// catalog the document carries so its `<html lang dir>` agrees with the
+	/// body's locale.
+	package let localized: WebUILocalization?
 }
 
 /// the bytes that moved since a page's previous render: at most one per call.
@@ -464,7 +469,8 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 				passes: passes,
 				settled: store.revision == revision,
 				digest: buffer.renderDigest,
-				manifest: manifest ?? DocumentManifest()
+				manifest: manifest ?? DocumentManifest(),
+				localized: localization
 			)
 			if rendered.settled || passes >= maxRenderPasses {
 				return rendered

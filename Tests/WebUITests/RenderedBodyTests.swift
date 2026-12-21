@@ -122,7 +122,7 @@ private struct RenderedScenePath: StaticRoutePath {
 /// the rendered-body document door: the body and its manifest straight into
 /// `WebUIDocument`'s rendered initializer — no `Raw`, no hand-passed styles.
 private func renderedSceneDocument(_ body: RenderedBody, _ runtime: RuntimeConfig) -> any BufferRendering {
-	WebUIDocument(title: "rendered scene", rendered: body, runtimeConfig: runtime)
+	WebUIDocument(title: "rendered scene", runtimeConfig: runtime, rendered: body)
 }
 
 private struct RenderedSceneApp: WebApp {
@@ -154,11 +154,6 @@ struct RenderedBodyTests {
 		#expect(bare.manifest.islands.isEmpty)
 		#expect(bare.manifest.compiledStyles.css.isEmpty)
 
-		// as a view it writes its markup verbatim into the buffer
-		var buffer = HTMLBuffer()
-		bare.render(into: &buffer)
-		#expect(buffer.finish() == "<p>x</p>")
-
 		// a walked body carries the facts its own pass recorded
 		let walked = try renderedWalk(renderedFixtureBody())
 		let body = RenderedBody(markup: .trusted(walked.bytes), manifest: walked.manifest)
@@ -167,11 +162,6 @@ struct RenderedBodyTests {
 		#expect(body.manifest.islands.map(\.name) == ["probe"])
 		#expect(body.manifest.compiledStyles.css.contains(renderedFixtureRule))
 		#expect(body.manifest.compiledStyles.ruleCount == 1)
-
-		// a `ViewBuilder` body wrapping it stays verbatim (the page-region
-		// wrapper a host adds is the same bytes it wrote with `Raw`)
-		let wrapped = Div(id: "region") { body }
-		#expect(wrapped.markup.html == "<div id=\"region\">\(walked.bytes)</div>")
 	}
 
 	// MARK: - WebUIDocument(rendered:)
@@ -182,7 +172,7 @@ struct RenderedBodyTests {
 		let walked = try renderedWalk(node)
 		let body = RenderedBody(markup: .trusted(walked.bytes), manifest: walked.manifest)
 
-		let rendered = WebUIDocument(title: "fixture", rendered: body, includeRuntime: false).markup.html
+		let rendered = WebUIDocument(title: "fixture", includeRuntime: false, rendered: body).markup.html
 		let builder = WebUIDocument(title: "fixture", body: { node }, includeRuntime: false).markup.html
 
 		// the only per-render byte is the nonce each document mints
@@ -199,7 +189,7 @@ struct RenderedBodyTests {
 			"one rule for the style, not one per element or pass"
 		)
 		// and the rendered document's own report agrees with the builder's walk
-		#expect(WebUIDocument(title: "fixture", rendered: body, includeRuntime: false).harvestedManifest.styles == [renderedFixtureStyle])
+		#expect(WebUIDocument(title: "fixture", includeRuntime: false, rendered: body).harvestedManifest.styles == [renderedFixtureStyle])
 	}
 
 	@Test("the rendered init folds the manifest's islands into the runtime config and the wasm CSP source")
@@ -237,7 +227,7 @@ struct RenderedBodyTests {
 		// mounted island boots the config even with includeRuntime false), so
 		// the plain page is the fixture here.
 		let body = RenderedBody(markup: .trusted("<p>x</p>"))
-		let html = WebUIDocument(title: "fixture", rendered: body, includeRuntime: false).markup.html
+		let html = WebUIDocument(title: "fixture", includeRuntime: false, rendered: body).markup.html
 
 		#expect(!html.contains("webui-engine.js"))
 		#expect(!html.contains("webui-config"))
@@ -272,7 +262,7 @@ struct RenderedBodyTests {
 		#expect(!body.contains("Raw("), "plainDocument must not re-trust the body through Raw")
 		#expect(body.contains("WebUIDocument("))
 		#expect(body.contains("doc.renderedBody"))
-		#expect(body.contains("Div(id: WebUIServer.pageRegion)"))
+		#expect(body.contains("inPageRegion()"))
 	}
 
 	// MARK: - CanvaSVG
@@ -346,7 +336,7 @@ struct RenderedBodyTests {
 		let legacy: SceneDocument = { body, _ in "<!doctype html><html><body>\(body)</body></html>" }
 		let node: ViewSceneDocument = { node, _ in HTMLDocument(title: "node", body: { node }) }
 		let rendered: RenderedSceneDocument = { body, runtime in
-			WebUIDocument(title: "rendered", rendered: body, runtimeConfig: runtime)
+			WebUIDocument(title: "rendered", runtimeConfig: runtime, rendered: body)
 		}
 
 		let legacyItem = WebSceneItem.stateful(RenderedScenePath.self, RenderedScenePage.self, store: nil, document: legacy)
@@ -413,7 +403,7 @@ struct RenderedBodyTests {
 			RenderedScenePage.self,
 			store: nil,
 			document: { (body: RenderedBody, runtime: RuntimeConfig) in
-				WebUIDocument(title: "r", rendered: body, runtimeConfig: runtime)
+				WebUIDocument(title: "r", runtimeConfig: runtime, rendered: body)
 			}
 		)
 		guard case .renderedStateful = annotatedRendered else {
@@ -427,7 +417,7 @@ struct RenderedBodyTests {
 			RenderedScenePath.self,
 			RenderedScenePage.self,
 			store: nil,
-			document: { body, runtime in WebUIDocument(title: "r", rendered: body, runtimeConfig: runtime) }
+			document: { body, runtime in WebUIDocument(title: "r", runtimeConfig: runtime, rendered: body) }
 		)
 		guard case .renderedStateful = inferred else {
 			Issue.record("an unannotated closure rendering body as RenderedBody must pick the .renderedStateful arm")

@@ -1013,7 +1013,7 @@ the string policy and nothing merges into it.
 | Type | Shape | Description |
 |---|---|---|
 | `DocumentManifest` | `styles: [Style]`, `compiledStyles: CompiledStyleSheet`, `islands: [IslandDescriptor]`, `usesIcons: Bool`, `usesDesignSystem: Bool` | what one render walk recorded: styles deduped by token in first-seen cascade order, the compiled sheet, island mounts in first-seen order, and the two framework-markup flags |
-| `RenderedBody` | `markup: UnsafeMarkup`, `manifest: DocumentManifest`; `init(markup:manifest:)` (manifest defaults empty) | one rendered body and the document facts the same walk harvested, in one value — the typed door a render pass (`HostedDocument.renderedBody`, a scene loop) hands its document. `UnsafeMarkup` has no public initializer, so an app cannot forge one. host-gated beside the manifest it carries; as a `View` it writes its markup verbatim, the typed replacement for `Raw(.trusted(body))` at a document or page-region boundary |
+| `RenderedBody` | `markup: UnsafeMarkup`, `manifest: DocumentManifest`; `init(markup:manifest:)` (manifest defaults empty); `inPageRegion() -> RenderedBody` | one rendered body and the document facts the same walk harvested, in one value — the typed door a render pass (`HostedDocument.renderedBody`, a scene loop) hands its document. `UnsafeMarkup.trusted` is public, so this is a typed wrapper (the manifest travels with the bytes), not a capability. deliberately **not** a `View`: `WebUIDocument(rendered:)` reads the manifest this value carries while a `@ViewBuilder` body would drop it, so the rendered door is the one document spelling for a pre-rendered body; `inPageRegion()` wraps the bytes in `WebUIServer.pageRegion` unless they already carry it. host-gated beside the manifest it carries |
 | `ViewNode.render(into:harvesting:)` | `func render(into buffer: inout HTMLBuffer, harvesting manifest: inout DocumentManifest?)` | the fused walk: write the bytes and record what was written. a `nil` manifest is the wasm path — no optional traffic, no harvest |
 | `IslandDescriptor` | `init(name:entryURL:capabilities:resizes:)`; `assetURL(for:)` | one island mount: the grant name, the artifact url (defaults to `/__assets/webui-<name>.wasm`), the hostcall capability set and the resize flag |
 | `Island.Styles` / `InteractiveIsland.Styles` | `associatedtype Styles: StyleScope = EmptyStyleScope` | the island's closed style catalog; `IslandView` reads it once and wraps the mount node in a `styleScope` catalog |
@@ -1072,7 +1072,7 @@ the same catalog on the pass's `RenderContext.localized`) **before** the body
 renders — so the first render already speaks the locale and no body-side
 `withValue` wrapper is needed.
 
-`WebUIDocument` also takes a rendered body: `init(title:rendered:runtimeConfig:includeRuntime:)`
+`WebUIDocument` also takes a rendered body: `init(title:runtimeConfig:includeRuntime:rendered:)`
 (`title` defaults `"WebUI"`, `includeRuntime` `true`). `rendered` is a
 `RenderedBody` — the bytes a render pass produced and the manifest its walk
 harvested — installed verbatim as the body; `resolvedBody()` answers that
@@ -1082,7 +1082,15 @@ island mounts (capabilities, `islandURLs`, the `ClientBoot` fold and the
 `'wasm-unsafe-eval'` grant that follows), and the style tokens `checkClasses`
 treats as declared. a rendered-body document emits the same bytes as the
 `@ViewBuilder` body document for the same body, and `harvestedManifest` reports
-the manifest it was handed.
+the manifest it was handed. `RenderedBody` is **not** a `View`:
+`WebUIDocument(title:) { doc.renderedBody }` does not compile, so a builder
+body can never wrap a pre-rendered body and silently drop its manifest — a
+page region around a rendered body is `doc.renderedBody.inPageRegion()`.
+a document that declares no locale/dir/direction of its own takes `<html lang
+dir>` from the pass's catalog (`RenderContext.documentLocalized`: the leased
+catalog of a `.viewStateful` scene, or `HostedDocument.localized` applied by
+`plainDocument`/a rendered scene document), so `localization(for:)` is one call
+for both the body and the document.
 
 the canonical typed-body door is the lean 4-parameter init:
 
@@ -1105,17 +1113,17 @@ mirrors the typed `direction` into `dir`.
 | modifier | field | note |
 |---|---|---|
 | `.theme(_:)` | `theme` | the inline theme sheet (`.standard` contributes nothing) |
-| `.locale(_:strings:direction:)` | `locale` / `strings` / `direction` (+ `dir`) | one call for the three localization fields; `direction` defaults `.ltr` |
+| `.locale(_:strings:direction:)` | `locale` / `strings` / `direction` (+ `dir` when `direction` is given) | one call for the localization fields; a nil `direction` (the default) leaves the document's direction untouched, so `.dir("rtl").locale("fr")` keeps `rtl` |
 | `.clientFeatures(_:)` | `clientFeatures` | explicit client feature bits, unioned with the body walk and manifest (see below) |
 | `.stylesheets(_:)` | `styleSheets` | host sheets, emitted after the framework sheet and the theme; replaces |
 | `.pageScope(_:)` | `pageScope` (+ `stylesheetURL`) | the typed scope wins; the sheet url becomes `DesignSystemAssets.stylesheetURL(for:)` |
 | `.head(_:)` | `headContent` | typed `HeadContent`, rendered with the render nonce |
 | `.head(raw:)` | `head` | raw `<head>` markup, verbatim (escape hatch) |
 | `.scripts(_:)` | `scripts` | caller raw scripts (dev-mode `/ui/app.js`) |
-| `.contentSecurityPolicy(_: ContentSecurityPolicy)` | `typedContentSecurityPolicy` | typed policy, rendered with the nonce; wins over the string door |
-| `.contentSecurityPolicy(_: String)` | `contentSecurityPolicy` | raw policy string (legacy door) |
+| `.contentSecurityPolicy(_: ContentSecurityPolicy)` | `typedContentSecurityPolicy` | typed policy, rendered with the render nonce (`policy.render(nonce:)`); wins over the string door |
+| `.contentSecurityPolicy(raw:)` | `contentSecurityPolicy` | raw policy string (legacy door; labeled `raw:` so a string literal cannot pick it by accident) |
 | `.bodyAttributes(_:)` | `bodyAttributes` | `<body>` attributes, verbatim |
-| `.checkClasses(_:)` | `checkClasses` | dev-time undefined-class validation (default `true`) |
+| `.checkClasses(_:)` | `checkClasses` | dev-time undefined-class validation; the modifier's `enabled` defaults `true` (the document's stored default is `false`, so the lean init without the call stays off) |
 | `.scheme(_:)` | `scheme` | `data-scheme` on `<html>` |
 | `.themeStylesheet(_:)` | `themeStylesheetURL` | content-addressed theme sheet to LINK (skips the inline theme) |
 | `.devMode(_:)` | `devMode` | dev assets: `/ui/styles.css` + `/ui/app.js` (default `true`) |
@@ -1146,7 +1154,7 @@ lean init + the fluent modifiers is the spelling new code uses. they carry **no*
 `@available(*, deprecated)` marker: the zero-legacy census
 (`ZeroLegacySurfaceTests`) pins `Sources/` at zero deprecated declarations, and
 `Documentation/MIGRATION_NEXT.md` names the legacy doors. the rendered-body init
-(`init(title:rendered:runtimeConfig:includeRuntime:)`) chains the modifiers like
+(`init(title:runtimeConfig:includeRuntime:rendered:)`) chains the modifiers like
 the lean init.
 
 ### HTMLClassValidator
@@ -2051,7 +2059,7 @@ not the transport's job.
 | `SessionKey` / `RenderKey` | the two routing keys (in `WebUI`): a session's token hash and one render token |
 | `SessionCookie` | `typealias` for `HTTPCookie` |
 | `AuthenticatedHostService` | the whole product as a `Service`: the server, the host's four ports, the per-session state layer and an `IdleSessionReaper` in one `ServiceGroup`, started and stopped together. the primary init takes the ports (`resolver:routers:revocation:sessions:stores:loginPath:cookieName:secureCookies:config:shutdownGrace:logger:routes:`) and builds the host, the catalog and the server — `routes` receives the `SessionPages` so a page value is never built before the store it renders is reachable — and wires `HostAuthorizer` + `SessionLivenessObserver` into the server config, with `requireRenderToken` default `true` and **`requireSessionAtUpgrade = true`** (an unauthenticated `/ws` upgrade is refused `403` before the `101`). `init(host:server:config:shutdownGrace:logger:extras:)` hosts a composition assembled elsewhere, which is the door an app needs when it serves routes of its own (a login form) beside the host's pages. producer doors: `broadcast(_ patches:)`, `refresh(session:)` |
-| `HostedDocument` | what a `DocumentBuilder` receives: `body: String` (the rendered page body, verbatim), `renderedBody: RenderedBody` (the typed door: the same bytes with `manifest`, which cannot be forged), `renderToken: RenderToken`, `manifest: DocumentManifest` (the styles, islands and framework markup the render walk harvested). a custom builder passes `doc.renderedBody` to `WebUIDocument(rendered:)` — or re-emits `doc.manifest.compiledStyles.css` (and the manifest's islands) by hand — or the page ships with its declared styles missing |
+| `HostedDocument` | what a `DocumentBuilder` receives: `body: String` (the rendered page body, verbatim), `renderedBody: RenderedBody` (the typed door: the same bytes with `manifest`), `renderToken: RenderToken`, `manifest: DocumentManifest` (the styles, islands and framework markup the render walk harvested), `localized: WebUILocalization?` (the catalog the page named for the state it rendered, so the document emits `<html lang dir>` from it). a custom builder passes `doc.renderedBody` to `WebUIDocument(rendered:)` — or re-emits `doc.manifest.compiledStyles.css` (and the manifest's islands) by hand — or the page ships with its declared styles missing |
 | `SessionPages` | the per-session render table: one `Store` per session (via `SessionStores`), one `HostedPage` (loop, and therefore the `RenderBaseline`) per session and page, and the `EventRouter` every pass registers into. `page(_:at:title:requiresRole:document:)` declares a page (`document: DocumentBuilder? = nil`, defaulting to `plainDocument(title:)`); `plainDocument(title:)` is the default document — a `WebUIDocument(rendered:)` that adds the `WebUIServer.pageRegion` wrapper only when the body carries none (the loop already wraps every stateful body, so a delivered page ships exactly one page region), folds the manifest and links the design-system sheet, no `Raw`; `render(_:for:document:)` seeds the store from the request's principal (`page.initialState(for: PageSeed(from: request.principal))`), sets the pass's `RenderContext.principal` so `@Environment(\.principal)` reads it, and renders the session's own store; `store(for:initial:)` is the door a test or a background job reaches a session's state through. `DocumentBuilder` is `@Sendable (HostedDocument) -> String`; `SessionPageError` is `.stateTypeConflict` / `.renderBusy`. the server must be handed `events` (`WebUIServer.init(router:eventRouter:…)`), or a rendered page's controls are unreachable from its socket |
 | `IdleSessionReaper` / `LifecycleClock` | a `Service` that ticks `SessionStores.reapIdle()` and drops each reaped session's routers. the interval is a dependency and the *sleeping* is one (`LifecycleClock`, production conformer `ContinuousLifecycleClock`), so a test drives the same loop with no real time. cleanup is the last thing `run()` does |
 

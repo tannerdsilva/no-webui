@@ -400,6 +400,34 @@ public struct ViewNode: ArenaBackedView, Identified {
 		}
 	}
 
+	/// whether this node's root element already declares `id` — a literal `id`
+	/// spelling or a minted id token — following a sub-arena root to the element
+	/// it links.
+	///
+	/// the page-region check a scene host needs: a body that already renders
+	/// `WebUIServer.pageRegion` must not be wrapped in a second element with the
+	/// same id.
+	package func declaresID(_ id: String) -> Bool {
+		guard let chunk else { return false }
+		var current = chunk
+		while true {
+			let payload = current.snapshot()
+			guard payload.rootFirst >= 0, !payload.nodes.isEmpty else { return false }
+			switch payload.nodes[Int(payload.rootFirst)] {
+			case .element(_, _, let attrs, _, _, _, _), .rawRender(let attrs, _, _, _):
+				for attribute in attrs {
+					if case .id(let value) = attribute, value == id { return true }
+					if let token = attribute.idTokenValue, token.domID == id { return true }
+				}
+				return false
+			case .subArena(let sub, _):
+				current = sub
+			default:
+				return false
+			}
+		}
+	}
+
 	/// the node that renders nothing.
 	public static let empty = ViewNode(chunk: nil)
 

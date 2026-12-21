@@ -171,14 +171,19 @@ struct WebUIDocumentModifierTests {
 		#expect(tag.contains("dir=\"rtl\""))
 		#expect(RenderContext.documentLocalized == nil, "the binding is scoped to the walk")
 
-		// the direction defaults to ltr
+		// a nil direction leaves the document's direction untouched (the default
+		// is no explicit dir; the html renders ltr), so `.dir("rtl")` before
+		// `.locale(...)` keeps rtl
 		let fr = WebUIDocument(title: "t") { Text("x") }.locale("fr")
 		#expect(fr.locale == "fr")
 		#expect(fr.strings == nil)
-		#expect(fr.direction == .ltr)
-		#expect(fr.dir == "ltr")
+		#expect(fr.direction == nil)
+		#expect(fr.dir == nil)
 		#expect(openTag(fr.markup.html).contains("lang=\"fr\""))
-		#expect(openTag(fr.markup.html).contains("dir=\"ltr\""))
+		#expect(!openTag(fr.markup.html).contains("dir=\"ltr\""))
+		let kept = WebUIDocument(title: "t") { Text("x") }.dir("rtl").locale("fr")
+		#expect(kept.dir == "rtl")
+		#expect(openTag(kept.markup.html).contains("dir=\"rtl\""))
 	}
 
 	@Test("stylesheets modifier attaches host sheets and replaces on the second call")
@@ -264,14 +269,14 @@ struct WebUIDocumentModifierTests {
 		#expect(typedHTML.contains("default-src 'self'; script-src 'nonce-N'"))
 
 		// the string overload is the legacy door: merged per name with extras
-		let raw = WebUIDocument(title: "t") { Text("x") }.contentSecurityPolicy("default-src 'none'")
+		let raw = WebUIDocument(title: "t") { Text("x") }.contentSecurityPolicy(raw: "default-src 'none'")
 		#expect(raw.contentSecurityPolicy == "default-src 'none'")
 		#expect(raw.typedContentSecurityPolicy == nil)
 		#expect(scrubbed(raw.markup.html).contains("default-src 'none'"))
 
 		// when both are set the typed door is the whole policy
 		let both = WebUIDocument(title: "t") { Text("x") }
-			.contentSecurityPolicy("default-src 'none'")
+			.contentSecurityPolicy(raw: "default-src 'none'")
 			.contentSecurityPolicy(policy)
 		#expect(both.typedContentSecurityPolicy == policy)
 		#expect(both.contentSecurityPolicy == "default-src 'none'")
