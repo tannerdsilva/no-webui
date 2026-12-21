@@ -119,6 +119,21 @@ public struct FieldValues: Sendable, Equatable, ExpressibleByDictionaryLiteral {
 // there is no longer a pair of arguments that can disagree.
 
 extension Input {
+	/// the typed form-field spelling of the `field:` door: the same control
+	/// `Input(_ field:)` builds, labelled like `Input(field: FieldID)` so
+	/// `LabeledField("Email", field: f) { Input(field: f) }` reads alike and
+	/// emits the field's minted `id` behind the label's `for=`.
+	public init<V: FormFieldValue>(
+		field: FormField<V>,
+		placeholder: String? = nil,
+		value: String? = nil,
+		required: Bool = false,
+		accept: [MIMEType] = [],
+		type: InputType? = nil
+	) {
+		self.init(field, placeholder: placeholder, value: value, required: required, accept: accept, type: type)
+	}
+
 	/// an input whose `id` and `name` come from one identity.
 	public init(
 		field: FieldID,

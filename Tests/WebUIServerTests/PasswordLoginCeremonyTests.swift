@@ -78,7 +78,8 @@ private struct CeremonyFixture: Sendable {
 		let executor = CountingExecutor()
 		let verifier = BoundedPasswordVerifier(permits: 4, executor: executor)
 		// a cheap record: the test is about the ceremony's ordering, not about
-		// argon2's cost. the dummy record the ceremony carries stays `.interactive`.
+		// argon2's cost. the dummy record follows the strongest account
+		// parameters, so it is these (cheap) parameters here.
 		let parameters = Argon2Parameters(timeCost: 1, memoryCostKiB: 64, parallelism: 1)
 		let salt = try PasswordVerifier.makeSalt()
 		let hash = try PasswordVerifier.hash(
@@ -406,5 +407,73 @@ struct PasswordLoginCeremonyTests {
 	func csrfScopeIsTheWireName() {
 		#expect(PasswordLoginCeremony.Scope.login.scopeName == "login")
 		#expect(PasswordLoginCeremony.Scope.logout.scopeName == "logout")
+	}
+
+	// MARK: - availability under abuse (G-B03 veto F1)
+
+	@Test("garbage POSTs and unsubmitted page loads never lock the login page out")
+	func unsubmittedAndGarbageFormsDoNotLockOutThePage() async throws {
+		let fixture = try await CeremonyFixture()
+		// six garbage token POSTs: each answers its own failure page, no 429
+		for _ in 0..<6 {
+			let refused = try await fixture.submit(username: CeremonyFixture.username, password: "x", csrf: "garbage")
+			#expect(refused.status.code == 200)
+			#expect(errorMessage(in: bodyText(refused)) == "invalid or expired form token — try again")
+		}
+		// a fresh page load afterwards still answers 200 with a working token
+		let page = try await fixture.router.respond(to: HTTPRequest(method: .get, path: "/login"))
+		#expect(page.status.code == 200)
+		// and several page loads nobody submits do not exhaust a shared budget
+		for _ in 0..<8 {
+			let another = try await fixture.router.respond(to: HTTPRequest(method: .get, path: "/login"))
+			#expect(another.status.code == 200)
+		}
+	}
+
+	@Test("the mint throttle covers page loads and failure tokens alike")
+	func mintThrottleCoversFailures() async throws {
+		let fixture = try await CeremonyFixture()
+		// the page's mint budget is 60 a minute, shared with failure pages
+		var last: HTTPResponse = try await fixture.router.respond(to: HTTPRequest(method: .get, path: "/login"))
+		for _ in 0..<59 { last = try await fixture.router.respond(to: HTTPRequest(method: .get, path: "/login")) }
+		#expect(last.status.code == 200, "60 mints inside the window all answer")
+		let over = try await fixture.submit(username: CeremonyFixture.username, password: "x", csrf: "garbage")
+		#expect(over.status.code == 429, "a failure page's fresh token draws from the same mint budget")
+		#expect(over.headers["Retry-After"] == "60")
+	}
+
+	@Test("the dummy verify runs at the strongest account parameters")
+	func dummyVerifyRunsAtTheStrongestParameters() async throws {
+		let fixture = try await CeremonyFixture()
+		// the fixture's one account uses cheap custom parameters; the dummy
+		// follows the account rather than a fixed `.interactive`
+		#expect(fixture.ceremony.dummyVerifyParameters == Argon2Parameters(timeCost: 1, memoryCostKiB: 64, parallelism: 1))
+		// an explicit strongest account wins
+		let strong = Argon2Parameters(timeCost: 3, memoryCostKiB: 65_536, parallelism: 4)
+		let record = PasswordRecord(salt: [UInt8](repeating: 1, count: 16), hash: [UInt8](repeating: 2, count: 32), parameters: strong)
+		let cheap = PasswordRecord(salt: [UInt8](repeating: 1, count: 16), hash: [UInt8](repeating: 2, count: 32), parameters: .interactive)
+		let secret = try CSRFProtection.generateSecret()
+		let ceremony = PasswordLoginCeremony(
+			accounts: [
+				PasswordLoginCeremony.Account(identityID: "a", username: "a", record: cheap),
+				PasswordLoginCeremony.Account(identityID: "b", username: "b", record: record),
+			],
+			verifier: fixture.verifier,
+			store: fixture.store,
+			resolver: fixture.resolver,
+			host: fixture.host,
+			csrfSecret: secret
+		)
+		#expect(ceremony.dummyVerifyParameters == strong)
+		// and no accounts falls back to the interactive parameters
+		let empty = PasswordLoginCeremony(
+			accounts: [],
+			verifier: fixture.verifier,
+			store: fixture.store,
+			resolver: fixture.resolver,
+			host: fixture.host,
+			csrfSecret: secret
+		)
+		#expect(empty.dummyVerifyParameters == .interactive)
 	}
 }

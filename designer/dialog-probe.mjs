@@ -5,7 +5,8 @@
 // (designer/assets/webui-kernel.js) into a blank page (no server): a modal
 // <dialog data-dialog> fixture mounts, the kernel's data-dialog behavior
 // remembers the opener and calls showModal(), and the browser owns Escape,
-// focus containment, the inert background, scroll lock and ::backdrop.
+// focus containment, the inert background and ::backdrop (native showModal does
+// NOT lock viewport scroll — see the note below).
 //
 // Matrix (per engine):
 //   (a) on mount the dialog is open as a modal (showModal, :modal)
@@ -68,7 +69,8 @@ const HEAD = `<meta name="webui-config" content='{"wsUrl":"ws://127.0.0.1:45999/
 
 // the fixture is the modal WebUILightbox markup the component renders (with a
 // wired identity, so the close event is dispatched) plus an opener button and
-// a tall body so the scroll lock is observable.
+// a tall body so a wheel over the backdrop is measurable (it scrolls: native
+// showModal keeps the page scrollable, so the probe does not assert a lock).
 const BODY = `
 <button id="opener" type="button">Open</button>
 <dialog class="lightbox lightbox--modal" data-dialog data-component-id="lb" data-event="click" data-dialog-close="lb-close" aria-label="Viewer"><div class="lightbox__stage"><img alt="viewer"></div></dialog>

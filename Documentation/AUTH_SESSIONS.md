@@ -681,7 +681,7 @@ the session → `303` + httpOnly cookie), `POST logout` (validate `Scope.logout`
 public struct PasswordLoginCeremony: Sendable {
     public struct Account: Sendable { public let identityID: String; public let username: String; public let roles: Set<String>; public let record: PasswordRecord }
     public enum Scope: String, CSRFScope { case login, logout }
-    public init(accounts: [Account], verifier: BoundedPasswordVerifier, store: InMemoryAuthSessionStore, resolver: CookieSessionResolver, host: AuthenticatedHost, csrfSecret: String, loginPath: String = "/login", sessionLifetime: TimeInterval = 8 * 3600)
+    public init(accounts: [Account], verifier: BoundedPasswordVerifier, store: InMemoryAuthSessionStore, resolver: CookieSessionResolver, host: AuthenticatedHost, csrfSecret: String, loginPath: String = "/login", logoutPath: String = "/logout", sessionLifetime: TimeInterval = 8 * 3600)
     public func routes<Login: BufferRendering>(@ViewBuilder login: @escaping @Sendable (_ error: String?, _ csrfToken: String) -> Login) -> [Route]
     public func logoutToken() -> String
 }
@@ -689,14 +689,20 @@ public struct PasswordLoginCeremony: Sendable {
 
 - the ordering is the security property and is not weakened: a replayed token is
   consumed-refused **before any argon2 work**, an unknown username still runs one
-  verify against a fixed dummy record (same cost, same `invalid credentials`
-  message as a wrong password), and both throttles keep the demo's numbers
+  verify against a fixed dummy record at the strongest parameters any account
+  declares (so an unknown user never costs less than a wrong password, same
+  `invalid credentials` message), and both throttles keep the demo's numbers
   (`LoginThrottle(windowSeconds: 60, maxAttempts: 60)` on the mint,
   `LoginThrottle(windowSeconds: 60, maxAttempts: 20)` per
   `user:<lowercased username>`, `429` + `Retry-After: 60` when spent).
-- a failure re-renders the login view with a fresh token, and the fresh token is
-  reserved under the caller's outstanding budget (`SingleUseTokenStore`,
-  `maxOutstandingPerKey` default 5) — a failure loop cannot stockpile tokens.
+- a failure re-renders the login view with a fresh token; that token is minted
+  under the same 60/min mint throttle a page load draws from, and every token
+  (page load or failure page) is reserved under its own per-render key
+  (`"render:" + random`, like the demo's passkey challenge) — the store's
+  outstanding budget is a per-principal anti-stockpile cap, never a shared
+  page-render budget, so unsubmitted forms or garbage POSTs cannot lock the
+  login page out for other visitors. the store's global `maxEntries` still
+  bounds memory.
 - the cookie is the host's: `host.sessionCookie(token:maxAge:)` carries the
   host's `cookieName` and `secureCookies` with `HttpOnly`, `SameSite=Lax`,
   path `/`.

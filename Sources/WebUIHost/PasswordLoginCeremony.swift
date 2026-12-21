@@ -84,26 +84,27 @@ public struct PasswordLoginCeremony: Sendable {
 	/// `signOut(for:)` teardown the ceremony uses.
 	public let host: AuthenticatedHost
 	/// the hmac secret the form tokens are signed with.
-	public let csrfSecret: String
+	private let csrfSecret: String
 	/// where a signed-out or unauthenticated visitor is sent.
 	public let loginPath: String
+	/// the path the sign-out form posts to.
+	public let logoutPath: String
 	/// how long a minted session lives, in seconds.
 	public let sessionLifetime: TimeInterval
 
 	/// a page's mint refreshes must not burn submit attempts, so the page and the
 	/// submit keep separate budgets: 60 mints a minute, 20 submits a minute.
+	/// the mint throttle also covers a failure page's fresh token, so no path
+	/// mints faster than a page load.
 	private let pageThrottle = LoginThrottle(windowSeconds: 60, maxAttempts: 60)
 	private let throttle = LoginThrottle(windowSeconds: 60, maxAttempts: 20)
 	private let tokens = SingleUseTokenStore()
 	/// the record an unknown username verifies against, so "no such user" costs
 	/// the same argon2 pass "wrong password" costs. a fixed zero salt and hash
-	/// at the same parameters: nothing can ever match it, and the cost is the
-	/// parameters', never the bytes.
-	private let dummyRecord = PasswordRecord(
-		salt: [UInt8](repeating: 0, count: 16),
-		hash: [UInt8](repeating: 0, count: 32),
-		parameters: .interactive
-	)
+	/// at the strongest parameters any account declares (most memory, then
+	/// time, then parallelism): nothing can ever match it, and the cost is the
+	/// parameters', never the bytes — and never less than an account's own.
+	private let dummyRecord: PasswordRecord
 
 	public init(
 		accounts: [Account],
@@ -113,6 +114,7 @@ public struct PasswordLoginCeremony: Sendable {
 		host: AuthenticatedHost,
 		csrfSecret: String,
 		loginPath: String = "/login",
+		logoutPath: String = "/logout",
 		sessionLifetime: TimeInterval = 8 * 3600
 	) {
 		self.accounts = accounts
@@ -122,7 +124,16 @@ public struct PasswordLoginCeremony: Sendable {
 		self.host = host
 		self.csrfSecret = csrfSecret
 		self.loginPath = loginPath
+		self.logoutPath = logoutPath
 		self.sessionLifetime = sessionLifetime
+		let strongest = accounts.map(\.record.parameters).max { lhs, rhs in
+			(lhs.memoryCostKiB, lhs.timeCost, lhs.parallelism) < (rhs.memoryCostKiB, rhs.timeCost, rhs.parallelism)
+		} ?? .interactive
+		self.dummyRecord = PasswordRecord(
+			salt: [UInt8](repeating: 0, count: 16),
+			hash: [UInt8](repeating: 0, count: 32),
+			parameters: strongest
+		)
 	}
 
 	// MARK: - the routes
@@ -139,7 +150,7 @@ public struct PasswordLoginCeremony: Sendable {
 		[
 			Route.get(PathPattern(loginPath)) { request in await loginPage(request, login: login) },
 			Route.post(PathPattern(loginPath)) { request in await submit(request, login: login) },
-			Route.post("/logout") { request in await logout(request) },
+			Route.post(PathPattern(logoutPath)) { request in await logout(request) },
 		]
 	}
 
@@ -153,6 +164,11 @@ public struct PasswordLoginCeremony: Sendable {
 		)) ?? ""
 	}
 
+	/// the parameters an unknown username's dummy verify runs at — the strongest
+	/// any account declares (`.interactive` when there are none). package so a
+	/// test can pin it without exposing the record.
+	package var dummyVerifyParameters: Argon2Parameters { dummyRecord.parameters }
+
 	// MARK: - the handlers
 
 	/// GET login: throttle the mint, reserve the single-use token under the
@@ -161,8 +177,10 @@ public struct PasswordLoginCeremony: Sendable {
 		_ request: HTTPRequest,
 		login: @Sendable (String?, String) -> Login
 	) async -> HTTPResponse {
-		guard pageThrottle.record(Self.mintBucket), let token = mint() else { return Self.tooMany }
-		guard await tokens.reserve(token, expiresAt: expiry(token), key: Self.mintBucket) else {
+		guard pageThrottle.record(Self.mintBucket), let token = mint(), let key = Self.renderKey() else {
+			return Self.tooMany
+		}
+		guard await tokens.reserve(token, expiresAt: expiry(token), key: key) else {
 			return Self.tooMany
 		}
 		return HTTPResponse(login(nil, token).markup)
@@ -189,7 +207,7 @@ public struct PasswordLoginCeremony: Sendable {
 			CSRFProtection.validate(csrf, for: Scope.login, secret: csrfSecret)
 		else { return await failure("invalid or expired form token — try again", login: login) }
 		// consume before the KDF: a replay never runs a hash.
-		guard await tokens.consume(csrf, expiresAt: expiry(csrf), key: Self.mintBucket) else {
+		guard await tokens.consume(csrf, expiresAt: expiry(csrf)) else {
 			return await failure("invalid or expired form token — try again", login: login)
 		}
 
@@ -262,18 +280,30 @@ public struct PasswordLoginCeremony: Sendable {
 		try? CSRFProtection.token(for: Scope.login, secret: csrfSecret)
 	}
 
-	/// a failure page's token: fresh (the presented one is spent) and reserved
-	/// under the caller's outstanding budget, so a failure loop cannot
-	/// stockpile tokens. an exhausted budget or an entropy failure answers 429.
+	/// a failure page's token: fresh (the presented one is spent), minted under
+	/// the page's mint throttle and reserved under its own render key, so a
+	/// failure loop cannot stockpile tokens or spend any other visitor's
+	/// budget. an exhausted budget or an entropy failure answers 429.
 	private func failure<Login: BufferRendering>(
 		_ message: String,
 		login: @Sendable (String?, String) -> Login
 	) async -> HTTPResponse {
-		guard let token = mint() else { return Self.tooMany }
-		guard await tokens.reserve(token, expiresAt: expiry(token), key: Self.mintBucket) else {
+		guard pageThrottle.record(Self.mintBucket), let token = mint(), let key = Self.renderKey() else {
+			return Self.tooMany
+		}
+		guard await tokens.reserve(token, expiresAt: expiry(token), key: key) else {
 			return Self.tooMany
 		}
 		return HTTPResponse(login(message, token).markup)
+	}
+
+	/// a per-render reserve key: the store's outstanding budget is a
+	/// per-principal anti-stockpile cap, not a page-render budget — one shared
+	/// key would let five unsubmitted forms lock every visitor out of the login
+	/// page. the store's global `maxEntries` and the mint throttle still bound
+	/// memory and rate.
+	private static func renderKey() -> String? {
+		(try? SessionToken.generate()).map { "render:" + Base64.encodeURL($0) }
 	}
 
 	/// mint one session: a `sessionLifetime` row keyed by the token's hash, a

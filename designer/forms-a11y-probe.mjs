@@ -142,7 +142,7 @@ async function runSuite(browserType, name) {
       JSON.stringify(audit.pairs)
     );
     check(
-      "field wrapper: both LabeledField pairs sit inside one .field each",
+      "field wrapper: both LabeledField pairs sit inside one .field each (static fixture markup, matching the Swift views)",
       audit.pairs.filter((p) => p.inField).length === 2,
       JSON.stringify(audit.pairs)
     );

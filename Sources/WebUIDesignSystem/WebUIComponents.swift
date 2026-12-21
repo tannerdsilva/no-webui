@@ -537,7 +537,7 @@ public struct WebUIToast: View, Dismissible {
     /// the toast's time-to-live in whole milliseconds — `Duration.seconds(4)` is
     /// `4000`. sub-millisecond fractions truncate, and a negative duration
     /// clamps to zero (the engine arms no timer for a non-positive value).
-    public static func milliseconds(_ duration: Duration) -> Int {
+    package static func milliseconds(_ duration: Duration) -> Int {
         let parts = duration.components
         let ms = Int(parts.seconds) * 1000 + Int(parts.attoseconds / 1_000_000_000_000_000)
         return max(0, ms)
