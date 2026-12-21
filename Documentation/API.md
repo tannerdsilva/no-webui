@@ -1039,6 +1039,17 @@ is gone, and the framework-markup diagnostic reads `usesIcons` /
 pre-rendered body never went through a walk, so the string `diagnostics(body:)`
 door tokenizes the `class` attribute itself.
 
+the raw-render lost-styled-class diagnostic (`RenderEnvironment.lostStyledClassInRawRender`,
+warn-once as `raw-render-styled-class`) reports only a whole `class=` token of
+the styled shape (`w-` + eight base36) that no rule recorded in the pass's
+`DocumentManifest` declares — a class the site's own attribute bag harvests or
+a catalog beside the subtree records is answered by the served sheet and does
+not warn. with no manifest in flight (a plain `render(into:)` / `.markup`
+render), the site's own attribute bag is the declared set; a token the bytes
+name that neither declares still reports once. the verdict is taken at the end
+of the walk, so a catalog recorded later in the same pass still answers a token
+an earlier site wrote.
+
 ## WebUIDesignSystem
 
 ### WebUIDocument

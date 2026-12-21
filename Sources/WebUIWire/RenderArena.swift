@@ -1033,6 +1033,10 @@ public struct ViewNode: ArenaBackedView, Identified {
 		// `.styleContext` entry, popped when its subtree closes. one array, so
 		// 2,000 nested contexts cost 2,000 values and no recursion.
 		var contexts: [InheritedStyleContext] = []
+		// styled-class tokens a non-harvesting raw-render site wrote that the
+		// manifest had not recorded yet when it rendered: a catalog may record the
+		// same style later in the pass, so the verdict waits for the walk's end.
+		var lostStyledTokens: [UInt64] = []
 		while let frame = stack.popLast() {
 			switch frame {
 			case .close:
@@ -1077,7 +1081,8 @@ public struct ViewNode: ArenaBackedView, Identified {
 						controlOrdinal: controlOrdinal,
 						into: &buffer,
 						harvesting: &manifest,
-						sightings: &seenComponentIDs
+						sightings: &seenComponentIDs,
+						lostStyled: &lostStyledTokens
 					)
 					controlOrdinal += Self.unnamedControlCount(controls)
 					push(&stack, nodes, next)
@@ -1144,6 +1149,20 @@ public struct ViewNode: ArenaBackedView, Identified {
 		// one compile per walk, not one per scope: the sheet is built from every
 		// style the walk recorded, deduplicated by token.
 		manifest?.compileStyles()
+		#if !hasFeature(Embedded)
+		// the walk is over: a token a site left unrecorded reports only when the
+		// final manifest still declares no rule for it.
+		if !lostStyledTokens.isEmpty, let environment = RenderEnvironment.current {
+			var lost = false
+			if let manifest {
+				let declared = Set(manifest.styles.map { $0.token.hash & styledTokenMask })
+				if lostStyledTokens.contains(where: { !declared.contains($0) }) { lost = true }
+			} else {
+				lost = true
+			}
+			if lost { environment.lostStyledClassInRawRender("raw-render") }
+		}
+		#endif
 	}
 
 	/// record every component identity `attributes` wires into `seen`, reporting
@@ -1495,12 +1514,13 @@ public struct ViewNode: ArenaBackedView, Identified {
 		controlOrdinal: UInt64,
 		into buffer: inout HTMLBuffer,
 		harvesting manifest: inout DocumentManifest?,
-		sightings: inout ComponentIDSightings
+		sightings: inout ComponentIDSightings,
+		lostStyled: inout [UInt64]
 	) {
 		let mark = buffer.mark
 		guard !attrs.isEmpty || !controls.isEmpty else {
 			site.body(&buffer, &manifest)
-			reportLostStyledClass(in: buffer, after: mark, site: site)
+			reportLostStyledClass(in: buffer, after: mark, attrs: attrs, manifest: manifest, site: site, lost: &lostStyled)
 			return
 		}
 		for parsed in parsedBag(attrs, scope: scope).reversed() {
@@ -1513,27 +1533,97 @@ public struct ViewNode: ArenaBackedView, Identified {
 			buffer.addAttribute(routingAttributeText([wire]))
 		}
 		buffer.settlePendingAttributes(from: mark)
-		reportLostStyledClass(in: buffer, after: mark, site: site)
+		reportLostStyledClass(in: buffer, after: mark, attrs: attrs, manifest: manifest, site: site, lost: &lostStyled)
+	}
+
+	/// the low 41 bits a ``StyleToken/cssClass`` spells in its eight base36 digits.
+	private static let styledTokenMask: UInt64 = 0x0000_01ff_ffff_ffff
+
+	/// the 41-bit value a `w-<8 base36>` class name encodes, or `nil` for a
+	/// spelling that is not one.
+	private static func styledTokenValue(_ token: String) -> UInt64? {
+		var value: UInt64 = 0
+		var digits = 0
+		for byte in token.utf8 {
+			guard digits >= 2 else { digits += 1; continue }
+			let digit: UInt64
+			switch byte {
+			case 0x30...0x39: digit = UInt64(byte - 0x30)
+			case 0x61...0x7a: digit = UInt64(byte - 0x61) + 10
+			default: return nil
+			}
+			value = value &* 36 &+ digit
+			digits += 1
+			if digits > 10 { return nil }
+		}
+		return digits == 10 ? value : nil
 	}
 
 	/// report a non-harvesting raw-render site whose bytes name a `w-…` class
-	/// token no manifest recorded. host-only: an island has no environment and
-	/// no sheet to miss a rule from.
+	/// token no rule in flight declares. host-only: an island has no environment
+	/// and no sheet to miss a rule from.
 	///
 	/// the scan reads whole class-attribute tokens of exactly the styled shape
 	/// (``HTMLBuffer/styledClassTokens(after:)``): a longer class name, or a
 	/// run of text that happens to contain `w-`, is not a missing rule, so the
 	/// false positives the over-approximating byte scan produced are gone.
-	private static func reportLostStyledClass(in buffer: HTMLBuffer, after mark: Int, site: RawRenderSite) {
+	///
+	/// the walk harvests the site's own attribute bag before rendering it, so
+	/// the classes that bag contributes (a `Text`'s `.styled`/`.padding(…)`)
+	/// are recorded in `manifest` and answered by the served sheet — they are
+	/// not lost rules. only a token absent from the manifest's harvested styles
+	/// has no rule to serve. a plain `render(into:)` pass carries no manifest;
+	/// its site bag is the only declaration in flight, so its tokens are the
+	/// declared set.
+	private static func reportLostStyledClass(
+		in buffer: HTMLBuffer,
+		after mark: Int,
+		attrs: [ElementAttribute],
+		manifest: DocumentManifest?,
+		site: RawRenderSite,
+		lost: inout [UInt64]
+	) {
 		#if !hasFeature(Embedded)
 		guard !site.harvests, let environment = RenderEnvironment.current else { return }
-		if !buffer.styledClassTokens(after: mark).isEmpty {
-			environment.lostStyledClassInRawRender("raw-render")
+		let tokens = buffer.styledClassTokens(after: mark)
+		guard !tokens.isEmpty else { return }
+		var declared: Set<UInt64> = []
+		if let manifest {
+			declared.reserveCapacity(manifest.styles.count)
+			for style in manifest.styles {
+				declared.insert(style.token.hash & styledTokenMask)
+			}
+		} else {
+			for attribute in attrs {
+				switch attribute {
+				case .styled(let style):
+					declared.insert(style.token.hash & styledTokenMask)
+				case .styleToken(let token):
+					declared.insert(token.hash & styledTokenMask)
+				default:
+					continue
+				}
+			}
+		}
+		for token in tokens {
+			guard let hash = styledTokenValue(token), !declared.contains(hash) else { continue }
+			if manifest == nil {
+				// no walk is harvesting: the site bag was the only declaration in
+				// flight, so this token has no rule anywhere in the pass.
+				environment.lostStyledClassInRawRender("raw-render")
+				return
+			}
+			// a catalog later in the same walk may still record this rule; the
+			// verdict is deferred until the manifest is complete.
+			lost.append(hash)
 		}
 		#else
 		_ = buffer
 		_ = mark
+		_ = attrs
+		_ = manifest
 		_ = site
+		_ = lost
 		#endif
 	}
 }

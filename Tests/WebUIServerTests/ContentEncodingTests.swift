@@ -68,16 +68,16 @@ struct ContentEncodingTests {
 			let plain = try await fetch(port: port, path: "/ui/webui-engine.js", acceptEncoding: "identity")
 			#expect(plain.status == 200)
 			#expect(plain.header("Content-Encoding") == nil)
-			#expect(plain.body == Data(WebUIAssets.engine.utf8))
+			#expect(plain.body == Data(WebUIAssets.kernel.utf8))
 
 			let gz = try await fetch(port: port, path: "/ui/webui-engine.js", acceptEncoding: "gzip")
 			#expect(gz.header("Content-Encoding") == "gzip")
-			#expect(gz.body == Data(WebUIAssets.engineGzip ?? []))
+			#expect(gz.body == Data(WebUIAssets.kernelGzip ?? []))
 			#expect(gz.body.count < plain.body.count)
 
 			let br = try await fetch(port: port, path: "/ui/webui-engine.js", acceptEncoding: "br, gzip")
 			#expect(br.header("Content-Encoding") == "br")
-			#expect(br.body == Data(WebUIAssets.engineBrotli ?? []))
+			#expect(br.body == Data(WebUIAssets.kernelBrotli ?? []))
 			#expect(br.body.count < gz.body.count)
 			#expect(br.header("Vary")?.contains("Accept-Encoding") == true)
 

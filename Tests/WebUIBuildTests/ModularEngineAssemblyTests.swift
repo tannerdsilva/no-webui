@@ -11,7 +11,8 @@ import WebUI
 // these cases pin the WA-04 pipeline contract: `designer/assets/webui-kernel.js`
 // is the eight `engine/core/*.js` partials joined with `\n` in frozen order (that
 // source file is the single kernel input), `WebUIAssets.kernel` is that source
-// minified through `JSMinify` (with a deprecated `engine` alias), the anchor
+// minified through `JSMinify` (the deprecated `engine` alias is pinned by
+// `Documentation/frozen-surface.symbols` and initialised from `kernel`), the anchor
 // fallback placeholder is minified too, the eleven `engine/features/*.js`
 // modules are wrapped in the frozen envelope and minified into
 // `WebUIClientModules.fragments` in feature order, and no assembled byte
@@ -122,7 +123,6 @@ struct ModularEngineAssemblyTests {
 		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
 		#expect(assembled == joined, "assembleEngineCore must join the partials with `\\n` in lexicographic order")
 		#expect(WebUIAssets.kernel == (try JSMinify.minify(joined)), "WebUIAssets.kernel must be the minified kernel source")
-		#expect(WebUIAssets.kernel == WebUIAssets.engine, "the deprecated engine alias must name the same kernel bytes")
 		#expect(!WebUIAssets.kernel.isEmpty)
 	}
 

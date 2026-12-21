@@ -254,12 +254,12 @@ func webuiAssetsContainsComponents() {
     #expect(WebUIAssets.css.contains(".tabs {"))
 }
 
-@Test("WebUIAssets.engine contains the runtime functions")
+@Test("WebUIAssets.kernel contains the runtime functions")
 func webuiAssetsContainsRuntime() {
-    #expect(WebUIAssets.engine.contains("createWSClient"))
-    #expect(WebUIAssets.engine.contains("createEventDelegator"))
-    #expect(WebUIAssets.engine.contains("createFragmentPatcher"))
-    #expect(WebUIAssets.engine.contains("createStateStore"))
+    #expect(WebUIAssets.kernel.contains("createWSClient"))
+    #expect(WebUIAssets.kernel.contains("createEventDelegator"))
+    #expect(WebUIAssets.kernel.contains("createFragmentPatcher"))
+    #expect(WebUIAssets.kernel.contains("createStateStore"))
 }
 
 // MARK: - HTMLDocument with Raw Styles Tests

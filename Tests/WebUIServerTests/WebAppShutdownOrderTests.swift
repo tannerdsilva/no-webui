@@ -33,7 +33,7 @@ private final class StopOrderProbe: Service, Sendable {
 	func run() async throws {
 		let port = port
 		let record = record
-		try await withGracefulShutdownHandler {
+		await withGracefulShutdownHandler {
 			// the group waits for this service to return after signalling it.
 			for _ in 0..<800 {
 				if record.listenerRefusedAtStop != nil { return }

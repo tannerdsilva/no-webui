@@ -8,22 +8,22 @@ import WebUI
 // an event from a newer client still decodes and routes; that openness is also
 // why the named cases can drift from the runtime silently, since nothing in the
 // compiler knows the assembled core engine exists. this suite is the pin: it
-// parses the runtime's own `EVENT_TYPES` array (from `WebUIAssets.engine`, the
+// parses the runtime's own `EVENT_TYPES` array (from `WebUIAssets.kernel`, the
 // assembled `designer/assets/engine/core/*.js` tree) and requires the enum to
 // cover it name for name, and it pins the inverse mapping `init(rawValue:)`.
 
 /// one parsed view of the runtime's vocabulary, or a recorded failure.
 enum RuntimeEventVocabulary {
 	/// the runtime's assembled core engine (`designer/assets/engine/core/*.js`
-	/// joined in lexicographic order — the bytes `WebUIAssets.engine` embeds).
-	static var assetLabel: String { "WebUIAssets.engine (designer/assets/engine/core/30-event-delegator.js)" }
+	/// joined in lexicographic order — the bytes `WebUIAssets.kernel` embeds).
+	static var assetLabel: String { "WebUIAssets.kernel (designer/assets/engine/core/30-event-delegator.js)" }
 
 	/// every entry of `var EVENT_TYPES = [...]`, in source order.
 	///
 	/// fails loudly when the engine is missing or the array cannot be found: a
 	/// pin test that skips is a pin test that cannot fail.
 	static func entries() throws -> [String] {
-		let source = WebUIAssets.engine
+		let source = WebUIAssets.kernel
 		guard !source.isEmpty else {
 			throw VocabularyError.unreadable(assetLabel)
 		}

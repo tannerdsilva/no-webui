@@ -85,7 +85,7 @@ struct ThemePreludeTests {
 	@Test("the engine honours the exact keys and attributes the prelude sets")
 	func agreesWithTheEngine() {
 		// the two cannot drift: the prelude is server-side, the reader is the engine asset.
-		let engine = WebUIAssets.engine
+		let engine = WebUIAssets.kernel
 		#expect(engine.contains("webui-theme"))
 		#expect(engine.contains("webui-scheme"))
 		#expect(engine.contains("data-theme"))

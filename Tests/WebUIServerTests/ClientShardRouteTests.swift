@@ -54,7 +54,7 @@ struct ClientShardRouteTests {
 			let reply = try await clientFetch(port: port, path: "/ui/webui-engine.js")
 			#expect(reply.status == 200)
 			#expect(reply.header("Content-Type") == "text/javascript; charset=utf-8")
-			#expect(reply.body == Data(WebUIAssets.engine.utf8))
+			#expect(reply.body == Data(WebUIAssets.kernel.utf8))
 		}
 	}
 

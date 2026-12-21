@@ -1326,18 +1326,22 @@ if (!clipboardGranted) {
 }
 
 // ---------------------------------------------------------------------------
-// 13b. data-clear-on-submit + data-draft-id on one control: a successful submit
-//      clears the control AND its draft store, so the replacing patch that
-//      answers the submit cannot refill the field through syncDrafts().
+// 13b. data-clear-on-submit — draft behavior retired in WA-13: a control that
+//      still carries `data-draft-id` from the vocabulary writes NO sessionStorage
+//      draft entry. a successful submit clears the control (and the replacing
+//      patch that answers it leaves the field empty); typing again works in the
+//      control and still stores nothing.
 // ---------------------------------------------------------------------------
 {
   await page.click(H("fx-clear-input"));
   await page.keyboard.type("submit me");
-  const stored = await page.evaluate(() => {
-    try { return sessionStorage.getItem(draftKey("fx-clear-input")); } catch { return "throw"; }
+  const typed = await page.evaluate(() => {
+    let store = "throw";
+    try { store = sessionStorage.getItem(draftKey("fx-clear-input")); } catch { store = "throw"; }
+    return { value: byHook("fx-clear-input")?.value ?? null, store };
   });
-  if (stored === "submit me") ok("data-draft-id: typing persists under the clear control's minted store key before the submit");
-  else bad(`data-draft-id: the clear control's store held ${JSON.stringify(stored)} before the submit`);
+  if (typed.value === "submit me" && typed.store === null) ok("draft retired: typing persists in the control and writes no webui-draft store key before the submit");
+  else bad(`draft retired: the clear control held ${JSON.stringify(typed)} before the submit`);
 
   await page.keyboard.press("Enter");
   const cleared = await settled(() => {
@@ -1350,19 +1354,20 @@ if (!clipboardGranted) {
       out, value: box ? box.value : null, store,
     };
   });
-  if (cleared?.ok) ok("data-clear-on-submit: the submit cleared the control, removed its draft entry, and the replacing patch left it empty");
+  if (cleared?.ok) ok("data-clear-on-submit: the submit cleared the control, no draft entry exists, and the replacing patch left it empty");
   else bad(`data-clear-on-submit: after the submit ${JSON.stringify(cleared)}`);
 
-  // the store is still a store: typing again repopulates the same key.
+  // the control still accepts typing, and the retired draft store stays empty.
   await page.click(H("fx-clear-input"));
   await page.keyboard.type("again");
   const again = await settled(() => {
+    const box = byHook("fx-clear-input");
     let store = "throw";
     try { store = sessionStorage.getItem(draftKey("fx-clear-input")); } catch { store = "throw"; }
-    return { ok: store === "again", store };
+    return { ok: box?.value === "again" && store === null, store, value: box?.value ?? null };
   });
-  if (again?.ok) ok("data-draft-id: typing after the submit repopulates the same minted store key (the fix removes the entry, not the behavior)");
-  else bad(`data-draft-id: after typing "again" the store held ${JSON.stringify(again?.store)}`);
+  if (again?.ok) ok("draft retired: typing after the submit lands in the control and writes no webui-draft store key");
+  else bad(`draft retired: after typing "again" the control held ${JSON.stringify(again)}`);
 }
 
 
@@ -1973,46 +1978,61 @@ if (!clipboardGranted) {
 
 
 // ---------------------------------------------------------------------------
-// 19. data-theme-choice — the existing reconciliation, extended not duplicated.
-//     aria-pressed is the selected-state contract: exactly one true, matching
-//     <html data-theme>, at load and after every press.
+// 19. data-theme-choice — wave A's split: `<html data-theme>` is the RESOLVED
+//     theme (light/dark), `<html data-theme-mode>` is the PREFERENCE
+//     (system/light/dark). aria-pressed is the preference selection contract:
+//     exactly one true, matching data-theme-mode, at load and after every press.
 // ---------------------------------------------------------------------------
 {
   const themeSelected = () => {
     const buttons = Array.from(document.querySelectorAll("[data-theme-choice]"));
     const pressed = buttons.filter((b) => b.getAttribute("aria-pressed") === "true");
     const theme = document.documentElement.getAttribute("data-theme");
+    const mode = document.documentElement.getAttribute("data-theme-mode");
+    const resolved = theme === "light" || theme === "dark";
     return {
-      ok: pressed.length === 1 && pressed[0].getAttribute("data-theme-choice") === theme,
+      ok: pressed.length === 1 && pressed[0].getAttribute("data-theme-choice") === mode && resolved
+        && (mode === "system" || theme === mode),
       total: buttons.length,
       pressed: pressed.map((b) => b.getAttribute("data-theme-choice")),
       theme,
+      mode,
     };
   };
   const atLoad = await settled(themeSelected);
-  if (atLoad?.ok) ok(`data-theme-choice: exactly one aria-pressed="true" at load and it matches <html data-theme> (${atLoad.pressed[0]} -> ${atLoad.theme})`);
-  else bad(`data-theme-choice: the load state was ${JSON.stringify(atLoad)} — expected exactly one pressed button matching data-theme`);
+  if (atLoad?.ok) ok(`data-theme-choice: exactly one aria-pressed="true" at load and it matches data-theme-mode (${atLoad.pressed[0]} -> mode ${atLoad.mode}, resolved ${atLoad.theme})`);
+  else bad(`data-theme-choice: the load state was ${JSON.stringify(atLoad)} — expected exactly one pressed button matching data-theme-mode and a resolved data-theme`);
 
   await page.click(H("theme-dark"));
   await page.waitForTimeout(150);
   const dark = await page.evaluate(() => ({
     theme: document.documentElement.getAttribute("data-theme"),
+    mode: document.documentElement.getAttribute("data-theme-mode"),
     pressed: [byHook("theme-dark").getAttribute("aria-pressed"), byHook("theme-light").getAttribute("aria-pressed")],
   }));
   const darkSelected = await settled(themeSelected);
-  if (dark.theme === "dark" && dark.pressed[0] === "true" && dark.pressed[1] === "false") ok("data-theme-choice: the choice applies and aria-pressed reconciles (existing path)");
+  if (dark.mode === "dark" && dark.theme === "dark" && dark.pressed[0] === "true" && dark.pressed[1] === "false") ok("data-theme-choice: the choice applies to the preference and resolves data-theme (existing path)");
   else bad(`data-theme-choice: dark produced ${JSON.stringify(dark)}`);
-  if (darkSelected?.ok && darkSelected.theme === "dark") ok('data-theme-choice: exactly one aria-pressed="true" after the dark press, and it matches data-theme=dark');
+  if (darkSelected?.ok && darkSelected.theme === "dark" && darkSelected.mode === "dark") ok('data-theme-choice: exactly one aria-pressed="true" after the dark press, matching data-theme-mode=dark and data-theme=dark');
   else bad(`data-theme-choice: the dark press left ${JSON.stringify(darkSelected)}`);
 
   await page.click(H("theme-light"));
   await page.waitForTimeout(150);
-  const light = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
-  if (light === "light") ok("data-theme-choice: the second choice applies too");
+  const light = await page.evaluate(() => ({
+    theme: document.documentElement.getAttribute("data-theme"),
+    mode: document.documentElement.getAttribute("data-theme-mode"),
+  }));
+  if (light.mode === "light" && light.theme === "light") ok("data-theme-choice: the second choice applies to the preference and resolves data-theme too");
   else bad(`data-theme-choice: light produced ${JSON.stringify(light)}`);
   const lightSelected = await settled(themeSelected);
-  if (lightSelected?.ok && lightSelected.theme === "light") ok('data-theme-choice: exactly one aria-pressed="true" after the light press, and it matches data-theme=light');
+  if (lightSelected?.ok && lightSelected.theme === "light" && lightSelected.mode === "light") ok('data-theme-choice: exactly one aria-pressed="true" after the light press, matching data-theme-mode=light and data-theme=light');
   else bad(`data-theme-choice: the light press left ${JSON.stringify(lightSelected)}`);
+
+  await page.click(H("theme-system"));
+  await page.waitForTimeout(150);
+  const system = await settled(themeSelected);
+  if (system?.ok && system.mode === "system" && (system.theme === "light" || system.theme === "dark")) ok(`data-theme-choice: the system preference restores data-theme-mode=system and resolves data-theme=${system.theme}`);
+  else bad(`data-theme-choice: the system press left ${JSON.stringify(system)}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -2041,16 +2061,21 @@ if (!clipboardGranted) {
 }
 
 // ---------------------------------------------------------------------------
-// 21. data-draft-id — the unsubmitted value survives a reload.
+// 21. draft behavior retired in WA-13: an unsubmitted value is NOT restored
+//     across a reload and no `webui-draft:` sessionStorage key is written.
 // ---------------------------------------------------------------------------
 {
   await page.fill(H("draft"), "hello draft");
   await page.waitForTimeout(120);
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForTimeout(700);
-  const restored = await page.evaluate(() => byHook("draft")?.value ?? null);
-  if (restored === "hello draft") ok("data-draft-id: the draft is restored from sessionStorage at bind when the field is empty");
-  else bad(`data-draft-id: after the reload the field held ${JSON.stringify(restored)}`);
+  const restored = await page.evaluate(() => {
+    let store = "throw";
+    try { store = sessionStorage.getItem(draftKey("draft")); } catch { store = "throw"; }
+    return { value: byHook("draft")?.value ?? null, store };
+  });
+  if (restored.value === "" && restored.store === null) ok("draft retired: an unsubmitted value is not restored after a reload and no webui-draft store key is written");
+  else bad(`draft retired: after the reload the field read ${JSON.stringify(restored)} — expected "" and no store key`);
 }
 
 // ---------------------------------------------------------------------------
@@ -2136,16 +2161,17 @@ if (!clipboardGranted) {
     bad(`refresh: data-scroll-key offset was ${JSON.stringify(before.scroll)} then ${JSON.stringify(after.scroll)}`);
   }
   if (before.draft === "draft survives a refresh" && after.draft === before.draft) {
-    ok("refresh: a data-draft-id value survives the refresh (the replaced field was repopulated)");
+    ok("refresh: a field's typed value survives the refresh patch (the replaced field was repopulated)");
   } else {
-    bad(`refresh: draft value was ${JSON.stringify(before.draft)} then ${JSON.stringify(after.draft)}`);
+    bad(`refresh: field value was ${JSON.stringify(before.draft)} then ${JSON.stringify(after.draft)}`);
   }
 }
 
 // ---------------------------------------------------------------------------
-// 21c. data-draft-value — a server seed, and the identity precedence rule:
-//      a changed identity writes the seed (not the typed value, not the old
-//      store); the same identity re-rendered keeps the reader's keystrokes.
+// 21c. the seeded control after WA-13 — the server-rendered `value` is the
+//      field's state: no draft sync runs, no `webui-draft:` sessionStorage key
+//      is written, an identity change shows the server's new seed, and the same
+//      identity re-rendered keeps the reader's keystrokes through the patch.
 // ---------------------------------------------------------------------------
 {
   const draftValue = () => page.evaluate(() => byHook("fx-seed")?.value ?? null);
@@ -2187,8 +2213,8 @@ if (!clipboardGranted) {
   await page.waitForTimeout(120);
   const storedA = await stored(start.identity);
   const nameA = (await seedIdentity()).name;
-  if (storedA === "typed-a" && nameA === "a") ok("data-draft-id: typing under identity a persists under that identity's minted key");
-  else bad(`data-draft-id: identity ${JSON.stringify(nameA)} held ${JSON.stringify(storedA)} after typing`);
+  if (storedA === null && nameA === "a") ok("draft retired: typing under identity a writes no webui-draft store key");
+  else bad(`draft retired: identity ${JSON.stringify(nameA)} held ${JSON.stringify(storedA)} after typing — expected null`);
 
   await page.click(H("fx-seed-switch"));
   const switched = await settled("server-b");
@@ -2198,15 +2224,15 @@ if (!clipboardGranted) {
   });
   const nameB = (await seedIdentity()).name;
   if (switched && nameB === "b") {
-    ok('data-draft-value: an identity change writes the server\'s seed ("server-b"), not the typed value');
+    ok('data-draft-value: an identity change renders the server\'s seed ("server-b"), not the typed value');
   } else {
     bad(`data-draft-value: after the switch to identity b the field read ${JSON.stringify(afterSwitch)} (deadline ${switched})`);
   }
   if (afterSwitch.value !== "typed-a") ok("data-draft-value: the old identity's typed text did not leak into the new identity");
   else bad("data-draft-value: the old identity's typed value survived the identity change");
   const storedB = await stored(afterSwitch.identity);
-  if (storedB === "server-b") ok("data-draft-value: the seed is persisted under the new identity's key");
-  else bad(`data-draft-value: identity b's key held ${JSON.stringify(storedB)} after the switch`);
+  if (storedB === null) ok("draft retired: the identity switch writes no webui-draft store key");
+  else bad(`draft retired: identity b's key held ${JSON.stringify(storedB)} after the switch — expected null`);
 
   await page.fill(H("fx-seed"), "typed-b");
   await page.waitForTimeout(120);
@@ -2227,10 +2253,10 @@ if (!clipboardGranted) {
   await page.click(H("fx-seed-switch"));
   const switchedBack = await settled("server-a");
   const storedBackA = await stored(start.identity);
-  if (switchedBack && storedBackA === "server-a") {
-    ok("data-draft-value: switching back is another identity change — the seed wins over the stale store and rewrites it");
+  if (switchedBack && storedBackA === null && (await draftValue()) === "server-a") {
+    ok("draft retired: switching back renders the server seed (server-a) and writes no webui-draft store key");
   } else {
-    bad(`data-draft-value: switching back read ${JSON.stringify(await draftValue())}, identity a's key held ${JSON.stringify(storedBackA)} (deadline ${switchedBack})`);
+    bad(`draft retired: switching back read ${JSON.stringify(await draftValue())}, identity a's key held ${JSON.stringify(storedBackA)} (deadline ${switchedBack})`);
   }
 }
 

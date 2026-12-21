@@ -184,7 +184,6 @@ import WebUIWorkspaces
 		let box = Box()
 		let (_, router) = renderWired(box: box)
 		let root = ComponentID(seed: "grid")
-		let rootToken = IDToken(seed: "grid")
 		let foreignCell = IDToken(seed: "other").child("cell").child(0).child(0).domID
 
 		// the old readable spellings, the root's readable id, a row token and

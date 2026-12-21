@@ -25,12 +25,12 @@ func engineEmptyConfigMeta() {
 	#expect(head.contains("content=\"{}\""))
 }
 
-@Test("WebUIAssets.engine embeds the engine, comment-free")
+@Test("WebUIAssets.kernel embeds the engine, comment-free")
 func engineAssetEmbedded() {
-	#expect(WebUIAssets.engine.contains("WebUIEngine"))
-	#expect(WebUIAssets.engine.contains("createFragmentPatcher"))
-	#expect(!WebUIAssets.engine.contains("/*"))
-	#expect(!WebUIAssets.engine.contains("WebUIRuntime"))
+	#expect(WebUIAssets.kernel.contains("WebUIEngine"))
+	#expect(WebUIAssets.kernel.contains("createFragmentPatcher"))
+	#expect(!WebUIAssets.kernel.contains("/*"))
+	#expect(!WebUIAssets.kernel.contains("WebUIRuntime"))
 }
 
 @Test("WebUIAssets.shell embeds the offline shell, comment-free")

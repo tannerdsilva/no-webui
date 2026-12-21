@@ -51,7 +51,7 @@ struct BehaviourVocabularyTests {
 	// MARK: - the engine tree
 
 	/// the assembled core partials (`designer/assets/engine/core/*.js` joined in
-	/// lexicographic order — the bytes `WebUIAssets.engine` embeds) followed by
+	/// lexicographic order — the bytes `WebUIAssets.kernel` embeds) followed by
 	/// each feature module (`designer/assets/engine/features/*.js`). one source
 	/// per entry so a failure names the file.
 	private static func engineSources() throws -> [(path: String, source: String)] {

@@ -306,7 +306,7 @@ struct MorphAndBindingsTests {
 
 	@Test("morphChildren matches by key and skips atomic subtrees")
 	func morphChildrenIsKeyed() throws {
-		let engine = WebUIAssets.engine
+		let engine = WebUIAssets.kernel
 		let body = try Self.functionBody(named: "morphChildren", in: engine)
 		#expect(body.contains("childKey("), "children must be matched by key: \(body)")
 		let key = try Self.functionBody(named: "childKey", in: engine)
@@ -318,7 +318,7 @@ struct MorphAndBindingsTests {
 
 	@Test("reorder moves only what the LIS already places")
 	func reorderUsesLis() throws {
-		let engine = WebUIAssets.engine
+		let engine = WebUIAssets.kernel
 		let reorder = try Self.functionBody(named: "reorderChildren", in: engine)
 		#expect(reorder.contains("lisKeep("), "the reorder must consult the LIS: \(reorder)")
 		#expect(reorder.contains("insertBefore("), "a moved child must be inserted, never cloned")
@@ -328,7 +328,7 @@ struct MorphAndBindingsTests {
 
 	@Test("the surgical ops refuse the sanitizer bypasses")
 	func surgicalOpsRefuseBypasses() throws {
-		let engine = WebUIAssets.engine
+		let engine = WebUIAssets.kernel
 		let setAttr = try Self.functionBody(named: "setAttrOp", in: engine)
 		#expect(setAttr.contains("/^on/i"), "setAttr must refuse on* handlers: \(setAttr)")
 		#expect(setAttr.contains("isSafeUrl("), "setAttr must refuse unsafe urls: \(setAttr)")
@@ -340,7 +340,7 @@ struct MorphAndBindingsTests {
 
 	@Test("the client bindings read the state store, not the fragment wire")
 	func bindingsUseTheStateStore() throws {
-		let engine = WebUIAssets.engine
+		let engine = WebUIAssets.kernel
 		let body = try Self.functionBody(named: "bindState", in: engine)
 		#expect(body.contains("stateStore.subscribe("), "a binding must subscribe to its path: \(body)")
 		#expect(body.contains("stateStore.get("), "a binding must apply the current value at bind time: \(body)")
@@ -380,7 +380,7 @@ struct MorphAndBindingsTests {
 
 	@Test("the state store denies the prototype keys for real")
 	func stateStoreDeniesPrototypeKeys() throws {
-		let engine = WebUIAssets.engine
+		let engine = WebUIAssets.kernel
 		let body = try Self.functionBody(named: "createStateStore", in: engine)
 		// an object-literal `__proto__` key is a prototype setter, so it never
 		// becomes an own property and the old guard let the path through.
