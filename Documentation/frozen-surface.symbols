@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-21: 12121 symbols across 12 modules.
+# re-measured 2026-12-21: 12141 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -925,6 +925,7 @@ ClientAttribute.feature
 ClientAttribute.filterClear
 ClientAttribute.filterInsert
 ClientAttribute.filterList
+ClientAttribute.filterPanel
 ClientAttribute.filterTemplate
 ClientAttribute.focusInto
 ClientAttribute.focusOnAppear
@@ -936,6 +937,7 @@ ClientAttribute.highlight
 ClientAttribute.inlineEdit
 ClientAttribute.islandAction
 ClientAttribute.islandInput
+ClientAttribute.keyActivate
 ClientAttribute.name
 ClientAttribute.noRestore
 ClientAttribute.noUploadPick
@@ -984,6 +986,7 @@ ClientAttribute.tableFilter
 ClientAttribute.theme
 ClientAttribute.themeChoice
 ClientAttribute.themeMode
+ClientAttribute.toastExpire
 ClientAttribute.tone
 ClientAttribute.uploadActive
 ClientAttribute.uploadChunk
@@ -9040,9 +9043,13 @@ SheetClass.toastNeutral
 SheetClass.toastProgress
 SheetClass.toastProgress2
 SheetClass.toastStack
+SheetClass.toastStackBottomLeading
+SheetClass.toastStackBottomTrailing
+SheetClass.toastStackInline
+SheetClass.toastStackTopLeading
+SheetClass.toastStackTopTrailing
 SheetClass.toastSuccess
 SheetClass.toastText
-SheetClass.toastTimer
 SheetClass.toastTitle
 SheetClass.toastWarning
 SheetClass.toc
@@ -9293,6 +9300,14 @@ ThemeSheet.init(css:gzip:)
 ThemeSheet.init(theme:mode:)
 ThemeSheet.isEmpty
 ThemeSheet.url
+ToastPlacement
+ToastPlacement.bottomLeading
+ToastPlacement.bottomTrailing
+ToastPlacement.init(rawValue:)
+ToastPlacement.inline
+ToastPlacement.sheetClass
+ToastPlacement.topLeading
+ToastPlacement.topTrailing
 Toggle.ButtonToggleStyle.button
 TokenAlias
 TokenAlias.init(_:_:)
@@ -9629,12 +9644,13 @@ WebUIComposer.clearOnSubmit
 WebUIComposer.disabled
 WebUIComposer.hint
 WebUIComposer.id
-WebUIComposer.init(placeholder:inputID:id:disabled:ariaLabel:onSubmit:onAttach:clearOnSubmit:hint:)
-WebUIComposer.init(placeholder:target:inputID:disabled:ariaLabel:onSubmit:onAttach:clearOnSubmit:hint:)
+WebUIComposer.init(placeholder:inputID:id:disabled:ariaLabel:onSubmit:onAttach:clearOnSubmit:submitOnEnter:hint:)
+WebUIComposer.init(placeholder:target:inputID:disabled:ariaLabel:onSubmit:onAttach:clearOnSubmit:submitOnEnter:hint:)
 WebUIComposer.inputID
 WebUIComposer.onAttach
 WebUIComposer.onSubmit
 WebUIComposer.placeholder
+WebUIComposer.submitOnEnter
 WebUIComposer.target
 WebUICountryPicker
 WebUICountryPicker.Entry
@@ -10341,15 +10357,19 @@ WebUIToast.dismissButtonClass
 WebUIToast.dismissMarker
 WebUIToast.dismissRootIdentifier
 WebUIToast.dismissible
+WebUIToast.expiresAfter
 WebUIToast.id
 WebUIToast.init(tone:message:id:dismissible:)
+WebUIToast.init(tone:message:id:dismissible:expiresAfter:)
 WebUIToast.message
+WebUIToast.milliseconds(_:)
 WebUIToast.onDismiss
 WebUIToast.tone
 WebUIToastStack
 WebUIToastStack.body
 WebUIToastStack.children
-WebUIToastStack.init(content:)
+WebUIToastStack.init(placement:content:)
+WebUIToastStack.placement
 WebUIToc
 WebUIToc.Entry
 WebUIToc.Entry.active

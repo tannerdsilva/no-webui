@@ -62,29 +62,31 @@ func runtimeStringifiesKeydownModifiers() throws {
 
 @Test("composer submits on Enter; Shift+Enter inserts a newline")
 func runtimeComposerEnterSubmits() throws {
-	// the composer's Enter-to-submit is the forms feature module's
-	// `data-submit-on-enter` behavior, not a `form.composer` special case in the
-	// core engine: `plain` submits on Enter and leaves Shift+Enter to insert a
-	// newline; the bare legacy rule exempts a textarea; the IME guard and the
-	// `data-prevent-enter="false"` opt-out hold in every mode.
+	// the composer's Enter-to-submit is the core kernel's `data-submit-on-enter`
+	// behavior (S-B08 moved it out of the retired forms shard), not a
+	// `form.composer` special case in the core engine: `plain` submits on Enter
+	// and leaves Shift+Enter to insert a newline; the bare legacy rule exempts
+	// a textarea; the IME guard and the `data-prevent-enter="false"` opt-out
+	// hold in every mode.
 	let engine = WebUIAssets.kernel
 	#expect(!engine.contains("closest('form.composer')"), "the deleted form.composer Enter hack is back in the core engine")
 	#expect(!engine.contains("form.composer"), "the core engine still special-cases a composer form")
+	#expect(engine.contains("BEHAVIORS['data-submit-on-enter']"), "the kernel lost the Enter-to-submit binder")
+	#expect(engine.contains("mode==='plain'"), "the plain-mode branch is missing")
+	#expect(engine.contains("submit=!e.shiftKey;"), "plain mode must submit on Enter and let Shift+Enter insert a newline")
+	#expect(engine.contains("mode==='meta'"), "the meta-mode branch is missing")
+	#expect(engine.contains("el.tagName!=='TEXTAREA'"), "the legacy mode must leave a textarea exempt")
+	#expect(engine.contains("e.isComposing||e.keyCode===229"), "the IME guard is missing")
+	#expect(engine.contains("getAttribute('data-prevent-enter')==='false'"), "the per-control opt-out is missing")
+	#expect(engine.contains("form.requestSubmit()"), "the submit path must requestSubmit")
+	#expect(!engine.contains("form.composer"), "the composer hack must not survive in the kernel")
 	let forms = WebUIClientModules.fragments["forms"] ?? ""
-	#expect(!forms.isEmpty, "the forms client module is not generated")
-	#expect(forms.contains("BEHAVIORS['data-submit-on-enter']"), "the forms module lost the Enter-to-submit binder")
-	#expect(forms.contains("mode==='plain'"), "the plain-mode branch is missing")
-	#expect(forms.contains("submit=!e.shiftKey;"), "plain mode must submit on Enter and let Shift+Enter insert a newline")
-	#expect(forms.contains("mode==='meta'"), "the meta-mode branch is missing")
-	#expect(forms.contains("el.tagName!=='TEXTAREA'"), "the legacy mode must leave a textarea exempt")
-	#expect(forms.contains("e.isComposing||e.keyCode===229"), "the IME guard is missing")
-	#expect(forms.contains("getAttribute('data-prevent-enter')==='false'"), "the per-control opt-out is missing")
-	#expect(forms.contains("form.requestSubmit()"), "the submit path must requestSubmit")
-	#expect(!forms.contains("form.composer"), "the composer hack must not survive in the forms module")
+	#expect(!forms.contains("BEHAVIORS['data-submit-on-enter']"),
+		"the retired forms shard must not register a second submit-on-enter binder")
 	// the typed door serializes the same attribute: empty for the bare legacy
 	// rule, the mode name for plain/meta.
 	#expect(SubmitOnEnterAttribute.name == "data-submit-on-enter")
-	#expect(SubmitOnEnterAttribute.clientFeature == .forms)
+	#expect(SubmitOnEnterAttribute.clientFeature == .core)
 	#expect(SubmitOnEnter(mode: .plain).attribute().value == "plain")
 	#expect(SubmitOnEnter(mode: .meta).attribute().value == "meta")
 	#expect(SubmitOnEnter().attribute().value == "")

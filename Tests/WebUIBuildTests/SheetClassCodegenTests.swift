@@ -25,15 +25,16 @@ struct SheetClassCodegenTests {
 
 	// MARK: - the measured pin
 
-	/// the number moves only when the sheet does: the S-B07 lightbox dialog
-	/// block left 1,506 selectors (1,511 after the W1-I17 extraction/orphan
-	/// purge, less the five dead lightbox classes). re-measure
-	/// (`SheetClass+Generated.swift`'s `allCount`) rather than trusting this line.
-	@Test("the shipped sheet declares exactly 1,506 distinct class selectors")
+	/// the number moves only when the sheet does: the S-B08 slice added five
+	/// `toast-stack--*` placement selectors and reclaimed the dead `.toast__timer`
+	/// rules (no component emits it) from the S-B07 count of 1,506 — net 1,510.
+	/// re-measure (`SheetClass+Generated.swift`'s `allCount`) rather than
+	/// trusting this line.
+	@Test("the shipped sheet declares exactly 1,510 distinct class selectors")
 	func shippedSheetCount() throws {
 		let css = try #require(Self.sheet.isEmpty ? nil : Self.sheet)
 		let tokens = WebUIAssetTool.sheetClassTokens(in: css)
-		#expect(tokens.count == 1_506)
+		#expect(tokens.count == 1_510)
 		// a class name is collected once no matter how many rules use it.
 		#expect(Set(tokens).count == tokens.count)
 	}
@@ -112,17 +113,17 @@ struct SheetClassCodegenTests {
 		// spelling while `cssClass` is the protocol member.
 		#expect(source.contains("import WebUI\n"))
 		#expect(source.contains("public struct SheetClass: SheetClassToken, Sendable, Hashable {"))
-		#expect(source.contains("package static let allCount = 1506"))
+		#expect(source.contains("package static let allCount = 1510"))
 		#expect(source.contains("package static func allTokens() -> [String]"))
 
 		let emitted = source.components(separatedBy: "@inlinable public static var").count - 1
-		#expect(emitted == 1_506)
-		// the raw token list is the same 1,506 names, one per line.
+		#expect(emitted == 1_510)
+		// the raw token list is the same 1,510 names, one per line.
 		let listed = source
 			.split(separator: "\n", omittingEmptySubsequences: false)
 			.filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix(String(UnicodeScalar(34))) }
 			.count
-		#expect(listed == 1_506)
+		#expect(listed == 1_510)
 		#expect(source.hasSuffix("}\n"))
 	}
 

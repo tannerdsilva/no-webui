@@ -484,7 +484,7 @@ func notification() {
 @Test("WebUIToastStack wraps toasts")
 func toastStack() {
     let v = WebUIToastStack { WebUIToast(tone: .success, message: "saved") }
-    #expect(v.markup.html.contains("class=\"toast-stack\""))
+    #expect(v.markup.html.contains("class=\"toast-stack toast-stack--top-trailing\""))
 }
 
 @Test("WebUIBell renders badge")

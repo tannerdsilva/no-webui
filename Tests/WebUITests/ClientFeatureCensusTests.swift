@@ -27,13 +27,13 @@ import WebUIWire
 //   7. a `Raw` body naming `data-anchor` resolves `.anchor` even when the
 //      document declares `.upload`.
 //
-// measurements at this base (recorded in the slice reply): 12 scope rows, 136
+// measurements at this base (recorded in the slice reply): 12 scope rows, 139
 // unique tokens, 47 `AttributeRepresentable` conformers (46 C2 §2.4 rows plus
 // `DropPassthroughAttribute`, C1 §8 item 4), 11 feature modules (3 active
 // capability modules `islands`/`extensions`/`upload` plus 8 retired feature
-// rows), 8 core partials, 18 scope tokens whose only carrier was the legacy
-// flat engine (`designer/assets/webui-engine*.js`, deleted by WA-05 /
-// W3-C2-SERVE and asserted retired from every active source).
+// rows), 8 core partials, 15 core binders, 18 scope tokens whose only carrier
+// was the legacy flat engine (`designer/assets/webui-engine*.js`, deleted by
+// WA-05 / W3-C2-SERVE and asserted retired from every active source).
 
 @Suite("ClientFeatureCensus")
 struct ClientFeatureCensusTests {
@@ -268,7 +268,7 @@ struct ClientFeatureCensusTests {
 		probe(DraftSeedAttribute.self, "data-draft-value", .core),
 		probe(FocusReturnAttribute.self, "data-focus-return", .core),
 		probe(FocusIntoAttribute.self, "data-focus-into", .a11yExt),
-		probe(FocusOnAppearAttribute.self, "data-focus-on-appear", .a11yExt),
+		probe(FocusOnAppearAttribute.self, "data-focus-on-appear", .core),
 		probe(DismissStackAttribute.self, "data-dismiss", .core),
 		probe(DrawerToggleAttribute.self, "data-drawer-toggle", .forms),
 		probe(ReorderAttribute.self, "data-reorder", .dnd),
@@ -284,7 +284,7 @@ struct ClientFeatureCensusTests {
 		probe(ScrollspyAttribute.self, "data-scrollspy", .a11yExt),
 		probe(ThemeChoiceAttribute.self, "data-theme-choice", .core),
 		probe(AutogrowAttribute.self, "data-autogrow", .forms),
-		probe(SubmitOnEnterAttribute.self, "data-submit-on-enter", .forms),
+		probe(SubmitOnEnterAttribute.self, "data-submit-on-enter", .core),
 		probe(ClearOnSubmitAttribute.self, "data-clear-on-submit", .forms),
 		probe(NoRestoreAttribute.self, "data-no-restore", .core),
 		probe(NumberClampAttribute.self, "data-clamp", .selection),
@@ -372,7 +372,7 @@ struct ClientFeatureCensusTests {
 			#expect(!core.source.contains("// attrs:"), "\(core.file) declares an // attrs: line — core is not a module")
 		}
 		let coreBinders = Set(Self.binders(in: coreSource))
-		#expect(coreBinders.count == 11)
+		#expect(coreBinders.count == 15)
 		for binder in coreBinders {
 			#expect(scopeOf[binder] == "core", "core binds \(binder), classified into \(scopeOf[binder] ?? "nothing")")
 		}
@@ -411,10 +411,13 @@ struct ClientFeatureCensusTests {
 			#expect(!activeTokens.contains(token), "\(token) was retired with the flat engine (W3-C2-SERVE) and must not re-enter active JS")
 		}
 
-		// the core engine reads one forms-owned token; it is the single exception.
+		// the core engine reads two shard-owned tokens: the forms-owned
+		// `data-drawer-toggle` (the outside-click drawer guard) and the
+		// a11yExt-owned `data-focus-into` (the focus-on-appear precedence —
+		// `data-focus-into` wins when both sit on the same element).
 		let coreRead = Self.dataTokens(in: coreSource).intersection(scopeOf.keys)
 		let coreReadMisclassified = coreRead.filter { scopeOf[$0] != "core" }
-		#expect(coreReadMisclassified == ["data-drawer-toggle"],
+		#expect(coreReadMisclassified == ["data-drawer-toggle", "data-focus-into"],
 			"scope tokens the core source reads but the scope file does not classify core: \(coreReadMisclassified.sorted())")
 	}
 

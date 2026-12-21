@@ -909,7 +909,7 @@ longhands, `.opacity`, `.fontWeight`, `.bold`, `.italic`, `.monospaced` and
 ### the generated class catalog
 
 `SheetClass` is generated into `WebUIDesignSystem` from
-`designer/assets/design-system.css`: **1,511** class selectors, one
+`designer/assets/design-system.css`: **1,510** class selectors, one
 `@inlinable public static var` each, in first-appearance order.
 
 | Type | Shape | Description |
@@ -1305,9 +1305,12 @@ the design-system components that remain:
 | `WebUIBadge` | text, tone, size, dot |
 | `WebUIAvatar` | initials, size, src, status |
 | `WebUISkeleton` | shape, width, height, count |
-| `WebUIToast` | tone (.info/.success/.warning/.danger), message, id, dismissible — close button carries `data-dismiss` |
+| `WebUIToast` | tone (.info/.success/.warning/.danger), message, id, dismissible, `expiresAfter: Duration?` — close button carries `data-dismiss`; a non-nil `expiresAfter` emits `data-toast-expire="<ms>"` on the root (`WebUIToast.milliseconds(_:)` converts `Duration` to whole milliseconds, clamping negative durations to 0), so the kernel's `data-toast-expire` driver dismisses the toast on its TTL |
 | `WebUITable` | headers, rows ([[any View]]), striped, hoverable, compact, responsive, wrapped, alignments, footer, emptyState, id, `sortableColumns: Set<Int>`, `hiddenColumns: Set<Int>`, `sort: (column: Int, direction: SortDirection)?`, `selectable: Bool`, rowIds, `selectedRows: Set<String>`, `expandedRows: Set<String>`, rowDetails — typed handlers `.onSort`/`.onSelectAll`/`.onSelect`/`.onToggleExpand` (routed per control) |
 | `WebUIEmptyState` | icon, title, message, action (label, id) |
+| `WebUIToastStack` | `placement: ToastPlacement = .topTrailing`, `content` — the stack carries `toast-stack toast-stack--<rawValue>` and `aria-live="polite"`. `ToastPlacement` is `.topLeading`/`.topTrailing`/`.bottomLeading`/`.bottomTrailing`/`.inline` (raw values `top-leading`/`top-trailing`/`bottom-leading`/`bottom-trailing`/`inline`, `CaseIterable`); the four corner placements pin the stack fixed to that corner above the page (`--z-toast`), `inline` leaves it in flow. the sheet makes `.toast-stack` click-through (`pointer-events: none`) and each toast clickable (`> * { pointer-events: auto }`), so the stack never intercepts a control behind it |
+| `WebUIComposer` | `placeholder`, `inputID`, `id`/`target: some DOMTarget`/`target: ElementID`, `disabled`, `ariaLabel`, `onSubmit`, `onAttach`, `clearOnSubmit`, `submitOnEnter: SubmitOnEnterMode? = nil`, `hint`. `submitOnEnter` ships the `SubmitOnEnter` behavior on the textarea (a form descendant, never the form root): `.legacy` is the bare `data-submit-on-enter` (Enter submits a single-line control, a textarea stays exempt), `.plain` is `data-submit-on-enter="plain"` (Enter sends, Shift+Enter inserts a newline), `.meta` is `data-submit-on-enter="meta"` (Meta/Ctrl+Enter sends); `nil` ships nothing |
+| `WebUICommandPalette` | `commands: [Command(label:group:shortcut:)]`, `placeholder` (default `WebUIStrings.english.typeACommand`), `footer`, `id`/`target: some DOMTarget`/`target: ElementID`, `onSelect`. the root is a `role="dialog" aria-modal="true"` layer carrying `data-dismiss` + `data-filter-list`; the input is labelled from the placeholder (falling back to `RenderContext.currentStrings.typeACommand`) and carries `data-focus-on-appear`, so it takes focus when the palette mounts or is patch-replaced; the results container is `role="listbox"` with `data-roving` + `data-filter-panel` (`data-filter-panel` is classified in the `filter` scope row — the filter shard resolves it); every command row is `<div class="command-palette__item" id="<cmd id>" tabindex="-1" role="option" aria-selected="false" data-key-activate>`, so Enter/Space on a focused row synthesizes the click the root's declared event dispatches with `targetId` = the row id |
 | `WebUITooltip` | text, position, content |
 | `WebUIStat` | label, value, size (sm/md/lg), trend + trendDirection (up/down), compare, spark ([Double] → inline svg) |
 | `WebUIPagination` | page, pages, id (stable control ids), rowsPerPage (+options) — windowed `…` list, `aria-current`. typed handlers `.onPageChange`/`.onRowsPerPageChange` (routed per button/select) |

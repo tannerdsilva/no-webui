@@ -106,7 +106,7 @@ every class selector the shipped sheet declares is a generated Swift value. the
 asset tool parses `designer/assets/design-system.css` and emits
 `SheetClass+Generated.swift` into `WebUIDesignSystem`:
 
-- **1,511** class selectors (pinned by `SheetClassCodegenTests`), one
+- **1,510** class selectors (pinned by `SheetClassCodegenTests`), one
   `@inlinable public static var` each, in first-appearance order, so the file is
   byte-stable across builds;
 - a BEM name flattens predictably (`card__header` → `cardHeader`,

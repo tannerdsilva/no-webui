@@ -1,0 +1,105 @@
+import Testing
+import WebUI
+import WebUIDesignSystem
+
+// the S-B08 command-palette contract: the results panel is a listbox the
+// filter resolves, every command row is an option the kernel's
+// `data-key-activate` hook turns into a click (which the event delegator
+// dispatches with the row's own id as `data.targetId`), and the input names
+// itself and asks the engine to focus it on appear.
+//
+// these tests read emitted markup — the bytes the client receives. the browser
+// half is `designer/keyboard-toast-probe.mjs`.
+
+private func paletteHTML(_ view: WebUICommandPalette) -> String { view.markup.html }
+private func palettePick(_ event: EventData) async -> HandlerOutcome { .fragments([]) }
+
+@IDScope
+enum PaletteTarget {
+	case finder
+}
+
+@Suite("command palette keyboard door")
+struct CommandPaletteDialogTests {
+
+	// MARK: - results panel
+
+	@Test("the results panel is the listbox a filter panel resolves")
+	func resultsPanelIsAListbox() {
+		let html = paletteHTML(WebUICommandPalette(commands: [.init("Open", group: "File")]))
+		#expect(html.contains("<div class=\"command-palette__results\" data-roving data-filter-panel role=\"listbox\">"),
+			"the results container must carry the roving group, the filter panel marker and the listbox role: \(html)")
+		#expect(html.components(separatedBy: "data-filter-panel").count == 2, "exactly one panel marker: \(html)")
+		#expect(html.components(separatedBy: "role=\"listbox\"").count == 2, "exactly one listbox: \(html)")
+	}
+
+	// MARK: - command rows
+
+	@Test("every command row is an option the key-activate hook can click")
+	func rowsAreActivateOptions() {
+		let html = paletteHTML(WebUICommandPalette(
+			commands: [.init("Open", group: "File"), .init("Close", group: "File")],
+			id: "cp", onSelect: palettePick
+		))
+		for index in 0..<2 {
+			let row = "<div class=\"command-palette__item\" id=\"cp-cmd-\(index)\" tabindex=\"-1\" role=\"option\" aria-selected=\"false\" data-key-activate>"
+			#expect(html.contains(row), "row \(index) is missing its option attributes: \(html)")
+		}
+		#expect(html.components(separatedBy: "data-key-activate").count == 3, "both rows carry the hook: \(html)")
+		#expect(html.components(separatedBy: "role=\"option\"").count == 3, "both rows are options: \(html)")
+		#expect(html.components(separatedBy: "aria-selected=\"false\"").count == 3, "both rows start unselected: \(html)")
+		#expect(html.components(separatedBy: "tabindex=\"-1\"").count == 3, "the rows stay out of the tab order (roving owns it): \(html)")
+	}
+
+	@Test("an identity-less palette still marks its rows as options")
+	func rowsWithoutIdentityCarryNoIDs() {
+		let html = paletteHTML(WebUICommandPalette(commands: [.init("Open", group: "File")]))
+		#expect(html.contains("<div class=\"command-palette__item\" tabindex=\"-1\" role=\"option\" aria-selected=\"false\" data-key-activate>"),
+			"a row without an identity keeps the option attributes and spells no id: \(html)")
+		#expect(!html.contains("data-component-id"), "no handler, no wiring: \(html)")
+	}
+
+	// MARK: - the input
+
+	@Test("the input is labelled from its placeholder and asks for focus on appear")
+	func inputIsLabelledAndFocused() {
+		let html = paletteHTML(WebUICommandPalette(commands: [.init("Open", group: "File")], placeholder: "Type"))
+		#expect(html.contains("<input type=\"text\" placeholder=\"Type\" aria-label=\"Type\" data-focus-on-appear>"),
+			"the input carries its placeholder as the accessible name and the focus hook: \(html)")
+		#expect(!html.contains("data-focus-on-appear=\"\""), "the focus hook is a bare presence attribute: \(html)")
+	}
+
+	@Test("an empty placeholder falls back to the localized type-a-command label")
+	func emptyPlaceholderFallsBackToLocalizedLabel() {
+		let html = paletteHTML(WebUICommandPalette(commands: [.init("Open", group: "File")], placeholder: ""))
+		let label = RenderContext.currentStrings.typeACommand
+		#expect(html.contains("aria-label=\"\(label)\""), "expected the localized label \(label): \(html)")
+		#expect(html.contains("placeholder=\"\""), "the placeholder itself stays empty: \(html)")
+	}
+
+	// MARK: - the wiring that must survive
+
+	@Test("the root keeps its dismiss, filter, dialog and wired identity")
+	func rootKeepsItsWiring() {
+		let html = paletteHTML(WebUICommandPalette(
+			commands: [.init("Open", group: "File")], id: "cp", onSelect: palettePick
+		))
+		#expect(html.contains("<div class=\"command-palette\" data-component-id=\"\(ComponentID(seed: "cp").value)\" data-event=\"click\" data-dismiss data-filter-list role=\"dialog\" aria-modal=\"true\">"),
+			"the root's wiring pair and markers must be unchanged: \(html)")
+	}
+
+	@Test("a typed target folds the panel's row ids and keeps every attribute")
+	func typedTargetFoldsRowIDs() {
+		let html = paletteHTML(WebUICommandPalette(
+			commands: [.init("Open", group: "File"), .init("About", group: "Help")],
+			target: PaletteTarget.finder,
+			onSelect: palettePick
+		))
+		let base = PaletteTarget.finder.token
+		#expect(html.contains("data-component-id=\"\(base.domID)\""), "the target names the root: \(html)")
+		#expect(html.contains("id=\"\(base.child("cmd").child(0).domID)\" tabindex=\"-1\" role=\"option\" aria-selected=\"false\" data-key-activate>"),
+			"row 0 folds out of the target and keeps the option attributes: \(html)")
+		#expect(html.contains("id=\"\(base.child("cmd").child(1).domID)\""), "row 1 folds out of the target: \(html)")
+		#expect(html.contains("data-filter-panel role=\"listbox\""), "the panel attributes survive the typed door: \(html)")
+	}
+}

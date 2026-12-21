@@ -236,7 +236,6 @@ toast__body
 toast__desc
 toast__progress
 toast__text
-toast__timer
 toast__title
 toggle--loading
 toggle__thumb

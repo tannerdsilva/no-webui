@@ -94,16 +94,6 @@
       try { target.focus({ preventScroll: true }); } catch (e) { }
     };
 
-    BEHAVIORS['data-focus-on-appear'] = function (el) {
-      if (el.hasAttribute('data-focus-into')) { return; }
-      var live = document.activeElement;
-      if (live && live !== document.body && live !== document.documentElement) { return; }
-      try { el.focus({ preventScroll: true }); } catch (e) { }
-      if (typeof el.setSelectionRange !== 'function') { return; }
-      var at = String(el.value || '').length;
-      try { el.setSelectionRange(at, at); } catch (e) { }
-    };
-
     BEHAVIORS['data-skip-to'] = function (el) {
       el.addEventListener('click', function (e) {
         var target = document.getElementById(el.getAttribute('data-skip-to') || '');

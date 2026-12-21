@@ -326,6 +326,9 @@ public struct WebUIComposer: View {
     /// engine empties it in place when the form submits (focus kept); the
     /// attribute ships on the textarea, a form descendant, never the root.
     public let clearOnSubmit: Bool
+    /// the enter-to-send gesture the textarea declares; `nil` ships no
+    /// `SubmitOnEnter` behavior at all.
+    public let submitOnEnter: SubmitOnEnterMode?
     /// an optional muted helper line shown under the input row (e.g. the
     /// enter-to-send hint).
     public let hint: String?
@@ -339,6 +342,7 @@ public struct WebUIComposer: View {
         onSubmit: OutcomeHandler? = nil,
         onAttach: OutcomeHandler? = nil,
         clearOnSubmit: Bool = false,
+        submitOnEnter: SubmitOnEnterMode? = nil,
         hint: String? = nil
     ) {
         self.placeholder = placeholder
@@ -350,6 +354,7 @@ public struct WebUIComposer: View {
         self.onSubmit = onSubmit
         self.onAttach = onAttach
         self.clearOnSubmit = clearOnSubmit
+        self.submitOnEnter = submitOnEnter
         self.hint = hint
     }
 
@@ -364,6 +369,7 @@ public struct WebUIComposer: View {
         onSubmit: OutcomeHandler? = nil,
         onAttach: OutcomeHandler? = nil,
         clearOnSubmit: Bool = false,
+        submitOnEnter: SubmitOnEnterMode? = nil,
         hint: String? = nil
     ) {
         self.placeholder = placeholder
@@ -375,6 +381,7 @@ public struct WebUIComposer: View {
         self.onSubmit = onSubmit
         self.onAttach = onAttach
         self.clearOnSubmit = clearOnSubmit
+        self.submitOnEnter = submitOnEnter
         self.hint = hint
     }
 
@@ -388,6 +395,7 @@ public struct WebUIComposer: View {
         onSubmit: OutcomeHandler? = nil,
         onAttach: OutcomeHandler? = nil,
         clearOnSubmit: Bool = false,
+        submitOnEnter: SubmitOnEnterMode? = nil,
         hint: String? = nil
     ) {
         self.placeholder = placeholder
@@ -399,6 +407,7 @@ public struct WebUIComposer: View {
         self.onSubmit = onSubmit
         self.onAttach = onAttach
         self.clearOnSubmit = clearOnSubmit
+        self.submitOnEnter = submitOnEnter
         self.hint = hint
     }
 
@@ -424,6 +433,7 @@ public struct WebUIComposer: View {
             .rows(1),
         ])
         if clearOnSubmit { textarea.append(.behavior(ClearOnSubmit())) }
+        if let submitOnEnter { textarea.append(.behavior(SubmitOnEnter(mode: submitOnEnter))) }
         if let ariaLabel { textarea.append(.aria([.label(ariaLabel)])) }
         textarea.append(.placeholder(placeholder))
 

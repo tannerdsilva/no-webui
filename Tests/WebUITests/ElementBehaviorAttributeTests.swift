@@ -82,8 +82,9 @@ private struct ManifestWithoutFeatures {
 struct ElementBehaviorAttributeTests {
 
 	/// the authoritative C2 §2.4 table: 46 conformers with the exact bit each
-	/// owns. core 15 · upload 2 · anchor 4 · dnd 6 · filter 4 · selection 2 ·
-	/// table 1 · forms 5 · a11yExt 7 = 46.
+	/// owns. core 17 · upload 2 · anchor 4 · dnd 6 · filter 4 · selection 2 ·
+	/// table 1 · forms 4 · a11yExt 6 = 46 (the S-B08 kernel hooks moved
+	/// data-submit-on-enter and data-focus-on-appear to the core bit).
 	private static let conformerCensus: [ConformerRow] = [
 		conformerRow(ScrollFollowAttribute.self, "data-follow", .core, "core"),
 		conformerRow(ScrollKeyAttribute.self, "data-scroll-key", .core, "core"),
@@ -92,7 +93,7 @@ struct ElementBehaviorAttributeTests {
 		conformerRow(DraftSeedAttribute.self, "data-draft-value", .core, "core"),
 		conformerRow(FocusReturnAttribute.self, "data-focus-return", .core, "core"),
 		conformerRow(FocusIntoAttribute.self, "data-focus-into", .a11yExt, "a11yExt"),
-		conformerRow(FocusOnAppearAttribute.self, "data-focus-on-appear", .a11yExt, "a11yExt"),
+		conformerRow(FocusOnAppearAttribute.self, "data-focus-on-appear", .core, "core"),
 		conformerRow(DismissStackAttribute.self, "data-dismiss", .core, "core"),
 		conformerRow(DrawerToggleAttribute.self, "data-drawer-toggle", .forms, "forms"),
 		conformerRow(ReorderAttribute.self, "data-reorder", .dnd, "dnd"),
@@ -108,7 +109,7 @@ struct ElementBehaviorAttributeTests {
 		conformerRow(ScrollspyAttribute.self, "data-scrollspy", .a11yExt, "a11yExt"),
 		conformerRow(ThemeChoiceAttribute.self, "data-theme-choice", .core, "core"),
 		conformerRow(AutogrowAttribute.self, "data-autogrow", .forms, "forms"),
-		conformerRow(SubmitOnEnterAttribute.self, "data-submit-on-enter", .forms, "forms"),
+		conformerRow(SubmitOnEnterAttribute.self, "data-submit-on-enter", .core, "core"),
 		conformerRow(ClearOnSubmitAttribute.self, "data-clear-on-submit", .forms, "forms"),
 		conformerRow(NoRestoreAttribute.self, "data-no-restore", .core, "core"),
 		conformerRow(NumberClampAttribute.self, "data-clamp", .selection, "selection"),
@@ -318,8 +319,8 @@ struct ElementBehaviorAttributeTests {
 		}
 		let counts = Dictionary(grouping: rows, by: \.expectedFeatureName).mapValues(\.count)
 		let expectedCounts: [String: Int] = [
-			"core": 15, "upload": 2, "anchor": 4, "dnd": 6, "filter": 4,
-			"selection": 2, "table": 1, "forms": 5, "a11yExt": 7,
+			"core": 17, "upload": 2, "anchor": 4, "dnd": 6, "filter": 4,
+			"selection": 2, "table": 1, "forms": 4, "a11yExt": 6,
 		]
 		#expect(counts == expectedCounts)
 		#expect(counts.values.reduce(0, +) == 46)

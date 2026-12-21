@@ -511,6 +511,9 @@ public struct WebUIToast: View, Dismissible {
     public let message: String
     public let id: String?
     public let dismissible: Bool
+    /// how long the toast stays before the engine dismisses it; `nil` ships no
+    /// `data-toast-expire` attribute, so the toast lives until a patch removes it.
+    public let expiresAfter: Duration?
     /// handler wired onto the close button; `nil` renders the static
     /// `data-dismiss` marker only.
     public var onDismiss: DismissHandler?
@@ -520,13 +523,24 @@ public struct WebUIToast: View, Dismissible {
         tone: Tone = .info,
         message: String,
         id: String? = nil,
-        dismissible: Bool = true
+        dismissible: Bool = true,
+        expiresAfter: Duration? = nil
     ) {
         self.tone = tone
         self.message = message
         self.id = id
         self.dismissible = dismissible
+        self.expiresAfter = expiresAfter
         self.onDismiss = nil
+    }
+
+    /// the toast's time-to-live in whole milliseconds — `Duration.seconds(4)` is
+    /// `4000`. sub-millisecond fractions truncate, and a negative duration
+    /// clamps to zero (the engine arms no timer for a non-positive value).
+    public static func milliseconds(_ duration: Duration) -> Int {
+        let parts = duration.components
+        let ms = Int(parts.seconds) * 1000 + Int(parts.attoseconds / 1_000_000_000_000_000)
+        return max(0, ms)
     }
 
     public var dismissButtonClass: String { "toast__close" }
@@ -542,6 +556,10 @@ public struct WebUIToast: View, Dismissible {
         ]
         if let elementID = dismissal.elementID ?? id {
             attributes.append(.id(elementID))
+        }
+        if let expiresAfter {
+            attributes.append(.behavior(name: ClientAttribute.toastExpire.name.description,
+                                        value: String(Self.milliseconds(expiresAfter))))
         }
         return Element(.div, attributes) {
             Element(.span, [.sheetClass(SheetClass.toastIcon)]) { EmptyView() }

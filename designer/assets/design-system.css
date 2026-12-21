@@ -3808,26 +3808,19 @@ code {
 }
 .toast__action:hover { color: var(--color-primary-700); text-decoration: underline; }
 
-.toast__timer {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  width: 100%;
-  background: var(--color-primary-300);
-  transform-origin: left;
-  animation: br-timer 4s linear forwards;
-}
-.toast--success .toast__timer { background: var(--color-success-soft); }
-.toast--error .toast__timer { background: var(--color-danger-soft); }
-@keyframes br-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
-
 .toast-stack {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   width: min(22rem, 100%);
+  pointer-events: none;
 }
+.toast-stack > * { pointer-events: auto; }
+.toast-stack--top-trailing { position: fixed; top: var(--space-4); inset-inline-end: var(--space-4); z-index: var(--z-toast); }
+.toast-stack--top-leading { position: fixed; top: var(--space-4); inset-inline-start: var(--space-4); z-index: var(--z-toast); }
+.toast-stack--bottom-trailing { position: fixed; bottom: var(--space-4); inset-inline-end: var(--space-4); z-index: var(--z-toast); }
+.toast-stack--bottom-leading { position: fixed; bottom: var(--space-4); inset-inline-start: var(--space-4); z-index: var(--z-toast); }
+.toast-stack--inline { position: static; }
 
 .banner {
   display: flex;

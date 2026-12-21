@@ -1000,6 +1000,9 @@ public struct WebUICommandPalette: View {
                 var attrs: [ElementAttribute] = [.sheetClass(SheetClass.commandPaletteItem)]
                 if let identity { attrs.append(.id(identity.childID("cmd", cmdIndex))) }
                 attrs.append(.tabindex(-1))
+                attrs.append(.role(.option))
+                attrs.append(.aria([.selected(.no)]))
+                attrs.append(.behavior(name: ClientAttribute.keyActivate.name.description, value: ""))
                 cmdNodes.append(Element(.div, attrs) {
                     Element(.span, [.sheetClass(SheetClass.commandPaletteItemLabel)]) { Text(c.label) }
                     if let sc = c.shortcut { Element(.kbd) { Text(sc) } }
@@ -1012,10 +1015,18 @@ public struct WebUICommandPalette: View {
             }.viewNode)
         }
         return Element(.div, root) {
+            let inputLabel = placeholder.isEmpty ? RenderContext.currentStrings.typeACommand : placeholder
             Element(.div, [.sheetClass(SheetClass.commandPaletteInput)]) {
-                VoidElement(.input, [.type("text"), .placeholder(placeholder)])
+                VoidElement(.input, [
+                    .type("text"),
+                    .placeholder(placeholder),
+                    .aria([.label(inputLabel)]),
+                    .behavior(FocusOnAppear()),
+                ])
             }
-            Element(.div, [.sheetClass(SheetClass.commandPaletteResults), .behavior(Roving())]) {
+            Element(.div, [.sheetClass(SheetClass.commandPaletteResults), .behavior(Roving()),
+                           .behavior(name: ClientAttribute.filterPanel.name.description, value: ""),
+                           .role(.listbox)]) {
                 ViewNode.group(groupNodes)
             }
             if let footer { Element(.div, [.sheetClass(SheetClass.commandPaletteFooter)]) { Text(footer) } }

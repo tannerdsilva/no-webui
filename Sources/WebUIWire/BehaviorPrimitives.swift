@@ -381,7 +381,7 @@ public struct FocusOnAppear: Behavior {
 /// `data-focus-on-appear` — the serialized form of ``FocusOnAppear``.
 public struct FocusOnAppearAttribute: AttributeRepresentable {
 	public static let name = "data-focus-on-appear"
-	public static let clientFeature: ClientFeatures = .a11yExt
+	public static let clientFeature: ClientFeatures = .core
 
 	public init() {}
 
@@ -1030,7 +1030,7 @@ public struct SubmitOnEnter: Behavior {
 /// `data-submit-on-enter` — the serialized form of ``SubmitOnEnter``.
 public struct SubmitOnEnterAttribute: AttributeRepresentable {
 	public static let name = "data-submit-on-enter"
-	public static let clientFeature: ClientFeatures = .forms
+	public static let clientFeature: ClientFeatures = .core
 
 	/// the submit gesture the attribute carries.
 	public let mode: SubmitOnEnterMode

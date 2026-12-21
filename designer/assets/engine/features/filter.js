@@ -1,4 +1,4 @@
-// attrs: data-filter-list data-filter-insert data-filter-template data-filter-clear data-highlight data-open
+// attrs: data-filter-list data-filter-insert data-filter-panel data-filter-template data-filter-clear data-highlight data-open
     var BEHAVIORS = {};
     var filterStops = [];
     BEHAVIORS['data-filter-list'] = function (el) {

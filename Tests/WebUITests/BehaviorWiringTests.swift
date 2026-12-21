@@ -122,7 +122,7 @@ struct BehaviorWiringTests {
 		let out = html(WebUIToastStack { WebUIToast(tone: .info, message: "saved") })
 		#expect(out.contains("class=\"toast toast--info\" data-dismiss role=\"alert\""), "the toast root is the layer: \(out)")
 		#expect(out.contains("toast__close"), "the close control survives: \(out)")
-		#expect(out.contains("class=\"toast-stack\""), "the stack is unchanged: \(out)")
+		#expect(out.contains("class=\"toast-stack toast-stack--top-trailing\""), "the stack is a fixed top-trailing stack: \(out)")
 	}
 
 	// MARK: - Drawer

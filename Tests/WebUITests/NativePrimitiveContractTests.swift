@@ -70,9 +70,10 @@ struct NativePrimitiveContractTests {
 		SelectorPair(hook: .popoverTarget, selector: "popovertarget", jsFile: "designer/assets/webui-kernel.js", forward: true),
 		SelectorPair(hook: .popoverTargetAction, selector: "popovertargetaction", jsFile: "designer/assets/webui-kernel.js", forward: true),
 		SelectorPair(hook: .popoverSync, selector: "data-popover", jsFile: "designer/assets/webui-kernel.js", forward: true),
-		// morph-frozen kernel hooks: WA-13.
-		SelectorPair(hook: .keyActivate, selector: "data-key-activate", jsFile: "designer/assets/webui-kernel.js", forward: true),
-		SelectorPair(hook: .toastExpire, selector: "data-toast-expire", jsFile: "designer/assets/webui-kernel.js", forward: true),
+		// morph-frozen kernel hooks: the S-B08 slice wired both to the core
+		// kernel (`80-core-behaviors.js`).
+		SelectorPair(hook: .keyActivate, selector: "data-key-activate", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
+		SelectorPair(hook: .toastExpire, selector: "data-toast-expire", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
 		// hooks the engine tree reads today.
 		SelectorPair(hook: .dialogEvent, selector: "data-event", jsFile: "designer/assets/engine/core/30-event-delegator.js", forward: false),
 		SelectorPair(hook: .popover, selector: "'popover'", jsFile: "designer/assets/engine/features/anchor.js", forward: false),
@@ -80,7 +81,7 @@ struct NativePrimitiveContractTests {
 		SelectorPair(hook: .anchorTo, selector: "data-anchor-to", jsFile: "designer/assets/engine/features/anchor.js", forward: false),
 		SelectorPair(hook: .anchorMode, selector: "data-webui-anchor-mode", jsFile: "designer/assets/engine/features/anchor.js", forward: false),
 		SelectorPair(hook: .layer, selector: "data-webui-layer", jsFile: "designer/assets/engine/features/anchor.js", forward: false),
-		SelectorPair(hook: .submitOnEnter, selector: "data-submit-on-enter", jsFile: "designer/assets/engine/features/forms.js", forward: false),
+		SelectorPair(hook: .submitOnEnter, selector: "data-submit-on-enter", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
 		SelectorPair(hook: .reorder, selector: "data-reorder", jsFile: "designer/assets/engine/features/dnd.js", forward: false),
 		SelectorPair(hook: .layerOpen, selector: "data-open", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
 		SelectorPair(hook: .layerDismiss, selector: "data-dismiss", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
@@ -326,7 +327,7 @@ struct NativePrimitiveContractTests {
 	@Test("the forward hooks are the documented pending kernel contract")
 	func forwardHooksAreTheExpectedSet() {
 		let forward = Set(Self.selectorPairs.filter(\.forward).map(\.hook))
-		#expect(forward == [.popoverTarget, .popoverTargetAction, .popoverSync, .keyActivate, .toastExpire])
+		#expect(forward == [.popoverTarget, .popoverTargetAction, .popoverSync])
 	}
 
 	@Test("the engine tree shares the css anchor hook names and fallback chain")

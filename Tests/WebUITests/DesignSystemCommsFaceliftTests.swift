@@ -65,7 +65,7 @@ private func renderedWired(_ view: @autoclosure () -> some View) -> String {
 
 	@Test func toastStackIsALiveRegion() {
 		let html = rendered(WebUIToastStack { Text("a"); Text("b") })
-		#expect(html == "<div class=\"toast-stack\" aria-live=\"polite\">ab</div>")
+		#expect(html == "<div class=\"toast-stack toast-stack--top-trailing\" aria-live=\"polite\">ab</div>")
 	}
 
 	@Test func bellRootCarriesTheWiredPairAndLabel() {

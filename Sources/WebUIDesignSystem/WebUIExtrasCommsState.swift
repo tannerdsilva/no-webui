@@ -222,13 +222,43 @@ public struct WebUINotification: View {
 }
 
 // MARK: WebUI Toast Stack
+/// where a toast stack sits in the viewport.
+///
+/// the five placements are the stack's own class vocabulary:
+/// `toast-stack--<rawValue>`. a fixed placement pins the stack to a corner
+/// above the page (`--z-toast`); `inline` leaves it in the flow where the page
+/// rendered it.
+public enum ToastPlacement: String, Sendable, CaseIterable {
+    case topLeading = "top-leading"
+    case topTrailing = "top-trailing"
+    case bottomLeading = "bottom-leading"
+    case bottomTrailing = "bottom-trailing"
+    case inline
+
+    /// the sheet class the placement names.
+    public var sheetClass: SheetClass {
+        switch self {
+            case .topLeading: return SheetClass.toastStackTopLeading
+            case .topTrailing: return SheetClass.toastStackTopTrailing
+            case .bottomLeading: return SheetClass.toastStackBottomLeading
+            case .bottomTrailing: return SheetClass.toastStackBottomTrailing
+            case .inline: return SheetClass.toastStackInline
+        }
+    }
+}
+
 /// a stack container for toasts.
 public struct WebUIToastStack: View {
     public let children: ViewNode
-    public init(@ViewBuilder content: () -> ViewNode) { self.children = content() }
+    /// where the stack is fixed in the viewport; `topTrailing` by default.
+    public let placement: ToastPlacement
+    public init(placement: ToastPlacement = .topTrailing, @ViewBuilder content: () -> ViewNode) {
+        self.placement = placement
+        self.children = content()
+    }
 
     public var body: some View {
-        Element(.div, [.sheetClass(SheetClass.toastStack), .aria([.live(.polite)])]) {
+        Element(.div, [.sheetClass(SheetClass.toastStack), .sheetClass(placement.sheetClass), .aria([.live(.polite)])]) {
             children
         }
     }

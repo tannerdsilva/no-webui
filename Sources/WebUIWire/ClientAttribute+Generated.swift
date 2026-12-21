@@ -88,6 +88,10 @@ extension ClientAttribute {
 	@inlinable public static var extState: ClientAttribute {
 		ClientAttribute(name: "data-ext-state", feature: .core)
 	}
+	/// the `data-focus-on-appear` token.
+	@inlinable public static var focusOnAppear: ClientAttribute {
+		ClientAttribute(name: "data-focus-on-appear", feature: .core)
+	}
 	/// the `data-focus-return` token.
 	@inlinable public static var focusReturn: ClientAttribute {
 		ClientAttribute(name: "data-focus-return", feature: .core)
@@ -103,6 +107,10 @@ extension ClientAttribute {
 	/// the `data-highlight` token.
 	@inlinable public static var highlight: ClientAttribute {
 		ClientAttribute(name: "data-highlight", feature: .core)
+	}
+	/// the `data-key-activate` token.
+	@inlinable public static var keyActivate: ClientAttribute {
+		ClientAttribute(name: "data-key-activate", feature: .core)
 	}
 	/// the `data-no-restore` token.
 	@inlinable public static var noRestore: ClientAttribute {
@@ -172,6 +180,10 @@ extension ClientAttribute {
 	@inlinable public static var splitRatio: ClientAttribute {
 		ClientAttribute(name: "data-split-ratio", feature: .core)
 	}
+	/// the `data-submit-on-enter` token.
+	@inlinable public static var submitOnEnter: ClientAttribute {
+		ClientAttribute(name: "data-submit-on-enter", feature: .core)
+	}
 	/// the `data-theme` token.
 	@inlinable public static var theme: ClientAttribute {
 		ClientAttribute(name: "data-theme", feature: .core)
@@ -183,6 +195,10 @@ extension ClientAttribute {
 	/// the `data-theme-mode` token.
 	@inlinable public static var themeMode: ClientAttribute {
 		ClientAttribute(name: "data-theme-mode", feature: .core)
+	}
+	/// the `data-toast-expire` token.
+	@inlinable public static var toastExpire: ClientAttribute {
+		ClientAttribute(name: "data-toast-expire", feature: .core)
 	}
 	/// the `data-tone` token.
 	@inlinable public static var tone: ClientAttribute {
@@ -440,6 +456,10 @@ extension ClientAttribute {
 	@inlinable public static var filterList: ClientAttribute {
 		ClientAttribute(name: "data-filter-list", feature: .filter)
 	}
+	/// the `data-filter-panel` token.
+	@inlinable public static var filterPanel: ClientAttribute {
+		ClientAttribute(name: "data-filter-panel", feature: .filter)
+	}
 	/// the `data-filter-template` token.
 	@inlinable public static var filterTemplate: ClientAttribute {
 		ClientAttribute(name: "data-filter-template", feature: .filter)
@@ -476,17 +496,9 @@ extension ClientAttribute {
 	@inlinable public static var inlineEdit: ClientAttribute {
 		ClientAttribute(name: "data-inline-edit", feature: .forms)
 	}
-	/// the `data-submit-on-enter` token.
-	@inlinable public static var submitOnEnter: ClientAttribute {
-		ClientAttribute(name: "data-submit-on-enter", feature: .forms)
-	}
 	/// the `data-focus-into` token.
 	@inlinable public static var focusInto: ClientAttribute {
 		ClientAttribute(name: "data-focus-into", feature: .a11yExt)
-	}
-	/// the `data-focus-on-appear` token.
-	@inlinable public static var focusOnAppear: ClientAttribute {
-		ClientAttribute(name: "data-focus-on-appear", feature: .a11yExt)
 	}
 	/// the `data-reltime` token.
 	@inlinable public static var reltime: ClientAttribute {
