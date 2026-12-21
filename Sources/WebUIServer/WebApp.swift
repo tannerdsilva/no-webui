@@ -523,9 +523,6 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 	/// leaves the responder — not when the node was built.
 	private final class LeasedPage: BufferRendering {
 		private let document: any BufferRendering
-		/// the body node the document received: its html is the loop's wrapped
-		/// body, the bytes a duplicate document wrapper repeats.
-		private let bodyNode: ViewNode
 		/// the store binding the body rendered under, still in force while the
 		/// document materializes the node.
 		private let binding: StateBinding<Page.State>
@@ -536,13 +533,11 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 
 		init(
 			document: any BufferRendering,
-			bodyNode: ViewNode,
 			binding: StateBinding<Page.State>,
 			localized: WebUILocalization?,
 			release: @escaping @Sendable () -> Void
 		) {
 			self.document = document
-			self.bodyNode = bodyNode
 			self.binding = binding
 			self.localized = localized
 			self.release = release
@@ -562,9 +557,9 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 				if WebUIServer.pageRegionCount(in: html) > 1 {
 					// the document wrapped the loop's already-wrapped body in its
 					// own page-region element: drop the outer wrapper, keep one.
-					var scratch = HTMLBuffer()
-					bodyNode.render(into: &scratch)
-					buffer.append(WebUIServer.strippingDuplicatePageRegion(in: html, body: scratch.finish()))
+					// structural — no second node render (unnamed controls mint
+					// fresh ids on a re-walk).
+					buffer.append(WebUIServer.strippingDuplicatePageRegion(in: html))
 				} else {
 					buffer.append(html)
 				}
@@ -611,7 +606,6 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 		let rendered = render(row, in: context)
 		return LeasedPage(
 			document: document(rendered.node, runtime),
-			bodyNode: rendered.node,
 			binding: rendered.binding,
 			localized: rendered.localized,
 			release: { row.release() }

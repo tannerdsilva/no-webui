@@ -433,14 +433,21 @@ public final class SessionPages: Sendable {
 		pass.principal = seed.principal
 		guard let patch = loop.render(in: pass) else { throw SessionPageError.renderBusy }
 
-		let markup = document(
-			HostedDocument(
-				body: patch.html,
-				renderToken: request.renderToken,
-				manifest: patch.manifest,
-				localized: patch.localized
-			)
+		let hosted = HostedDocument(
+			body: patch.html,
+			renderToken: request.renderToken,
+			manifest: patch.manifest,
+			localized: patch.localized
 		)
+		// the page's catalog rides the builder's own document build too: a custom
+		// DocumentBuilder that sets no locale on its `WebUIDocument` still emits
+		// `<html lang dir>` from the pass's catalog.
+		let markup: String
+		if let localized = patch.localized {
+			markup = RenderContext.$documentLocalized.withValue(localized) { document(hosted) }
+		} else {
+			markup = document(hosted)
+		}
 		return RenderedPage(html: .trusted(markup), router: context.router, renderToken: request.renderToken)
 	}
 

@@ -44,8 +44,8 @@ package enum SceneDocumentDoor: Sendable {
 			).markup.html
 		}
 		// a document that still wraps the loop's already-wrapped body in its own
-		// `<div id="<pageRegion>">` ships one page-region element, not two.
-		return WebUIServer.strippingDuplicatePageRegion(in: html, body: body)
+		// `<div … id="<pageRegion>">` ships one page-region element, not two.
+		return WebUIServer.strippingDuplicatePageRegion(in: html)
 	}
 }
 

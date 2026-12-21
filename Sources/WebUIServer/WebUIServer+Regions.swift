@@ -49,49 +49,146 @@ extension WebUIServer {
 		return count
 	}
 
-	/// `html` with a redundant page-region wrapper around `body` collapsed.
+	/// `html` with a redundant OUTER page-region wrapper collapsed.
 	///
-	/// the loop wraps every stateful body in the page region, so `body` is that
-	/// wrapped markup; a document builder that STILL wraps the body in its own
-	/// `<div id="<pageRegion>">` — the shape every app wrote before the loop
-	/// owned the region — would ship two elements with one id. the outer wrapper
-	/// directly around `body` is dropped and the loop's stays, so the delivered
-	/// page always carries exactly one page-region element.
-	static func strippingDuplicatePageRegion(in html: String, body: String) -> String {
-		guard !body.isEmpty, html.contains(body) else { return html }
+	/// the loop wraps every stateful body in the page region; a document builder
+	/// that STILL wraps that body in its own `<div … id="<pageRegion>">` — the
+	/// shape every app wrote before the loop owned the region — would ship two
+	/// elements with one id. the document's outer wrapper directly around the
+	/// loop's wrapper is dropped and the inner (the loop's) stays.
+	///
+	/// structural, not body-matched: a body string recovered by re-rendering the
+	/// node would mint fresh component ids for unnamed controls and no longer
+	/// match the bytes the document emitted.
+	static func strippingDuplicatePageRegion(in html: String) -> String {
 		let token = WebUIServer.pageRegion.idToken
-		var result = html
-		for _ in 0..<4 {
-			guard let bodyRange = result.range(of: body) else { break }
-			guard
-				let openStart = divOpenTagStart(endingAt: bodyRange.lowerBound, in: result, idToken: token),
-				result[bodyRange.upperBound...].hasPrefix("</div>")
+		var bytes = Array(html.utf8)
+		var guardCount = 0
+		while guardCount < 4, pageRegionCount(in: String(decoding: bytes, as: UTF8.self)) > 1 {
+			guardCount += 1
+			guard let outer = pageRegionOpenTag(in: bytes, from: 0, idToken: token),
+				let inner = pageRegionOpenTag(in: bytes, from: outer.end, idToken: token),
+				inner.start == outer.end,
+				let innerEnd = divElementEnd(in: bytes, openEnd: inner.end),
+				bytes[innerEnd...].starts(with: Array("</div>".utf8))
 			else { break }
-			let closeEnd = result.index(bodyRange.upperBound, offsetBy: "</div>".count)
-			result.replaceSubrange(openStart..<closeEnd, with: body)
+			let outerCloseEnd = innerEnd + 6
+			bytes = Array(bytes[..<outer.start]) + Array(bytes[outer.end..<innerEnd]) + Array(bytes[outerCloseEnd...])
 		}
-		return result
+		return String(decoding: bytes, as: UTF8.self)
 	}
 
-	/// the start of the `<div …>` open tag whose `>` sits immediately before
-	/// `end`, when that tag carries `id="<idToken>"`; nil otherwise.
-	private static func divOpenTagStart(
-		endingAt end: String.Index, in html: String, idToken: String
-	) -> String.Index? {
-		guard end > html.startIndex else { return nil }
-		let gt = html.index(before: end)
-		guard html[gt] == ">" else { return nil }
-		var cursor = gt
-		while cursor > html.startIndex {
-			cursor = html.index(before: cursor)
-			if html[cursor] == "<" {
-				let tag = html[cursor...gt]
-				guard tag.hasPrefix("<div"), tag.contains(" id=\"\(idToken)\"") else { return nil }
-				return cursor
+	/// the range of the first `<div …>` open tag carrying `id="<idToken>"` at or
+	/// after `from` (byte offsets).
+	private static func pageRegionOpenTag(
+		in bytes: [UInt8], from: Int, idToken: String
+	) -> (start: Int, end: Int)? {
+		let marker = Array(" id=\"\(idToken)\"".utf8)
+		var index = from
+		while index + 4 < bytes.count {
+			guard bytes[index] == UInt8(ascii: "<"),
+				bytes[index + 1] == UInt8(ascii: "d"),
+				bytes[index + 2] == UInt8(ascii: "i"),
+				bytes[index + 3] == UInt8(ascii: "v"),
+				bytes[index + 4] == UInt8(ascii: " ") || bytes[index + 4] == UInt8(ascii: ">")
+			else {
+				index += 1
+				continue
 			}
-			if html[cursor] == ">" { return nil }
+			guard let tagEnd = tagEnd(in: bytes, from: index + 4) else { return nil }
+			let tag = Array(bytes[index..<tagEnd])
+			if contains(tag, marker) { return (index, tagEnd) }
+			index = tagEnd
 		}
 		return nil
+	}
+
+	/// the byte offset just past the `>` closing the tag whose scan starts at
+	/// `from`, respecting quoted attribute values.
+	private static func tagEnd(in bytes: [UInt8], from: Int) -> Int? {
+		var index = from
+		var quote: UInt8?
+		while index < bytes.count {
+			let byte = bytes[index]
+			if let current = quote {
+				if byte == current { quote = nil }
+			} else if byte == UInt8(ascii: "\"") || byte == UInt8(ascii: "'") {
+				quote = byte
+			} else if byte == UInt8(ascii: ">") {
+				return index + 1
+			}
+			index += 1
+		}
+		return nil
+	}
+
+	/// the byte offset just past the `</div>` matching the `<div …>` tag whose
+	/// open tag ends at `openEnd`, skipping comments and `script`/`style` bodies.
+	private static func divElementEnd(in bytes: [UInt8], openEnd: Int) -> Int? {
+		var depth = 1
+		var index = openEnd
+		while index < bytes.count {
+			while index < bytes.count, bytes[index] != UInt8(ascii: "<") { index += 1 }
+			guard index + 1 < bytes.count else { return nil }
+			// a comment is skipped whole
+			if bytes[index + 1] == UInt8(ascii: "!"), index + 3 < bytes.count,
+				bytes[index + 2] == UInt8(ascii: "-"), bytes[index + 3] == UInt8(ascii: "-")
+			{
+				guard let close = find(Array("-->".utf8), in: bytes, from: index + 4) else { return nil }
+				index = close + 3
+				continue
+			}
+			if bytes[index + 1] == UInt8(ascii: "!") {
+				guard let end = tagEnd(in: bytes, from: index + 2) else { return nil }
+				index = end
+				continue
+			}
+			let isClose = bytes[index + 1] == UInt8(ascii: "/")
+			let nameStart = isClose ? index + 2 : index + 1
+			var nameEnd = nameStart
+			while nameEnd < bytes.count, !isSpace(bytes[nameEnd]), bytes[nameEnd] != UInt8(ascii: ">") {
+				nameEnd += 1
+			}
+			guard let end = tagEnd(in: bytes, from: nameEnd) else { return nil }
+			let name = String(decoding: bytes[nameStart..<nameEnd], as: UTF8.self).lowercased()
+			if name == "div" {
+				depth += isClose ? -1 : 1
+				if depth == 0 { return end }
+				index = end
+				continue
+			}
+			if !isClose, name == "script" || name == "style" {
+				// raw-text element: its body is not markup — skip to its close tag
+				guard let close = find(Array("</\(name)".utf8), in: bytes, from: end),
+					let closeEnd = tagEnd(in: bytes, from: close)
+				else { return nil }
+				index = closeEnd
+				continue
+			}
+			index = end
+		}
+		return nil
+	}
+
+		private static func isSpace(_ byte: UInt8) -> Bool {
+			byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D
+		}
+
+	/// the first occurrence of `needle` in `bytes` at or after `from`.
+	private static func find(_ needle: [UInt8], in bytes: [UInt8], from: Int) -> Int? {
+		guard !needle.isEmpty, from <= bytes.count - needle.count else { return nil }
+		var index = from
+		while index <= bytes.count - needle.count {
+			if bytes[index] == needle[0], Array(bytes[index..<(index + needle.count)]) == needle {
+				return index
+			}
+			index += 1
+		}
+		return nil
+	}
+
+	private static func contains(_ haystack: [UInt8], _ needle: [UInt8]) -> Bool {
+		find(needle, in: haystack, from: 0) != nil
 	}
 }
 

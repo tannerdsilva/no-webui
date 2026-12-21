@@ -61,11 +61,26 @@ private struct SelfWrappedScenePage: SceneStatefulPage {
 	}
 }
 
+/// a scene page with an UNNAMED control: its component id is minted at render
+/// time, so a second walk of the body node would mint a different id.
+private struct ControlScenePage: SceneStatefulPage {
+	struct State: Sendable { var count = 0 }
+
+	init() {}
+
+	func initialState() -> State { State() }
+
+	func body(_ state: State) -> some View {
+		VStack { Button("bump").on(.click, outcome: { _ in .fragments([]) }) }
+	}
+}
+
 private struct ArabStringScenePath: StaticRoutePath { static let pattern: PathPattern = "/gbt-arab-string" }
 private struct ArabNodeScenePath: StaticRoutePath { static let pattern: PathPattern = "/gbt-arab-node" }
 private struct SelfWrappedNodePath: StaticRoutePath { static let pattern: PathPattern = "/gbt-self-node" }
 private struct WrappingStringPath: StaticRoutePath { static let pattern: PathPattern = "/gbt-wrap-string" }
 private struct WrappingNodePath: StaticRoutePath { static let pattern: PathPattern = "/gbt-wrap-node" }
+private struct WrappingControlNodePath: StaticRoutePath { static let pattern: PathPattern = "/gbt-wrap-control" }
 
 /// the rendered-body document with NO locale fields: the `<html lang dir>` must
 /// come from the pass's catalog.
@@ -156,6 +171,17 @@ private struct WrappingNodeApp: WebApp {
 	}
 }
 
+private struct WrappingControlNodeApp: WebApp {
+	@WebSceneBuilder var body: [WebSceneItem] {
+		WebSceneItem.viewStateful(
+			WrappingControlNodePath.self,
+			ControlScenePage.self,
+			store: nil,
+			document: wrappingNodeDocument
+		)
+	}
+}
+
 private func makePlan<App: WebApp>(_ app: App) -> WebAppPlan {
 	App.plan(
 		app: app,
@@ -206,6 +232,27 @@ struct DocumentLocalePassTests {
 		)
 		let html = rendered.html.html
 		#expect(html.contains(arabicHTMLTag), "the document must carry the page's lang/dir: \(html.prefix(400))")
+		#expect(html.contains("count 0"))
+	}
+
+	@Test("a hosted custom DocumentBuilder with no locale of its own carries the page's lang/dir")
+	func hostedCustomDocumentBuilderCarriesTheLocale() async throws {
+		let pages = SessionPages(stores: SessionStores(), events: EventRouter(), routers: RouterTable())
+		let login = try await Fixture.logIn(store: InMemoryAuthSessionStore())
+		let request = PageRequest(
+			path: "/",
+			principal: AuthContext(session: login.session, identity: Identity(id: "alice")),
+			renderToken: RenderToken("gbt-locale-custom")
+		)
+		let rendered = try await pages.render(ArabPage(), for: request, document: { doc in
+			WebUIDocument(
+				title: "Custom",
+				runtimeConfig: RuntimeConfig(renderToken: doc.renderToken.value),
+				rendered: doc.renderedBody
+			).markup.html
+		})
+		let html = rendered.html.html
+		#expect(html.contains(arabicHTMLTag), "a custom builder must inherit the pass catalog: \(html.prefix(400))")
 		#expect(html.contains("count 0"))
 	}
 
@@ -274,5 +321,18 @@ struct PageRegionDedupeTests {
 		)
 		#expect(count(of: pageRegionAttribute, in: html) == 1, "expected one page region, got: \(html.prefix(400))")
 		#expect(html.contains("count 0"))
+	}
+
+	@Test("a wrapping node document with an unnamed control still ships one page region")
+	func wrappingNodeDocumentWithUnnamedControlShipsOneRegion() async throws {
+		let plan = makePlan(WrappingControlNodeApp())
+		let html = try await sceneMarkup(
+			plan,
+			path: WrappingControlNodePath.pattern.pattern,
+			token: RenderToken("gbt-wrap-control")
+		)
+		#expect(count(of: pageRegionAttribute, in: html) == 1, "expected one page region, got: \(html.prefix(400))")
+		#expect(html.contains("bump"))
+		#expect(!html.contains("<div id=\"\(WebUIServer.pageRegion.idToken)\"><div id=\"\(WebUIServer.pageRegion.idToken)\">"))
 	}
 }
