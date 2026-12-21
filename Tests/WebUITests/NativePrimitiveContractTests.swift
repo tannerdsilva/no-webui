@@ -82,7 +82,7 @@ struct NativePrimitiveContractTests {
 		SelectorPair(hook: .anchorMode, selector: "data-webui-anchor-mode", jsFile: "designer/assets/engine/features/anchor.js", forward: false),
 		SelectorPair(hook: .layer, selector: "data-webui-layer", jsFile: "designer/assets/engine/features/anchor.js", forward: false),
 		SelectorPair(hook: .submitOnEnter, selector: "data-submit-on-enter", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
-		SelectorPair(hook: .reorder, selector: "data-reorder", jsFile: "designer/assets/engine/features/dnd.js", forward: false),
+		SelectorPair(hook: .reorder, selector: "data-reorder", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
 		SelectorPair(hook: .layerOpen, selector: "data-open", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
 		SelectorPair(hook: .layerDismiss, selector: "data-dismiss", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
 		SelectorPair(hook: .focusReturn, selector: "data-focus-return", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),

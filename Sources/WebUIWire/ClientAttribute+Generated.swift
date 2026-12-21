@@ -48,6 +48,10 @@ extension ClientAttribute {
 	@inlinable public static var draftValue: ClientAttribute {
 		ClientAttribute(name: "data-draft-value", feature: .core)
 	}
+	/// the `data-drag-source` token.
+	@inlinable public static var dragSource: ClientAttribute {
+		ClientAttribute(name: "data-drag-source", feature: .core)
+	}
 	/// the `data-dragging` token.
 	@inlinable public static var dragging: ClientAttribute {
 		ClientAttribute(name: "data-dragging", feature: .core)
@@ -56,9 +60,17 @@ extension ClientAttribute {
 	@inlinable public static var dropActive: ClientAttribute {
 		ClientAttribute(name: "data-drop-active", feature: .core)
 	}
+	/// the `data-drop-input` token.
+	@inlinable public static var dropInput: ClientAttribute {
+		ClientAttribute(name: "data-drop-input", feature: .core)
+	}
 	/// the `data-drop-passthrough` token.
 	@inlinable public static var dropPassthrough: ClientAttribute {
 		ClientAttribute(name: "data-drop-passthrough", feature: .core)
+	}
+	/// the `data-drop-target` token.
+	@inlinable public static var dropTarget: ClientAttribute {
+		ClientAttribute(name: "data-drop-target", feature: .core)
 	}
 	/// the `data-editing` token.
 	@inlinable public static var editing: ClientAttribute {
@@ -143,6 +155,10 @@ extension ClientAttribute {
 	/// the `data-reading-keys` token.
 	@inlinable public static var readingKeys: ClientAttribute {
 		ClientAttribute(name: "data-reading-keys", feature: .core)
+	}
+	/// the `data-reorder` token.
+	@inlinable public static var reorder: ClientAttribute {
+		ClientAttribute(name: "data-reorder", feature: .core)
 	}
 	/// the `data-save-state` token.
 	@inlinable public static var saveState: ClientAttribute {
@@ -395,22 +411,6 @@ extension ClientAttribute {
 	/// the `data-copy-rich` token.
 	@inlinable public static var copyRich: ClientAttribute {
 		ClientAttribute(name: "data-copy-rich", feature: .dnd)
-	}
-	/// the `data-drag-source` token.
-	@inlinable public static var dragSource: ClientAttribute {
-		ClientAttribute(name: "data-drag-source", feature: .dnd)
-	}
-	/// the `data-drop-input` token.
-	@inlinable public static var dropInput: ClientAttribute {
-		ClientAttribute(name: "data-drop-input", feature: .dnd)
-	}
-	/// the `data-drop-target` token.
-	@inlinable public static var dropTarget: ClientAttribute {
-		ClientAttribute(name: "data-drop-target", feature: .dnd)
-	}
-	/// the `data-reorder` token.
-	@inlinable public static var reorder: ClientAttribute {
-		ClientAttribute(name: "data-reorder", feature: .dnd)
 	}
 	/// the `data-split-collapse` token.
 	@inlinable public static var splitCollapse: ClientAttribute {

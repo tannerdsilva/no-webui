@@ -175,7 +175,6 @@ ring__seg
 ring__svg
 ring__track-c
 ring__value
-scroll-area__row
 segmented--lg
 segmented--md
 segmented--sm
@@ -198,7 +197,6 @@ skeleton__text--w80
 spinner
 spinner--dotted
 swatch--selected
-swatch__check
 table__avatar
 table__avatar-name
 table__cell-main
@@ -246,6 +244,5 @@ tree__row--dir
 tree__row--file
 tree__row--open
 tree__spacer
-typing__dots
 utilities
 w3

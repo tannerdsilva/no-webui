@@ -369,14 +369,18 @@ struct KeymapAndInputTests {
 		#expect(ext.contains("new ClipboardItem(payload)"))
 		#expect(ext.contains("ClipboardItem.supports"))
 		#expect(ext.contains("payload['text/plain']"))
-		#expect(ext.contains("BEHAVIORS['data-drag-source']"))
-		// the drop-target no-op stub is gone: the `data-drag-source` binder
-		// resolves `[data-drop-target]` containers itself.
+		// S-B09 ported the kanban-reorder subset (`data-reorder` +
+		// `data-drag-source`/`data-drop-target`/`data-drop-input`) to the core
+		// kernel; the retired dnd shard keeps the clipboard binder only.
+		#expect(!ext.contains("BEHAVIORS['data-drag-source']"), "the drag subset moved to the core kernel")
 		#expect(!ext.contains("BEHAVIORS['data-drop-target']"), "the no-op drop-target stub is back")
-		#expect(ext.contains("closest('[data-drop-target]')"))
-		#expect(ext.contains("getAttribute('data-drop-target')"))
-		#expect(ext.contains("webui-drop-line"))
-		#expect(ext.contains("scrollTop+=dndScrollDir*12"))
-		#expect(ext.contains("application/x-webui-drag"))
+		let kernel = WebUIAssets.kernel
+		#expect(kernel.contains("BEHAVIORS['data-drag-source']"))
+		#expect(kernel.contains("BEHAVIORS['data-reorder']"))
+		#expect(kernel.contains("closest('[data-drop-target]')"))
+		#expect(kernel.contains("getAttribute('data-drop-target')"))
+		#expect(kernel.contains("webui-drop-line"))
+		#expect(kernel.contains("application/x-webui-drag"))
+		#expect(kernel.contains("sendEvent(spec.component,spec.event,{order:orderIDs,cards:cardsMap})"))
 	}
 }

@@ -27,7 +27,10 @@ struct SheetClassCodegenTests {
 
 	/// the number moves only when the sheet does: the S-B08 slice added five
 	/// `toast-stack--*` placement selectors and reclaimed the dead `.toast__timer`
-	/// rules (no component emits it) from the S-B07 count of 1,506 — net 1,510.
+	/// rules (no component emits it) from the S-B07 count of 1,506 — net 1,510;
+	/// S-B09 added `align-stretch`, `flex-wrap` and `split-view--workspace` and
+	/// reclaimed the dead `.scroll-area__row`, `.swatch__check` and
+	/// `.typing__dots` rules — 1,510.
 	/// re-measure (`SheetClass+Generated.swift`'s `allCount`) rather than
 	/// trusting this line.
 	@Test("the shipped sheet declares exactly 1,510 distinct class selectors")

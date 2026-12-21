@@ -384,7 +384,7 @@ struct ClientFeaturesCodegenTests {
 			let bits = ClientFeaturesCodegen.bitsSource(for: entries)
 			let attributes = ClientFeaturesCodegen.attributeSource(for: entries)
 			let retired: [(name: String, token: String)] = [
-				("anchor", "data-anchor"), ("dnd", "data-reorder"), ("split", "data-split-pane"),
+				("anchor", "data-anchor"), ("dnd", "data-copy"), ("split", "data-split-pane"),
 				("filter", "data-filter-list"), ("selection", "data-selection-quote"),
 				("table", "data-table-enhance"), ("forms", "data-autogrow"), ("a11yExt", "data-roving"),
 			]

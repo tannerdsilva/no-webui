@@ -1238,7 +1238,9 @@ item's `id` names its value span, so a handler can patch one value.
 
 CSS classes: `split-view split-view--{horizontal|vertical}`, children
 `split-view__pane split-view__pane--{leading|trailing}`, `split-view__sash`,
-`split-view__grip`, `split-view__collapse`; `dock-layout`, children
+`split-view__grip`, `split-view__collapse`; `presentation: .workspace` adds
+`split-view--workspace` (no border/radius, flex fill, transparent background),
+and below `48rem` a horizontal split stacks its panes; `dock-layout`, children
 `dock-layout__rail`, `dock-layout__app(--active)`, `dock-layout__workspace`;
 `tab-bar`, children `tab-bar__tab(--active)`, `tab-bar__title`, `tab-bar__close`;
 `status-bar`, children `status-bar__item`, `status-bar__label`,

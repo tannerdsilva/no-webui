@@ -43,7 +43,7 @@ public struct VStack: ArenaBackedView {
 	public let content: ViewNode
 
 	public init(
-		alignment: HorizontalAlignment = .leading,
+		alignment: HorizontalAlignment = .stretch,
 		spacing: Space = 2,
 		@ViewBuilder content: () -> ViewNode
 	) {
@@ -54,7 +54,7 @@ public struct VStack: ArenaBackedView {
 
 	/// the length door: a gap the step scale cannot name (`spacing: .px(10)`).
 	public init(
-		alignment: HorizontalAlignment = .leading,
+		alignment: HorizontalAlignment = .stretch,
 		spacing: CSSLength,
 		@ViewBuilder content: () -> ViewNode
 	) {
@@ -63,11 +63,12 @@ public struct VStack: ArenaBackedView {
 		self.content = content()
 	}
 
-	// the six class strings a stack can spell, as compile-time literals: the
+	// the four class strings a stack can spell, as compile-time literals: the
 	// element's words are constants, so the wire leaf builds no `String` for
 	// them and the class census reads them off the literal's bytes. spelled as
 	// computed properties, the shape `ControlClass.staticClassBytes` uses, so
 	// no global is initialized at run time on the embedded build.
+	private static var stretchClass: StaticString { "vstack align-stretch" }
 	private static var leadingClass: StaticString { "vstack align-flex-start" }
 	private static var centerClass: StaticString { "vstack align-center" }
 	private static var trailingClass: StaticString { "vstack align-flex-end" }
@@ -89,6 +90,7 @@ public struct VStack: ArenaBackedView {
 
 	private static func alignmentClass(_ alignment: HorizontalAlignment) -> StaticString {
 		switch alignment {
+			case .stretch: return stretchClass
 			case .leading: return leadingClass
 			case .center: return centerClass
 			case .trailing: return trailingClass
@@ -103,15 +105,19 @@ public struct HStack: ArenaBackedView {
 	/// the gap this row's rule declares: `gap: var(--space-N);` on the step
 	/// scale, `gap: <length>;` for the one door the scale cannot name.
 	public let gap: StyleDecl
+	/// whether the row wraps its children onto new lines when they overflow.
+	public let wraps: Bool
 	public let content: ViewNode
 
 	public init(
 		alignment: VerticalAlignment = .center,
 		spacing: Space = 2,
+		wraps: Bool = false,
 		@ViewBuilder content: () -> ViewNode
 	) {
 		self.alignment = alignment
 		self.gap = .gap(spacing)
+		self.wraps = wraps
 		self.content = content()
 	}
 
@@ -119,29 +125,41 @@ public struct HStack: ArenaBackedView {
 	public init(
 		alignment: VerticalAlignment = .center,
 		spacing: CSSLength,
+		wraps: Bool = false,
 		@ViewBuilder content: () -> ViewNode
 	) {
 		self.alignment = alignment
 		self.gap = .gap(spacing)
+		self.wraps = wraps
 		self.content = content()
 	}
 
 	private static var topClass: StaticString { "hstack align-flex-start" }
 	private static var centerClass: StaticString { "hstack align-center" }
 	private static var bottomClass: StaticString { "hstack align-flex-end" }
+	private static var topWrapClass: StaticString { "hstack align-flex-start flex-wrap" }
+	private static var centerWrapClass: StaticString { "hstack align-center flex-wrap" }
+	private static var bottomWrapClass: StaticString { "hstack align-flex-end flex-wrap" }
 
 	public var viewNode: ViewNode {
 		.element(
 			tag: .div,
 			attributes: [
-				.staticClass(Self.alignmentClass(alignment)),
+				.staticClass(Self.alignmentClass(alignment, wraps: wraps)),
 				.styled(stackGapStyle(gap)),
 			],
 			children: .group([.text("\n"), content, .text("\n")])
 		)
 	}
 
-	private static func alignmentClass(_ alignment: VerticalAlignment) -> StaticString {
+	private static func alignmentClass(_ alignment: VerticalAlignment, wraps: Bool) -> StaticString {
+		if wraps {
+			switch alignment {
+				case .top: return topWrapClass
+				case .center: return centerWrapClass
+				case .bottom: return bottomWrapClass
+			}
+		}
 		switch alignment {
 			case .top: return topClass
 			case .center: return centerClass

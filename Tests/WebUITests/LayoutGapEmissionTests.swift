@@ -25,7 +25,7 @@ extension WebUITestRoot {
 			#expect(html.contains(token), "expected \(token) in: \(html)")
 			#expect(!html.contains("gap:"), "an inline gap survived: \(html)")
 			#expect(!html.contains("spacing-"), "a spacing class survived: \(html)")
-			#expect(html.contains("vstack align-flex-start"), "got: \(html)")
+			#expect(html.contains("vstack align-stretch"), "got: \(html)")
 		}
 
 		@Test("the step is the declaration's value: 3 is --space-3, not 12px")
@@ -59,11 +59,32 @@ extension WebUITestRoot {
 		func alignmentClassSurvives() {
 			// the gap moved to a typed rule; the alignment class did not, and must
 			// not: its rules are `.align-flex-start|center|flex-end` from
-			// LayoutStyles.complete, and it is a compile-time literal now.
+			// `LayoutStyles.complete`, and it is a compile-time literal now. the
+			// S-B09 default is `.stretch` (`align-stretch`), so every default
+			// `VStack` fills its column instead of shrink-wrapping a grid child.
+			#expect(VStack { Text("a") }.markup.html.contains("vstack align-stretch"),
+				"the default VStack fills its column")
 			let html = VStack(alignment: .trailing, spacing: 1) { Text("a") }.markup.html
 			#expect(html.contains("align-flex-end"), "expected align-flex-end, got: \(html)")
+			let leading = VStack(alignment: .leading, spacing: 1) { Text("a") }.markup.html
+			#expect(leading.contains("vstack align-flex-start"), "explicit .leading is the opt-in: \(leading)")
 			let row = HStack(alignment: .top) { Text("a") }.markup.html
 			#expect(row.contains("hstack align-flex-start"), "got: \(row)")
+		}
+
+		@Test("HStack wraps only when asked, through both inits")
+		func hstackWraps() {
+			let plain = HStack { Text("a") }.markup.html
+			#expect(plain.contains("hstack align-center"), "got: \(plain)")
+			#expect(!plain.contains("flex-wrap"), "no wrap by default: \(plain)")
+			let wrapped = HStack(wraps: true) { Text("a") }.markup.html
+			#expect(wrapped.contains("hstack align-center flex-wrap"), "got: \(wrapped)")
+			let topWrapped = HStack(alignment: .top, wraps: true) { Text("a") }.markup.html
+			#expect(topWrapped.contains("hstack align-flex-start flex-wrap"), "got: \(topWrapped)")
+			let lengthDoor = HStack(spacing: .px(10), wraps: true) { Text("a") }.markup.html
+			#expect(lengthDoor.contains("hstack align-center flex-wrap"), "got: \(lengthDoor)")
+			let lengthDoorPlain = HStack(spacing: .px(10)) { Text("a") }.markup.html
+			#expect(!lengthDoorPlain.contains("flex-wrap"), "got: \(lengthDoorPlain)")
 		}
 
 		@Test("the page's harvested sheet carries the rule the element names")

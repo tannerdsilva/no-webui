@@ -60,7 +60,11 @@ import WebUIBlocks
 // derived `id=` attributes, plus the pagination `<nav>` root gaining
 // `id="demo-pagination"` while its per-control pairs stay. no visible text
 // changed — the routing attributes only.
-private let showcaseBytePin = 172697
+// 172,697 -> 172,037 (major hardening S-B09): −660 bytes, the stack default
+// flipping from `align-flex-start` to `align-stretch` (every default `VStack`
+// on the page: 220 × 3 shorter bytes). `VStack(alignment: .leading)` is the
+// explicit opt-in and is unchanged; no element, text, or control changed.
+private let showcaseBytePin = 172037
 
 // pins the showcase's live interactive surface. if a wiring migration (like
 // the WebUIButton onTap flip, or a component dropping its typed handler)

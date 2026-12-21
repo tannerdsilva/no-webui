@@ -269,7 +269,7 @@ struct TypedPrimitivesTests {
 
 	@Test("vstack pins its class and its gap token")
 	func vstackClassPin() {
-		#expect(markup(VStack { Text("x") }) == "<div class=\"vstack align-flex-start \(stackGapToken)\">\nx\n</div>")
+		#expect(markup(VStack { Text("x") }) == "<div class=\"vstack align-stretch \(stackGapToken)\">\nx\n</div>")
 		#expect(markup(VStack(alignment: .trailing) { Text("x") })
 			== "<div class=\"vstack align-flex-end \(stackGapToken)\">\nx\n</div>")
 	}

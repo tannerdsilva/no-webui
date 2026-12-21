@@ -510,7 +510,7 @@ public struct Reorder: Behavior {
 /// `data-reorder` — the serialized form of ``Reorder``.
 public struct ReorderAttribute: AttributeRepresentable {
 	public static let name = "data-reorder"
-	public static let clientFeature: ClientFeatures = .dnd
+	public static let clientFeature: ClientFeatures = .core
 
 	public let inputID: String
 

@@ -486,11 +486,12 @@ struct JSMinifyTests {
 		}
 
 		// measured at head, plus WA-19 worker trim, WA-13 clean morph, the
-		// S-B07 data-dialog kernel hook and the S-B08 kernel hooks
-		// (key-activate, submit-on-enter, toast-expire, focus-on-appear):
-		// 399,281 raw -> 306,346 minified. the totals only prove the assembled
+		// S-B07 data-dialog kernel hook, the S-B08 kernel hooks
+		// (key-activate, submit-on-enter, toast-expire, focus-on-appear) and
+		// the S-B09 kernel dnd port (data-reorder + data-drag-source moved off
+		// the retired dnd shard). the totals only prove the assembled
 		// bytes are the live set; individual invariants above are the contract.
-		#expect(rawTotal == 399_281, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 306_346, "assembled minified payload bytes: \(minifiedTotal)")
+		#expect(rawTotal == 399_515, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 306_583, "assembled minified payload bytes: \(minifiedTotal)")
 	}
 }

@@ -271,7 +271,7 @@ struct ClientFeatureCensusTests {
 		probe(FocusOnAppearAttribute.self, "data-focus-on-appear", .core),
 		probe(DismissStackAttribute.self, "data-dismiss", .core),
 		probe(DrawerToggleAttribute.self, "data-drawer-toggle", .forms),
-		probe(ReorderAttribute.self, "data-reorder", .dnd),
+		probe(ReorderAttribute.self, "data-reorder", .core),
 		probe(ClipboardAttribute.self, "data-copy", .dnd),
 		probe(ClipboardRichAttribute.self, "data-copy-rich", .dnd),
 		probe(TableEnhanceAttribute.self, "data-table-enhance", .table),
@@ -300,9 +300,9 @@ struct ClientFeatureCensusTests {
 		probe(BindAttrAttribute.self, "data-bind-attr", .core),
 		probe(BindStyleAttribute.self, "data-bind-style", .core),
 		probe(BindClassAttribute.self, "data-bind-class", .core),
-		probe(DragSourceAttribute.self, "data-drag-source", .dnd),
-		probe(DropTargetAttribute.self, "data-drop-target", .dnd),
-		probe(DropOrderInputAttribute.self, "data-drop-input", .dnd),
+		probe(DragSourceAttribute.self, "data-drag-source", .core),
+		probe(DropTargetAttribute.self, "data-drop-target", .core),
+		probe(DropOrderInputAttribute.self, "data-drop-input", .core),
 		probe(AnchorPlacementAttribute.self, "data-anchor", .anchor),
 		probe(OverlayTriggerAttribute.self, "data-overlay-trigger", .anchor),
 		probe(OverlayHoverAttribute.self, "data-overlay-hover", .anchor),
@@ -372,7 +372,7 @@ struct ClientFeatureCensusTests {
 			#expect(!core.source.contains("// attrs:"), "\(core.file) declares an // attrs: line — core is not a module")
 		}
 		let coreBinders = Set(Self.binders(in: coreSource))
-		#expect(coreBinders.count == 15)
+		#expect(coreBinders.count == 17)
 		for binder in coreBinders {
 			#expect(scopeOf[binder] == "core", "core binds \(binder), classified into \(scopeOf[binder] ?? "nothing")")
 		}
@@ -779,7 +779,7 @@ struct ClientFeatureCensusTests {
 		// selects the (zero-byte) feature instead of falling through to core.
 		let retiredTokens: [String: ClientFeatures] = [
 			"data-anchor": .anchor,
-			"data-reorder": .dnd,
+			"data-copy": .dnd,
 			"data-split-pane": .split,
 			"data-filter-list": .filter,
 			"data-selection-quote": .selection,

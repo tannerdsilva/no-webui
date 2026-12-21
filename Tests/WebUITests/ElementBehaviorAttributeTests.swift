@@ -82,9 +82,11 @@ private struct ManifestWithoutFeatures {
 struct ElementBehaviorAttributeTests {
 
 	/// the authoritative C2 §2.4 table: 46 conformers with the exact bit each
-	/// owns. core 17 · upload 2 · anchor 4 · dnd 6 · filter 4 · selection 2 ·
+	/// owns. core 21 · upload 2 · anchor 4 · dnd 2 · filter 4 · selection 2 ·
 	/// table 1 · forms 4 · a11yExt 6 = 46 (the S-B08 kernel hooks moved
-	/// data-submit-on-enter and data-focus-on-appear to the core bit).
+	/// data-submit-on-enter and data-focus-on-appear to the core bit; S-B09
+	/// moved the kanban-reorder dnd subset — data-reorder, data-drag-source,
+	/// data-drop-target, data-drop-input — to core).
 	private static let conformerCensus: [ConformerRow] = [
 		conformerRow(ScrollFollowAttribute.self, "data-follow", .core, "core"),
 		conformerRow(ScrollKeyAttribute.self, "data-scroll-key", .core, "core"),
@@ -96,7 +98,7 @@ struct ElementBehaviorAttributeTests {
 		conformerRow(FocusOnAppearAttribute.self, "data-focus-on-appear", .core, "core"),
 		conformerRow(DismissStackAttribute.self, "data-dismiss", .core, "core"),
 		conformerRow(DrawerToggleAttribute.self, "data-drawer-toggle", .forms, "forms"),
-		conformerRow(ReorderAttribute.self, "data-reorder", .dnd, "dnd"),
+		conformerRow(ReorderAttribute.self, "data-reorder", .core, "core"),
 		conformerRow(ClipboardAttribute.self, "data-copy", .dnd, "dnd"),
 		conformerRow(ClipboardRichAttribute.self, "data-copy-rich", .dnd, "dnd"),
 		conformerRow(TableEnhanceAttribute.self, "data-table-enhance", .table, "table"),
@@ -125,9 +127,9 @@ struct ElementBehaviorAttributeTests {
 		conformerRow(BindAttrAttribute.self, "data-bind-attr", .core, "core"),
 		conformerRow(BindStyleAttribute.self, "data-bind-style", .core, "core"),
 		conformerRow(BindClassAttribute.self, "data-bind-class", .core, "core"),
-		conformerRow(DragSourceAttribute.self, "data-drag-source", .dnd, "dnd"),
-		conformerRow(DropTargetAttribute.self, "data-drop-target", .dnd, "dnd"),
-		conformerRow(DropOrderInputAttribute.self, "data-drop-input", .dnd, "dnd"),
+		conformerRow(DragSourceAttribute.self, "data-drag-source", .core, "core"),
+		conformerRow(DropTargetAttribute.self, "data-drop-target", .core, "core"),
+		conformerRow(DropOrderInputAttribute.self, "data-drop-input", .core, "core"),
 		conformerRow(AnchorPlacementAttribute.self, "data-anchor", .anchor, "anchor"),
 		conformerRow(OverlayTriggerAttribute.self, "data-overlay-trigger", .anchor, "anchor"),
 		conformerRow(OverlayHoverAttribute.self, "data-overlay-hover", .anchor, "anchor"),
@@ -288,14 +290,14 @@ struct ElementBehaviorAttributeTests {
 		#expect(NoRestore.clientFeature == NoRestoreAttribute.clientFeature)
 		#expect(NoRestore.clientFeature == .core)
 		#expect(Reorder.clientFeature == ReorderAttribute.clientFeature)
-		#expect(Reorder.clientFeature == .dnd)
+		#expect(Reorder.clientFeature == .core)
 		#expect(AnchorPlacement.clientFeature == AnchorPlacementAttribute.clientFeature)
 		#expect(AnchorPlacement.clientFeature == .anchor)
 		#expect(FocusInto.clientFeature == FocusIntoAttribute.clientFeature)
 		#expect(FocusInto.clientFeature == .a11yExt)
 		#expect(DrawerToggle.clientFeature == DrawerToggleAttribute.clientFeature)
 		#expect(DrawerToggle.clientFeature == .forms)
-		#expect(ClientFeatureTable.feature(forAttributeName: "data-reorder") == .dnd)
+		#expect(ClientFeatureTable.feature(forAttributeName: "data-reorder") == .core)
 	}
 
 	// MARK: - the §2.4 conformer census
@@ -319,7 +321,7 @@ struct ElementBehaviorAttributeTests {
 		}
 		let counts = Dictionary(grouping: rows, by: \.expectedFeatureName).mapValues(\.count)
 		let expectedCounts: [String: Int] = [
-			"core": 17, "upload": 2, "anchor": 4, "dnd": 6, "filter": 4,
+			"core": 21, "upload": 2, "anchor": 4, "dnd": 2, "filter": 4,
 			"selection": 2, "table": 1, "forms": 4, "a11yExt": 6,
 		]
 		#expect(counts == expectedCounts)
@@ -439,7 +441,7 @@ struct ElementBehaviorAttributeTests {
 	@Test("harvest records the client feature behind all five attribute doors")
 	func harvestRecordsEveryAttributeDoor() throws {
 		let doors: [(String, ElementAttribute, ClientFeatures)] = [
-			(".behavior data-reorder", .behavior(name: "data-reorder", value: ""), .dnd),
+			(".behavior data-reorder", .behavior(name: "data-reorder", value: ""), .core),
 			(".scopedBehavior data-focus-into", .scopedBehavior(name: "data-focus-into", local: ElementID()), .a11yExt),
 			(".custom data-anchor", .custom(name: "data-anchor", value: ""), .anchor),
 			(".unsafeCustom data-copy-rich", .unsafeCustom(name: "data-copy-rich", value: ""), .dnd),
@@ -491,7 +493,7 @@ struct ElementBehaviorAttributeTests {
 	@Test("a rendered sample page's manifest.features equals the union of its emitted attributes")
 	func renderedPageFeaturesEqualsEmittedUnion() throws {
 		let attributes: [ElementAttribute] = [
-			.behavior(name: "data-reorder", value: "row"),       // dnd
+			.behavior(name: "data-reorder", value: "row"),       // core (S-B09)
 			.attribute(UploadDestination.attachments),            // upload
 			.behavior(AnchorPlacement()),                         // anchor
 			.behavior(ThemeChoice(mode: .dark)),                  // core
@@ -519,7 +521,7 @@ struct ElementBehaviorAttributeTests {
 		#expect(harvested.features == emitted, "manifest \(harvested.features.rawValue) != emitted union \(emitted.rawValue)")
 
 		let expected: ClientFeatures = [
-			.core, .upload, .anchor, .dnd, .split, .filter, .selection, .table, .forms, .a11yExt,
+			.core, .upload, .anchor, .split, .filter, .selection, .table, .forms, .a11yExt,
 		]
 		#expect(harvested.features == expected, "manifest \(harvested.features.rawValue), expected \(expected.rawValue)")
 	}

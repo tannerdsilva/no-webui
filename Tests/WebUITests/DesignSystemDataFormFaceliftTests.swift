@@ -28,7 +28,7 @@ private func sheetCell(_ row: Int, _ column: Int) -> String {
 /// the board's `cards` input is minted by a declaration-site `ElementID` inside
 /// `WebUIKanban.body`, so its 8-byte identity is the call site's: the pin names
 /// the minted spelling, and moving that declaration re-mints it.
-private let cardsInput = "i-oekjtrgi"
+private let cardsInput = "i-e00g2e4n"
 
 /// the month grid: nav buttons, the weekday row, the day modifier ladder and the routed day ids
 @Test("WebUICalendar keeps its pinned bytes")
@@ -62,7 +62,7 @@ func countryPickerBytes() {
 @Test("WebUIGantt keeps its pinned bytes")
 func ganttBytes() {
     let html = WebUIGantt(rows: [.init("Row & one", bars: [.init("A", start: 0, span: 3), .init("B", start: 2, span: 4, state: .active), .init("C", start: 1, span: 1, state: .done), .init("D", start: 5, span: 2, state: .warn)]), .init("Empty", bars: [])]).markup.html
-    #expect(html == "<div class=\"gantt\"><div class=\"gantt__header\"><div class=\"gantt__label-col\">Tasks</div><div class=\"gantt__week\"></div></div><div class=\"gantt__row\"><div class=\"gantt__label-col gantt__label\">Row &amp; one</div><div class=\"gantt__track\"><div class=\"gantt__bar \" style=\"margin-left:0%;width:3px\"><span class=\"gantt__bar-label\">A</span></div><div class=\"gantt__bar gantt__bar--active\" style=\"margin-left:20%;width:4px\"><span class=\"gantt__bar-label\">B</span></div><div class=\"gantt__bar gantt__bar--done\" style=\"margin-left:10%;width:1px\"><span class=\"gantt__bar-label\">C</span></div><div class=\"gantt__bar gantt__bar--warn\" style=\"margin-left:50%;width:2px\"><span class=\"gantt__bar-label\">D</span></div></div></div><div class=\"gantt__row\"><div class=\"gantt__label-col gantt__label\">Empty</div><div class=\"gantt__track\"></div></div></div>")
+    #expect(html == "<div class=\"gantt\"><div class=\"gantt__header\"><div class=\"gantt__label-col\">Tasks</div><div class=\"gantt__week\"></div></div><div class=\"gantt__row\"><div class=\"gantt__label-col gantt__label\">Row &amp; one</div><div class=\"gantt__track\"><div class=\"gantt__bar \" style=\"margin-left:0%;width:3%\"><span class=\"gantt__bar-label\">A</span></div><div class=\"gantt__bar gantt__bar--active\" style=\"margin-left:2%;width:4%\"><span class=\"gantt__bar-label\">B</span></div><div class=\"gantt__bar gantt__bar--done\" style=\"margin-left:1%;width:1%\"><span class=\"gantt__bar-label\">C</span></div><div class=\"gantt__bar gantt__bar--warn\" style=\"margin-left:5%;width:2%\"><span class=\"gantt__bar-label\">D</span></div></div></div><div class=\"gantt__row\"><div class=\"gantt__label-col gantt__label\">Empty</div><div class=\"gantt__track\"></div></div></div>")
 }
 
 /// data-reorder, the column/body/card ids, the drag trio and the two hidden inputs

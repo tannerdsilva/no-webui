@@ -5,11 +5,15 @@ public enum HorizontalAlignment: Sendable {
     case leading
     case center
     case trailing
+    /// fill the stack's cross axis — a block child spans the column instead of
+    /// shrink-wrapping to its content width. the `VStack` default.
+    case stretch
     public var cssValue: String {
         switch self {
         case .leading:  return "flex-start"
         case .center:   return "center"
         case .trailing: return "flex-end"
+        case .stretch:  return "stretch"
         }
     }
 }

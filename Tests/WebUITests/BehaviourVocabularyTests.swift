@@ -246,21 +246,24 @@ struct BehaviourVocabularyTests {
 		}
 		let keys = core.union(ext)
 		#expect(keys.count >= 23, "the dispatch table read as \(keys.count) keys — the gate would pass vacuously")
-		// the split is a checked property, not a memory: fifteen core binders in
+		// the split is a checked property, not a memory: seventeen core binders in
 		// the core partials (the six scroll/reading/dismiss/disclosure binders,
-		// the four client-state bindings, the native-dialog driver and the four
+		// the four client-state bindings, the native-dialog driver, the four
 		// S-B08 kernel hooks — key activate, submit on enter, toast expiry and
-		// focus on appear; the state-restore seam retired with
+		// focus on appear — and the two S-B09 kanban-reorder binders —
+		// data-reorder and data-drag-source; the state-restore seam retired with
 		// `50-state-restore.js`, focus-return and theme-choice live on their
-		// own core seams), twenty-two interaction consequences across the
+		// own core seams), twenty interaction consequences across the
 		// feature modules (the virtual-list pool and the probe's save/open
 		// doors were evicted, clear-on-submit and drop-target are document
-		// listeners folded into their binders, and the forms/a11yExt shards no
+		// listeners folded into their binders, the forms/a11yExt shards no
 		// longer register submit-on-enter / focus-on-appear now that the core
-		// kernel owns them), and no key registered twice (a duplicate binder is
-		// a dead copy of a consequence).
-		#expect(core.count == 15, "the core partials read as \(core.count) keys, expected the 15 core consequences")
-		#expect(ext.count == 22, "the feature modules read as \(ext.count) keys, expected the 22 interaction consequences")
+		// kernel owns them, and the retired dnd shard no longer registers
+		// data-reorder / data-drag-source now that the core owns them), and no
+		// key registered twice (a duplicate binder is a dead copy of a
+		// consequence).
+		#expect(core.count == 17, "the core partials read as \(core.count) keys, expected the 17 core consequences")
+		#expect(ext.count == 20, "the feature modules read as \(ext.count) keys, expected the 20 interaction consequences")
 		#expect(
 			core.intersection(ext).isEmpty,
 			"a consequence is registered in both the core and a feature module: \(core.intersection(ext).sorted().joined(separator: ", "))"

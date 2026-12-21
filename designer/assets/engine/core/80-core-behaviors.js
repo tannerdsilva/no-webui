@@ -298,6 +298,234 @@
       if (openMemo[el.id] !== undefined) { el.open = openMemo[el.id]; }
     };
 
+    var dragItem = null;
+    var dndItem = null;
+    var dndGroup = '';
+    var dndTarget = null;
+    var dndLine = null;
+
+    function reorderDeclaredEvent(el) {
+      if (!el || !el.hasAttribute || !el.hasAttribute('data-component-id')) { return null; }
+      var single = el.getAttribute('data-event');
+      if (single) { return { component: el.getAttribute('data-component-id'), event: single }; }
+      var parts = (el.getAttribute('data-events') || '').split(',');
+      for (var i = 0; i < parts.length; i++) {
+        var name = parts[i].replace(/^\s+|\s+$/g, '');
+        if (name) { return { component: el.getAttribute('data-component-id'), event: name }; }
+      }
+      return null;
+    }
+
+    function reorderChildrenIDs(el) {
+      var ids = [];
+      for (var i = 0; i < el.children.length; i++) {
+        if (el.children[i].nodeType === 1 && el.children[i].id) { ids.push(el.children[i].id); }
+      }
+      return ids;
+    }
+
+    function reorderCardsMap(board) {
+      var map = {};
+      var bodies = board.querySelectorAll ? board.querySelectorAll('[data-drop-input]') : [];
+      for (var i = 0; i < bodies.length; i++) {
+        var body = bodies[i];
+        if (!body.id) { continue; }
+        map[body.id] = reorderChildrenIDs(body);
+      }
+      return map;
+    }
+
+    function reorderSync(board, writeOrder, writeCards) {
+      if (!board) { return; }
+      var orderIDs = reorderChildrenIDs(board);
+      var cardsMap = reorderCardsMap(board);
+      if (writeOrder) {
+        var orderInput = document.getElementById(board.getAttribute('data-reorder') || '');
+        if (orderInput) {
+          orderInput.value = orderIDs.join(',');
+          orderInput.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      if (writeCards) {
+        var first = board.querySelector ? board.querySelector('[data-drop-input]') : null;
+        var cardsInput = first ? document.getElementById(first.getAttribute('data-drop-input') || '') : null;
+        if (cardsInput) {
+          cardsInput.value = JSON.stringify(cardsMap);
+          cardsInput.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      var spec = reorderDeclaredEvent(board);
+      if (spec && typeof sendEvent === 'function') {
+        sendEvent(spec.component, spec.event, { order: orderIDs, cards: cardsMap });
+      }
+    }
+
+    BEHAVIORS['data-reorder'] = function (el) {
+      function mark() {
+        for (var i = 0; i < el.children.length; i++) {
+          if (el.children[i].id) { el.children[i].draggable = true; }
+        }
+      }
+      mark();
+      el.addEventListener('dragstart', function (e) {
+        var item = e.target.closest ? e.target.closest('[id]') : null;
+        if (item && item.parentNode === el) { dragItem = item; }
+      });
+      el.addEventListener('dragend', function () { dragItem = null; });
+      el.addEventListener('dragover', function (e) { if (dragItem) { e.preventDefault(); } });
+      el.addEventListener('drop', function (e) {
+        if (!dragItem) { return; }
+        e.preventDefault();
+        var over = e.target.closest ? e.target.closest('[id]') : null;
+        if (!over || over.parentNode !== el) { over = null; }
+        if (over === dragItem) { over = null; }
+        if (over) {
+          var box = over.getBoundingClientRect();
+          el.insertBefore(dragItem, e.clientY > box.top + box.height / 2 ? over.nextSibling : over);
+        } else {
+          el.appendChild(dragItem);
+        }
+        dragItem = null;
+        mark();
+        reorderSync(el, true, true);
+      });
+    };
+
+    function dndLineRemove() {
+      if (dndLine && dndLine.parentNode) { dndLine.parentNode.removeChild(dndLine); }
+      dndLine = null;
+    }
+
+    function dndClear() {
+      if (dndItem) { dndItem.removeAttribute('data-dragging'); }
+      if (dndTarget) { dndTarget.removeAttribute('data-drop-active'); }
+      dndLineRemove();
+      dndItem = null;
+      dndGroup = '';
+      dndTarget = null;
+    }
+
+    function dndPlaceLine(target, y) {
+      var kids = target.children;
+      var ref = null;
+      var last = null;
+      for (var i = 0; i < kids.length; i++) {
+        var kid = kids[i];
+        if (!kid.id || kid === dndItem) { continue; }
+        if (kid.getClientRects().length === 0) { continue; }
+        var box = kid.getBoundingClientRect();
+        if (!ref && y < box.top + box.height / 2) { ref = kid; }
+        last = kid;
+      }
+      var lineY;
+      if (ref) { lineY = ref.getBoundingClientRect().top; }
+      else if (last) { lineY = last.getBoundingClientRect().bottom; }
+      else { lineY = target.getBoundingClientRect().top; }
+      var host = target.getBoundingClientRect();
+      if (!dndLine) {
+        dndLine = document.createElement('div');
+        dndLine.className = 'webui-drop-line';
+        dndLine.style.position = 'fixed';
+        dndLine.style.height = '2px';
+        dndLine.style.zIndex = '2147483647';
+        dndLine.style.pointerEvents = 'none';
+        dndLine.style.background = 'var(--accent, #4f8cff)';
+        dndLine.style.borderRadius = '1px';
+        document.body.appendChild(dndLine);
+      }
+      dndLine.style.left = host.left + 'px';
+      dndLine.style.width = host.width + 'px';
+      dndLine.style.top = lineY + 'px';
+      return ref;
+    }
+
+    function dndOnDragStart(e) {
+      var target = e.target;
+      if (!target || !target.closest) { return; }
+      var source = target.closest('[data-drag-source]');
+      if (!source) { return; }
+      var node = target;
+      while (node && node.parentNode !== source) { node = node.parentNode; }
+      if (!node || node === source || !node.id) { return; }
+      dndItem = node;
+      dndGroup = source.getAttribute('data-drag-source') || '';
+      node.setAttribute('data-dragging', '');
+      if (e.dataTransfer) {
+        try {
+          e.dataTransfer.setData('application/x-webui-drag', JSON.stringify({ group: dndGroup, id: node.id }));
+          e.dataTransfer.setData('text/plain', node.id);
+          e.dataTransfer.effectAllowed = 'move';
+        } catch (err) { }
+      }
+    }
+
+    function dndOnDragOver(e) {
+      if (!dndItem) { return; }
+      var target = e.target && e.target.closest ? e.target.closest('[data-drop-target]') : null;
+      if (!target || target.getAttribute('data-drop-target') !== dndGroup) {
+        dndLineRemove();
+        if (dndTarget) { dndTarget.removeAttribute('data-drop-active'); dndTarget = null; }
+        return;
+      }
+      e.preventDefault();
+      if (e.dataTransfer) { e.dataTransfer.dropEffect = 'move'; }
+      if (dndTarget !== target) {
+        if (dndTarget) { dndTarget.removeAttribute('data-drop-active'); }
+        dndTarget = target;
+        target.setAttribute('data-drop-active', '');
+      }
+      dndPlaceLine(target, e.clientY);
+    }
+
+    function dndOnDragLeave(e) {
+      if (!dndItem || !dndTarget) { return; }
+      var target = e.target && e.target.closest ? e.target.closest('[data-drop-target]') : null;
+      if (!target || target !== dndTarget) { return; }
+      if (e.relatedTarget && target.contains(e.relatedTarget)) { return; }
+      dndLineRemove();
+      target.removeAttribute('data-drop-active');
+      dndTarget = null;
+    }
+
+    function dndOnDrop(e) {
+      if (!dndItem) { return; }
+      var target = e.target && e.target.closest ? e.target.closest('[data-drop-target]') : null;
+      if (!target || target.getAttribute('data-drop-target') !== dndGroup) { dndClear(); return; }
+      e.preventDefault();
+      var ref = dndPlaceLine(target, e.clientY);
+      var moved = dndItem;
+      if (ref) { target.insertBefore(moved, ref); }
+      else { target.appendChild(moved); }
+      dndClear();
+      var board = target.closest ? target.closest('[data-reorder]') : null;
+      if (board) {
+        reorderSync(board, true, true);
+        return;
+      }
+      var inputID = target.getAttribute('data-drop-input') || '';
+      if (!inputID) { return; }
+      var input = document.getElementById(inputID);
+      if (!input) { return; }
+      var group = target.getAttribute('data-drop-target') || '';
+      var map = {};
+      var containers = document.querySelectorAll('[data-drop-target]');
+      for (var i = 0; i < containers.length; i++) {
+        var box = containers[i];
+        if (box.getAttribute('data-drop-target') !== group || !box.id) { continue; }
+        map[box.id] = reorderChildrenIDs(box);
+      }
+      input.value = JSON.stringify(map);
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function dndOnDragEnd() { dndClear(); }
+
+    BEHAVIORS['data-drag-source'] = function (el) {
+      for (var i = 0; i < el.children.length; i++) {
+        if (el.children[i].id) { el.children[i].draggable = true; }
+      }
+    };
+
 
 
     function syncFollow() {
@@ -458,6 +686,11 @@
       document.addEventListener('click', onOpenerClick, true);
       document.addEventListener('keydown', onOpenerKey, true);
       document.addEventListener('click', onPopoverClick, true);
+      document.addEventListener('dragstart', dndOnDragStart, true);
+      document.addEventListener('dragover', dndOnDragOver, false);
+      document.addEventListener('dragleave', dndOnDragLeave, false);
+      document.addEventListener('drop', dndOnDrop, false);
+      document.addEventListener('dragend', dndOnDragEnd, true);
       if (typeof MutationObserver === 'function') {
         popoverWatch = new MutationObserver(onPopoverMutation);
         popoverWatch.observe(document, { attributes: true, childList: true, subtree: true, attributeFilter: ['data-open'] });
@@ -470,8 +703,15 @@
         document.removeEventListener('click', onOpenerClick, true);
         document.removeEventListener('keydown', onOpenerKey, true);
         document.removeEventListener('click', onPopoverClick, true);
+        document.removeEventListener('dragstart', dndOnDragStart, true);
+        document.removeEventListener('dragover', dndOnDragOver, false);
+        document.removeEventListener('dragleave', dndOnDragLeave, false);
+        document.removeEventListener('drop', dndOnDrop, false);
+        document.removeEventListener('dragend', dndOnDragEnd, true);
       }
       mounted = false;
+      dndClear();
+      dragItem = null;
       if (popoverWatch) { popoverWatch.disconnect(); popoverWatch = null; }
       openerPending = null;
       layers = [];

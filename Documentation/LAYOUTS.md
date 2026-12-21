@@ -46,7 +46,7 @@ VStack(alignment: .center, spacing: 4) {
 }
 ```
 
-**Signature:** `VStack(alignment: HorizontalAlignment = .leading, spacing: Space = 2, @ViewBuilder content:)`
+**Signature:** `VStack(alignment: HorizontalAlignment = .stretch, spacing: Space = 2, @ViewBuilder content:)`
 — plus `VStack(alignment:spacing: CSSLength, content:)` for a gap the step scale
 cannot name. the gap is stored as `gap: StyleDecl`.
 
@@ -64,12 +64,15 @@ newlines the render writes around the group. a child that needs to be an element
 (`Div`, `Span`, a control) brings its own tags.
 
 **CSS:** `display: flex; flex-direction: column` from the `.vstack` rule, and the
-gap from the `w-…` rule the element names.
+gap from the `w-…` rule the element names. `.vstack.align-stretch` declares
+`align-items: stretch`.
 
-**Alignment options:** `.leading` (`align-flex-start`), `.center`
-(`align-center`), `.trailing` (`align-flex-end`) — horizontal alignment of the
-children within the column. the class is a compile-time `StaticString`, one of
-three literals the type declares.
+**Alignment options:** `.stretch` (`align-stretch`, the default — a block child
+fills the column instead of shrink-wrapping), `.leading` (`align-flex-start`),
+`.center` (`align-center`), `.trailing` (`align-flex-end`) — horizontal alignment
+of the children within the column. `VStack(alignment: .leading)` is the explicit
+opt-in for a shrink-to-fit text column. the class is a compile-time
+`StaticString`, one of four literals the type declares.
 
 ## HStack
 
@@ -82,10 +85,12 @@ HStack(alignment: .center, spacing: 2) {
 }
 ```
 
-**Signature:** `HStack(alignment: VerticalAlignment = .center, spacing: Space = 2, @ViewBuilder content:)`
-— plus the `spacing: CSSLength` overload. the alignment options are `.top`
-(`align-flex-start`), `.center` (`align-center`) and `.bottom`
-(`align-flex-end`), vertical alignment within the row.
+**Signature:** `HStack(alignment: VerticalAlignment = .center, spacing: Space = 2, wraps: Bool = false, @ViewBuilder content:)`
+— plus the `spacing: CSSLength` overload (both take `wraps:`). the alignment
+options are `.top` (`align-flex-start`), `.center` (`align-center`) and
+`.bottom` (`align-flex-end`), vertical alignment within the row. `wraps: true`
+appends `flex-wrap` (`hstack align-X flex-wrap`), so the row wraps its children
+onto new lines when they overflow; false keeps the single-line bytes.
 
 **HTML output** (`spacing: 2`; each button's own class list is the style's, elided here):
 

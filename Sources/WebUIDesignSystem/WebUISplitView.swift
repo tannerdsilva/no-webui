@@ -26,6 +26,15 @@ public struct WebUISplitView: View {
 		case trailing
 	}
 
+	/// how the split view presents itself: a card (bordered, rounded, raised —
+	/// the default) or the workspace's own flush fill (`.workspace`: no border,
+	/// no radius, flex fill, transparent background, so a slot can drop its
+	/// hand-written fill overrides).
+	public enum SplitPresentation: String, Sendable {
+		case card
+		case workspace
+	}
+
 	public let orientation: Orientation
 	/// initial ratio of the leading pane, `0...1`.
 	public let ratio: Double
@@ -37,6 +46,7 @@ public struct WebUISplitView: View {
 	/// `nil` disables persistence.
 	public let storageKey: String?
 	public let collapsible: Collapsible?
+	public let presentation: SplitPresentation
 	public let id: String?
 	public let leading: ViewNode
 	public let trailing: ViewNode
@@ -48,6 +58,7 @@ public struct WebUISplitView: View {
 		minimum: Double = 0.2,
 		maximum: Double = 0.8,
 		collapsible: Collapsible? = nil,
+		presentation: SplitPresentation = .card,
 		id: String? = nil,
 		@ViewBuilder leading: () -> ViewNode,
 		@ViewBuilder trailing: () -> ViewNode
@@ -59,6 +70,7 @@ public struct WebUISplitView: View {
 			maximum: maximum,
 			storageKey: Optional<String>.none,
 			collapsible: collapsible,
+			presentation: presentation,
 			id: id,
 			leading: leading,
 			trailing: trailing
@@ -76,6 +88,7 @@ public struct WebUISplitView: View {
 		maximum: Double = 0.8,
 		storageKey: some StorageKey,
 		collapsible: Collapsible? = nil,
+		presentation: SplitPresentation = .card,
 		id: String? = nil,
 		@ViewBuilder leading: () -> ViewNode,
 		@ViewBuilder trailing: () -> ViewNode
@@ -87,6 +100,7 @@ public struct WebUISplitView: View {
 			maximum: maximum,
 			storageKey: Optional(storageKey.storageName),
 			collapsible: collapsible,
+			presentation: presentation,
 			id: id,
 			leading: leading,
 			trailing: trailing
@@ -100,6 +114,7 @@ public struct WebUISplitView: View {
 		maximum: Double,
 		storageKey: String?,
 		collapsible: Collapsible?,
+		presentation: SplitPresentation,
 		id: String?,
 		@ViewBuilder leading: () -> ViewNode,
 		@ViewBuilder trailing: () -> ViewNode
@@ -114,6 +129,7 @@ public struct WebUISplitView: View {
 		self.maximum = high
 		self.storageKey = storageKey
 		self.collapsible = collapsible
+		self.presentation = presentation
 		self.id = id
 		self.leading = leading()
 		self.trailing = trailing()
@@ -130,6 +146,9 @@ public struct WebUISplitView: View {
 			root.append(.sheetClass(SheetClass.splitViewVertical))
 		} else {
 			root.append(.sheetClass(SheetClass.splitViewHorizontal))
+		}
+		if presentation == .workspace {
+			root.append(.sheetClass(SheetClass.splitViewWorkspace))
 		}
 		if let id { root.append(.id(id)) }
 		root.append(.behavior(name: ClientAttribute.splitPane.name.description, value: ""))

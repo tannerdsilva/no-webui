@@ -10,37 +10,38 @@
 # indented and continues the scope above it.
 showcase: activity activity__group activity__icon activity__item activity__text activity__time
   alert alert--danger alert--info alert--success alert--warning alert__body alert__close
-  alert__icon alert__message alert__title align-center align-flex-start aspect aspect--1-1
-  aspect--16-9 aspect--21-9 aspect--3x4 aspect--4-3 aspect--9x16 aspect__label attachment
-  attachment--error attachment--uploading attachment__body attachment__icon attachment__meta
-  attachment__name attachment__remove avatar avatar--initials avatar--lg avatar--md avatar--sm
-  avatar--xl avatar__initials avatar__status badge badge--danger badge--dot badge--info
-  badge--lg badge--md badge--neutral badge--primary badge--secondary badge--sm badge--success
-  badge--warning badge__dot banner banner--error banner--info banner--success banner--warning
-  banner__body banner__close banner__icon banner__text banner__title breadcrumb
-  breadcrumb--slash breadcrumb__ellipsis breadcrumb__item breadcrumb__item--current
-  breadcrumb__separator button button--danger button--full button--ghost button--lg
-  button--loading button--outline button--primary button--secondary button--sm button--success
-  button--warning button-group button__label button__spinner card card--compact card--disabled
-  card--elevated card--flat card--horizontal card--hover card--interactive card--outlined
-  card__actions card__body card__desc card__eyebrow card__footer card__header card__icon
-  card__media card__media-badge card__meta card__text card__title chart chart--empty chart--pie
-  chart--radar chart--radial chart__area chart__area--fade chart__axis-label
-  chart__axis-label--x chart__bar chart__baseline chart__c1 chart__c2 chart__c3 chart__c4
-  chart__donut-center chart__donut-label chart__donut-value chart__empty chart__empty-message
-  chart__empty-title chart__grid chart__grid--v chart__grid-line chart__grid-ring chart__legend
-  chart__legend--bottom chart__legend-item chart__line chart__mark chart__mark--selected
-  chart__plot chart__point chart__radar chart__radar-vertex chart__radial chart__radial-track
-  chart__radial-value chart__rect chart__rule chart__sector chart__sr chart__svg chart__swatch
-  chart__tip chart__title chat__bubble chat__bubble--own chat__bubble--received
-  chat__bubble--sent chat__meta chat__reaction chat__reaction--active chat__reactions
-  chat__receipt chat__thread chat__thread--own chat__time chip chip--filter chip--filter-active
-  composer composer__input-row composer__send composer__textarea composer__tool
-  composer__tool--disabled composer__tools counter-display counter-number demo-box
-  demo-box--large demo-card-body demo-card-title demo-highlight demo-image demo-image--sanitized
-  demo-label demo-list demo-nav demo-overlay demo-section demo-semantic divider divider--icon
-  divider--strong divider--vertical divider-divider divider-divider__label divider__label
-  empty-state empty-state__icon empty-state__message empty-state__title engine-status-mirror
+  alert__icon alert__message alert__title align-center align-flex-start align-stretch aspect
+  aspect--1-1 aspect--16-9 aspect--21-9 aspect--3x4 aspect--4-3 aspect--9x16 aspect__label
+  attachment attachment--error attachment--uploading attachment__body attachment__icon
+  attachment__meta attachment__name attachment__remove avatar avatar--initials avatar--lg
+  avatar--md avatar--sm avatar--xl avatar__initials avatar__status badge badge--danger
+  badge--dot badge--info badge--lg badge--md badge--neutral badge--primary badge--secondary
+  badge--sm badge--success badge--warning badge__dot banner banner--error banner--info
+  banner--success banner--warning banner__body banner__close banner__icon banner__text
+  banner__title breadcrumb breadcrumb--slash breadcrumb__ellipsis breadcrumb__item
+  breadcrumb__item--current breadcrumb__separator button button--danger button--full
+  button--ghost button--lg button--loading button--outline button--primary button--secondary
+  button--sm button--success button--warning button-group button__label button__spinner card
+  card--compact card--disabled card--elevated card--flat card--horizontal card--hover
+  card--interactive card--outlined card__actions card__body card__desc card__eyebrow
+  card__footer card__header card__icon card__media card__media-badge card__meta card__text
+  card__title chart chart--empty chart--pie chart--radar chart--radial chart__area
+  chart__area--fade chart__axis-label chart__axis-label--x chart__bar chart__baseline chart__c1
+  chart__c2 chart__c3 chart__c4 chart__donut-center chart__donut-label chart__donut-value
+  chart__empty chart__empty-message chart__empty-title chart__grid chart__grid--v
+  chart__grid-line chart__grid-ring chart__legend chart__legend--bottom chart__legend-item
+  chart__line chart__mark chart__mark--selected chart__plot chart__point chart__radar
+  chart__radar-vertex chart__radial chart__radial-track chart__radial-value chart__rect
+  chart__rule chart__sector chart__sr chart__svg chart__swatch chart__tip chart__title
+  chat__bubble chat__bubble--own chat__bubble--received chat__bubble--sent chat__meta
+  chat__reaction chat__reaction--active chat__reactions chat__receipt chat__thread
+  chat__thread--own chat__time chip chip--filter chip--filter-active composer
+  composer__input-row composer__send composer__textarea composer__tool composer__tool--disabled
+  composer__tools counter-display counter-number demo-box demo-box--large demo-card-body
+  demo-card-title demo-highlight demo-image demo-image--sanitized demo-label demo-list demo-nav
+  demo-overlay demo-section demo-semantic divider divider--icon divider--strong
+  divider--vertical divider-divider divider-divider__label divider__label empty-state
+  empty-state__icon empty-state__message empty-state__title engine-status-mirror
   engine-status-mirror__dot engine-status-mirror__state engine-status-mirror__state--connected
   engine-status-mirror__state--reconnecting field field__count field__helper
   field__helper--error field__hint field__hint--error field__hint--success field__label
@@ -81,8 +82,8 @@ showcase: activity activity__group activity__icon activity__item activity__text 
   toast__message tr--expanded tr--selected tree tree--interactive tree__caret tree__caret--leaf
   tree__children tree__icon tree__label tree__node tree__node--open tree__row
   tree__row--selected typing typing--inline typing__dot vstack zstack
-blocks-index: align-flex-start button button--secondary button--sm card card--outlined
-  card__body grid grid--4 vstack
+blocks-index: align-flex-start align-stretch button button--secondary button--sm card
+  card--outlined card__body grid grid--4 vstack
 blocks-dashboard: align-flex-start card card--outlined card__body chart chart__area
   chart__area--fade chart__axis-label chart__axis-label--x chart__baseline chart__c1 chart__grid
   chart__grid--v chart__line chart__mark chart__plot chart__sr chart__svg chart__title

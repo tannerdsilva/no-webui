@@ -477,7 +477,7 @@ func declaredStackAlignmentPlacesCappedChildren() {
 	// exactly the ones the rule keys on, so a rename on either side fails here
 	// rather than silently re-parking the card.
 	let emit: [(HorizontalAlignment, String)] = [
-		(.leading, "align-flex-start"), (.center, "align-center"), (.trailing, "align-flex-end"),
+		(.stretch, "align-stretch"), (.leading, "align-flex-start"), (.center, "align-center"), (.trailing, "align-flex-end"),
 	]
 	for (alignment, klass) in emit {
 		let html = VStack(alignment: alignment, spacing: 2) { Text("x") }.markup.html

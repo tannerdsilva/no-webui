@@ -196,6 +196,10 @@ public struct WebUICountryPicker: View {
 
 // MARK: WebUI Gantt
 /// a timeline gantt view with task bars.
+///
+/// `Bar.start` and `Bar.span` are percent-of-track: both are `Int` in `0…100`,
+/// emitted as `margin-left:<start>%;width:<span>%`, so a bar scales with the
+/// track width at every viewport.
 public struct WebUIGantt: View {
     public struct Bar: Sendable { public let label: String; public let start: Int; public let span: Int; public let state: GanttBarState?
         public init(_ label: String, start: Int, span: Int, state: GanttBarState? = nil) { self.label = label; self.start = start; self.span = span; self.state = state } }
@@ -230,7 +234,7 @@ public struct WebUIGantt: View {
                             let stateClass = bar.state.map { Self.classFor($0).css } ?? ""
                             return Element(.div, [
                                 .class(ClassName(SheetClass.ganttBar.css + " " + stateClass)),
-                                .custom(name: "style", value: "margin-left:\(bar.start * 10)%;width:\(bar.span)px"),
+                                .custom(name: "style", value: "margin-left:\(bar.start)%;width:\(bar.span)%"),
                             ]) {
                                 Element(.span, [.sheetClass(SheetClass.ganttBarLabel)]) { Text(bar.label) }
                             }
@@ -244,45 +248,115 @@ public struct WebUIGantt: View {
 
 // MARK: WebUI Kanban
 /// a column-based kanban board.
+///
+/// the board is a CSS grid (`repeat(auto-fit, minmax(min(16rem, 100%), 1fr))`):
+/// columns sit in one row on a wide viewport and stack on a narrow one.
+///
+/// with an `id` (or a `reorderInputID`) the board arms the engine's reorder and
+/// cross-column drag consequences: each column is an id-bearing reorder item,
+/// each column body names the board's minted ``DragGroup``, each card is a
+/// draggable id-bearing item, and the hidden `order`/`cards` inputs receive the
+/// arrangement. a caller-supplied `Column.id` / `Card.id` is the rendered id and
+/// therefore the id reported in `Order`; a nil one falls back to the minted
+/// token dom id. with neither the board is inert — no drag attribute, no card
+/// ids, nothing that promises a move the page cannot deliver.
+///
+/// `onReorder(_:)` wires the board's declared `reorder` event: the kernel
+/// dispatches it after a drop with the written arrangement, the component
+/// decodes it into an `Order`, and the closure receives the board's `ElementRef`
+/// plus that `Order`.
 public struct WebUIKanban: View {
-    public struct Card: Sendable { public let title: String; public let meta: String; public let tags: [String]; public let wip: Bool
-        public init(_ title: String, meta: String = "", tags: [String] = [], wip: Bool = false) { self.title = title; self.meta = meta; self.tags = tags; self.wip = wip } }
-    public struct Column: Sendable { public let title: String; public let cards: [Card]
-        public init(_ title: String, cards: [Card]) { self.title = title; self.cards = cards } }
+    public struct Card: Sendable {
+        public let id: String?
+        public let title: String
+        public let meta: String
+        public let tags: [String]
+        public let wip: Bool
+        /// `id` is the card's rendered id (and the id reported in `Order.cards`);
+        /// `nil` mints one from the board identity. note `id:` sits second, so
+        /// the meta label is required when passing meta/tags/wip.
+        public init(_ title: String, id: String? = nil, meta: String = "", tags: [String] = [], wip: Bool = false) {
+            self.id = id; self.title = title; self.meta = meta; self.tags = tags; self.wip = wip
+        }
+    }
+    public struct Column: Sendable {
+        public let id: String?
+        public let title: String
+        public let cards: [Card]
+        /// `id` is the column's rendered id (and the id reported in `Order.columns`);
+        /// `nil` mints one from the board identity.
+        public init(_ title: String, id: String? = nil, cards: [Card]) {
+            self.id = id; self.title = title; self.cards = cards
+        }
+    }
+    /// the arrangement a reorder reports: the column ids in order and, per
+    /// column body id, the card ids in that body.
+    public struct Order: Sendable, Equatable {
+        public let columns: [String]
+        public let cards: [String: [String]]
+        public init(columns: [String], cards: [String: [String]]) {
+            self.columns = columns; self.cards = cards
+        }
+        /// decode the kernel's `reorder` payload: `data["order"]` is the array
+        /// of column ids, `data["cards"]` the object of body id → card id array.
+        public init?(event: EventData) {
+            guard case .array(let rawColumns)? = event.data["order"] else { return nil }
+            var columns: [String] = []
+            columns.reserveCapacity(rawColumns.count)
+            for item in rawColumns {
+                guard case .string(let column) = item else { return nil }
+                columns.append(column)
+            }
+            var cards: [String: [String]] = [:]
+            if let rawCards = event.data["cards"] {
+                guard case .object(let object) = rawCards else { return nil }
+                for (body, value) in object {
+                    guard case .array(let items) = value else { return nil }
+                    var ids: [String] = []
+                    ids.reserveCapacity(items.count)
+                    for item in items {
+                        guard case .string(let card) = item else { return nil }
+                        ids.append(card)
+                    }
+                    cards[body] = ids
+                }
+            }
+            self.columns = columns
+            self.cards = cards
+        }
+    }
+    /// the typed reorder handler: the board's own `ElementRef` and the new order.
+    public typealias ReorderHandler = @Sendable (_ me: ElementRef, _ order: Order) async throws -> HandlerOutcome
+
     public let columns: [Column]
-    /// stable board id. when set (or when `reorderInputID` is) the board emits
-    /// `data-reorder` and a hidden input the new column order is written into.
-    /// the board's id-bearing direct children are the reorder items, so every
-    /// column carries a token derived from the board's own identity — without
-    /// ids the engine has nothing to reorder and the drag writes an empty order.
-    ///
-    /// the same id arms cross-column card drag: every column body becomes a
-    /// `data-drag-source` + `data-drop-target` for the board's minted
-    /// ``DragGroup``, each card gets a structural id and `draggable="true"`, and
-    /// the engine writes the whole arrangement
-    /// (`{"<body-id>": ["<card-id>", …]}`) into the board's `cards` input after a
-    /// drop. with no id the board does not drag — no drag attributes, no card
-    /// ids, nothing that promises a move the page cannot deliver.
+    /// stable board id. when set (or when `reorderInputID` is, or `onReorder` is)
+    /// the board emits `data-reorder` and a hidden input the new column order is
+    /// written into.
     public let id: String?
     /// the hidden input the engine writes the dragged order into. `nil` mints one
     /// at a declaration site — the reorder target and the input's own `id=` are
-    /// then one ``ElementID``, so the pair cannot drift. with neither `id` nor
-    /// this, the board is inert: no attribute, no input, nothing that promises a
-    /// reorder the page cannot deliver.
+    /// then one ``ElementID``, so the pair cannot drift. with no id, no input id
+    /// and no `onReorder`, the board is inert.
     public let reorderInputID: String?
+    /// the wired reorder handler, when `onReorder(_:)` was called.
+    private let reorderHandler: ReorderHandler?
 
     public init(columns: [Column], id: String? = nil, reorderInputID: String? = nil) {
-        self.columns = columns; self.id = id; self.reorderInputID = reorderInputID
+        self.init(columns: columns, id: id, reorderInputID: reorderInputID, reorderHandler: nil)
+    }
+
+    private init(columns: [Column], id: String?, reorderInputID: String?, reorderHandler: ReorderHandler?) {
+        self.columns = columns; self.id = id; self.reorderInputID = reorderInputID; self.reorderHandler = reorderHandler
+    }
+
+    /// attach a typed reorder handler: the board registers one `reorder` event
+    /// on its own root and hands the decoded `Order` to `handler`.
+    public func onReorder(_ handler: @escaping ReorderHandler) -> WebUIKanban {
+        WebUIKanban(columns: columns, id: id, reorderInputID: reorderInputID, reorderHandler: handler)
     }
 
     /// one board's minted identity: the root every child token derives from, the
     /// drag group its bodies name, and the two hidden inputs the engine writes.
-    ///
-    /// the ids are `ElementID()`s, so each reads the declaration site below
-    /// rather than a string, and a re-render mints the same two. they render as
-    /// their tokens (`.idToken`) because `Reorder(target:)` and
-    /// `DropOrderInput(target:)` name `ElementID.domID`: the input's `id=` and the
-    /// attribute that points at it are then the same bytes, not two spellings.
     private struct Board: Sendable {
         let identity: DataIdentity
         let group: DragGroupName?
@@ -292,8 +366,10 @@ public struct WebUIKanban: View {
         let inputID: String?
         /// the minted cards input the arrangement lands in.
         let cards: ElementID
+        /// the `ElementRef` an `onReorder` handler receives.
+        let ref: ElementRef
 
-        /// whether this board writes an order at all — with neither, it is inert.
+        /// whether this board writes an order at all.
         var reorders: Bool { order != nil || inputID != nil }
     }
 
@@ -301,13 +377,19 @@ public struct WebUIKanban: View {
     private var board: Board {
         let named: String? = (id?.isEmpty ?? true) ? nil : id
         let callerInput: String? = (reorderInputID?.isEmpty ?? true) ? nil : reorderInputID
-        let order: ElementID? = (callerInput == nil && named != nil) ? ElementID() : nil
+        let wired = reorderHandler != nil
+        let order: ElementID? = (callerInput == nil && (named != nil || wired)) ? ElementID() : nil
+        let identity = DataIdentity(named, domain: "kanban")
+        let group: DragGroupName? = named.map { DragGroupName($0) }
+            ?? (wired ? DragGroupName(identity.token.domID) : nil)
+        let ref: ElementRef = named.map { ElementRef.stable($0) } ?? ElementRef(token: identity.token)
         return Board(
-            identity: DataIdentity(named, domain: "kanban"),
-            group: named.map { DragGroupName($0) },
+            identity: identity,
+            group: group,
             order: order,
             inputID: callerInput,
-            cards: ElementID()
+            cards: ElementID(),
+            ref: ref
         )
     }
 
@@ -323,6 +405,18 @@ public struct WebUIKanban: View {
             attributes.append(.behavior(Reorder(target: order)))
         } else if let inputID = board.inputID {
             attributes.append(.behavior(Reorder(inputID: inputID)))
+        }
+        if let handler = reorderHandler {
+            let ref = board.ref
+            let outcome: OutcomeHandler = { event in
+                guard let order = Order(event: event) else { return .fragments([]) }
+                return try await handler(ref, order)
+            }
+            if let id, !id.isEmpty {
+                attributes += wiredControlAttributeList(id: id, event: .custom("reorder"), outcome: outcome)
+            } else {
+                attributes += wiredControlAttributeList(token: board.identity.token, event: .custom("reorder"), outcome: outcome)
+            }
         }
         return Group {
             Element(.div, attributes) {
@@ -354,12 +448,15 @@ public struct WebUIKanban: View {
         }
     }
 
-    /// one column: its structural id, its header count, then the drag-enabled body.
+    /// one column: its structural id (caller's or minted), header count, then
+    /// the drag-enabled body.
     private func columnNode(_ column: Column, index: Int, board: Board) -> ViewNode {
         var columnAttributes: [ElementAttribute] = [.sheetClass(SheetClass.kanbanColumn)]
         var bodyAttributes: [ElementAttribute] = [.sheetClass(SheetClass.kanbanBody)]
         if board.reorders {
-            columnAttributes.append(.idToken(board.identity.token.child("kanban.column").child(index)))
+            let caller = (column.id?.isEmpty ?? true) ? nil : column.id
+            let columnID = caller ?? board.identity.token.child("kanban.column").child(index).domID
+            columnAttributes.append(.id(columnID))
         }
         if let group = board.group {
             bodyAttributes.append(.idToken(board.identity.token.child("kanban.body").child(index)))
@@ -378,14 +475,17 @@ public struct WebUIKanban: View {
         }.viewNode
     }
 
-    /// one card: its structural id, the drag flag, the tag strip and the meta foot.
+    /// one card: its id (caller's or minted), the drag flag, the tag strip and
+    /// the meta foot.
     private func cardNode(_ card: Card, column: Int, index: Int, board: Board) -> ViewNode {
         let wipClass = card.wip ? " " + SheetClass.kanbanCardWip.css : ""
         var attributes: [ElementAttribute] = [
             .class(ClassName(SheetClass.kanbanCard.css + wipClass)),
         ]
         if board.group != nil {
-            attributes.append(.idToken(board.identity.token.child("kanban.card").child(column).child(index)))
+            let caller = (card.id?.isEmpty ?? true) ? nil : card.id
+            let cardID = caller ?? board.identity.token.child("kanban.card").child(column).child(index).domID
+            attributes.append(.id(cardID))
             attributes.append(.draggable(true))
         }
         return Element(.div, attributes) {
