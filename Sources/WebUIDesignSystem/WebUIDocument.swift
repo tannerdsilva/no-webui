@@ -11,66 +11,76 @@ public struct WebUIDocument: View {
 	/// harvested, which no `bodyNode` walk here would see. nil for every other
 	/// door, whose manifest is the empty one or the walk's own.
 	private let renderedManifest: DocumentManifest?
-	public let scripts: String
+	private(set) public var scripts: String
 	/// Raw `<head>` markup, verbatim — the escape hatch; prefer ``headContent``.
-	public let head: String
+	private(set) public var head: String
 	/// typed head content (metas, open-graph, JSON-LD, links, scripts) — carried
 	/// to `HTMLDocument`, which renders it with the render nonce.
-	public let headContent: HeadContent?
-	public let bodyAttributes: String
-	public let devMode: Bool
-	public let lang: String
+	private(set) public var headContent: HeadContent?
+	private(set) public var bodyAttributes: String
+	private(set) public var devMode: Bool
+	private(set) public var lang: String
 	/// the document's locale (BCP-47), feeding `<html lang>`; wins over ``lang``
 	/// when both are set (W4.5).
-	public let locale: String?
+	private(set) public var locale: String?
 	/// the page's string catalog (W4.5). nil keeps every component's English
 	/// default; set it (with ``locale`` and ``direction``) and the render pass
 	/// resolves `RenderContext.currentStrings` to this catalog.
-	public let strings: WebUIStrings?
+	private(set) public var strings: WebUIStrings?
 	/// the document's base direction (`ltr` / `rtl`); nil omits the attribute.
-	public let dir: String?
+	private(set) public var dir: String?
 	/// the typed base direction; wins over ``dir`` when both are set.
-	public let direction: Directionality?
+	private(set) public var direction: Directionality?
 	public let includeRuntime: Bool
 	public let runtimeConfig: RuntimeConfig?
-	public let contentSecurityPolicy: String?
+	private(set) public var contentSecurityPolicy: String?
+	/// the typed content-security policy: rendered by `HTMLDocument` with this
+	/// render's nonce, and winning over the string ``contentSecurityPolicy``
+	/// when both are set. set it with the `.contentSecurityPolicy(_:)` modifier.
+	private(set) public var typedContentSecurityPolicy: ContentSecurityPolicy?
 	/// Directives merged per name into the effective policy (the framework's nonce-aware
 	/// default, or ``contentSecurityPolicy`` when set) — see `HTMLDocument`.
-	public let contentSecurityPolicyExtras: String?
+	private(set) public var contentSecurityPolicyExtras: String?
 	/// Capabilities this page declares, each contributing its own policy directives —
 	/// see ``HTMLDocument/contentSecurityPolicyCapabilities``.
-	public let contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability>
-	public let theme: WebUITheme
-	public let clientMode: ClientBoot?
-	public let rawStyles: [String]
+	private(set) public var contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability>
+	private(set) public var theme: WebUITheme
+	private(set) public var clientMode: ClientBoot?
+	/// the client feature bits this page declares explicitly — the union for a
+	/// deferred or fragment-rendered control whose `data-*` marker is not in the
+	/// body walk. forwarded to `HTMLDocument(clientFeatures:)`, where the bits
+	/// join the harvest and select the client shard. set it with the
+	/// `.clientFeatures(_:)` modifier.
+	private(set) public var clientFeatures: ClientFeatures?
+	private(set) public var rawStyles: [String]
 	/// Host-defined ``StyleSheet``s, forwarded to the document — emitted after
 	/// the framework sheet and the theme, so a host component wins the cascade
 	/// by origin. a page without any is byte-identical to one that never heard
 	/// of the type.
-	public let styleSheets: [StyleSheet]
+	private(set) public var styleSheets: [StyleSheet]
 	/// when set, the design-system sheet is emitted as a cacheable
 	/// `<link rel="stylesheet">` instead of being inlined (default
 	/// `/__assets/css` — hosts serve the same bytes via
 	/// `DesignSystemAssets.minifiedCss`). pass `nil` to inline like before.
-	public let stylesheetURL: String?
+	private(set) public var stylesheetURL: String?
 	/// the typed page scope this page declares (see ``PageScope``). when set, it
 	/// names the same sheet ``stylesheetURL`` does; the typed name wins, so a
 	/// page cannot link a scope it did not declare. `nil` keeps the untyped
 	/// door's behavior.
-	public let pageScope: PageScope?
+	private(set) public var pageScope: PageScope?
 	/// A content-addressed theme catalog (see ``ThemeSheet``) to LINK after the base sheet.
 	///
 	/// When set, the inline theme is skipped: the sheet is immutable-cached, so a second
 	/// navigation transfers zero theme bytes. Pair it with a ``ThemeSheet``'s `url`, and hand
 	/// the same sheet to `WebUIServerConfig.themeSheet` so the route exists.
-	public let themeStylesheetURL: String?
+	private(set) public var themeStylesheetURL: String?
 	/// dev-time class validation: when true, the rendered document is scanned
 	/// against the shipped sheet and every undefined class is routed through
 	/// `HTMLClassValidator.onUndefined`. catches typo'd class names that
 	/// otherwise render silently unstyled. default false.
-	public let checkClasses: Bool
+	private(set) public var checkClasses: Bool
 	/// the theme scheme id a server-rendered page starts on (`data-scheme` on `<html>`).
-	public let scheme: String?
+	private(set) public var scheme: String?
 
 	/// the designated storage initializer: one body, either pre-rendered markup
 	/// or a typed node materialized at render time. every public door forwards
@@ -85,6 +95,7 @@ public struct WebUIDocument: View {
 		headContent: HeadContent? = nil,
 		bodyAttributes: String = "",
 		clientMode: ClientBoot? = nil,
+		clientFeatures: ClientFeatures? = nil,
 		devMode: Bool = false,
 		lang: String = "en",
 		locale: String? = nil,
@@ -94,6 +105,7 @@ public struct WebUIDocument: View {
 		includeRuntime: Bool = true,
 		runtimeConfig: RuntimeConfig? = nil,
 		contentSecurityPolicy: String? = nil,
+		typedContentSecurityPolicy: ContentSecurityPolicy? = nil,
 		contentSecurityPolicyExtras: String? = nil,
 		contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability> = [],
 		theme: WebUITheme = .standard,
@@ -114,6 +126,7 @@ public struct WebUIDocument: View {
 		self.headContent = headContent
 		self.bodyAttributes = bodyAttributes
 		self.clientMode = clientMode
+		self.clientFeatures = clientFeatures
 		self.devMode = devMode
 		self.lang = lang
 		self.locale = locale
@@ -123,6 +136,7 @@ public struct WebUIDocument: View {
 		self.includeRuntime = includeRuntime
 		self.runtimeConfig = runtimeConfig
 		self.contentSecurityPolicy = contentSecurityPolicy
+		self.typedContentSecurityPolicy = typedContentSecurityPolicy
 		self.contentSecurityPolicyExtras = contentSecurityPolicyExtras
 		self.contentSecurityPolicyCapabilities = contentSecurityPolicyCapabilities
 		self.theme = theme
@@ -137,9 +151,36 @@ public struct WebUIDocument: View {
 		self.scheme = scheme
 	}
 
+	/// the lean door: a title, an optional runtime config, whether to ship the
+	/// client runtime, and a typed body. every other document field is a
+	/// copy-returning modifier (see the modifier extension at the bottom of this
+	/// file), so a caller chains `.theme(…)`, `.clientFeatures(…)`, … instead
+	/// of naming 26 parameters here.
+	///
+	/// the body is built once, here, and the node it yields is the designated
+	/// storage's `bodyNode` — the same value the legacy builder init forwards.
+	public init(
+		title: String = "WebUI",
+		runtimeConfig: RuntimeConfig? = nil,
+		includeRuntime: Bool = true,
+		@ViewBuilder body: () -> some View
+	) {
+		self.init(
+			title: title,
+			body: .rendered(""),
+			bodyNode: body().viewNode,
+			includeRuntime: includeRuntime,
+			runtimeConfig: runtimeConfig
+		)
+	}
+
 
 	/// a typed body: the closure builds one node, rendered when the document
-	/// renders. the spelling every in-tree page uses.
+	/// renders. kept as a forwarding overload for existing call sites — the
+	/// lean 4-parameter init + the fluent modifiers is the spelling new code
+	/// uses. no `@available(*, deprecated)` marker: the zero-legacy census
+	/// pins `Sources/` at zero deprecated declarations (`ZeroLegacySurfaceTests`),
+	/// and the migration guide names this door instead.
 	public init(
 		title: String = "WebUI",
 		@ViewBuilder body: () -> some View,
@@ -240,6 +281,11 @@ public struct WebUIDocument: View {
 	/// never named one. a policy that names no `'nonce-…'` source suppresses the
 	/// inline theme prelude, because this door cannot see the document's render
 	/// nonce — the framework's existing rule (see `HTMLDocument`).
+	///
+	/// kept as a forwarding overload for existing call sites — the lean
+	/// 4-parameter init + the modifiers is the spelling new code uses. no
+	/// `@available(*, deprecated)` marker (the zero-legacy census pins
+	/// `Sources/` at zero deprecated declarations).
 	public init(
 		body: ViewNode,
 		title: String = "WebUI",
@@ -473,6 +519,7 @@ public struct WebUIDocument: View {
 			includeRuntime: includeRuntime,
 			runtimeConfig: effectiveRuntimeConfig,
 			contentSecurityPolicy: contentSecurityPolicy,
+			typedContentSecurityPolicy: typedContentSecurityPolicy,
 			contentSecurityPolicyExtras: contentSecurityPolicyExtras,
 			contentSecurityPolicyCapabilities: contentSecurityPolicyCapabilities,
 			preMinifiedStyles: true,
@@ -481,6 +528,7 @@ public struct WebUIDocument: View {
 			// inline mode carries the sheet in rawStyles (see the rawStyles
 			// block above) — the missing-sheet diagnostics must stay quiet
 			inlinedComponentStyles: stylesheetURL == nil,
+			clientFeatures: clientFeatures,
 			scheme: scheme,
 			themeMode: Self.documentThemeMode(theme.defaultMode, scheme: scheme)
 		)
@@ -552,6 +600,211 @@ public struct WebUIDocument: View {
 			cookies: cookies,
 			body: .html(markup)
 		)
+	}
+}
+
+// MARK: - the modifier chain
+
+/// the copy-returning modifier surface: each modifier answers a new document
+/// with one field replaced — the value a caller chains is never mutated, and a
+/// second call for the same field replaces the first (the rule every modifier
+/// here follows, list fields included: `.rawStyles([a]).rawStyles([b])` keeps
+/// only `b`, and `.stylesheets([x]).stylesheets([y])` ships only `y`). the
+/// exceptions are the doors that name one logical field: `.locale` sets locale,
+/// strings and the base direction together (mirroring the direction into
+/// `dir`), `.pageScope` recomputes the stylesheet url the typed scope names,
+/// and `.stylesheetURL` clears a typed page scope so the untyped url wins.
+extension WebUIDocument {
+
+	/// the document's theme (the inline theme sheet — or, with
+	/// `.themeStylesheet(_:)`, the linked one). `.standard` contributes
+	/// nothing and renders byte-identical to an unthemed page.
+	public func theme(_ theme: WebUITheme) -> WebUIDocument {
+		var copy = self
+		copy.theme = theme
+		return copy
+	}
+
+	/// the document's locale, string catalog and base direction in one call:
+	/// `locale` feeds `<html lang>` and wins over `.lang(_:)`, `strings` binds
+	/// the render catalog, and `direction` is the `<html dir>` attribute
+	/// (mirrored into `dir`, so the raw field agrees with the typed one).
+	public func locale(
+		_ locale: String,
+		strings: WebUIStrings? = nil,
+		direction: Directionality = .ltr
+	) -> WebUIDocument {
+		var copy = self
+		copy.locale = locale
+		copy.strings = strings
+		copy.direction = direction
+		copy.dir = direction.rawValue
+		return copy
+	}
+
+	/// the client feature bits this page declares explicitly, unioned with the
+	/// features the body walk and the manifest record — the door for deferred
+	/// or fragment content whose `data-*` marker is not in the walk.
+	public func clientFeatures(_ features: ClientFeatures) -> WebUIDocument {
+		var copy = self
+		copy.clientFeatures = features
+		return copy
+	}
+
+	/// the host ``StyleSheet``s the document emits after the framework sheet
+	/// and the theme. replaces, never appends: the last `.stylesheets(…)` call
+	/// is the list the page ships.
+	public func stylesheets(_ sheets: [StyleSheet]) -> WebUIDocument {
+		var copy = self
+		copy.styleSheets = sheets
+		return copy
+	}
+
+	/// the typed page scope this page declares. the typed name wins: the
+	/// document's stylesheet url becomes the shard url the scope names
+	/// (`DesignSystemAssets.stylesheetURL(for:)`).
+	public func pageScope(_ scope: PageScope) -> WebUIDocument {
+		var copy = self
+		copy.pageScope = scope
+		copy.stylesheetURL = DesignSystemAssets.stylesheetURL(for: scope)
+		return copy
+	}
+
+	/// the typed head content (metas, open-graph, JSON-LD, links, scripts),
+	/// rendered with the document's render nonce.
+	public func head(_ content: HeadContent) -> WebUIDocument {
+		var copy = self
+		copy.headContent = content
+		return copy
+	}
+
+	/// raw `<head>` markup, verbatim — the escape hatch; prefer `head(_:)`
+	/// with a ``HeadContent`` value, which escapes and sanitizes.
+	public func head(raw markup: String) -> WebUIDocument {
+		var copy = self
+		copy.head = markup
+		return copy
+	}
+
+	/// caller raw script markup. emitted in dev mode (`/ui/app.js`), like
+	/// every raw script; the wasm client runtime does not run it.
+	public func scripts(_ scripts: String) -> WebUIDocument {
+		var copy = self
+		copy.scripts = scripts
+		return copy
+	}
+
+	/// the typed content-security policy: rendered with the render nonce, and
+	/// winning over the string door when both are set.
+	public func contentSecurityPolicy(_ policy: ContentSecurityPolicy) -> WebUIDocument {
+		var copy = self
+		copy.typedContentSecurityPolicy = policy
+		return copy
+	}
+
+	/// a raw content-security policy string (the legacy door). directives are
+	/// merged per name with ``contentSecurityPolicyExtras``; the typed
+	/// `contentSecurityPolicy(_: ContentSecurityPolicy)` door wins when both
+	/// are set.
+	public func contentSecurityPolicy(_ raw: String) -> WebUIDocument {
+		var copy = self
+		copy.contentSecurityPolicy = raw
+		return copy
+	}
+
+	/// the `<body>` attributes, verbatim.
+	public func bodyAttributes(_ attributes: String) -> WebUIDocument {
+		var copy = self
+		copy.bodyAttributes = attributes
+		return copy
+	}
+
+	/// dev-time class validation: when true the rendered document is scanned
+	/// against the shipped sheet and every undefined class is routed through
+	/// `HTMLClassValidator.onUndefined`.
+	public func checkClasses(_ enabled: Bool = true) -> WebUIDocument {
+		var copy = self
+		copy.checkClasses = enabled
+		return copy
+	}
+
+	/// the theme scheme id the page starts on (`data-scheme` on `<html>`).
+	public func scheme(_ scheme: String) -> WebUIDocument {
+		var copy = self
+		copy.scheme = scheme
+		return copy
+	}
+
+	/// a content-addressed theme catalog url to LINK after the base sheet; the
+	/// inline theme is skipped when set.
+	public func themeStylesheet(_ url: String) -> WebUIDocument {
+		var copy = self
+		copy.themeStylesheetURL = url
+		return copy
+	}
+
+	/// dev mode: `/ui/styles.css` and `/ui/app.js` instead of the inline sheet.
+	public func devMode(_ enabled: Bool = true) -> WebUIDocument {
+		var copy = self
+		copy.devMode = enabled
+		return copy
+	}
+
+	/// caller raw css payloads, emitted verbatim after the framework sheet.
+	/// replaces, never appends.
+	public func rawStyles(_ styles: [String]) -> WebUIDocument {
+		var copy = self
+		copy.rawStyles = styles
+		return copy
+	}
+
+	/// the document's `lang` attribute (the catalog locale still wins when
+	/// ``locale`` is set).
+	public func lang(_ lang: String) -> WebUIDocument {
+		var copy = self
+		copy.lang = lang
+		return copy
+	}
+
+	/// the raw `<html dir>` attribute (`ltr` / `rtl`); the typed direction set
+	/// by `.locale(… direction:)` wins when both are set.
+	public func dir(_ dir: String?) -> WebUIDocument {
+		var copy = self
+		copy.dir = dir
+		return copy
+	}
+
+	/// the design-system sheet url (the default is the content-addressed build
+	/// sheet). pass `nil` to inline the sheet instead of linking it. clears a
+	/// typed page scope, so the untyped url is the one that wins.
+	public func stylesheetURL(_ url: String?) -> WebUIDocument {
+		var copy = self
+		copy.pageScope = nil
+		copy.stylesheetURL = url
+		return copy
+	}
+
+	/// the client boot declaration: the runtime config the engine boots with.
+	public func clientMode(_ mode: ClientBoot) -> WebUIDocument {
+		var copy = self
+		copy.clientMode = mode
+		return copy
+	}
+
+	/// raw directives merged per name into the effective policy (the
+	/// framework's nonce-aware default, or the string policy when set).
+	public func contentSecurityPolicyExtras(_ extras: String?) -> WebUIDocument {
+		var copy = self
+		copy.contentSecurityPolicyExtras = extras
+		return copy
+	}
+
+	/// capabilities this page declares, each contributing its own policy
+	/// directives to the default policy.
+	public func contentSecurityPolicyCapabilities(_ capabilities: Set<ClientBoot.CSPCapability>) -> WebUIDocument {
+		var copy = self
+		copy.contentSecurityPolicyCapabilities = capabilities
+		return copy
 	}
 }
 

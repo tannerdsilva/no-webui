@@ -1077,6 +1077,71 @@ treats as declared. a rendered-body document emits the same bytes as the
 `@ViewBuilder` body document for the same body, and `harvestedManifest` reports
 the manifest it was handed.
 
+the canonical typed-body door is the lean 4-parameter init:
+
+```swift
+public init(
+    title: String = "WebUI",
+    runtimeConfig: RuntimeConfig? = nil,
+    includeRuntime: Bool = true,
+    @ViewBuilder body: () -> some View
+)
+```
+
+every other document field is a copy-returning modifier — each answers a new
+`WebUIDocument` with one field replaced, never mutating the receiver; a second
+call for the same field replaces the first (list fields included: the last
+`.stylesheets(…)` / `.rawStyles(…)` is what the page ships, so a repeat is
+idempotent). `.locale` is the one call that sets three fields together; it
+mirrors the typed `direction` into `dir`.
+
+| modifier | field | note |
+|---|---|---|
+| `.theme(_:)` | `theme` | the inline theme sheet (`.standard` contributes nothing) |
+| `.locale(_:strings:direction:)` | `locale` / `strings` / `direction` (+ `dir`) | one call for the three localization fields; `direction` defaults `.ltr` |
+| `.clientFeatures(_:)` | `clientFeatures` | explicit client feature bits, unioned with the body walk and manifest (see below) |
+| `.stylesheets(_:)` | `styleSheets` | host sheets, emitted after the framework sheet and the theme; replaces |
+| `.pageScope(_:)` | `pageScope` (+ `stylesheetURL`) | the typed scope wins; the sheet url becomes `DesignSystemAssets.stylesheetURL(for:)` |
+| `.head(_:)` | `headContent` | typed `HeadContent`, rendered with the render nonce |
+| `.head(raw:)` | `head` | raw `<head>` markup, verbatim (escape hatch) |
+| `.scripts(_:)` | `scripts` | caller raw scripts (dev-mode `/ui/app.js`) |
+| `.contentSecurityPolicy(_: ContentSecurityPolicy)` | `typedContentSecurityPolicy` | typed policy, rendered with the nonce; wins over the string door |
+| `.contentSecurityPolicy(_: String)` | `contentSecurityPolicy` | raw policy string (legacy door) |
+| `.bodyAttributes(_:)` | `bodyAttributes` | `<body>` attributes, verbatim |
+| `.checkClasses(_:)` | `checkClasses` | dev-time undefined-class validation (default `true`) |
+| `.scheme(_:)` | `scheme` | `data-scheme` on `<html>` |
+| `.themeStylesheet(_:)` | `themeStylesheetURL` | content-addressed theme sheet to LINK (skips the inline theme) |
+| `.devMode(_:)` | `devMode` | dev assets: `/ui/styles.css` + `/ui/app.js` (default `true`) |
+| `.rawStyles(_:)` | `rawStyles` | raw css payloads (replaces) |
+| `.lang(_:)` | `lang` | `<html lang>` (the catalog locale wins when set) |
+| `.dir(_:)` | `dir` | raw `<html dir>` (`ltr` / `rtl`); the typed direction wins |
+| `.stylesheetURL(_:)` | `stylesheetURL` | clears a typed page scope; `nil` inlines the sheet |
+| `.clientMode(_:)` | `clientMode` | the `ClientBoot` the engine boots with |
+| `.contentSecurityPolicyExtras(_:)` | `contentSecurityPolicyExtras` | raw directives merged per name into the effective policy |
+| `.contentSecurityPolicyCapabilities(_:)` | `contentSecurityPolicyCapabilities` | capabilities contributing their own directives |
+
+`WebUIDocument(title:) { … }` and `WebUIDocument(title:, body:) { … }` both
+resolve to the lean init (the legacy builder init has more defaulted parameters,
+so the lean one wins the overload).
+
+`clientFeatures` is a stored `ClientFeatures?` forwarded to
+`HTMLDocument(clientFeatures:)`: the explicit bits are unioned with the
+features the body walk and the rendered-body manifest harvest
+(`ClientAssets.resolved`), so a deferred or fragment-rendered control's marker
+does not have to be in the page's own walk. the union selects the content
+addressed client shard (`ClientAssets.shard(for:)`), linked in the head beside
+the config meta. a nil `clientFeatures` keeps the harvest-only behaviour.
+
+the legacy 26-parameter builder init (`init(title:body:scripts:…scheme:)`) and
+the `body: ViewNode` init (`init(body:title:…scheme:)`) are kept as documented
+forwarding overloads so existing call sites keep compiling; the 4-parameter
+lean init + the fluent modifiers is the spelling new code uses. they carry **no**
+`@available(*, deprecated)` marker: the zero-legacy census
+(`ZeroLegacySurfaceTests`) pins `Sources/` at zero deprecated declarations, and
+`Documentation/MIGRATION_NEXT.md` names the legacy doors. the rendered-body init
+(`init(title:rendered:runtimeConfig:includeRuntime:)`) chains the modifiers like
+the lean init.
+
 ### HTMLClassValidator
 
 dev-time guardrail for the string seam: answers "which classes on this html

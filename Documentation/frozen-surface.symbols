@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-21: 12079 symbols across 12 modules.
+# re-measured 2026-12-21: 12103 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -9692,38 +9692,62 @@ WebUIDockLayout.label
 WebUIDocument
 WebUIDocument.body
 WebUIDocument.bodyAttributes
+WebUIDocument.bodyAttributes(_:)
 WebUIDocument.bodyNode
 WebUIDocument.checkClasses
+WebUIDocument.checkClasses(_:)
+WebUIDocument.clientFeatures
+WebUIDocument.clientFeatures(_:)
 WebUIDocument.clientMode
+WebUIDocument.clientMode(_:)
 WebUIDocument.contentSecurityPolicy
+WebUIDocument.contentSecurityPolicy(_:)
 WebUIDocument.contentSecurityPolicyCapabilities
+WebUIDocument.contentSecurityPolicyCapabilities(_:)
 WebUIDocument.contentSecurityPolicyExtras
+WebUIDocument.contentSecurityPolicyExtras(_:)
 WebUIDocument.devMode
+WebUIDocument.devMode(_:)
 WebUIDocument.dir
+WebUIDocument.dir(_:)
 WebUIDocument.direction
 WebUIDocument.harvestedManifest
 WebUIDocument.head
+WebUIDocument.head(_:)
+WebUIDocument.head(raw:)
 WebUIDocument.headContent
 WebUIDocument.includeRuntime
 WebUIDocument.init(body:title:head:contentSecurityPolicy:scripts:bodyAttributes:clientMode:devMode:lang:locale:strings:dir:direction:includeRuntime:runtimeConfig:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:theme:rawStyles:styleSheets:pageScope:stylesheetURL:themeStylesheetURL:checkClasses:scheme:)
 WebUIDocument.init(title:body:scripts:head:headContent:bodyAttributes:clientMode:devMode:lang:locale:strings:dir:direction:includeRuntime:runtimeConfig:contentSecurityPolicy:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:theme:rawStyles:styleSheets:pageScope:stylesheetURL:themeStylesheetURL:checkClasses:scheme:)
 WebUIDocument.init(title:rendered:runtimeConfig:includeRuntime:)
+WebUIDocument.init(title:runtimeConfig:includeRuntime:body:)
 WebUIDocument.lang
+WebUIDocument.lang(_:)
 WebUIDocument.locale
+WebUIDocument.locale(_:strings:direction:)
 WebUIDocument.minifiedDesignStyles
 WebUIDocument.pageScope
+WebUIDocument.pageScope(_:)
 WebUIDocument.rawStyles
+WebUIDocument.rawStyles(_:)
 WebUIDocument.render(into:)
 WebUIDocument.renderedResponse(status:headers:cookies:)
 WebUIDocument.runtimeConfig
 WebUIDocument.scheme
+WebUIDocument.scheme(_:)
 WebUIDocument.scripts
+WebUIDocument.scripts(_:)
 WebUIDocument.strings
 WebUIDocument.styleSheets
 WebUIDocument.stylesheetURL
+WebUIDocument.stylesheetURL(_:)
+WebUIDocument.stylesheets(_:)
 WebUIDocument.theme
+WebUIDocument.theme(_:)
+WebUIDocument.themeStylesheet(_:)
 WebUIDocument.themeStylesheetURL
 WebUIDocument.title
+WebUIDocument.typedContentSecurityPolicy
 WebUIDropZone
 WebUIDropZone.body
 WebUIDropZone.destination
