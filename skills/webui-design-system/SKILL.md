@@ -432,7 +432,7 @@ shard script its document links.
   `aliases: [TokenAlias]`), `ThemeMode` (`.automatic` | `.light` | `.dark`),
   `ThemePalette` / `ThemeScope` (`.root` | `.attribute(id:)`),
   `WebUIThemeProvider` + `@Theme`, `TokenOverrides`, and the generated
-  `DesignToken` enum (174 cases; `DesignToken.tokenCount`). `WebUIDocument`
+  `DesignToken` enum (176 cases; `DesignToken.tokenCount`). `WebUIDocument`
   takes `theme: WebUITheme = .standard` and a catalog `scheme:` string
   (`data-scheme` on `<html>`), and forwards `theme.defaultMode` to
   `HTMLDocument(themeMode: DocumentThemeMode?)`: `.light` / `.dark` render

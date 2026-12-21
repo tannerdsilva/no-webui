@@ -583,10 +583,11 @@ package enum ChartValueFormat {
 		return trim(ChartMath.fixedString(scaled, decimals: 1)) + suffix
 	}
 
-	/// the unasked-for style: compact above a million, integer when whole,
-	/// otherwise two decimals — the legacy renderer's default.
+	/// the unasked-for style: compact above 9,999, integer when whole below
+	/// that, otherwise two decimals — the legacy renderer's default, with the
+	/// compact tail keeping a donut hole's total short.
 	private static func automatic(_ value: Double) -> String {
-		if abs(value) >= 1_000_000 { return compact(value) }
+		if abs(value) >= 10_000 { return compact(value) }
 		if value.rounded() == value && abs(value) < 1e15 {
 			return trim(ChartMath.fixedString(value, decimals: 0))
 		}

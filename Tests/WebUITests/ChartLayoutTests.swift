@@ -280,6 +280,103 @@ struct ChartLayoutFrameTests {
 			#expect(near(line.y2, chart.metrics.plotBottom))
 		}
 	}
+
+	@Test("a requested x tickCount never bypasses the banded collision stride")
+	func bandedTickCountRespectsCollisionStride() {
+		let labels = (1...12).map { "Very long \($0)" }
+		let marks: [ChartMark] = labels.enumerated().map { index, label in
+			.bar(x: .value("Q", label), y: .value("V", Double(index + 1)))
+		}
+		let width = 490
+		let baseline = ChartSpec(marks, id: "tcb").resolve(widthOverride: width)
+		let baselineTicks = baseline.ticks.filter { $0.axis == .x }
+		let step = bandStep(baseline.metrics.plotWidth, labels.count)
+		let pitch = step * 0.75
+		let longest = labels.map { $0.count }.max() ?? 0
+		let labelWidth = Double(longest) * 7.2
+		let collisionStride = Int(((labelWidth + 6.0) / pitch).rounded(.up))
+		#expect(collisionStride == 4)
+		// no request: collision thinning alone.
+		#expect(baselineTicks.map(\.label) == [labels[0], labels[4], labels[8]])
+		#expect(baselineTicks.count == 3)
+
+		// tickCount: 8 would ask for stride ceil(12 / 8) = 2, below the collision
+		// floor of 4 — the fix clamps up to max(2, 4) = 4.
+		let cappedAtEight = ChartSpec(
+			marks,
+			config: ChartConfig(xAxis: AxisConfig(tickCount: 8)),
+			id: "tcb"
+		).resolve(widthOverride: width)
+		let eightTicks = cappedAtEight.ticks.filter { $0.axis == .x }
+		#expect(eightTicks.map(\.label) == [labels[0], labels[4], labels[8]])
+		#expect(eightTicks.count <= 6, "pre-fix tickCount: 8 emitted 6 overlapping ticks")
+		#expect(eightTicks.count <= baselineTicks.count)
+		for (a, b) in zip(eightTicks, eightTicks.dropFirst()) {
+			#expect(b.position - a.position >= labelWidth + 6.0 - 0.01)
+		}
+		let eightStride = Int(((eightTicks[1].position - eightTicks[0].position) / step).rounded())
+		#expect(eightStride >= collisionStride)
+
+		// tickCount: 2 asks for stride ceil(12 / 2) = 6, above the floor — the
+		// request may thin further, so 6 wins.
+		let cappedAtTwo = ChartSpec(
+			marks,
+			config: ChartConfig(xAxis: AxisConfig(tickCount: 2)),
+			id: "tcb"
+		).resolve(widthOverride: width)
+		let twoTicks = cappedAtTwo.ticks.filter { $0.axis == .x }
+		#expect(twoTicks.map(\.label) == [labels[0], labels[6]])
+		#expect(twoTicks.count == 2)
+		let twoStride = Int(((twoTicks[1].position - twoTicks[0].position) / step).rounded())
+		#expect(twoStride >= collisionStride)
+		#expect(twoTicks[1].position - twoTicks[0].position >= labelWidth + 6.0 - 0.01)
+	}
+
+	@Test("a single-category banded x axis stays stride one")
+	func singleBandedCategoryKeepsStrideOne() {
+		let marks: [ChartMark] = [
+			.bar(x: .value("Q", "A very long single category"), y: .value("V", 5.0)),
+		]
+		let chart = ChartSpec(
+			marks,
+			config: ChartConfig(xAxis: AxisConfig(tickCount: 8)),
+			id: "sbc"
+		).resolve(widthOverride: 160)
+		let xTicks = chart.ticks.filter { $0.axis == .x }
+		#expect(xTicks.count == 1)
+		#expect(xTicks.first?.label == "A very long single category")
+		let step = bandStep(chart.metrics.plotWidth, 1)
+		let pitch = step * 0.75
+		let expectedCenter = chart.metrics.plotLeft + step * 0.05 + pitch / 2
+		#expect(near(xTicks.first?.position ?? 0, expectedCenter))
+	}
+
+	@Test("the tick and donut probe fixtures match the emitter's pinned markup")
+	func probeFixturesMatchEmitter() {
+		let labels = (1...12).map { "Very long \($0)" }
+		let marks: [ChartMark] = labels.enumerated().map { index, label in
+			.bar(x: .value("Q", label), y: .value("V", Double(index + 1)))
+		}
+		let ticks = ChartSVGEmitter.render(
+			ChartSpec(marks, config: ChartConfig(xAxis: AxisConfig(tickCount: 8)), id: "tick-probe"),
+			width: 490,
+			wiring: StaticChartWiring()
+		).markup.html
+		#expect(ticks.contains("<text class=\"chart__axis-label chart__axis-label--x\" x=\"59.42\" y=\"296\" text-anchor=\"middle\">Very long 1</text>"))
+		#expect(ticks.contains("<text class=\"chart__axis-label chart__axis-label--x\" x=\"204.57\" y=\"296\" text-anchor=\"middle\">Very long 5</text>"))
+		#expect(ticks.contains("<text class=\"chart__axis-label chart__axis-label--x\" x=\"349.72\" y=\"296\" text-anchor=\"middle\">Very long 9</text>"))
+		#expect(ticks.components(separatedBy: "chart__axis-label--x").count - 1 == 3)
+
+		let donut = ChartSVGEmitter.render(
+			ChartSpec([
+				.sector(angle: .value("S", 60_000.0), category: "A"),
+				.sector(angle: .value("S", 64_800.0), category: "B"),
+			], config: ChartConfig(innerRadius: 0.55), id: "donut-probe"),
+			wiring: StaticChartWiring()
+		).markup.html
+		#expect(donut.contains("<figcaption class=\"chart__donut-center\"><span class=\"chart__donut-value\">124.8k</span><span class=\"chart__donut-label\">Total</span></figcaption>"))
+		#expect(donut.contains("A81.4,81.4"))
+	}
 }
 
 // MARK: - bars
@@ -689,6 +786,36 @@ struct ChartLayoutPolarTests {
 			id: "d4"
 		).resolve()
 		#expect(hidden.donutCenter == nil)
+	}
+
+	@Test("a large donut total compacts so the centre fits the hole; small totals stay exact")
+	func donutCenterCompactsLargeTotal() {
+		let large: [ChartMark] = [
+			.sector(angle: .value("S", 60_000.0), category: "A"),
+			.sector(angle: .value("S", 64_800.0), category: "B"),
+		]
+		let chart = ChartSpec(large, config: ChartConfig(innerRadius: 0.55), id: "d5").resolve()
+		#expect(chart.donutCenter?.value == "124.8k")
+		#expect((chart.donutCenter?.value.count ?? 0) <= 6)
+		#expect(chart.donutCenter?.label == "Total")
+
+		let small: [ChartMark] = [
+			.sector(angle: .value("S", 1_000.0), category: "A"),
+			.sector(angle: .value("S", 1_500.0), category: "B"),
+		]
+		let exact = ChartSpec(small, config: ChartConfig(innerRadius: 0.55), id: "d6").resolve()
+		#expect(exact.donutCenter?.value == "2500")
+
+		let boundary: [ChartMark] = [
+			.sector(angle: .value("S", 9_999.0), category: "A"),
+		]
+		let atNineNineNineNine = ChartSpec(boundary, config: ChartConfig(innerRadius: 0.55), id: "d7").resolve()
+		#expect(atNineNineNineNine.donutCenter?.value == "9999")
+		let atTenThousand: [ChartMark] = [
+			.sector(angle: .value("S", 10_000.0), category: "A"),
+		]
+		let compacted = ChartSpec(atTenThousand, config: ChartConfig(innerRadius: 0.55), id: "d8").resolve()
+		#expect(compacted.donutCenter?.value == "10k")
 	}
 
 	@Test("a pie exposes a screen-reader table with one row per sector")

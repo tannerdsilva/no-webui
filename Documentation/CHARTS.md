@@ -212,7 +212,7 @@ let configured = Chart(sales) { d in
 | `chartSelection(_ selection: SelectionConfig?)` | the rendered selection, on either axis |
 | `chartXSelection(_:)` / `chartYSelection(_:)` | the same, spelled per axis |
 | `chartInnerRadius(_:)` / `chartAngularInset(_:)` | polar hole and sector gap (a per-mark value wins) |
-| `chartDonutCenter(_:)` | the donut hole's content: `.automatic`, `.custom(value:label:)`, `.hidden` |
+| `chartDonutCenter(_:)` | the donut hole's content: `.automatic`, `.custom(value:label:)`, `.hidden`; `.automatic` formats totals above 9,999 compactly (`124.8k`, `10k`) and keeps smaller totals exact |
 | `chartTooltips(_ enabled: Bool = true)` | hover tips; **on by default** |
 | `chartHeight(_:)` / `chartAspectRatio(_:)` | the plot's design height (default 320) and viewbox ratio (default 2) |
 | `chartID(_:)` | the stable id interactive routing references |
@@ -234,7 +234,11 @@ let configured = Chart(sales) { d in
   `tickCount` and `explicitValues` control the ticks; `AxisConfig.hidden` is an
   axis that contributes nothing.
 - **ticks** are nice numbers (`1/2/5 × 10^k`) filtered to the domain, or the
-  explicit values when given; on a narrow plot ticks thin rather than collide.
+  explicit values when given; on a narrow plot ticks thin rather than collide,
+  and a requested `tickCount` on a banded x axis thins further (a larger stride)
+  but never bypasses the label-width collision thinning (a smaller stride).
+  `labelFormat: .automatic` compacts values above 9,999 (`10k`, `124.8k`,
+  `1.2M`) and keeps smaller values exact (`9999`, `2500`).
 - **stacking** (`MarkStackingMethod`) is per mark: `.stacked`, `.normalized`
   (each band rescaled to 100%), `.centered` (streamgraph), `.unstacked`.
 - **bar width** (`MarkDimension`) is `.automatic` (fit the band less its gap),

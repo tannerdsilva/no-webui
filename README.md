@@ -1,7 +1,7 @@
 # no-webui
 
 A SwiftUI-for-web framework: server-rendered HTML with a SwiftUI-like declarative
-API, a design system with 174 CSS custom properties and 96 public component
+API, a design system with 176 CSS custom properties and 98 public component
 types, and a JS runtime for live UI updates.
 
 ## Modules
@@ -18,7 +18,7 @@ the consumer-facing ones:
 |---|---|---|
 | `WebUI` | the framework: view protocol, primitives, layouts, modifiers, CSS system, `HTMLDocument`/`WebUIDocument` assembly, WebSocket protocol, and the embedded css/js assets; re-exports `WebUIWire` | `WebUIWire`, swift-log, rawdog |
 | `WebUIWire` | the foundation-free leaf: `ViewNode`/`Element`/`HTMLBuffer`, `WSOutgoing`/`FragmentOp`, `Island`/`InteractiveIsland`/`@IslandPayload`, the WUI2 header, the `ClientCapabilities`/`BrowserHandle` ABI, `CSSRulePruner`/`minifyCSS`/`ProseGuard`, SHA-256 | rawdog (opt-in) |
-| `WebUIDesignSystem` | the design system: 174 CSS custom properties, 96 public component types, `WebUITheme`/`ThemePalette`, the `@Theme` macro, `DesignSystemAssets` | `WebUI`, `WebUIWorkspaces`, `WebUIDesignSystemMacros` |
+| `WebUIDesignSystem` | the design system: 176 CSS custom properties, 98 public component types, `WebUITheme`/`ThemePalette`, the `@Theme` macro, `DesignSystemAssets` | `WebUI`, `WebUIWorkspaces`, `WebUIDesignSystemMacros` |
 | `WebUICanvas` | canvas/GPU leaf: geometry, `SpatialIndex`, `DisplayListEncoder`, `CanvasCamera`, `BitmapLRU`, `TilePool`, `WebGL2Encoder`, `CanvasA11yMirror` | `WebUIWire` |
 | `WebUISync` | CRDT leaf: `HLC`, `FractionalKey`, `LWWMap`, `FugueSequence`, `CycleFreeTree`, `StateVector`, `EditHistory` | `WebUIWire` |
 | `WebUIWorkspaces` | grid + document engines: `SparseCellStore`/`FormulaEngine`/`GridA11yMirror`, `Schema`/`DocStep`/`PasteNormalizer`/`AnchorPos`/`DocA11yMirror` | `WebUIWire`, `WebUICanvas`, `WebUISync` |
@@ -107,7 +107,7 @@ swift package plugin showcase --allow-writing-to-package-directory  # refresh de
   (`Route.get`/`Route.post`/`Route.page`), forms (`FormMethod`, multipart
   uploads via `UploadedFile`), streaming and server-sent events, and
   status/headers/cookies (`HTTPResponse`, `HTTPCookie`);
-- a typed design system (174 css custom properties + 96 public component types)
+- a typed design system (176 css custom properties + 98 public component types)
   that ships as css compiled into the binary, plus a wasm **capability
   island** path for pure-swift client-side logic;
 - zero npm, zero node_modules, zero client-side frameworks: the whole

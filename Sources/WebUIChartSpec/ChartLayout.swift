@@ -331,14 +331,17 @@ extension ChartSpec {
 	private static let bandedLabelGap = 6.0
 
 	/// the index stride that keeps banded x labels from overlapping.
+	///
+	/// a requested `tickCount` may thin further (a larger stride), never bypass
+	/// the label-width collision floor (a smaller one).
 	private func bandedLabelStride(labels: [String], pitch: Double, requested: Int?) -> Int {
-		if let requested {
-			let target = Swift.max(1, requested)
-			return Swift.max(1, Int((Double(labels.count) / Double(target)).rounded(.up)))
-		}
 		let longest = labels.map { $0.count }.max() ?? 0
 		let labelWidth = Double(longest) * Self.bandedLabelAdvance
-		return Swift.max(1, Int(((labelWidth + Self.bandedLabelGap) / pitch).rounded(.up)))
+		let collisionStride = Swift.max(1, Int(((labelWidth + Self.bandedLabelGap) / pitch).rounded(.up)))
+		guard let requested else { return collisionStride }
+		let target = Swift.max(1, requested)
+		let requestedStride = Swift.max(1, Int((Double(labels.count) / Double(target)).rounded(.up)))
+		return Swift.max(requestedStride, collisionStride)
 	}
 
 	private func axisTicks(_ axis: ChartAxis, scale: ResolvedAxisScale, _ metrics: ChartMetrics) -> [ResolvedTick] {

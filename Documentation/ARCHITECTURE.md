@@ -673,7 +673,7 @@ runtime it belonged to.
 ### WebUIDocument
 
 Composes an `HTMLDocument` with the design system: the layered sheet
-(`@layer webui, webui.utilities`, 174 `:root` tokens) plus the layout rules,
+(`@layer webui, webui.utilities`, 176 `:root` tokens) plus the layout rules,
 hoisted to `DesignSystemAssets.minifiedCss` and served content-addressed
 (`/__assets/css.<sha256>`, linked by default). Use this for apps that want the
 complete design system.

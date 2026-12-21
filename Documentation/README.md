@@ -19,7 +19,7 @@ the package ships **44 targets** (17 libraries, 13 executables, 7 plugins,
 |---|---|---|
 | `WebUI` | `Sources/WebUI/` | Core: View protocol, ViewBuilder (`@ViewBuilder`, `ElementBuilder.swift`), primitives, layouts, modifiers, CSS system, HTML document assembly, WebSocket protocol, JS runtime, native svg iconography (`WebUIIcon`, `IconName`); re-exports `WebUIWire` |
 | `WebUIWire` | `Sources/WebUIWire/` | the foundation-free leaf: render record, markup DSL, HTTP model, WUI2 header, island contract + ABI, CSS rule pruner / minifier / prose guard, SHA-256, `SpatialIndex`, `HLC` |
-| `WebUIDesignSystem` | `Sources/WebUIDesignSystem/` | Design system: 174 CSS custom properties (tokens), 97 public component types, `WebUITheme`/`ThemePalette`, `@Theme`, `WebUIDocument`, `DesignSystemAssets` |
+| `WebUIDesignSystem` | `Sources/WebUIDesignSystem/` | Design system: 176 CSS custom properties (tokens), 98 public component types, `WebUITheme`/`ThemePalette`, `@Theme`, `WebUIDocument`, `DesignSystemAssets` |
 | `WebUICanvas` | `Sources/WebUICanvas/` | DisplayListEncoder, CanvasCamera, BitmapLRU, TilePool, WebGL2Encoder, CanvasA11yMirror |
 | `WebUISync` | `Sources/WebUISync/` | FractionalKey, LWWMap, FugueSequence, CycleFreeTree, StateVector, EditHistory |
 | `WebUIWorkspaces` | `Sources/WebUIWorkspaces/` | Grid (`SparseCellStore`, `FormulaEngine`, `GridA11yMirror`) and Document (`BlockKind`/`BlockID`/`Mark`/`MarkSet` (`Schema.swift`), `DocStep`, `PasteNormalizer`, `AnchorPos`, `DocA11yMirror`) engines |

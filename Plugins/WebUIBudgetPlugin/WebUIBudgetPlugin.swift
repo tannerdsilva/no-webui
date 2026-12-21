@@ -1031,9 +1031,15 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// extraction churn moved the heaviest non-showcase shard (`blocks-dashboard`,
     /// 48 classes) to 39,450 raw / 7,604 gz / 6,586 br (base 1aade53, from the
     /// asset tool's manifest). the shared page pin moves to the smallest hundred
-    /// strictly above the heaviest measurement — 39,500 / 7,700 / 6,600.
+    /// strictly above the heaviest measurement.
+    /// re-pinned 2026-12-21 (round 2, S-B15): the accent delta tokens + rules
+    /// (`--color-success-on-accent` / `--color-danger-on-accent`,
+    /// `.stat-card--accent .delta--up/down`) land in `blocks-dashboard` through
+    /// the `stat` BEM family closure: measured 39,477 raw / 7,611 gz / 6,612 br.
+    /// raw and gz stay under their pins; br moves to the next hundred (6,700,
+    /// +1.5% headroom).
     private static let showcaseShardCeiling = (raw: 135_000, gz: 21_500, br: 18_000)
-    private static let pageShardCeiling = (raw: 39_500, gz: 7_700, br: 6_600)
+    private static let pageShardCeiling = (raw: 39_500, gz: 7_700, br: 6_700)
 
     /// the ceiling that applies to one page shard, by scope name.
     private static func shardCeiling(for scope: String) -> (raw: Int, gz: Int, br: Int) {

@@ -1044,7 +1044,7 @@ door tokenizes the `class` attribute itself.
 ### WebUIDocument
 
 `HTMLDocument` variant that ships the design system: the shared sheet
-(`designer/assets/design-system.css`, 174 `:root` custom properties, wrapped in
+(`designer/assets/design-system.css`, 176 `:root` custom properties, wrapped in
 `@layer webui, webui.utilities`) plus `LayoutStyles.complete`, minified once into
 `DesignSystemAssets.minifiedCss` and linked (or inlined) as the content-addressed
 `/__assets/css.<sha256>`. the served bytes carry no comments. see
@@ -1196,7 +1196,7 @@ outranks the layered base sheet, and in turn loses to the app's own css.
 
 | Type | Role |
 |---|---|
-| `DesignToken` | generated enum of the 174 `:root`-scoped tokens from `design-system.css` (the only custom properties a later `:root` override can restyle). **generated into the `WebUIDesignSystem` target** (`DesignTokens+Generated.swift`) so the client build can reference it without rawdog. case name = camelCased css name (`color-primary-solid` → `.colorPrimarySolid`), `rawValue` = the exact kebab name, `cssVariable` = `--<rawValue>`. component-scoped custom properties (`.btn { --btn-bg: … }`) are excluded by construction — restyle those via a theme's `rules`. |
+| `DesignToken` | generated enum of the 176 `:root`-scoped tokens from `design-system.css` (the only custom properties a later `:root` override can restyle). **generated into the `WebUIDesignSystem` target** (`DesignTokens+Generated.swift`) so the client build can reference it without rawdog. case name = camelCased css name (`color-primary-solid` → `.colorPrimarySolid`), `rawValue` = the exact kebab name, `cssVariable` = `--<rawValue>`. component-scoped custom properties (`.btn { --btn-bg: … }`) are excluded by construction — restyle those via a theme's `rules`. |
 | `ThemeMode` | `.automatic` / `.light` / `.dark`. a fixed mode emits `color-scheme:`; `.automatic` emits nothing and follows the OS. (renamed from `ColorScheme` — which is the name an app gives its *own* scheme type.) |
 | `ThemePalette` | one mode's overrides: `tokens: [DesignToken: String]` + `customTokens: [String: String]` (app-invented `--name` keys). `.overlaying(_:)` merges per key. |
 | `WebUITheme` | `palette`, `dark` (the dark override palette), `defaultMode`, `rules: [CSSRule]` (escape hatch, last resort), `aliases: [TokenAlias]`. `.standard` is the empty theme; `.overlaying(_:)` merges per palette; `stylesheet(scope:)` renders deterministically (declarations sorted by css name, so the bytes are stable and cacheable). |
@@ -1484,8 +1484,16 @@ Chart(sales) { d in
   under 11px at any container width. a chart contributes no intrinsic width, so
   a container that sizes to its content needs a declared width or a grid track.
   `Documentation/CHARTS.md` → *responsive layout* has the recipe.
+- **ticks and formats:** on a banded x axis the category labels thin by the
+  measured label width, and `tickCount` is an upper bound on top of that — a
+  requested count thins further (a larger stride), never bypasses the collision
+  thinning (a smaller one). `labelFormat: .automatic` formats values above
+  9,999 compactly (`10k`, `124.8k`, `100k`, `1.2M`) and keeps smaller values
+  exact (`9999`, `2500`); the `.automatic` donut-centre total uses the same
+  format so a large total fits the hole.
 - **polar:** `.sector` marks (or `.radial`) → pie / donut / gauge; a per-mark
-  `innerRadiusRatio > 0` (or `.chartInnerRadius`) → donut with a center total.
+  `innerRadiusRatio > 0` (or `.chartInnerRadius`) → donut with a center total
+  (`.automatic` compacts the total above 9,999).
 - **a11y:** a `.chart__sr` data table mirrors the plotted values (one row per x
   datum, one column per series; sectors/radar/radial get their own headers), and
   bars, points, sectors, heatmap cells and radar vertices carry a `<title>`.

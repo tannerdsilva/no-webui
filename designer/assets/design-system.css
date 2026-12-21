@@ -46,6 +46,7 @@
   --color-success-strong:#047857;
   --color-success-soft:  #d1fae5;
   --color-success-ring:  #34d399;
+  --color-success-on-accent: #a7f3d0;
 
   --color-warning:       #d97706;
   --color-warning-strong:#b45309;
@@ -56,6 +57,7 @@
   --color-danger-strong: #b91c1c;
   --color-danger-soft:   #fee2e2;
   --color-danger-ring:   #ef4444;
+  --color-danger-on-accent: #fecaca;
 
   --color-info:          #2563eb;
   --color-info-strong:   #1d4ed8;
@@ -6247,6 +6249,8 @@ main { min-width: 0; }
 .stat-card__delta { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
 .stat-card--accent { background: linear-gradient(135deg, var(--color-primary-900), var(--color-primary-700)); border-color: transparent; color: var(--color-on-primary-solid); }
 .stat-card--accent .stat-card__label { color: color-mix(in srgb, var(--color-on-primary-solid) 70%, transparent); }
+.stat-card--accent .delta--up { color: var(--color-success-on-accent); }
+.stat-card--accent .delta--down { color: var(--color-danger-on-accent); }
 
 .status--success .status__dot { background: var(--color-success); }
 .status--warning .status__dot { background: var(--color-warning); }
@@ -7491,6 +7495,7 @@ html[data-theme="dark"] {
     --color-success-strong:#34d399;
     --color-success-soft:  rgba(16, 185, 129, 0.15);
     --color-success-ring:  #34d399;
+    --color-success-on-accent: #a7f3d0;
 
     --color-warning:       #fbbf24;
     --color-warning-strong:#fbbf24;
@@ -7501,6 +7506,7 @@ html[data-theme="dark"] {
     --color-danger-strong: #f87171;
     --color-danger-soft:   rgba(239, 68, 68, 0.15);
     --color-danger-ring:   #f87171;
+    --color-danger-on-accent: #fecaca;
 
     --color-info:          #60a5fa;
     --color-info-strong:   #60a5fa;
@@ -7757,6 +7763,7 @@ html[data-theme="dark"] {
     --color-success-strong:#34d399;
     --color-success-soft:  rgba(16, 185, 129, 0.15);
     --color-success-ring:  #34d399;
+    --color-success-on-accent: #a7f3d0;
 
     --color-warning:       #fbbf24;
     --color-warning-strong:#fbbf24;
@@ -7767,6 +7774,7 @@ html[data-theme="dark"] {
     --color-danger-strong: #f87171;
     --color-danger-soft:   rgba(239, 68, 68, 0.15);
     --color-danger-ring:   #f87171;
+    --color-danger-on-accent: #fecaca;
 
     --color-info:          #60a5fa;
     --color-info-strong:   #60a5fa;

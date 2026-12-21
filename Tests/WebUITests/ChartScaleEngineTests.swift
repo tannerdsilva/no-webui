@@ -577,6 +577,15 @@ struct ChartValueFormatTests {
 		#expect(ChartValueFormat.format(1, style: .automatic) == "1")
 		#expect(ChartValueFormat.format(0.30000000000000004, style: .automatic) == "0.3")
 		#expect(ChartValueFormat.format(2_500_000, style: .automatic) == "2.5M")
+		// totals below 10,000 stay exact; 10,000 and up compact with a trimmed
+		// decimal.
+		#expect(ChartValueFormat.format(2_500, style: .automatic) == "2500")
+		#expect(ChartValueFormat.format(9_999, style: .automatic) == "9999")
+		#expect(ChartValueFormat.format(10_000, style: .automatic) == "10k")
+		#expect(ChartValueFormat.format(12_400, style: .automatic) == "12.4k")
+		#expect(ChartValueFormat.format(100_000, style: .automatic) == "100k")
+		#expect(ChartValueFormat.format(124_800, style: .automatic) == "124.8k")
+		#expect(ChartValueFormat.format(1_234_567, style: .automatic) == "1.2M")
 	}
 
 	@Test("hidden formats to the empty string")

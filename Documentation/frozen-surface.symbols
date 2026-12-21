@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-21: 12206 symbols across 12 modules.
+# re-measured 2026-12-21: 12208 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -7227,6 +7227,7 @@ DesignToken.colorChart8
 DesignToken.colorChartRule
 DesignToken.colorDanger
 DesignToken.colorDanger500
+DesignToken.colorDangerOnAccent
 DesignToken.colorDangerRing
 DesignToken.colorDangerSoft
 DesignToken.colorDangerStrong
@@ -7272,6 +7273,7 @@ DesignToken.colorPrimarySolidHover
 DesignToken.colorPrimaryStrong
 DesignToken.colorSuccess
 DesignToken.colorSuccess500
+DesignToken.colorSuccessOnAccent
 DesignToken.colorSuccessRing
 DesignToken.colorSuccessSoft
 DesignToken.colorSuccessStrong
