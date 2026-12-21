@@ -232,10 +232,12 @@ extension ChartColorSlot: CSSWritable {
 
 /// one `#rgb` / `#rrggbb` / `#rrggbbaa` colour, validated once at init.
 ///
-/// the initializer is failable (`init?(_:)`), the shape the wire leaf's other
-/// validating doors use (`StyleDecl.rawIfValid`, `ColorToken.init?(wireIndex:)`):
-/// anything that is not a `#` followed by exactly 3, 6 or 8 ascii hex digits has
-/// no value to be spelled into css. the stored text is the canonical lowercase
+/// the runtime door is failable (`init?(validating:)`) — the shape the wire
+/// leaf's other validating doors use (`StyleDecl.rawIfValid`,
+/// `ColorToken.init?(wireIndex:)`): anything that is not a `#` followed by
+/// exactly 3, 6 or 8 ascii hex digits has no value to be spelled into css. an
+/// authored literal goes through ``init(stringLiteral:)`` (`HexColor("#a5b4fc")`)
+/// and traps on an invalid value. the stored text is the canonical lowercase
 /// form, `#` included, so `#AABBCC` and `#aabbcc` are one value with one hash —
 /// `writeCSS` emits exactly that text.
 public struct HexColor: Sendable, Hashable {
@@ -290,11 +292,10 @@ extension HexColor: StyleValue {}
 extension HexColor: ExpressibleByStringLiteral {
 	/// an authored hex colour: `#rgb`, `#rrggbb` or `#rrggbbaa`.
 	///
-	/// a literal that is not one is a programmer error and traps at the literal,
-	/// the way `StyleDecl.raw` treats authored text — it never reaches the
-	/// the bytes of the literal's canonical spelling, validated at compile time.
-	/// a runtime string goes through the failable ``init?(validating:)`` instead:
-	/// `HexColor(validating:)` is the door that can refuse.
+	/// a literal that is not one is a programmer error: it traps when the
+	/// literal is constructed, the way `StyleDecl.raw` treats authored text, so
+	/// an invalid authored value never reaches the bytes. a runtime string goes
+	/// through the failable ``init?(validating:)`` instead.
 	public init(stringLiteral value: String) {
 		guard let canonical = HexColor.canonical(value) else {
 			preconditionFailure("HexColor literal '\(value)' is not #rgb, #rrggbb or #rrggbbaa")
@@ -323,10 +324,10 @@ extension CSSColorSpace: CSSWritable {
 /// no static conveniences live here on purpose: `.white` and `.surface` name
 /// `ColorToken` cases, and a convenience of the same spelling would make
 /// `.background(.white)` ambiguous. a token is spelled `.token(.white)`, a hex
-/// `.hex("#ffffff")` (a string literal is validated at compile time through
-/// `HexColor`'s literal initializer) and a runtime hex
-/// `.hex(HexColor(runtimeString))`; the declaration factories take either this
-/// type or `ColorToken`, so the two doors never collide.
+/// `.hex("#ffffff")` (a string literal goes through `HexColor`'s literal
+/// initializer) and a runtime hex `.hex(HexColor(validating: runtimeString))`;
+/// the declaration factories take either this type or `ColorToken`, so the two
+/// doors never collide.
 public enum CSSColor: Sendable, Hashable {
 	/// `var(--color-…)` — a semantic sheet token.
 	case token(ColorToken)
