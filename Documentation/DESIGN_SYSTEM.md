@@ -854,16 +854,17 @@ so a screen reader can jump to it by name; `WebUISidebar` is a
 so a panel with an empty title and an untitled card add no label.
 
 `WebUIAppShell` is the page-level frame that gives a page all four landmarks
-without hand-written markup. `WebUIAppShell("Acme", navigation: { … }, footer: { … }) { … }`
+without hand-written markup. `WebUIAppShell("Acme", navigation: { … }, header: { … }, footer: { … }) { … }`
 renders `<div class="app-shell">` containing, in order:
 
 - `<a class="skip-link" href="#main">` — the first focusable element,
   visually hidden (fixed, translated off the top edge) until `:focus`; its
   text is `WebUIStrings.skipToContent` (default "Skip to content"). activating
   it moves focus to `#main` (`tabindex="-1"`).
-- `<header class="app-shell__header">` with `<span class="app-shell__brand">`
-  and, only when `navigation` renders a non-empty node,
-  `<nav class="app-shell__nav" aria-label="…">` named
+- `<header class="app-shell__header">` with `<span class="app-shell__brand">`,
+  the optional `header` slot's nodes right after the brand (a tagline, a
+  theme toggle, a locale switch), and, only when `navigation` renders a
+  non-empty node, `<nav class="app-shell__nav" aria-label="…">` named
   `WebUIStrings.primaryNavigation` (default "Primary").
 - `<main id="main" class="app-shell__main" tabindex="-1">` wrapping the
   content, with a visible `:focus-visible` ring for programmatic focus.
