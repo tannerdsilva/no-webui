@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-21: 12208 symbols across 12 modules.
+# re-measured 2026-12-21: 12206 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -7032,6 +7032,7 @@ WebUIStrings.pagination
 WebUIStrings.previous
 WebUIStrings.previousPage
 WebUIStrings.primary
+WebUIStrings.primaryNavigation
 WebUIStrings.ratingValue
 WebUIStrings.read
 WebUIStrings.reasoning
@@ -7051,6 +7052,7 @@ WebUIStrings.selectRow
 WebUIStrings.sent
 WebUIStrings.showOmittedItems
 WebUIStrings.signHere
+WebUIStrings.skipToContent
 WebUIStrings.slide
 WebUIStrings.someoneIsTyping
 WebUIStrings.stepper
@@ -7667,6 +7669,12 @@ SheetClass.alertWarning
 SheetClass.alignCenter
 SheetClass.alignFlexEnd
 SheetClass.alignStretch
+SheetClass.appShell
+SheetClass.appShellBrand
+SheetClass.appShellFooter
+SheetClass.appShellHeader
+SheetClass.appShellMain
+SheetClass.appShellNav
 SheetClass.aspect
 SheetClass.aspect11
 SheetClass.aspect169
@@ -7689,7 +7697,6 @@ SheetClass.attachmentRemove
 SheetClass.attachmentUploading
 SheetClass.avatar
 SheetClass.avatar2xl
-SheetClass.avatarBadge
 SheetClass.avatarImg
 SheetClass.avatarImgLetter
 SheetClass.avatarImgSm
@@ -8322,7 +8329,6 @@ SheetClass.inlineEditValue
 SheetClass.input
 SheetClass.inputAffix
 SheetClass.inputAffixLeft
-SheetClass.inputClear
 SheetClass.inputEl
 SheetClass.inputError
 SheetClass.inputHelp
@@ -8756,7 +8762,6 @@ SheetClass.showcaseSidebarLink
 SheetClass.showcaseStatus
 SheetClass.showcaseTitle
 SheetClass.sidebar
-SheetClass.sidebarBadge
 SheetClass.sidebarCollapsed
 SheetClass.sidebarIcon
 SheetClass.sidebarItem
@@ -8799,6 +8804,7 @@ SheetClass.skeletonTextW40
 SheetClass.skeletonTextW60
 SheetClass.skeletonTextW80
 SheetClass.skeletonTitle
+SheetClass.skipLink
 SheetClass.slider
 SheetClass.sliderDisabled
 SheetClass.sliderFill
@@ -8926,7 +8932,6 @@ SheetClass.swatchPrimary700
 SheetClass.swatchPrimary800
 SheetClass.swatchPrimary900
 SheetClass.swatchPrimary950
-SheetClass.swatchSelected
 SheetClass.swatchSuccess
 SheetClass.swatchWarning
 SheetClass.tabBar
@@ -9021,7 +9026,6 @@ SheetClass.textareaSm
 SheetClass.themeToggle
 SheetClass.themeToggleBtn
 SheetClass.timeline
-SheetClass.timelineContent
 SheetClass.timelineDesc
 SheetClass.timelineDot
 SheetClass.timelineEvent
@@ -9029,12 +9033,6 @@ SheetClass.timelineEventCompleted
 SheetClass.timelineEventCurrent
 SheetClass.timelineEventError
 SheetClass.timelineHorizontal
-SheetClass.timelineItem
-SheetClass.timelineItemCurrent
-SheetClass.timelineItemInfo
-SheetClass.timelineItemSuccess
-SheetClass.timelineMarker
-SheetClass.timelineText
 SheetClass.timelineTime
 SheetClass.timelineTitle
 SheetClass.tkCmt
@@ -9116,11 +9114,8 @@ SheetClass.transferRowMoved
 SheetClass.transferSearch
 SheetClass.transferTitle
 SheetClass.tree
-SheetClass.treeBranch
 SheetClass.treeCaret
 SheetClass.treeCaretLeaf
-SheetClass.treeChevron
-SheetClass.treeChevronClosed
 SheetClass.treeChildren
 SheetClass.treeIcon
 SheetClass.treeInteractive
@@ -9128,11 +9123,7 @@ SheetClass.treeLabel
 SheetClass.treeNode
 SheetClass.treeNodeOpen
 SheetClass.treeRow
-SheetClass.treeRowDir
-SheetClass.treeRowFile
-SheetClass.treeRowOpen
 SheetClass.treeRowSelected
-SheetClass.treeSpacer
 SheetClass.turnReasoning
 SheetClass.turnSummary
 SheetClass.turnTool
@@ -9417,6 +9408,13 @@ WebUIActivityFeed.Item.time
 WebUIActivityFeed.body
 WebUIActivityFeed.groups
 WebUIActivityFeed.init(_:)
+WebUIAppShell
+WebUIAppShell.body
+WebUIAppShell.brand
+WebUIAppShell.content
+WebUIAppShell.footer
+WebUIAppShell.init(_:navigation:footer:content:)
+WebUIAppShell.navigation
 WebUIAspectRatio
 WebUIAspectRatio.Ratio
 WebUIAspectRatio.Ratio.init(rawValue:)

@@ -31,14 +31,20 @@ struct SheetClassCodegenTests {
 	/// S-B09 added `align-stretch`, `flex-wrap` and `split-view--workspace` and
 	/// reclaimed the dead `.scroll-area__row`, `.swatch__check` and
 	/// `.typing__dots` rules — 1,510; S-B10 added `.passkey-autofill` (the
-	/// single root of the passkey autofill control) — 1,511.
-	/// re-measure (`SheetClass+Generated.swift`'s `allCount`) rather than
-	/// trusting this line.
-	@Test("the shipped sheet declares exactly 1,511 distinct class selectors")
+	/// single root of the passkey autofill control) — 1,511; S-B14 added the
+	/// seven app-shell selectors (`.app-shell`, `__header`, `__brand`, `__nav`,
+	/// `__main`, `__footer`, `.skip-link`) and reclaimed 18 dead legacy
+	/// selectors (`.input__clear`, `.swatch--selected`, `.avatar__badge`,
+	/// `.sidebar__badge`, the `.timeline__item*`/`.timeline__marker`/
+	/// `.timeline__content`/`.timeline__text` family and the `.tree__branch`/
+	/// `.tree__spacer`/`.tree__chevron*`/`.tree__row--{open,dir,file}` family)
+	/// — 1,500. re-measure (`SheetClass+Generated.swift`'s `allCount`) rather
+	/// than trusting this line.
+	@Test("the shipped sheet declares exactly 1,500 distinct class selectors")
 	func shippedSheetCount() throws {
 		let css = try #require(Self.sheet.isEmpty ? nil : Self.sheet)
 		let tokens = WebUIAssetTool.sheetClassTokens(in: css)
-		#expect(tokens.count == 1_511)
+		#expect(tokens.count == 1_500)
 		// a class name is collected once no matter how many rules use it.
 		#expect(Set(tokens).count == tokens.count)
 	}
@@ -117,17 +123,17 @@ struct SheetClassCodegenTests {
 		// spelling while `cssClass` is the protocol member.
 		#expect(source.contains("import WebUI\n"))
 		#expect(source.contains("public struct SheetClass: SheetClassToken, Sendable, Hashable {"))
-		#expect(source.contains("package static let allCount = 1511"))
+		#expect(source.contains("package static let allCount = 1500"))
 		#expect(source.contains("package static func allTokens() -> [String]"))
 
 		let emitted = source.components(separatedBy: "@inlinable public static var").count - 1
-		#expect(emitted == 1_511)
-		// the raw token list is the same 1,511 names, one per line.
+		#expect(emitted == 1_500)
+		// the raw token list is the same 1,500 names, one per line.
 		let listed = source
 			.split(separator: "\n", omittingEmptySubsequences: false)
 			.filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix(String(UnicodeScalar(34))) }
 			.count
-		#expect(listed == 1_511)
+		#expect(listed == 1_500)
 		#expect(source.hasSuffix("}\n"))
 	}
 

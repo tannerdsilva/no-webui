@@ -76,6 +76,9 @@ public struct WebUIStrings: Sendable {
     public var noMatches: String = "No matches"
     public var typeACommand: String = "Type a command…"
     public var backToTop: String = "Back to top"
+    /// the app shell's skip link: the first focusable element in the page,
+    /// targeting `#main`.
+    public var skipToContent: String = "Skip to content"
     public var today: String = "Today"
     public var findTimezone: String = "Find a timezone…"
     public var searchCountries: String = "Search countries…"
@@ -88,6 +91,8 @@ public struct WebUIStrings: Sendable {
     public var copyLabel: String = "Copy"
     public var map: String = "map"
     public var mainNavigation: String = "Main"
+    /// the app shell's primary navigation landmark name (`<nav aria-label=…>`).
+    public var primaryNavigation: String = "Primary"
     /// a carousel dot's accessible name with its one-based slide position.
     public var slide: @Sendable (Int) -> String = { "Slide \($0)" }
     /// the engine-status mirror's connected label.
@@ -163,6 +168,7 @@ public struct WebUIStrings: Sendable {
         noMatches: "لا توجد نتائج",
         typeACommand: "اكتب أمرًا…",
         backToTop: "العودة إلى الأعلى",
+        skipToContent: "تخطي إلى المحتوى",
         today: "اليوم",
         findTimezone: "ابحث عن منطقة زمنية…",
         searchCountries: "ابحث عن الدول…",
@@ -172,6 +178,7 @@ public struct WebUIStrings: Sendable {
         copyLabel: "نسخ",
         map: "خريطة",
         mainNavigation: "التنقل الرئيسي",
+        primaryNavigation: "التنقل الرئيسي",
         slide: { "الشريحة \($0)" },
         connected: "متصل",
         reconnecting: "إعادة الاتصال…",

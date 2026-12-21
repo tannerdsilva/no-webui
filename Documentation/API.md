@@ -923,7 +923,7 @@ longhands, `.opacity`, `.fontWeight`, `.bold`, `.italic`, `.monospaced` and
 ### the generated class catalog
 
 `SheetClass` is generated into `WebUIDesignSystem` from
-`designer/assets/design-system.css`: **1,511** class selectors, one
+`designer/assets/design-system.css`: **1,500** class selectors, one
 `@inlinable public static var` each, in first-appearance order.
 
 | Type | Shape | Description |
@@ -1078,7 +1078,8 @@ allowlisting page-scoped classes.
 also accepts `locale: String?`, `strings: WebUIStrings?` (the string catalog the
 render binds into `RenderContext.localized` — the catalog carries the framework's
 own accessible names, e.g. `imageViewer` for a modal `WebUILightbox` with no
-label or caption), `dir`/`direction` (the
+label or caption, and `skipToContent`/`primaryNavigation` for the `WebUIAppShell`
+skip link and nav landmark), `dir`/`direction` (the
 `<html dir>` attribute), `pageScope: PageScope?` (the generated page catalog),
 and `scheme: String?` (the `data-scheme` attribute for a scoped theme).
 
@@ -1319,6 +1320,7 @@ the design-system components that remain:
 | `WebUICard` | elevation (.flat/.outlined/.elevated), interactive (Bool), horizontal, hover, compact, disabled, id, eyebrow, title, description, headerIcon, media, mediaBadge, text, footerMeta, content. a titled card (`title` non-empty) renders its root as `<section class="card …">`; an untitled card stays `<div>` |
 | `WebUIPanel` | `title`, `subtitle: String? = nil`, `id: String? = nil`, `edge: PanelEdge = .leading`, `actions: [ViewNode] = []`, `content`. the root is `<section class="panel …">`; a non-empty `title` adds `aria-label="<title>"`, so the panel is a named region |
 | `WebUISidebar` | `items: [WebUISidebarItem]`, `activeID: ItemID? = nil`, `id: String`, `style: .full/.rail`, `header: String? = nil`, `onSelect: OutcomeHandler? = nil`. the root is a `<nav class="sidebar">` landmark with its classes and routing intact |
+| `WebUIAppShell` | `brand: String`, `navigation` (default empty), `footer` (default empty), `content`. the page-level landmark frame: `<div class="app-shell">` holds `<a class="skip-link" href="#main">` first (text `WebUIStrings.skipToContent`, default "Skip to content"), `<header class="app-shell__header">` with `<span class="app-shell__brand">` and — only when `navigation` is non-empty — `<nav class="app-shell__nav" aria-label="…">` named `WebUIStrings.primaryNavigation` (default "Primary"), `<main id="main" class="app-shell__main" tabindex="-1">`, and — only when `footer` is non-empty — `<footer class="app-shell__footer">`. no javascript |
 | `WebUIBadge` | text, tone, size, dot |
 | `WebUIAvatar` | initials, size, src, status |
 | `WebUISkeleton` | shape, width, height, count |

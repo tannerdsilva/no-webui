@@ -16,7 +16,7 @@ the shipped css.
 measured at the `12.0` cut: the package ships **15** `.library` products and
 **22** products in all (15 libraries, 5 executables, 2 plugins) across **44**
 targets (17 regular, 13 executable, 1 macro, 7 plugin, 6 test); this module
-declares **97** public `WebUI*` structs; the token vocabulary is **174**
+declares **98** public `WebUI*` structs; the token vocabulary is **174**
 `DesignToken` cases (`swift build` prints the count on every run). the `12.0`
 retirement removed the deprecated component twins — `Button`, `TextField`,
 `Dialog`, `Drawer`, `Menu` and their siblings in `WebUI`, with `ProgressView` in
@@ -106,7 +106,7 @@ every class selector the shipped sheet declares is a generated Swift value. the
 asset tool parses `designer/assets/design-system.css` and emits
 `SheetClass+Generated.swift` into `WebUIDesignSystem`:
 
-- **1,511** class selectors (pinned by `SheetClassCodegenTests`), one
+- **1,500** class selectors (pinned by `SheetClassCodegenTests`), one
   `@inlinable public static var` each, in first-appearance order, so the file is
   byte-stable across builds;
 - a BEM name flattens predictably (`card__header` → `cardHeader`,
@@ -845,6 +845,28 @@ so a screen reader can jump to it by name; `WebUISidebar` is a
 `WebUICard` is a `<section>` (see above). a `section` without a name is valid,
 so a panel with an empty title and an untitled card add no label.
 
+`WebUIAppShell` is the page-level frame that gives a page all four landmarks
+without hand-written markup. `WebUIAppShell("Acme", navigation: { … }, footer: { … }) { … }`
+renders `<div class="app-shell">` containing, in order:
+
+- `<a class="skip-link" href="#main">` — the first focusable element,
+  visually hidden (fixed, translated off the top edge) until `:focus`; its
+  text is `WebUIStrings.skipToContent` (default "Skip to content"). activating
+  it moves focus to `#main` (`tabindex="-1"`).
+- `<header class="app-shell__header">` with `<span class="app-shell__brand">`
+  and, only when `navigation` renders a non-empty node,
+  `<nav class="app-shell__nav" aria-label="…">` named
+  `WebUIStrings.primaryNavigation` (default "Primary").
+- `<main id="main" class="app-shell__main" tabindex="-1">` wrapping the
+  content, with a visible `:focus-visible` ring for programmatic focus.
+- `<footer class="app-shell__footer">` only when `footer` renders a non-empty
+  node.
+
+CSS classes: `app-shell`, `app-shell__header`, `app-shell__brand`,
+`app-shell__nav`, `app-shell__main`, `app-shell__footer`, `skip-link` (the
+shell is a viewport-height column: `min-height: 100vh`, header/footer on the
+raised surface with border rules, `main` filling the remainder).
+
 ### WebUIIcon
 
 ```swift,illustrative="abridged-example"
@@ -1471,10 +1493,11 @@ across `WebUIComponents.swift`, the `WebUIExtras*` files, `WebUIShell.swift`,
 the documented css class structure, so it inherits the tokens, dark mode, and
 hover/focus states for free.
 
-the module declares **97** public `WebUI*` structs across twelve files:
+the module declares **98** public `WebUI*` structs across thirteen files:
 
 | file | public `WebUI*` structs (count) |
 |---|---|
+| `WebUIAppShell.swift` | `WebUIAppShell` (1) |
 | `WebUIComponents.swift` | `WebUICard`, `WebUIBadge`, `WebUIAvatar`, `WebUISkeleton`, `WebUIToast`, `WebUITable`, `WebUIEmptyState`, `WebUITooltip`, `WebUIStat`, `WebUIPagination`, `WebUITimeline`, `WebUITree`, `WebUIBreadcrumb`, `WebUIDescriptionList`, `WebUIAspectRatio` (15; plus the supporting `TabItem`) |
 | `WebUIDocument.swift` | `WebUIDocument` (1) |
 | `WebUIExtrasNavOverlay.swift` | `WebUIBottomNav`, `WebUIFab`, `WebUIWizard`, `WebUITransfer`, `WebUISplitButton`, `WebUIToc`, `WebUIAccordion`, `WebUIActionSheet`, `WebUIHoverCard`, `WebUILightbox`, `WebUIDropdown`, `WebUIComboBox`, `WebUICommandPalette`, `WebUIKbd`, `WebUIScrollTop` (15) |

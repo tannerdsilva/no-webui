@@ -1,0 +1,151 @@
+import Foundation
+import Testing
+import WebUI
+import WebUIDesignSystem
+
+// S-B14: the `WebUIAppShell` landmark frame — the skip link is the first
+// focusable element, the header carries the brand and an optional named nav,
+// `main#main` is programmatically focusable, the footer is optional, and the
+// new strings localize through the render locale.
+
+private func appShellSheet() throws -> String {
+	try String(
+		contentsOf: FrozenSurface.packageRoot().appendingPathComponent("designer/assets/design-system.css"),
+		encoding: .utf8
+	)
+}
+
+@Suite("WebUIAppShell")
+struct WebUIAppShellTests {
+
+	// MARK: - structure
+
+	@Test("the shell renders the landmarks in order: skip link, header/nav, main, footer")
+	func landmarkOrder() {
+		let html = WebUIAppShell(
+			"Acme",
+			navigation: {
+				Element(.a, [.href("/docs")]) { Text("Docs") }
+			},
+			footer: {
+				Text("© Acme")
+			}
+		) {
+			Text("Body")
+		}.markup.html
+
+		let skip = html.range(of: ##"<a class="skip-link" href="#main">Skip to content</a>"##)
+		let header = html.range(of: #"<header class="app-shell__header">"#)
+		let nav = html.range(of: #"<nav class="app-shell__nav" aria-label="Primary">"#)
+		let main = html.range(of: #"<main id="main" class="app-shell__main" tabindex="-1">"#)
+		let footer = html.range(of: #"<footer class="app-shell__footer">"#)
+		#expect(skip != nil, "missing the skip link: \(html)")
+		#expect(header != nil, "missing the header: \(html)")
+		#expect(nav != nil, "missing the named nav: \(html)")
+		#expect(main != nil, "missing main#main: \(html)")
+		#expect(footer != nil, "missing the footer: \(html)")
+		if let skip, let header, let nav, let main, let footer {
+			#expect(skip.lowerBound < header.lowerBound, "skip link must precede the header: \(html)")
+			#expect(header.lowerBound < nav.lowerBound, "the nav lives inside the header: \(html)")
+			#expect(nav.lowerBound < main.lowerBound, "the nav must precede main: \(html)")
+			#expect(main.lowerBound < footer.lowerBound, "main must precede the footer: \(html)")
+		}
+		#expect(html.hasPrefix(#"<div class="app-shell">"#), "root is div.app-shell: \(html)")
+		#expect(html.hasSuffix("</div>"), "root closes the shell: \(html)")
+	}
+
+	@Test("the skip link is the first child of the shell root")
+	func skipLinkIsFirst() {
+		let html = WebUIAppShell("Acme") { Text("Body") }.markup.html
+		#expect(html.hasPrefix(##"<div class="app-shell"><a class="skip-link" href="#main">Skip to content</a><header"##), "got: \(html)")
+	}
+
+	@Test("a bare shell renders brand + main only, with no nav or footer")
+	func bareShellOmitsEmptyLandmarks() {
+		let html = WebUIAppShell("Acme") { Text("Body") }.markup.html
+		#expect(html == ##"<div class="app-shell"><a class="skip-link" href="#main">Skip to content</a><header class="app-shell__header"><span class="app-shell__brand">Acme</span></header><main id="main" class="app-shell__main" tabindex="-1">Body</main></div>"##, "got: \(html)")
+		#expect(!html.contains("<nav"), "empty navigation must emit no nav landmark: \(html)")
+		#expect(!html.contains("<footer"), "empty footer must emit no footer landmark: \(html)")
+	}
+
+	@Test("the full shell pins exact bytes")
+	func fullShellExactBytes() {
+		let html = WebUIAppShell(
+			"Acme",
+			navigation: {
+				Element(.a, [.href("/docs")]) { Text("Docs") }
+			},
+			footer: {
+				Text("© Acme")
+			}
+		) {
+			Text("Body")
+		}.markup.html
+		#expect(html == ##"<div class="app-shell"><a class="skip-link" href="#main">Skip to content</a><header class="app-shell__header"><span class="app-shell__brand">Acme</span><nav class="app-shell__nav" aria-label="Primary"><a href="/docs">Docs</a></nav></header><main id="main" class="app-shell__main" tabindex="-1">Body</main><footer class="app-shell__footer">© Acme</footer></div>"##, "got: \(html)")
+	}
+
+	// MARK: - localization
+
+	@Test("the strings carry the English default and an Arabic translation")
+	func stringsCarryDefaultsAndArabic() {
+		#expect(WebUIStrings.english.skipToContent == "Skip to content")
+		#expect(WebUIStrings.english.primaryNavigation == "Primary")
+		#expect(WebUIStrings.arabic.skipToContent == "تخطي إلى المحتوى")
+		#expect(WebUIStrings.arabic.primaryNavigation == "التنقل الرئيسي")
+		#expect(WebUIStrings.arabic.skipToContent != WebUIStrings.english.skipToContent)
+	}
+
+	@Test("the arabic catalog renders the arabic skip link and nav name")
+	func arabicCatalogRendersArabicStrings() {
+		RenderContext.$documentLocalized.withValue(WebUILocalization(strings: .arabic, locale: "ar", direction: .rtl)) {
+			let html = WebUIAppShell(
+				"Acme",
+				navigation: { Element(.a, [.href("/docs")]) { Text("Docs") } }
+			) {
+				Text("Body")
+			}.markup.html
+			#expect(html.contains(##"<a class="skip-link" href="#main">\##(WebUIStrings.arabic.skipToContent)</a>"##), "got: \(html)")
+			#expect(html.contains(#"<nav class="app-shell__nav" aria-label="\#(WebUIStrings.arabic.primaryNavigation)">"#), "got: \(html)")
+			#expect(!html.contains("Skip to content"), "the English default must not leak: \(html)")
+		}
+	}
+
+	// MARK: - css
+
+	@Test("the sheet hides the skip link until focus and keeps a visible focus ring on main")
+	func sheetCarriesTheShellRules() throws {
+		let css = try appShellSheet()
+		let compact = css.filter { !$0.isWhitespace }
+		#expect(compact.contains(".app-shell{display:flex;flex-direction:column;min-height:100vh;}"), "missing the shell column")
+		#expect(compact.contains(".app-shell__header{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-4);"), "missing the header flex row")
+		#expect(compact.contains(".app-shell__brand{font-weight:var(--font-weight-semibold);}"), "missing the brand weight")
+		#expect(compact.contains(".app-shell__nav{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);min-width:0;}"), "missing the nav flex row")
+		#expect(compact.contains(".app-shell__main{flex:11auto;min-height:0;min-width:0;padding:var(--space-5);}"), "missing the main fill")
+		#expect(compact.contains(".app-shell__main:focus-visible{outline:var(--border-width-2)solidvar(--color-focus);outline-offset:-2px;}"), "main must keep a visible focus ring")
+		#expect(!compact.contains(".app-shell__main{outline:none"), "main must not remove its focus ring")
+		#expect(compact.contains(".app-shell__footer{padding:var(--space-4)var(--space-5);border-top:var(--border-width)solidvar(--color-border);}"), "missing the footer rule")
+		#expect(compact.contains(".skip-link{position:fixed;top:var(--space-2);inset-inline-start:var(--space-2);"), "missing the fixed skip link")
+		#expect(compact.contains("transform:translateY(calc(-100%-1rem));"), "the skip link must be translated off-screen until focus")
+		#expect(compact.contains(".skip-link:focus{transform:none;}"), "focus must bring the skip link on screen")
+	}
+
+	// MARK: - a11y
+
+	@Test("the rendered shell audits clean")
+	func shellAuditsClean() {
+		let findings = A11yAudit.audit(WebUIAppShell(
+			"Acme",
+			navigation: { Element(.a, [.href("/docs")]) { Text("Docs") } },
+			footer: { Text("© Acme") }
+		) {
+			Text("Body")
+		})
+		#expect(findings.isEmpty, "findings: \(findings)")
+	}
+
+	@Test("the bare shell audits clean too")
+	func bareShellAuditsClean() {
+		let findings = A11yAudit.audit(WebUIAppShell("Acme") { Text("Body") })
+		#expect(findings.isEmpty, "findings: \(findings)")
+	}
+}

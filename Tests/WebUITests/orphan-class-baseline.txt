@@ -22,7 +22,6 @@ avatar--outline
 avatar--rounded
 avatar--square
 avatar--xs
-avatar__badge
 avatar__img
 avatar__img--letter
 avatar__img--sm
@@ -103,7 +102,6 @@ input--lg
 input--sm
 input--valid
 input-wrapper
-input__clear
 input__help
 input__help--error
 input__label
@@ -182,7 +180,6 @@ select--lg
 select--placeholder
 select--sm
 sidebar--rail
-sidebar__badge
 sidebar__sub
 skeleton--button
 skeleton--circle
@@ -196,7 +193,6 @@ skeleton__text--w60
 skeleton__text--w80
 spinner
 spinner--dotted
-swatch--selected
 table__avatar
 table__avatar-name
 table__cell-main
@@ -218,14 +214,7 @@ tabs__content
 tabs__count
 tabs__tab--pill
 tabs__tab-underline
-timeline__content
 timeline__event--error
-timeline__item
-timeline__item--current
-timeline__item--info
-timeline__item--success
-timeline__marker
-timeline__text
 toast--error
 toast--neutral
 toast--progress
@@ -237,12 +226,5 @@ toast__text
 toast__title
 toggle--loading
 toggle__thumb
-tree__branch
-tree__chevron
-tree__chevron--closed
-tree__row--dir
-tree__row--file
-tree__row--open
-tree__spacer
 utilities
 w3

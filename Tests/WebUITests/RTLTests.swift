@@ -43,7 +43,7 @@ import WebUIDesignSystem
 		"padding-left": 0,
 		"padding-right": 0,
 		"border-left": 2,
-		"border-right": 5,
+		"border-right": 4,
 		"text-align: left": 0,
 		"text-align: right": 0,
 	]
