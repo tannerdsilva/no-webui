@@ -93,7 +93,7 @@ blocks-dashboard: align-flex-start card card--outlined card__body chart chart__a
   stat__spark-line stat__trend stat__trend--down stat__trend--up stat__trend-arrow stat__value
   table table--hoverable table--striped table-wrap theme-toggle theme-toggle__btn vstack
 blocks-login: align-center align-flex-start button button--md button--primary card
-  card--elevated card__body field__label vstack
+  card--elevated card__body field field__label vstack
 blocks-signup: align-center align-flex-start button button--md button--primary card
   card--elevated card__body field field__count field__helper field__helper--error field__hint
   field__hint--error field__hint--success field__label field__label--required field__row vstack

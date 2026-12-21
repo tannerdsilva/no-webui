@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-21: 12157 symbols across 12 modules.
+# re-measured 2026-12-21: 12178 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -2585,11 +2585,12 @@ Label.render(into:)
 Label.text
 LabeledField
 LabeledField.content
-LabeledField.init(_:field:labelClass:content:)
-LabeledField.init(_:labelClass:file:line:column:content:)
+LabeledField.init(_:field:labelClass:stacked:content:)
+LabeledField.init(_:labelClass:stacked:file:line:column:content:)
 LabeledField.label
 LabeledField.labelClass
 LabeledField.labelTarget
+LabeledField.stacked
 LabeledField.viewNode
 LayoutStyles
 LayoutStyles.all
@@ -3291,6 +3292,7 @@ SegmentedPickerStyle.staticClassBytes
 Select
 Select.class
 Select.id
+Select.init(field:options:selected:class:noRestore:onChange:)
 Select.init(field:options:selected:class:onChange:)
 Select.init(id:name:options:selected:class:noRestore:onChange:)
 Select.name
@@ -8582,6 +8584,7 @@ SheetClass.panelLeading
 SheetClass.panelSubtitle
 SheetClass.panelTitle
 SheetClass.panelTrailing
+SheetClass.passkeyAutofill
 SheetClass.phoneInputCountry
 SheetClass.popover
 SheetClass.popoverActions
@@ -10722,8 +10725,8 @@ PasskeyAssertion.userHandle
 PasskeyAssertion.userVerified
 PasskeyAutofill
 PasskeyAutofill.body
-PasskeyAutofill.init(ceremony:endpoint:placeholder:csrfToken:)
-PasskeyAutofill.init(ceremony:endpoint:placeholder:label:csrf:)
+PasskeyAutofill.init(ceremony:endpoint:placeholder:csrfToken:class:testHook:)
+PasskeyAutofill.init(ceremony:endpoint:placeholder:label:csrf:class:testHook:)
 PasskeyButton
 PasskeyButton.body
 PasskeyButton.init(_:ceremony:endpoint:csrf:class:variant:testHook:)
@@ -11412,6 +11415,7 @@ RoomSessionID
 RoomSessionID.decode(_:)
 RoomSessionID.encode(_:)
 Route
+Route.dropZone(_:into:policy:)
 Route.get(_:_:)
 Route.init(method:pattern:responder:)
 Route.method
@@ -11533,6 +11537,23 @@ UploadHead
 UploadHead.contentLength
 UploadHead.headers
 UploadHead.path
+UploadPathRule
+UploadPathRule.relativeFilename
+UploadPathRule.under(prefix:)
+UploadPolicy
+UploadPolicy.allowedContentTypes
+UploadPolicy.init(maxBytes:allowedContentTypes:requireSameOrigin:pathRule:)
+UploadPolicy.maxBytes
+UploadPolicy.pathRule
+UploadPolicy.requireSameOrigin
+UploadReceipt
+UploadReceipt.bytes
+UploadReceipt.init(from:)
+UploadReceipt.init(ok:path:name:bytes:sha256:)
+UploadReceipt.name
+UploadReceipt.ok
+UploadReceipt.path
+UploadReceipt.sha256
 UploadSessionID
 UploadSessionID.description
 UploadSessionID.init(_:)

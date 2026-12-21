@@ -461,12 +461,14 @@ private func literal(_ bytes: StaticString?) -> String? {
 		let ceremony = authenticationCeremony()
 		let id = controlID(ceremony.optionsJSON, "autofill")
 		let errorID = errorTokenID(id)
-		let expected = "<script type=\"application/json\" id=\"\(id)\">\(ceremony.optionsJSON)</script>"
+		let expected = "<div class=\"passkey-autofill\">"
+			+ "<script type=\"application/json\" id=\"\(id)\">\(ceremony.optionsJSON)</script>"
 			+ "<input type=\"text\" autocomplete=\"username webauthn\" placeholder=\"username\""
 			+ " data-webui-passkey-autofill=\"signin\" data-endpoint=\"/login/passkey/finish\""
 			+ " data-options=\"\(id)\" aria-describedby=\"\(errorID)\">"
 			+ "<p id=\"\(errorID)\" class=\"webui-passkey-error\" role=\"alert\" hidden></p>"
 			+ PasskeyRuntime.scriptTag
+			+ "</div>"
 		let rendered = PasskeyAutofill(ceremony: ceremony, endpoint: "/login/passkey/finish").markup.html
 		#expect(rendered == expected)
 	}
@@ -475,8 +477,9 @@ private func literal(_ bytes: StaticString?) -> String? {
 		let ceremony = authenticationCeremony()
 		let optionsID = controlID(ceremony.optionsJSON, "autofill")
 		let rendered = PasskeyAutofill(ceremony: ceremony, endpoint: "/x").markup.html
-		// the autofill control is not re-rooted: the options script leads.
-		#expect(rendered.hasPrefix("<script type=\"application/json\""))
+		// the autofill control is rooted once in `passkey-autofill`; the options
+		// script is that root's first child.
+		#expect(rendered.hasPrefix("<div class=\"passkey-autofill\"><script type=\"application/json\""))
 		#expect(!rendered.contains("<div class=\"webui-passkey\">"))
 		let input = try #require(openingTag("input", in: rendered))
 		let paragraph = try #require(openingTag("p", in: rendered))
@@ -511,10 +514,10 @@ private func literal(_ bytes: StaticString?) -> String? {
 		#expect(PasskeyRuntime.scriptTag == #"<script src="/ui/passkeys.js" defer></script>"#)
 		let button = PasskeyButton(ceremony: registrationCeremony(), endpoint: "/x").markup.html
 		let autofill = PasskeyAutofill(ceremony: authenticationCeremony(), endpoint: "/x").markup.html
-		// the button carries the runtime script inside its root; the autofill is
-		// not re-rooted, so its script tag is the last sibling.
+		// the button carries the runtime script inside its root; the autofill's
+		// root closes after its runtime script.
 		#expect(button.hasSuffix(PasskeyRuntime.scriptTag + "</div>"))
-		#expect(autofill.hasSuffix(PasskeyRuntime.scriptTag))
+		#expect(autofill.hasSuffix(PasskeyRuntime.scriptTag + "</div>"))
 		for rendered in [button, autofill] {
 			#expect(occurrences(of: PasskeyRuntime.scriptTag, in: rendered) == 1)
 		}

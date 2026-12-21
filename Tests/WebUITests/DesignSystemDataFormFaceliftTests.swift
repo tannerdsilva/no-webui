@@ -156,7 +156,7 @@ func validationBytes() {
 @Test("WebUIDropZone keeps its pinned bytes")
 func dropZoneBytes() {
     let html = WebUIDropZone("Drop & here", hint: "png", hover: true, destination: .folder(path: "docs"), route: "/up", id: "dz", nameTemplate: .init(template: "{name}-{seq}")).markup.html
-    #expect(html == "<div class=\"dropzone dropzone--hover\" role=\"button\" tabindex=\"0\" data-upload-into=\"docs\" data-upload-name-template=\"{name}-{seq}\" data-upload-to=\"/up\" data-component-id=\"\(ComponentID(seed: "dz").value)\" data-event=\"upload-complete\"><div class=\"file-drop__icon\" aria-hidden=\"true\">⇪</div><div class=\"file-drop__title\">Drop &amp; here</div><div class=\"file-drop__hint\">png</div><input type=\"file\" style=\"display:none\"></div>")
+    #expect(html == "<div class=\"dropzone dropzone--hover\" id=\"dz\" role=\"button\" tabindex=\"0\" data-upload-into=\"docs\" data-upload-name-template=\"{name}-{seq}\" data-upload-to=\"/up\" data-component-id=\"\(ComponentID(seed: "dz").value)\" data-event=\"upload-complete\"><div class=\"file-drop__icon\" aria-hidden=\"true\">⇪</div><div class=\"file-drop__title\">Drop &amp; here</div><div class=\"file-drop__hint\">png</div><input type=\"file\" style=\"display:none\"></div>")
 }
 
 /// the canvas gfx attributes, the img role label and the two shim buttons
@@ -170,7 +170,7 @@ func signatureBytes() {
 @Test("WebUIInlineEdit keeps its pinned bytes")
 func inlineEditBytes() {
     let html = WebUIInlineEdit("v", state: .editing, error: true, id: "ie", onSave: saveHandler).markup.html
-    #expect(html == "<div class=\"inline-edit inline-edit--editing inline-edit--error\" id=\"ie\" data-inline-edit><div class=\"inline-edit__value\">v<span class=\"inline-edit__pencil\" aria-hidden=\"true\">✎</span></div><div class=\"inline-edit__editing\"><input class=\"inline-edit__input inline-edit__input--error\" value=\"v\"><div class=\"inline-edit__actions\"><button class=\"inline-edit__check\" type=\"button\" id=\"ie-save\" data-component-id=\"\(ComponentID(seed: "ie-save").value)\" data-event=\"click\" aria-label=\"Save\">✓</button><button class=\"inline-edit__pencil\" type=\"button\" id=\"ie-cancel\" aria-label=\"Cancel\">✕</button></div></div></div>")
+    #expect(html == "<div class=\"inline-edit inline-edit--editing inline-edit--error\" id=\"ie\" data-inline-edit><div class=\"inline-edit__value\">v<span class=\"inline-edit__pencil\" aria-hidden=\"true\">✎</span></div><div class=\"inline-edit__editing\"><input class=\"inline-edit__input inline-edit__input--error\" id=\"ie-input\" name=\"ie-input\" value=\"v\"><div class=\"inline-edit__actions\"><button class=\"inline-edit__check\" type=\"button\" id=\"ie-save\" data-component-id=\"\(ComponentID(seed: "ie-save").value)\" data-event=\"click\" aria-label=\"Save\">✓</button><button class=\"inline-edit__pencil\" type=\"button\" id=\"ie-cancel\" aria-label=\"Cancel\">✕</button></div></div></div>")
 }
 
 /// the prefix marker, the masked value and the aria label

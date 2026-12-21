@@ -121,9 +121,9 @@ the zone also carries:
   no handler is attached. the declared event is the one the component accepts,
   so a DOM click on the zone is never routed as an event of its own. an outcome
   handler's control binding owns the routing pair instead (and registers the
-  handler); with `WebUIDropZone(onComplete:)` the handler binding is unnamed,
-  so the render pass mints its component id (pass `onCompleteOutcome:` to
-  `UploadZone(id:)` when the explicit id must be the routing id).
+  handler) under the same `id:` — `WebUIDropZone(id:onComplete:)` passes its id
+  through to the zone unconditionally, so the handler binding's component id is
+  the caller's id; with no `id:` the render pass mints one.
 
 ### drop passthrough
 

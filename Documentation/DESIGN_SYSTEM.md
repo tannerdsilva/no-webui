@@ -106,7 +106,7 @@ every class selector the shipped sheet declares is a generated Swift value. the
 asset tool parses `designer/assets/design-system.css` and emits
 `SheetClass+Generated.swift` into `WebUIDesignSystem`:
 
-- **1,510** class selectors (pinned by `SheetClassCodegenTests`), one
+- **1,511** class selectors (pinned by `SheetClassCodegenTests`), one
   `@inlinable public static var` each, in first-appearance order, so the file is
   byte-stable across builds;
 - a BEM name flattens predictably (`card__header` → `cardHeader`,
@@ -1632,6 +1632,9 @@ bare `<input type="file">`. `onComplete: OutcomeHandler?` routes the
 `upload-complete` event through that handler; when it is nil and `id:` is set,
 the zone instead emits the declared routing pair `(id, HTMLEvent.custom("upload-complete"))`
 so the engine delivers the `upload-complete` event under that component id.
+`id:` always reaches the zone: with `onComplete` attached, the handler binding's
+component id is the caller's `id` (never a minted one) and the root keeps
+`id="<id>"`.
 children: `file-drop__icon`, `file-drop__title`, `file-drop__hint`.
 
 ### `WebUIComposer` — `clearOnSubmit`

@@ -910,7 +910,7 @@ longhands, `.opacity`, `.fontWeight`, `.bold`, `.italic`, `.monospaced` and
 ### the generated class catalog
 
 `SheetClass` is generated into `WebUIDesignSystem` from
-`designer/assets/design-system.css`: **1,510** class selectors, one
+`designer/assets/design-system.css`: **1,511** class selectors, one
 `@inlinable public static var` each, in first-appearance order.
 
 | Type | Shape | Description |
@@ -955,8 +955,9 @@ longhands, `.opacity`, `.fontWeight`, `.bold`, `.italic`, `.monospaced` and
 | `FormEncoding` | `.urlencoded`, `.multipart`, `.plainText` | a form's `enctype`, as its mime spelling |
 | `EmailAddress` / `Password` | `init?(_ raw: String)`, `rawValue`/`secret` | the two wire value types: a shape check, never a deliverability check. `Password.description` is redacted |
 | `Input(field:…)` | `init<V>(_ field: FormField<V>, placeholder:value:required:accept:type:)` | the field's `wireName` and kind, mapped to the element's `InputType`; `type:` overrides it |
+| `Select(field:…)` | `init<V>(field: FormField<V>, options: [SelectOption], selected: String? = nil, class: ClassName? = nil, noRestore: Bool = false, onChange: (@Sendable (String) -> Void)? = nil)` | the mirror of `Input(field:)`: `id` is the field's minted `idToken` and `name` the field's readable `wireName`, so a `LabeledField(_:field:)` over a select emits a bound `for=`/`id=` pair (no dangling reference) |
 | `Label(_:for:)` | `init<V>(_ text: String, for field: FormField<V>, class:)` | a label bound to the same field's name |
-| `LabeledField` | `init(_ label:labelClass:file:line:column:content:)` taking `(ElementID) -> ViewNode`; `init(_ label:field:labelClass:content:)` | the label/control pair minted once: the first initializer mints one `ElementID` and hands it to `content`, the second takes the field's own declaration-site identity |
+| `LabeledField` | `init(_ label:labelClass:stacked:file:line:column:content:)` taking `(ElementID) -> ViewNode`; `init(_ label:field:labelClass:stacked:content:)`; `public let stacked: Bool` | the label/control pair minted once: the first initializer mints one `ElementID` and hands it to `content`, the second takes the field's own declaration-site identity. `stacked` defaults to `true` and wraps the pair in the sheet's `div class="field"` column (the label keeps `labelClass`; `for=`/`id=` are unchanged); `stacked: false` keeps the flat label-then-control siblings |
 | `Form(to:…)` | `init(to route: some RoutePath, method:encoding:csrfToken:content:)` | posts to the route's own `href` under the encoding's mime spelling; always emits `enctype`. `RoutePath`/`StaticRoutePath`/`PathPattern` live in the wire leaf |
 | `FormValues[field]` | `subscript<V>(_ field: FormField<V>) -> V?` (`WebUIServer`) | the same decode as `FormField.decode(_:)`, reached through the subscript a handler already reads |
 | `MultipartForm[field]` | `subscript(_ field: FormField<UploadedFile>) -> MultipartPart?`, `files(_ field:)` (`WebUIServer`) | the typed file door: forwards to `file(_:)`/`files(_:)` on the field's `wireName`, so an upload is read through the declaration the control rendered |
@@ -1324,6 +1325,8 @@ the design-system components that remain:
 | `WebUIKanban` | `columns: [Column]`, `id: String? = nil`, `reorderInputID: String? = nil`, `.onReorder(ReorderHandler)`. `Card(_ title: String, id: String? = nil, meta: String = "", tags: [String] = [], wip: Bool = false)`; `Column(_ title: String, id: String? = nil, cards: [Card])`; `Order(columns: [String], cards: [String: [String]])` (also `Order(event:)` decoding a `reorder` `EventData`'s `order`/`cards`); `ReorderHandler = @Sendable (_ me: ElementRef, _ order: Order) async throws -> HandlerOutcome`. a caller `Card.id`/`Column.id` is the rendered (and `Order`-reported) id; `nil` mints one from the board identity. `onReorder` wires one `reorder` event on the board's own root; without it the board keeps the hidden `order`/`cards` inputs and drag attributes but registers no event. the board is a CSS grid (`repeat(auto-fit, minmax(min(16rem, 100%), 1fr))`), so columns auto-fit at 1280 and stack at 375 |
 | `WebUIGantt` | `rows: [Row(label: String, bars: [Bar])]`; `Bar(_ label: String, start: Int, span: Int, state: GanttBarState? = nil)`. `start` and `span` are **percent-of-track** (`Int`, `0…100`), emitted as `margin-left:<start>%;width:<span>%` so a bar scales with its track |
 | `WebUILightbox` | `image`, `caption`, `count`, `label`, `modal`, `id`/`target: some DOMTarget`/`target: ElementID`, `onNavigate`. `modal: false` (the default) renders the `<div role="dialog" aria-modal="true">` frame; `modal: true` renders a native `<dialog class="lightbox lightbox--modal" data-dialog aria-label="…">` — the browser supplies the dialog role, aria-modal, Escape, focus containment, inert background, scroll lock and `::backdrop`, and the kernel's `data-dialog` driver calls `showModal()`, closes on a backdrop click, dispatches the declared event with `targetId = "<id>-close"` (from `data-dialog-close`) on `close` and restores focus to the opener. `aria-label` resolves `label` → `caption` → `WebUIStrings.imageViewer` (localized). with no `onNavigate` the close control is `<form method="dialog"><button class="lightbox__close" …>×</button></form>` (zero-js close); with `onNavigate` it is the wired close button and prev/next stay wired |
+| `WebUIDropZone` | `_ title`, `hint: String = ""`, `hover: Bool = false`, `destination: UploadDestination = .attachments`, `route: String = "/upload"`, `id: String? = nil`, `nameTemplate: UploadNameTemplate? = nil`, `inputAttributes: [ElementAttribute] = [.custom(name: "style", value: "display:none")]`, `onComplete: OutcomeHandler? = nil`. composes over `UploadZone`. `id:` always reaches the zone — the root renders `id="<id>"` and the component id is seeded from it — with `onComplete` the outcome binding routes `upload-complete` under that id (no declared routing pair) and without one the zone declares `data-component-id`/`data-event="upload-complete"` under it. pair it with `UploadZone(onComplete:)`/`Route.dropZone` for the typed receipt |
+| `WebUIInlineEdit` | `_ value`, `state: EditState = .idle`, `error: Bool = false`, `id: String?` / `id: ElementID`, `onSave: InlineEditSaveHandler? = nil`. when `state == .editing` the input carries a stable identity: `id="<root>-input"` and `name="<root>-input"` (the root identity's `input` child: `<id>-input` for a readable id, the folded token's dom id for a typed door), or `name="inline-edit"` when the component is unnamed — so the engine's control-key pass restores each row's value by identity, not by position |
 
 dismiss/remove/close buttons render with `data-dismiss` / `data-remove`
 markers and no auto-wiring. attach `.onDismiss { me, _ in ... }` to wire the
@@ -1730,6 +1733,53 @@ the route's body limit is the store's chunk size, so an over-sized `PATCH` is
 refused before it is read. authorization is the host's: the session id is
 unguessable but is not an ACL.
 
+### drop-zone uploads
+
+`Route.dropZone` is the typed single-shot intake behind `WebUIDropZone` /
+`UploadZone`: the engine's upload transport POSTs one raw file body to the
+zone's `data-upload-to` route with `X-Upload-Name`, `X-Upload-Path`
+(`into + "/" + name`) and `X-Render-Token`, and this route validates it,
+streams the body into the root while hashing SHA-256, and answers the receipt
+the engine's tray reads.
+
+| Type | Members | Description |
+|---|---|---|
+| `UploadPathRule` | `.relativeFilename`, `.under(prefix: String)` | the shape `X-Upload-Path` must take inside the root: one bare file name, or a relative path under `prefix/` (a leading/trailing slash on the prefix is tolerated) |
+| `UploadPolicy` | `maxBytes` (default `8 << 20`), `allowedContentTypes` (default `[]` = any), `requireSameOrigin` (default `true`), `pathRule` (default `.relativeFilename`) | the rules the route enforces before and while it writes. `maxBytes` is the `Route.upload` limit, so a declared `Content-Length` over it is refused before the body is read and a body that crosses it is cut at the boundary |
+| `UploadReceipt` | `ok`, `path`, `name`, `bytes`, `sha256` (`Sendable, Codable, Equatable`) | the JSON answer a completed upload returns (`Content-Type: application/json`): the landed relative `path`, the file's basename `name`, the bytes the route counted and the hex SHA-256 of exactly those bytes |
+| `Route.dropZone(_:into:policy:)` | `static func dropZone(_ pattern: PathPattern, into root: URL, policy: UploadPolicy = UploadPolicy()) -> Route` | a `POST` `Route.upload` route with `limit: policy.maxBytes` |
+
+```swift,illustrative="drop-zone route — a host wires one policy and one root"
+let policy = UploadPolicy(maxBytes: 8 << 20,
+                          allowedContentTypes: ["application/pdf", "image/png", "image/jpeg"],
+                          requireSameOrigin: true,
+                          pathRule: .under(prefix: "compliance/"))
+Route.dropZone(UploadPath.pattern, into: uploadsRoot, policy: policy)
+```
+
+validation order and answers:
+
+- **origin** — with `requireSameOrigin`, `Origin` (or `Referer`) must name the
+  same authority as `Host` (default ports normalised); otherwise `403`.
+- **path** — `X-Upload-Path` (fallback `X-Upload-Name`) must be non-empty, with
+  no `..`/`.`/empty segment, no leading `/`, no backslash and no NUL; a
+  `.relativeFilename` policy refuses a directory part and `.under(prefix:)`
+  refuses a path outside `prefix/`; otherwise `400`.
+- **content type** — when `allowedContentTypes` is non-empty, the media type of
+  `Content-Type` (parameters stripped, lowercased) must be in the set;
+  otherwise `415`.
+- **size** — a declared `Content-Length` over `maxBytes` is refused by the
+  route's own limit (`413`, as a `UploadStreamError.overLimit` the server
+  answers with `413`); the handler also counts the streamed bytes and refuses
+  at the boundary with a `413` JSON refusal, never writing past `maxBytes`.
+- **write** — the body streams into a `.part` file in the root while
+  `SHA256Digest.Hasher` runs, is `fsync`ed and closed, then atomically moved to
+  `<root>/<path>` (replacing an existing file of the same name). intermediate
+  directories are created only for `.under(prefix:)`. any refusal removes the
+  `.part` file.
+- **answers** — `200` with the `UploadReceipt` JSON, or the refusal status with
+  `{"ok":false,"error":"…"}` (`Cache-Control: no-store`).
+
 ### HTTP range
 
 `HTTPByteRange.resolve(_:total:)` returns `.satisfiable(range)` or
@@ -1996,7 +2046,7 @@ a loopback host, never `127.0.0.1` (an ip literal is refused by the browser).
 | Type | Description |
 |---|---|
 | `PasskeyButton<C: PasskeyCeremonyKind>` | single-root styled control: wraps the inert options block, the control, a `role="alert"` error paragraph and the bridge tag in one root. `init(_ label: String? = nil, ceremony:, endpoint:, csrfToken: String? = nil, class: ClassName? = nil, variant: PasskeyButtonVariant = .primary, testHook: (any TestHook)? = nil)`; the typed `csrf: PasskeyCSRF` door pairs the token with its scope (`PasskeyButtonVariant`: `.primary`/…, `PasskeyCSRF`) |
-| `PasskeyAutofill<C: PasskeyCeremonyKind>` | the conditional-UI input (`autocomplete="username webauthn"`); labelled door takes `label:` + `csrf: PasskeyCSRF?` |
+| `PasskeyAutofill<C: PasskeyCeremonyKind>` | the conditional-UI input (`autocomplete="username webauthn"`), one `<div class="passkey-autofill">` root around the inert options block, the control and the runtime script. `init(ceremony:, endpoint:, placeholder: String = "username", csrfToken: String? = nil, class: ClassName? = nil, testHook: (any TestHook)? = nil)` (bare door) and `init(ceremony:, endpoint:, placeholder:, label: String, csrf: PasskeyCSRF? = nil, class: ClassName? = nil, testHook: (any TestHook)? = nil)` (labelled door: a declaration-site `label`/`input` pair, `name="username"`, the error paragraph's token derived from the same id). the caller's `class` merges after `passkey-autofill`; `testHook` lands on the root as `data-testid`. the sheet styles `.passkey-autofill` as `display: contents` so the wrapper is layout-neutral |
 | `PasskeyRuntime` | `scriptPath` (`/ui/passkeys.js`) and `scriptTag`; serve the generated `PasskeysJS` asset at that path |
 | `PasskeyCeremonyMode` | `.register` / `.signin` — the `data-webui-passkey` value |
 

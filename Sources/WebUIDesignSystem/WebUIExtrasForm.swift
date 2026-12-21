@@ -474,7 +474,13 @@ public struct WebUIDropZone: View {
         // is a component id, never an element id, so it rides `declaredRouting`;
         // an outcome handler owns the completion binding instead, so the
         // declared pair is omitted when one is present.
+        //
+        // the id itself always reaches `UploadZone`: it settles both the `id=`
+        // the root renders and the component id the completion binding routes
+        // under, so a zone keeps its identity when an outcome handler replaces
+        // the declared pair.
         UploadZone(
+            id: id,
             class: ClassName(SheetClass.dropzone.css + (hover ? " " + SheetClass.dropzoneHover.css : "")),
             destination: destination,
             route: route,
@@ -620,6 +626,20 @@ public struct WebUIInlineEdit: View {
         if let cancel = rootIdentity?.child("cancel") { cancelAttributes.append(cancel.idAttribute) }
         cancelAttributes.append(.aria([.label(RenderContext.currentStrings.cancel)]))
 
+        // the editing input carries a stable identity: the root identity's
+        // `input` child when the component is named (`<id>-input`), else the
+        // shared `inline-edit` name. the engine's control-key pass reads the
+        // input's `id` first and a form scope's `name` second, so each named
+        // row keeps its own value across a patch and two rows never collide;
+        // an unnamed row still keys by name inside a form rather than by index.
+        let inputIdentity = rootIdentity?.child("input")
+        var inputAttributes: [ElementAttribute] = [
+            .class(ClassName(SheetClass.inlineEditInput.css + (error ? " " + ExtrasFormClass.inlineEditInputError.token : ""))),
+        ]
+        if let inputIdentity { inputAttributes.append(inputIdentity.idAttribute) }
+        inputAttributes.append(.name(inputIdentity?.spelling ?? "inline-edit"))
+        inputAttributes.append(.value(value))
+
         return Element(.div, rootAttributes) {
             Element(.div, [.sheetClass(SheetClass.inlineEditValue)]) {
                 Text(value)
@@ -632,10 +652,7 @@ public struct WebUIInlineEdit: View {
             }
             if state == .editing {
                 Element(.div, [.sheetClass(SheetClass.inlineEditEditing)]) {
-                    VoidElement(.input, [
-                        .class(ClassName(SheetClass.inlineEditInput.css + (error ? " " + ExtrasFormClass.inlineEditInputError.token : ""))),
-                        .value(value),
-                    ])
+                    VoidElement(.input, inputAttributes)
                     // the check saves through its own typed handler; the cancel is
                     // explicitly a plain button — the engine's inline-edit binder
                     // reads it as the local cancel gesture.

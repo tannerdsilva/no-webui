@@ -30,14 +30,15 @@ struct SheetClassCodegenTests {
 	/// rules (no component emits it) from the S-B07 count of 1,506 — net 1,510;
 	/// S-B09 added `align-stretch`, `flex-wrap` and `split-view--workspace` and
 	/// reclaimed the dead `.scroll-area__row`, `.swatch__check` and
-	/// `.typing__dots` rules — 1,510.
+	/// `.typing__dots` rules — 1,510; S-B10 added `.passkey-autofill` (the
+	/// single root of the passkey autofill control) — 1,511.
 	/// re-measure (`SheetClass+Generated.swift`'s `allCount`) rather than
 	/// trusting this line.
-	@Test("the shipped sheet declares exactly 1,510 distinct class selectors")
+	@Test("the shipped sheet declares exactly 1,511 distinct class selectors")
 	func shippedSheetCount() throws {
 		let css = try #require(Self.sheet.isEmpty ? nil : Self.sheet)
 		let tokens = WebUIAssetTool.sheetClassTokens(in: css)
-		#expect(tokens.count == 1_510)
+		#expect(tokens.count == 1_511)
 		// a class name is collected once no matter how many rules use it.
 		#expect(Set(tokens).count == tokens.count)
 	}
@@ -116,17 +117,17 @@ struct SheetClassCodegenTests {
 		// spelling while `cssClass` is the protocol member.
 		#expect(source.contains("import WebUI\n"))
 		#expect(source.contains("public struct SheetClass: SheetClassToken, Sendable, Hashable {"))
-		#expect(source.contains("package static let allCount = 1510"))
+		#expect(source.contains("package static let allCount = 1511"))
 		#expect(source.contains("package static func allTokens() -> [String]"))
 
 		let emitted = source.components(separatedBy: "@inlinable public static var").count - 1
-		#expect(emitted == 1_510)
-		// the raw token list is the same 1,510 names, one per line.
+		#expect(emitted == 1_511)
+		// the raw token list is the same 1,511 names, one per line.
 		let listed = source
 			.split(separator: "\n", omittingEmptySubsequences: false)
 			.filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix(String(UnicodeScalar(34))) }
 			.count
-		#expect(listed == 1_510)
+		#expect(listed == 1_511)
 		#expect(source.hasSuffix("}\n"))
 	}
 

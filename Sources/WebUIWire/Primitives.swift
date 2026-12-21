@@ -1028,6 +1028,12 @@ public struct Label: View {
 /// decided. the `content` door hands the minted ``ElementID`` to the control the
 /// caller writes; the field door pairs a typed field's own declaration-site
 /// identity with the control that posts it.
+///
+/// by default the pair is wrapped in a `div class="field"` — the sheet's
+/// stacked label-over-control column (`display: flex; flex-direction: column;
+/// gap`) — so a labeled field lays out without the caller adding a wrapper.
+/// `stacked: false` renders the flat shape the type shipped before the
+/// wrapper: the label and the control as siblings, nothing between them.
 public struct LabeledField: ArenaBackedView {
 	/// the visible label text.
 	public let label: String
@@ -1037,6 +1043,8 @@ public struct LabeledField: ArenaBackedView {
 	public let labelTarget: ElementAttribute
 	/// the control the label names.
 	public let content: ViewNode
+	/// whether the label sits above the control inside the `.field` wrapper.
+	public let stacked: Bool
 
 	/// pair a label with a control, minting one element id for both halves.
 	///
@@ -1045,6 +1053,7 @@ public struct LabeledField: ArenaBackedView {
 	public init(
 		_ label: String,
 		labelClass: ClassName? = nil,
+		stacked: Bool = true,
 		file: StaticString = #fileID,
 		line: UInt = #line,
 		column: UInt = #column,
@@ -1053,6 +1062,7 @@ public struct LabeledField: ArenaBackedView {
 		let id = ElementID(file: file, line: line, column: column)
 		self.label = label
 		self.labelClass = labelClass
+		self.stacked = stacked
 		self.labelTarget = .for(id)
 		self.content = content(id)
 	}
@@ -1065,10 +1075,12 @@ public struct LabeledField: ArenaBackedView {
 		_ label: String,
 		field: FormField<V>,
 		labelClass: ClassName? = nil,
+		stacked: Bool = true,
 		@ViewBuilder content: () -> ViewNode
 	) {
 		self.label = label
 		self.labelClass = labelClass
+		self.stacked = stacked
 		self.labelTarget = .for(field)
 		self.content = content()
 	}
@@ -1076,10 +1088,14 @@ public struct LabeledField: ArenaBackedView {
 	public var viewNode: ViewNode {
 		var bag: [ElementAttribute] = [labelTarget]
 		if let labelClass { bag.append(.class(labelClass)) }
-		return .group([
-			.element(tag: .label, attributes: bag, children: .text(label)),
-			content,
-		])
+		let labelNode = ViewNode.element(tag: .label, attributes: bag, children: .text(label))
+		let pair = ViewNode.group([labelNode, content])
+		guard stacked else { return pair }
+		return ViewNode.element(
+			tag: .div,
+			attributes: [.staticClass("field")],
+			children: pair
+		)
 	}
 }
 
@@ -1214,6 +1230,31 @@ public struct Select: ArenaBackedView {
         self.noRestore = noRestore
         self.onChange = onChange
     }
+
+	/// a select for a typed form field.
+	///
+	/// the mirror of `Input(field:)`: the `id` is the field's minted `idToken`
+	/// and the `name` is the field's own `wireName`, so a `LabeledField(_:field:)`
+	/// or `Label(for: field)` and this control pair on the one identity the
+	/// declaration minted while the browser still posts the readable name.
+	public init<V: FormFieldValue>(
+		field: FormField<V>,
+		options: [SelectOption],
+		selected: String? = nil,
+		class: ClassName? = nil,
+		noRestore: Bool = false,
+		onChange: (@Sendable (String) -> Void)? = nil
+	) {
+		self.init(
+			id: field.idToken,
+			name: field.wireName,
+			options: options,
+			selected: selected,
+			class: `class`,
+			noRestore: noRestore,
+			onChange: onChange
+		)
+	}
 
 	/// a select named by a dom target.
 	public init(

@@ -64,7 +64,11 @@ import WebUIBlocks
 // flipping from `align-flex-start` to `align-stretch` (every default `VStack`
 // on the page: 220 × 3 shorter bytes). `VStack(alignment: .leading)` is the
 // explicit opt-in and is unchanged; no element, text, or control changed.
-private let showcaseBytePin = 172037
+// 172,037 -> 172,537 (major hardening S-B10): +500 bytes, `LabeledField`
+// defaulting to the `div class="field"` wrapper around its label/control pair
+// (20 fields × 25 bytes = `<div class="field">` + `</div>`). the label class
+// stays on the `<label>` and the `for=`/`id=` pair is unchanged.
+private let showcaseBytePin = 172537
 
 // pins the showcase's live interactive surface. if a wiring migration (like
 // the WebUIButton onTap flip, or a component dropping its typed handler)

@@ -208,6 +208,12 @@ private struct PasskeyRuntimeScript: View {
 enum PasskeyClass: String, Sendable, CSSClass {
 	/// the single wrapping root of a passkey control.
 	case root = "webui-passkey"
+	/// the single wrapping root of a passkey autofill control.
+	///
+	/// the sheet declares this one as a layout-neutral rule (`display:
+	/// contents`), so wrapping the four siblings changes no layout while
+	/// giving a host one element to class and hook.
+	case autofill = "passkey-autofill"
 	/// the `role="alert"` paragraph the bridge fills in and reveals.
 	case error = "webui-passkey-error"
 
@@ -394,9 +400,16 @@ public struct PasskeyButton<C: PasskeyCeremonyKind>: View {
 /// mode, so an autofill field over a registration ceremony is honest about what
 /// it runs rather than silently pretending to sign in.
 ///
-/// two doors. the bare door is the original input-only control: no wrapping
-/// root, no label, no name, a bare csrf string, and an error paragraph token
-/// minted from the options id. the labelled door pairs a visible `<label for>` with the input
+/// the markup is one `<div class="passkey-autofill">` root holding the inert
+/// options block, the control (the label, the input and the error paragraph
+/// for the labelled door; the input and the error paragraph for the bare door),
+/// and the bridge's script tag — the same single-root shape `PasskeyButton`
+/// has. a caller's `class` merges after `passkey-autofill`, and `testHook`
+/// lands on the root as `data-testid`.
+///
+/// two doors. the bare door is the original input-only control: no label, no
+/// name, a bare csrf string, and an error paragraph token minted from the
+/// options id. the labelled door pairs a visible `<label for>` with the input
 /// through one declaration-site `ElementID`, posts the typed
 /// ``PasskeyField/username`` wire name, derives the error paragraph's id from
 /// the same token, and takes a csrf token only as a scope-paired
@@ -418,12 +431,18 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 	/// the declaration-site id the label and the input pair under, when a
 	/// label was declared.
 	private let fieldID: ElementID?
+	/// an extra host class merged after the root's own token.
+	private let className: ClassName?
+	/// the opt-in `data-testid` hook a gate addresses on the root.
+	private let testHook: (any TestHook)?
 
 	public init(
 		ceremony: C,
 		endpoint: String,
 		placeholder: String = "username",
-		csrfToken: String? = nil
+		csrfToken: String? = nil,
+		class className: ClassName? = nil,
+		testHook: (any TestHook)? = nil
 	) {
 		self.ceremony = ceremony
 		self.endpoint = endpoint
@@ -431,6 +450,8 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 		self.csrfToken = csrfToken
 		self.label = nil
 		self.fieldID = nil
+		self.className = className
+		self.testHook = testHook
 	}
 
 	/// the labelled door: one `ElementID` is the label's `for=`, the input's
@@ -441,7 +462,9 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 		endpoint: String,
 		placeholder: String = "username",
 		label: String,
-		csrf: PasskeyCSRF? = nil
+		csrf: PasskeyCSRF? = nil,
+		class className: ClassName? = nil,
+		testHook: (any TestHook)? = nil
 	) {
 		self.ceremony = ceremony
 		self.endpoint = endpoint
@@ -449,6 +472,8 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 		self.csrfToken = csrf?.token
 		self.label = label
 		self.fieldID = ElementID()
+		self.className = className
+		self.testHook = testHook
 	}
 
 	/// the field's attributes: `type`, the autofill hint, the placeholder, the
@@ -482,22 +507,35 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 		return bag
 	}
 
-	@ViewBuilder
+	/// the root's attributes: the `passkey-autofill` token, the caller's class
+	/// merged after it, then the opt-in test hook.
+	private var rootAttributes: [ElementAttribute] {
+		var bag: [ElementAttribute] = [
+			.class(ClassName(ClassName(PasskeyClass.autofill), className)),
+		]
+		if let testHook {
+			bag.append(.testHook(testHook.testID))
+		}
+		return bag
+	}
+
 	public var body: some View {
 		let optionsID = PasskeyMarkup.optionsID(for: ceremony.optionsJSON, kind: "autofill")
-		PasskeyOptionsScript(optionsJSON: ceremony.optionsJSON, id: optionsID)
-		if let fieldID, let label {
-			let errorToken = fieldID.token.child("error")
-			Element(.label, [.for(fieldID)]) {
-				Text(label)
+		return Element(.div, rootAttributes) {
+			PasskeyOptionsScript(optionsJSON: ceremony.optionsJSON, id: optionsID)
+			if let fieldID, let label {
+				let errorToken = fieldID.token.child("error")
+				Element(.label, [.for(fieldID)]) {
+					Text(label)
+				}
+				VoidElement(.input, labelledAttributes(optionsID: optionsID, fieldID: fieldID, errorToken: errorToken))
+				PasskeyErrorParagraph(token: errorToken)
+			} else {
+				let errorToken = PasskeyMarkup.errorToken(for: optionsID)
+				VoidElement(.input, attributes(optionsID: optionsID, errorToken: errorToken))
+				PasskeyErrorParagraph(token: errorToken)
 			}
-			VoidElement(.input, labelledAttributes(optionsID: optionsID, fieldID: fieldID, errorToken: errorToken))
-			PasskeyErrorParagraph(token: errorToken)
-		} else {
-			let errorToken = PasskeyMarkup.errorToken(for: optionsID)
-			VoidElement(.input, attributes(optionsID: optionsID, errorToken: errorToken))
-			PasskeyErrorParagraph(token: errorToken)
+			PasskeyRuntimeScript()
 		}
-		PasskeyRuntimeScript()
 	}
 }

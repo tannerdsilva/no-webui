@@ -220,8 +220,8 @@ struct TypedPrimitivesIdentityTests {
 		#expect(attributeValue("id", in: html) == reference, "got: \(html)")
 		#expect(reference?.hasPrefix("i-") == true, "the mint is the opaque dom id: \(html)")
 		#expect(
-			html == "<label for=\"\(reference ?? "")\">Email</label>"
-				+ "<input id=\"\(reference ?? "")\" name=\"email\" type=\"text\">",
+			html == "<div class=\"field\"><label for=\"\(reference ?? "")\">Email</label>"
+				+ "<input id=\"\(reference ?? "")\" name=\"email\" type=\"text\"></div>",
 			"got: \(html)"
 		)
 	}
@@ -241,15 +241,15 @@ struct TypedPrimitivesIdentityTests {
 		let field = FormField<EmailAddress>("contact")
 		let html = markup(LabeledField("Contact", field: field) { Input(field) })
 		#expect(
-			html == "<label for=\"\(field.idToken)\">Contact</label><input id=\"\(field.idToken)\" name=\"contact\" type=\"email\">",
+			html == "<div class=\"field\"><label for=\"\(field.idToken)\">Contact</label><input id=\"\(field.idToken)\" name=\"contact\" type=\"email\"></div>",
 			"got: \(html)"
 		)
 	}
 
-	@Test("a labeled field carries the label class and nothing else")
+	@Test("a labeled field carries the label class on the label inside the wrapper")
 	func labeledFieldClass() {
 		let html = markup(LabeledField("Email", labelClass: "lbl") { Input(id: $0, name: "email") })
-		#expect(html.hasPrefix("<label for=\""), "got: \(html)")
+		#expect(html.hasPrefix("<div class=\"field\"><label for=\""), "got: \(html)")
 		#expect(html.contains("\" class=\"lbl\">Email</label>"), "got: \(html)")
 		#expect(attributeValue("id", in: html) == attributeValue("for", in: html), "got: \(html)")
 	}
