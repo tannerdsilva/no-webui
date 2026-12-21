@@ -104,6 +104,24 @@ public struct HLC: Sendable, Hashable, Comparable {
 		HLC(epochSeconds: epochSeconds, counter: counter &+ 1, peerID: peerID)
 	}
 
+	/// the next stamp this peer mints at wall time `now` (unix seconds).
+	///
+	/// the wall-clock rule: the epoch is the later of `now` and this stamp's
+	/// epoch, so a clock that reads behind the last stamp never moves the stamp
+	/// backwards. the counter increments only when the epoch did not advance
+	/// (same-second events still get distinct stamps); an epoch advance resets
+	/// it to zero. the peer is the one the caller names, so a stamp minted for a
+	/// peer carries that peer's tie-breaker. `&+` wraps on the counter at
+	/// `UInt32.max`, the same arithmetic ``tick()`` keeps.
+	public func next(peer: UInt32, now: UInt64) -> HLC {
+		let epoch = max(now, epochSeconds)
+		return HLC(
+			epochSeconds: epoch,
+			counter: epoch == epochSeconds ? counter &+ 1 : 0,
+			peerID: peer
+		)
+	}
+
 	/// merge a received stamp into this peer's clock (the HLC receive rule).
 	///
 	/// the result is strictly greater than both inputs and keeps this peer's

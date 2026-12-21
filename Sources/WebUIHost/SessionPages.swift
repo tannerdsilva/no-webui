@@ -160,6 +160,14 @@ extension PageSeed {
 final class HostedPage<P: StatefulPage>: Sendable {
 	let store: Store<P.State>
 	private let loop: StatefulPageSession<P>
+	/// the last pass's context: its router, its render session and the principal
+	/// and locale it rendered under. a refresh outside a request (a background
+	/// commit) re-renders through it, so the pass registers its controls on the
+	/// same table the socket dispatches through.
+	private let lastContext = Mutex<RenderContext?>(nil)
+	/// every render session this loop has rendered under. one session can hold
+	/// several (a tab each); a refresh fans out to every one of them.
+	private let sessions = Mutex<Set<RenderSessionID>>([])
 
 	init(page: P, store: Store<P.State>) {
 		self.store = store
@@ -175,7 +183,46 @@ final class HostedPage<P: StatefulPage>: Sendable {
 	/// stop mutating on the next click. that is exactly the bug a
 	/// once-installed-on-the-first-render door ships.
 	func render(in context: RenderContext) -> PageRender? {
-		PageScope.$current.withValue(actions(in: context), operation: { loop.render(in: context) })
+		remember(context)
+		return PageScope.$current.withValue(actions(in: context), operation: { loop.render(in: context) })
+	}
+
+	/// re-render this session's page under its own router and answer the bytes
+	/// that moved — the same diff `patch(in:)` produces, as the fragment updates
+	/// a socket takes. a full-page patch becomes the page-region fragment the
+	/// loop wrapped it in (or nothing when the body carries no region: a full
+	/// reload is the server's answer, not a fragment's).
+	func refreshFragments() -> [FragmentUpdate] {
+		guard let context = lastContext.withLock({ $0 }) else { return [] }
+		guard let patch = PageScope.$current.withValue(actions(in: context), operation: {
+			loop.patch(in: context)
+		}) else { return [] }
+		if patch.isFullPage {
+			let region = WebUIServer.pageRegion.idToken
+			guard patch.html.contains("id=\"\(region)\"") else { return [] }
+			return [FragmentUpdate(id: region, html: patch.html)]
+		}
+		if patch.fragments.isEmpty, !patch.changedRegions.isEmpty {
+			hostLog.warning(
+				"""
+				webui host: a mutation moved bytes outside every control, so the page \
+				cannot be patched (session \(context.session.rawValue), revision \
+				\(patch.revision)). give the state-bearing element an id and register \
+				its handler with that same id, so the differ has a control to ship.
+				"""
+			)
+		}
+		return patch.fragments
+	}
+
+	/// the render sessions this loop has rendered under, in first-seen order.
+	var renderSessions: [RenderSessionID] {
+		sessions.withLock { $0.sorted { $0.rawValue < $1.rawValue } }
+	}
+
+	private func remember(_ context: RenderContext) {
+		lastContext.withLock { $0 = context }
+		_ = sessions.withLock { $0.insert(context.session) }
 	}
 
 	/// the fragments a mutation produced, rendered in `context`.
@@ -479,6 +526,38 @@ public final class SessionPages: Sendable {
 		_ = live.withLock { $0.removeValue(forKey: session) }
 	}
 
+	// MARK: the per-session fan-out
+
+	/// re-render every live session's page under its own router and answer what
+	/// moved, one entry per session that has bytes to ship.
+	///
+	/// each loop is rendered against its own store and its own baseline, so one
+	/// session's change can never appear in another session's diff: the bytes
+	/// are computed per session by construction, and a session whose page did
+	/// not move is absent from the answer. a loop that is busy (a render in
+	/// flight) is skipped rather than awaited — the pass in flight ships its
+	/// own bytes.
+	public func refreshAll() async -> [(SessionKey, [FragmentUpdate])] {
+		let entries = live.withLock { table in
+			table.sorted { $0.key.hash.lexicographicallyPrecedes($1.key.hash) }
+		}
+		var results: [(SessionKey, [FragmentUpdate])] = []
+		for (key, page) in entries {
+			let fragments = page.refreshFragments()
+			guard !fragments.isEmpty else { continue }
+			results.append((key, fragments))
+		}
+		return results
+	}
+
+	/// the render sessions a live loop has rendered under, so the host's fan-out
+	/// can address each socket that speaks for this session. empty for a session
+	/// this table holds no loop for.
+	package func renderSessions(for session: SessionKey) -> [RenderSessionID] {
+		guard let page = live.withLock({ $0[session] }) else { return [] }
+		return page.renderSessions
+	}
+
 	// MARK: the loop registry
 
 	private func hostedPage<P: StatefulPage>(
@@ -499,5 +578,10 @@ public final class SessionPages: Sendable {
 
 /// the type-erased loop a session holds, so one table can carry every page
 /// type a host serves.
-private protocol AnyHostedPage: Sendable {}
+protocol AnyHostedPage: Sendable {
+	/// re-render this loop's session and answer the fragments that moved.
+	func refreshFragments() -> [FragmentUpdate]
+	/// the render sessions this loop has rendered under.
+	var renderSessions: [RenderSessionID] { get }
+}
 extension HostedPage: AnyHostedPage {}

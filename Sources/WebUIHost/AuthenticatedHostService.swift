@@ -302,6 +302,23 @@ public struct AuthenticatedHostService: Service, Sendable {
 		await server.refresh(session: session)
 	}
 
+	/// re-render every live session's page and push each session's diff to that
+	/// session's own sockets — one loop per session, so no session's bytes can
+	/// reach another session's socket.
+	///
+	/// the diff is computed by ``SessionPages/refreshAll()`` (each loop rendered
+	/// against its own store and baseline) and pushed through
+	/// ``WebUIServer/push(_:to:)-(updates:session:)`` once per render session the
+	/// loop has rendered under: a session with two tabs open updates both, and a
+	/// session with no socket bound to it reaches nobody.
+	public func refreshAllSessions() async {
+		for (key, fragments) in await host.pages.refreshAll() {
+			for renderSession in host.pages.renderSessions(for: key) {
+				await server.push(fragments, to: renderSession)
+			}
+		}
+	}
+
 	// MARK: run
 
 	/// run the server and the reaper until the enclosing group shuts down.

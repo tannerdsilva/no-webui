@@ -109,6 +109,13 @@ extension ViewNode {
 		controlClasses(style.staticClassBytes, style.controlClasses)
 	}
 
+	/// contribute a concrete button style token's control classes — the
+	/// overload a runtime choice (`active ? .primary : .secondary`) infers
+	/// against, because the parameter names one type rather than an opaque one.
+	public consuming func buttonStyle(_ style: ButtonStyleToken) -> ViewNode {
+		controlClasses(style.staticClassBytes, style.controlClasses)
+	}
+
 	/// contribute a toggle style's control classes.
 	public consuming func toggleStyle(_ style: some ToggleStyle) -> ViewNode {
 		controlClasses(style.staticClassBytes, style.controlClasses)

@@ -187,11 +187,24 @@ public struct Route: Sendable {
 	/// `HTMLDocument` are whole pages and are *not* views, so a route typed on
 	/// `View` could not serve the framework's own document type — the gap that
 	/// pushed every document host onto the deprecated `requestRender:` init.
+	///
+	/// `headers` are answered on the response verbatim (a `Cache-Control`, an
+	/// `X-…` policy header). `cookies` is handed the request and answers the
+	/// `Set-Cookie` values the response plants — the door a page uses to set a
+	/// cookie from its own render, rather than answering through a hand-built
+	/// `HTTPResponse`. both default to empty, so an existing call site answers
+	/// the same bytes.
 	public static func page<D: BufferRendering>(
 		_ pattern: PathPattern,
+		headers: [String: String] = [:],
+		cookies: @escaping @Sendable (HTTPRequest) -> [HTTPCookie] = { _ in [] },
 		content: @escaping @Sendable (HTTPRequest) throws -> D
 	) -> Route {
-		Route(method: .get, pattern: pattern, responder: PageResponder(content: content))
+		Route(
+			method: .get,
+			pattern: pattern,
+			responder: PageResponder(content: content, headers: headers, cookies: cookies)
+		)
 	}
 
 	/// a page route whose content is loaded asynchronously before it renders — the
@@ -203,11 +216,19 @@ public struct Route: Sendable {
 	/// `asyncContent:` label — a trailing closure always binds to the trailing
 	/// `content:` parameter, so that spelling would forbid trailing-closure syntax
 	/// on every async route: a real ergonomic downgrade for no disambiguation gain.
+	///
+	/// `headers` and `cookies` answer exactly as the sync overload's do.
 	public static func page<D: BufferRendering>(
 		_ pattern: PathPattern,
+		headers: [String: String] = [:],
+		cookies: @escaping @Sendable (HTTPRequest) -> [HTTPCookie] = { _ in [] },
 		content: @escaping @Sendable (HTTPRequest) async throws -> D
 	) -> Route {
-		Route(method: .get, pattern: pattern, responder: AsyncPageResponder(content: content))
+		Route(
+			method: .get,
+			pattern: pattern,
+			responder: AsyncPageResponder(content: content, headers: headers, cookies: cookies)
+		)
 	}
 }
 
@@ -243,8 +264,10 @@ private struct IntentResponder: Responder {
 /// the render can throw — the server answers the throw, it does not drop it.
 private struct PageResponder<D: BufferRendering>: Responder {
 	let content: @Sendable (HTTPRequest) throws -> D
+	let headers: [String: String]
+	let cookies: @Sendable (HTTPRequest) -> [HTTPCookie]
 	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
-		HTTPResponse(try content(request).markup)
+		HTTPResponse(try content(request).markup, headers: headers, cookies: cookies(request))
 	}
 }
 
@@ -252,8 +275,10 @@ private struct PageResponder<D: BufferRendering>: Responder {
 /// then render it through the buffer and hand the bytes out as html.
 private struct AsyncPageResponder<D: BufferRendering>: Responder {
 	let content: @Sendable (HTTPRequest) async throws -> D
+	let headers: [String: String]
+	let cookies: @Sendable (HTTPRequest) -> [HTTPCookie]
 	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
-		HTTPResponse(try await content(request).markup)
+		HTTPResponse(try await content(request).markup, headers: headers, cookies: cookies(request))
 	}
 }
 
@@ -561,23 +586,5 @@ extension HTTPResponse {
 	) -> HTTPResponse {
 		let location = sanitizeURL(route.href) ?? "/"
 		return HTTPResponse(status: status, body: .redirect(to: location, status: status))
-	}
-}
-
-extension FormValues {
-	/// the first value for a typed field, decoded as that field's value type, or
-	/// nil when the form did not carry the field or its text is not that type.
-	///
-	/// the same decode ``FormField/decode(_:)-(FormValues)`` runs, reached
-	/// through the subscript a handler reads a form with. a string key still
-	/// resolves to the string-keyed subscript, so the typed door is additive.
-	///
-	/// the multipart twin (`MultipartForm[FormField<UploadedFile>]`) is deferred
-	/// to `T12`: `FormField`'s generic parameter is constrained to
-	/// `FormFieldValue`, and `WebUI.UploadedFile` does not conform until that
-	/// slice adds the conformance — `FormField<UploadedFile>` is not a spellable
-	/// type before then. `MultipartForm.file(_:)` is the untyped door today.
-	public subscript<V: FormFieldValue>(_ field: FormField<V>) -> V? {
-		self[field.wireName].flatMap(V.decodeFormValue)
 	}
 }

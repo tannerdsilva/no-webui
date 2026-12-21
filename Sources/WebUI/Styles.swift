@@ -115,6 +115,16 @@ extension View {
 		return node.buttonStyle(style)
 	}
 
+	/// contribute a button style token's classes — the concrete overload, so a
+	/// runtime choice infers: `.buttonStyle(active ? .primary : .secondary)`
+	/// resolves the ternary against ``ButtonStyleToken`` instead of failing on
+	/// the opaque `some ButtonStyle` parameter.
+	public consuming func buttonStyle(_ style: ButtonStyleToken) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.buttonStyle(style)
+	}
+
 	/// contribute a toggle style's classes to this view's root element.
 	public consuming func toggleStyle(_ style: some ToggleStyle) -> ViewNode {
 		let node = viewNode

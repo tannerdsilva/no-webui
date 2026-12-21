@@ -668,6 +668,44 @@ Single `webui_sessions` env, one persistent environment, one writer:
    the POST route and the router answers `405` (matched path, unmatched
    method).
 
+## PasswordLoginCeremony (the framework door)
+
+`WebUIHost.PasswordLoginCeremony` is the login ceremony above as one value:
+`GET login` (mint throttle → mint → reserve → render), `POST login` (validate
+the `Scope.login` csrf → consume the single-use token **before** the KDF →
+per-account throttle → dummy verify for an unknown username → verify → mint
+the session → `303` + httpOnly cookie), `POST logout` (validate `Scope.logout`
+→ `host.signOut(for:)`).
+
+```swift,illustrative="type-signature excerpt — PasswordLoginCeremony"
+public struct PasswordLoginCeremony: Sendable {
+    public struct Account: Sendable { public let identityID: String; public let username: String; public let roles: Set<String>; public let record: PasswordRecord }
+    public enum Scope: String, CSRFScope { case login, logout }
+    public init(accounts: [Account], verifier: BoundedPasswordVerifier, store: InMemoryAuthSessionStore, resolver: CookieSessionResolver, host: AuthenticatedHost, csrfSecret: String, loginPath: String = "/login", sessionLifetime: TimeInterval = 8 * 3600)
+    public func routes<Login: BufferRendering>(@ViewBuilder login: @escaping @Sendable (_ error: String?, _ csrfToken: String) -> Login) -> [Route]
+    public func logoutToken() -> String
+}
+```
+
+- the ordering is the security property and is not weakened: a replayed token is
+  consumed-refused **before any argon2 work**, an unknown username still runs one
+  verify against a fixed dummy record (same cost, same `invalid credentials`
+  message as a wrong password), and both throttles keep the demo's numbers
+  (`LoginThrottle(windowSeconds: 60, maxAttempts: 60)` on the mint,
+  `LoginThrottle(windowSeconds: 60, maxAttempts: 20)` per
+  `user:<lowercased username>`, `429` + `Retry-After: 60` when spent).
+- a failure re-renders the login view with a fresh token, and the fresh token is
+  reserved under the caller's outstanding budget (`SingleUseTokenStore`,
+  `maxOutstandingPerKey` default 5) — a failure loop cannot stockpile tokens.
+- the cookie is the host's: `host.sessionCookie(token:maxAge:)` carries the
+  host's `cookieName` and `secureCookies` with `HttpOnly`, `SameSite=Lax`,
+  path `/`.
+- `Scope` is its own `CSRFScope` with raw values `"login"` / `"logout"`; a scope's
+  wire identity is its raw value, so a token the app minted for its own
+  `AuthCSRF.login` validates here byte for byte.
+- the login view's form posts `_csrf`, `username` (`PasswordLoginCeremony.usernameField`)
+  and `password` (`PasswordLoginCeremony.passwordField`).
+
 ## CSRF
 
 - token format: base64(`formID:expiration:nonce:signature`) — HMAC-SHA256 hex

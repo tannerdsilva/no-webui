@@ -53,10 +53,9 @@ package enum SceneDocumentDoor: Sendable {
 package final class SceneObservation<Page: StatefulPage>: Sendable {
 	/// one piece of work queued for a token's FIFO.
 	private enum Work: Sendable {
-		/// a patch the subscription rendered synchronously.
+		/// a patch the subscription rendered synchronously, or the busy path
+		/// rendered once the pass in flight released its claim.
 		case patch(PagePatch)
-		/// a coalesced retry marker: the loop was busy when the patch was due.
-		case retry
 	}
 
 	/// one registered render token.
@@ -198,7 +197,7 @@ package final class SceneObservation<Page: StatefulPage>: Sendable {
 					self?.enqueue(patch, token: token)
 				},
 				onBusy: { [weak self] in
-					self?.enqueueRetry(token: token)
+					self?.scheduleBusyPatch(token: token, loop: loop, context: context)
 				}
 			)
 			// required capacity = registered tokens bound to the same store + 1.
@@ -276,26 +275,24 @@ package final class SceneObservation<Page: StatefulPage>: Sendable {
 		}
 	}
 
-	/// queue one retry marker for its token; a trailing retry marker coalesces.
-	private func enqueueRetry(token: String) {
-		let outcome = state.withLock { state -> EnqueueOutcome in
-			guard let entry = state.entries[token] else { return .unknownToken }
-			guard state.sink != nil else { return .beforeAttach }
-			if case .retry = entry.queue.last { return .stale }
-			var updated = entry
-			updated.queue.append(.retry)
-			state.entries[token] = updated
-			return .queued
-		}
-		switch outcome {
-		case .queued:
-			scheduleDrain()
-		case .beforeAttach:
-			logger.warning(
-				"WebUIScene: busy retry before a sink is attached for token \(token)"
-			)
-		case .stale, .unknownToken:
-			break
+	/// the busy path: wait for the loop's in-flight render to release its claim
+	/// and patch then, instead of yielding between retries.
+	///
+	/// `onBusy` fires synchronously on the mutating thread when `patch(in:)`
+	/// coalesced into a pass in flight; this hops to a task so that thread is
+	/// not suspended, parks on `patchWhenIdle(in:)` (a continuation resumed by
+	/// the release, never a yield spin), and enqueues the patch it produced.
+	/// a task the loop never releases (a wedged render) stays parked rather
+	/// than logging an exhaustion warning — there is no retry budget to exhaust.
+	private func scheduleBusyPatch(
+		token: String,
+		loop: StatefulPageSession<Page>,
+		context: RenderContext
+	) {
+		Task { [weak self] in
+			guard let self else { return }
+			guard let patch = await loop.patchWhenIdle(in: context) else { return }
+			self.enqueue(patch, token: token)
 		}
 	}
 
@@ -349,27 +346,6 @@ package final class SceneObservation<Page: StatefulPage>: Sendable {
 		case .patch(let patch):
 			guard let sink = state.withLock({ $0.sink }) else { return }
 			await deliverPatch(patch, token: token, sink: sink)
-
-		case .retry:
-			// the loop was busy when the patch was due: ask it again, yielding
-			// between attempts, bounded so a wedged loop is named not silent.
-			var attempts = 0
-			while attempts < 8 {
-				let snapshot = state.withLock { state -> (Entry, (any SessionPatchSink)?)? in
-					guard let entry = state.entries[token] else { return nil }
-					return (entry, state.sink)
-				}
-				guard let (entry, sink) = snapshot, let sink else { return }
-				attempts += 1
-				if let patch = entry.loop.patch(in: entry.context) {
-					await deliverPatch(patch, token: token, sink: sink)
-					return
-				}
-				await Task.yield()
-			}
-			logger.warning(
-				"WebUIScene: retry exhausted after 8 attempts for token \(token)"
-			)
 		}
 	}
 

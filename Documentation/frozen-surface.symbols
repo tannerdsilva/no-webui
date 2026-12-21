@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-21: 12178 symbols across 12 modules.
+# re-measured 2026-12-21: 12207 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -443,6 +443,7 @@ BindTextAttribute.writeAttribute(into:)
 Binding
 Binding.constant(_:)
 Binding.init(get:set:)
+Binding.mutate(_:)
 Binding.projectedValue
 Binding.subscript(dynamicMember:)
 Binding.wrappedValue
@@ -1991,6 +1992,7 @@ HLC.encoded
 HLC.epochSeconds
 HLC.init(epochSeconds:counter:peerID:)
 HLC.merged(with:)
+HLC.next(peer:now:)
 HLC.peerID
 HLC.tick()
 HLC.zero
@@ -11118,7 +11120,6 @@ ExtensionManifest.init(extensionID:title:source:capabilities:)
 ExtensionManifest.origin
 ExtensionManifest.source
 ExtensionManifest.title
-FormValues.subscript(_:)
 HTTPByteRange
 HTTPByteRange.Resolution
 HTTPByteRange.Resolution.ignored
@@ -11242,6 +11243,7 @@ PeerRoomAuthorizer.sessionPrefix
 PeriodicClock
 PeriodicClock.sleep(for:)
 PeriodicService
+PeriodicService.init(clock:logger:interval:_:)
 PeriodicService.init(every:clock:logger:_:)
 PeriodicService.interval
 PeriodicService.run()
@@ -11419,7 +11421,7 @@ Route.dropZone(_:into:policy:)
 Route.get(_:_:)
 Route.init(method:pattern:responder:)
 Route.method
-Route.page(_:content:)
+Route.page(_:headers:cookies:content:)
 Route.pattern
 Route.post(_:_:)
 Route.render(_:_:)
@@ -11498,6 +11500,7 @@ StatefulPageSession.init(_:store:maxRenderPasses:policy:)
 StatefulPageSession.maxRenderPasses
 StatefulPageSession.page
 StatefulPageSession.patch(in:)
+StatefulPageSession.patchWhenIdle(in:)
 StatefulPageSession.policy
 StatefulPageSession.store
 StaticRoomAuthorizer
@@ -11708,6 +11711,7 @@ AuthenticatedHostService.host
 AuthenticatedHostService.init(host:server:config:shutdownGrace:logger:extras:)
 AuthenticatedHostService.init(resolver:routers:revocation:sessions:stores:loginPath:cookieName:secureCookies:config:shutdownGrace:logger:routes:)
 AuthenticatedHostService.refresh(session:)
+AuthenticatedHostService.refreshAllSessions()
 AuthenticatedHostService.run()
 AuthenticatedHostService.server
 AuthenticatedHostService.shutdownGrace
@@ -11800,6 +11804,30 @@ PageScope.actions(of:)
 PageScope.current
 PageSeed.init(from:)
 PageSeed.principal
+PasswordLoginCeremony
+PasswordLoginCeremony.Account
+PasswordLoginCeremony.Account.identityID
+PasswordLoginCeremony.Account.init(identityID:username:roles:record:)
+PasswordLoginCeremony.Account.record
+PasswordLoginCeremony.Account.roles
+PasswordLoginCeremony.Account.username
+PasswordLoginCeremony.Scope
+PasswordLoginCeremony.Scope.init(rawValue:)
+PasswordLoginCeremony.Scope.login
+PasswordLoginCeremony.Scope.logout
+PasswordLoginCeremony.accounts
+PasswordLoginCeremony.csrfSecret
+PasswordLoginCeremony.host
+PasswordLoginCeremony.init(accounts:verifier:store:resolver:host:csrfSecret:loginPath:sessionLifetime:)
+PasswordLoginCeremony.loginPath
+PasswordLoginCeremony.logoutToken()
+PasswordLoginCeremony.passwordField
+PasswordLoginCeremony.resolver
+PasswordLoginCeremony.routes(login:)
+PasswordLoginCeremony.sessionLifetime
+PasswordLoginCeremony.store
+PasswordLoginCeremony.usernameField
+PasswordLoginCeremony.verifier
 PasswordThreadPoolService
 PasswordThreadPoolService.executor
 PasswordThreadPoolService.init(numberOfThreads:logger:)
@@ -11839,6 +11867,7 @@ SessionPages.events
 SessionPages.init(stores:events:routers:)
 SessionPages.page(_:at:title:requiresRole:document:)
 SessionPages.plainDocument(title:)
+SessionPages.refreshAll()
 SessionPages.render(_:for:document:)
 SessionPages.store(for:initial:)
 SessionPages.stores

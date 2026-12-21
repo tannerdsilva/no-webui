@@ -49,6 +49,18 @@ public struct Binding<Value: Sendable>: Sendable {
 	/// `$binding` is the binding itself: the projection a view hands a control.
 	public var projectedValue: Binding<Value> { self }
 
+	/// read, mutate in place, write back — one commit per call.
+	///
+	/// the `var next = state.wrappedValue; …; state.wrappedValue = next` pair a
+	/// handler spells by hand becomes one call, and the write goes through the
+	/// same setter a direct `wrappedValue` assignment uses, so a projected
+	/// binding's read-modify-write still commits once.
+	public func mutate(_ body: (inout Value) -> Void) {
+		var copy = getValue()
+		body(&copy)
+		setValue(copy)
+	}
+
 	#if !hasFeature(Embedded)
 	/// `$state.field` — the same two closures, narrowed to one key path.
 	///

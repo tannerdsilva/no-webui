@@ -253,6 +253,11 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 		/// over one session would mint the same component ids twice and register
 		/// the second pass's handlers over the first's.
 		var rendering = false
+		/// callers parked on ``patchWhenIdle(in:)`` waiting for the pass in
+		/// flight to release its claim, keyed by registration order.
+		var waiters: [UInt64: CheckedContinuation<Void, Never>] = [:]
+		/// the next waiter id, monotonic so two waiters cannot collide.
+		var nextWaiter: UInt64 = 0
 	}
 
 	private let loop = Mutex(Loop())
@@ -339,10 +344,9 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 		// whichever door produced it: a render followed by a patch diffs against
 		// this render, not against nothing.
 		let baseline = RenderSnapshot.derived(fromMarkup: Self.diffMarkup(rendered.html), policy: policy).baseline
-		loop.withLock { state in
+		finishRender { state in
 			state.previous = rendered
 			state.baseline = baseline
-			state.rendering = false
 		}
 		return rendered
 	}
@@ -363,10 +367,9 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 		let rendered = renderSettled(in: context)
 		let snapshot = RenderSnapshot.derived(fromMarkup: Self.diffMarkup(rendered.html), policy: policy)
 		let moved = RenderDiffer(previous: prior, policy: policy).patch(snapshot)
-		loop.withLock { state in
+		finishRender { state in
 			state.previous = rendered
 			state.baseline = snapshot.baseline
-			state.rendering = false
 		}
 		return PagePatch(
 			html: rendered.html,
@@ -376,6 +379,60 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 			isFullPage: before == nil || moved.isFullPage,
 			passes: rendered.passes
 		)
+	}
+
+	/// render and describe what moved, waiting for a pass in flight to release
+	/// its claim instead of coalescing into it.
+	///
+	/// `patch(in:)` answers nil to a caller that arrived mid-render, because the
+	/// pass in flight will re-read the revision and ship the newer state. a
+	/// caller that must *itself* deliver the bytes — the scene observation's
+	/// busy path — has no pass to lean on, so it parks on a continuation the
+	/// loop resumes when the claim is released, and then patches. no polling and
+	/// no `Task.yield()` spin: the waiter is woken by the release, once per
+	/// release, and a waiter that loses the claim to a sibling re-parks.
+	///
+	/// returns nil only for a task cancelled while waiting (the observation's
+	/// task is never cancelled by its owner, so this is the shutdown door).
+	public func patchWhenIdle(in context: RenderContext) async -> PagePatch? {
+		while true {
+			if Task.isCancelled { return nil }
+			if let patch = patch(in: context) { return patch }
+			await waitForRenderRelease()
+		}
+	}
+
+	/// suspend until the in-flight render releases its claim.
+	///
+	/// the registration is atomic with the busy check under the loop's lock: a
+	/// release that landed between `patch(in:)` answering nil and this call is
+	/// seen as "not rendering" and woken immediately rather than parked forever.
+	private func waitForRenderRelease() async {
+		await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+			let alreadyIdle = loop.withLock { state -> Bool in
+				guard state.rendering else { return true }
+				let id = state.nextWaiter
+				state.nextWaiter &+= 1
+				state.waiters[id] = continuation
+				return false
+			}
+			if alreadyIdle { continuation.resume() }
+		}
+	}
+
+	/// store the finished pass, release the render claim and wake every waiter.
+	///
+	/// resuming runs after the lock is released: a woken waiter re-enters
+	/// `patch(in:)` on another thread and takes the lock itself.
+	private func finishRender(_ store: (inout Loop) -> Void) {
+		let waiters = loop.withLock { state -> [CheckedContinuation<Void, Never>] in
+			store(&state)
+			state.rendering = false
+			let pending = Array(state.waiters.values)
+			state.waiters.removeAll()
+			return pending
+		}
+		for waiter in waiters { waiter.resume() }
 	}
 
 	/// take the loop's render claim, or false when one is already in flight.

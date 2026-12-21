@@ -1519,10 +1519,15 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// report a non-harvesting raw-render site whose bytes name a `w-…` class
 	/// token no manifest recorded. host-only: an island has no environment and
 	/// no sheet to miss a rule from.
+	///
+	/// the scan reads whole class-attribute tokens of exactly the styled shape
+	/// (``HTMLBuffer/styledClassTokens(after:)``): a longer class name, or a
+	/// run of text that happens to contain `w-`, is not a missing rule, so the
+	/// false positives the over-approximating byte scan produced are gone.
 	private static func reportLostStyledClass(in buffer: HTMLBuffer, after mark: Int, site: RawRenderSite) {
 		#if !hasFeature(Embedded)
-		if !site.harvests, let environment = RenderEnvironment.current,
-			buffer.containsStyledClass(after: mark) {
+		guard !site.harvests, let environment = RenderEnvironment.current else { return }
+		if !buffer.styledClassTokens(after: mark).isEmpty {
 			environment.lostStyledClassInRawRender("raw-render")
 		}
 		#else

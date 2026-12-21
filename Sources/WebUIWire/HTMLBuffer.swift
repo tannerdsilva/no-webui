@@ -594,29 +594,71 @@ public struct HTMLBuffer {
 		String(decoding: storage, as: UTF8.self)
 	}
 
-	/// whether the bytes appended after `mark` carry a `w-` class token
-	/// (a 10-byte run `w-` + 8 bytes of `[0-9a-z]`). over-approximating: any
-	/// such run counts, so a false positive costs one host warning at most.
-	package func containsStyledClass(after mark: Int) -> Bool {
-		guard mark >= 0, mark <= storage.count else { return false }
+	/// the styled class tokens (`w-` + 8 base36) the bytes after `mark` name in
+	/// a `class` attribute, in first-seen order.
+	///
+	package func styledClassTokens(after mark: Int) -> [String] {
+		guard mark >= 0, mark <= storage.count else { return [] }
+		var found: [String] = []
 		var index = mark
-		while index + 10 <= storage.count {
-			if storage[index] == 0x77, storage[index + 1] == 0x2d {
-				var matches = true
-				for offset in 2..<10 {
-					let byte = storage[index + offset]
-					let isDigit = byte >= 0x30 && byte <= 0x39
-					let isLetter = byte >= 0x61 && byte <= 0x7a
-					if !isDigit && !isLetter {
-						matches = false
-						break
-					}
-				}
-				if matches { return true }
+		let end = storage.count
+		while index < end {
+			// match `class=` at `index`
+			guard Self.matches(storage, at: index, ascii: Self.classAttribute) else {
+				index += 1
+				continue
 			}
-			index += 1
+			var cursor = index + Self.classAttribute.count
+			// the attribute may carry spaces around the `=`; only `=` matters here
+			while cursor < end, storage[cursor] == 0x20 { cursor += 1 }
+			guard cursor < end, storage[cursor] == 0x22 || storage[cursor] == 0x27 else {
+				index += 1
+				continue
+			}
+			let quote = storage[cursor]
+			cursor += 1
+			let valueStart = cursor
+			while cursor < end, storage[cursor] != quote { cursor += 1 }
+			let valueEnd = cursor
+			// walk the value's whitespace-separated tokens
+			var tokenStart = valueStart
+			var position = valueStart
+			while position <= valueEnd {
+				if position == valueEnd || storage[position] == 0x20 || storage[position] == 0x09
+					|| storage[position] == 0x0a || storage[position] == 0x0d
+				{
+					if Self.isStyledToken(storage, from: tokenStart, to: position) {
+						found.append(String(decoding: storage[tokenStart..<position], as: UTF8.self))
+					}
+					tokenStart = position + 1
+				}
+				position += 1
+			}
+			index = cursor < end ? cursor + 1 : end
 		}
-		return false
+		return found
+	}
+
+	private static let classAttribute: [UInt8] = [0x63, 0x6c, 0x61, 0x73, 0x73, 0x3d] // "class="
+
+	private static func matches(_ bytes: [UInt8], at index: Int, ascii needle: [UInt8]) -> Bool {
+		guard index + needle.count <= bytes.count else { return false }
+		for offset in 0..<needle.count where bytes[index + offset] != needle[offset] {
+			return false
+		}
+		return true
+	}
+
+	/// whether `bytes[start..<end]` is exactly `w-` followed by eight `[0-9a-z]`.
+	private static func isStyledToken(_ bytes: [UInt8], from start: Int, to end: Int) -> Bool {
+		guard end - start == 10, bytes[start] == 0x77, bytes[start + 1] == 0x2d else { return false }
+		for offset in 2..<10 {
+			let byte = bytes[start + offset]
+			let isDigit = byte >= 0x30 && byte <= 0x39
+			let isLetter = byte >= 0x61 && byte <= 0x7a
+			if !isDigit && !isLetter { return false }
+		}
+		return true
 	}
 }
 

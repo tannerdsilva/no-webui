@@ -137,3 +137,22 @@ extension FormValues {
 		storage[field.rawValue]?.first.flatMap(Int.init)
 	}
 }
+
+// MARK: - the typed field door
+
+extension FormValues {
+	/// the first value for a typed field, decoded as that field's value type, or
+	/// nil when the form did not carry the field or its text is not that type.
+	///
+	/// the same decode ``FormField/decode(_:)-(FormValues)`` runs, reached
+	/// through the subscript a handler reads a form with. a string key still
+	/// resolves to the string-keyed subscript, so the typed door is additive.
+	///
+	/// both field kinds resolve here: `FormField<UploadedFile>` is spellable now
+	/// that `WebUI.UploadedFile` conforms to `FormFieldValue` (the conformance
+	/// lives with the type in `UploadZone.swift`), and `FormField<Password>`
+	/// decodes to the redacted value.
+	public subscript<V: FormFieldValue>(_ field: FormField<V>) -> V? {
+		self[field.wireName].flatMap(V.decodeFormValue)
+	}
+}

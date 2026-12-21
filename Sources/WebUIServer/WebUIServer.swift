@@ -3250,10 +3250,15 @@ final class ServerDeclinedUpgradeResponder: ChannelInboundHandler, @unchecked Se
 		head.headers.replaceOrAdd(name: "Connection", value: "close")
 		var buffer = context.channel.allocator.buffer(capacity: bodyBytes.count)
 		buffer.writeBytes(bodyBytes)
+		// the channel, not the context: `ChannelHandlerContext` is not Sendable,
+		// and the write completion runs on the loop's queue after this handler's
+		// context may have moved on. the channel is the Sendable handle the close
+		// needs.
+		let channel = context.channel
 		context.write(NIOAny(HTTPServerResponsePart.head(head)), promise: nil)
 		context.write(NIOAny(HTTPServerResponsePart.body(.byteBuffer(buffer))), promise: nil)
 		context.writeAndFlush(NIOAny(HTTPServerResponsePart.end(nil))).whenComplete { _ in
-			context.close(promise: nil)
+			channel.close(promise: nil)
 		}
 	}
 }
