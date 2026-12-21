@@ -518,6 +518,10 @@ public struct WebUIKanban: View {
 /// surface (which is the `SheetsLite` island). a formula cell carries
 /// `.sheet__cell--formula` and the formula bar shows its source, so what the
 /// reader sees and what the engine computed cannot disagree.
+///
+/// presentational only: the sheet keeps one region — its root token id — and
+/// the preview cells carry `data-ref` and their classes with no per-cell id,
+/// so a tab switch or selection move ships the single root fragment.
 public struct WebUIDataSheet: View {
     /// how many rows the server preview shows.
     public static let previewRows = 14
@@ -568,7 +572,6 @@ public struct WebUIDataSheet: View {
             if address == active { classes += " " + SheetClass.sheetCellSelected.css }
             return Element(.div, [
                 .class(ClassName(classes)),
-                .idToken(identity.token.child("sheet.cell").child(row).child(column)),
                 .data(name: "ref", value: address.a1),
             ]) {
                 Text(value.displayText)

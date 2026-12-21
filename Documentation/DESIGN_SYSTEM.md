@@ -1149,19 +1149,31 @@ WebUISheetTable(
 }
 ```
 
-**Parameters:** `id` (required; the root `<div class="table-wrap">` carries
-`id="{id}"` and the single `ControlBinding` — no per-cell registration and no
-per-cell fragment region), `session`, `rows: Range<Int>`, `columns: Range<Int>`
+**Parameters:** `id` (required; the root `<div class="table-wrap">` carries the
+readable `id="{id}"` and the single `ControlBinding` — no per-cell registration),
+`session`, `rows: Range<Int>`, `columns: Range<Int>`
 (both clamped to the session geometry), `selected: CellAddress?` (defaults to
 `session.model.selection.anchor`), and the fluent `.onSelect` door whose handler
 is `@Sendable (ElementRef, CellAddress) async throws -> HandlerOutcome` (`me` is
 the table root).
 
-cells carry `data-ref="{a1}"` and, when a handler is attached, the stable id
-`{id}-cell-{a1}`; a numeric cell carries the `.num` class, the active row
-`.tr--selected`, and the active cell `aria-selected="true"`. the table itself
-emits `table table--hoverable` inside `.table-wrap`; the header row is `#` plus
-the column letters, and each row has a `<th scope="row">` row number.
+when a handler is attached every `<td>` is a token region — its id is
+`IDToken(seed: id).child("cell").child(row).child(column)`, alongside
+`data-ref="{a1}"` — and the `ControlBinding` closure decodes `event.targetId`
+through a render-time `[String: CellAddress]` target map (no prefix parsing, no
+`CellAddress(a1:)` re-parse); a static render (no handler) emits no per-cell
+ids. a selection move patches only the two moved cells (205 B on a 14 × 6 sheet
+against 8.5 KB for the whole table). the markup is a grid: the table carries
+`role="grid"`, every body row `aria-rowindex="{row+1}"`, every cell
+`role="gridcell"` with `aria-selected="true"` on the active cell and `"false"` on
+every other cell; a numeric cell carries `.num`, and the active cell carries
+`.sheet__cell--selected`. the header row is `#` plus the column letters
+(`<th scope="col">`), and each row has a `<th scope="row">` row number.
+
+`WebUIDataSheet` is the presentational preview beside it: one region only (the
+root `<div class="sheet">` carries the domain token id), preview cells carry
+`data-ref="{a1}"` and their class ladder with no per-cell id, so a tab switch or
+selection move ships the single root fragment instead of per-cell fragments.
 
 ### removed in 8.0
 

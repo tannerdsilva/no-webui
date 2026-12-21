@@ -105,16 +105,17 @@ struct DesignSystemDataIdentityTests {
 
 	// MARK: - data sheet
 
-	@Test("data sheet: the root and every preview cell mint an id")
+	@Test("data sheet: only the grid root mints a region id; cells carry data-ref")
 	func dataSheetIDs() {
 		let html = WebUIDataSheet(cells: [.init("A1", "1", num: true)]).markup.html
 		let ids = values(of: "id", in: html)
 		let refs = values(of: "data-ref", in: html)
 
 		#expect(!refs.isEmpty, "the preview renders cells: \(html)")
-		#expect(ids.count == refs.count + 1, "one id per cell plus the grid root: \(ids.count) ids for \(refs.count) cells")
-		#expect(ids.allSatisfy(isMinted), "\(ids.prefix(4))…")
-		#expect(Set(ids).count == ids.count, "no two cells share an id")
+		#expect(ids == [IDToken.root.child("data-sheet").domID], "one root region id and no cell ids: \(ids)")
+		#expect(ids.allSatisfy(isMinted), "\(ids)")
+		// the per-cell `sheet.cell` region spelling is gone from the markup
+		#expect(!html.contains(IDToken.root.child("data-sheet").child("sheet.cell").child(0).child(0).domID))
 	}
 
 	// MARK: - kanban

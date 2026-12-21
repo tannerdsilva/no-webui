@@ -7,9 +7,15 @@ public typealias SheetCellSelectHandler = @Sendable (ElementRef, CellAddress) as
 
 /// a server-rendered interactive grid view over a ``SheetSession``.
 ///
-/// one region id roots the table: the root div carries `id="{id}"` and one
-/// `ControlBinding` decodes the clicked cell's `targetId` into a ``CellAddress``
-/// — no per-cell registration, no per-cell fragment region.
+/// when a handler is attached every cell carries a token id derived from the
+/// table's root token (`IDToken(seed: id)`), so each cell is a patch region
+/// under the default elementID policy; a selection move ships the two moved
+/// cells instead of the whole table. the root div keeps the readable
+/// `id="{id}"` and one `ControlBinding` whose closure decodes `event.targetId`
+/// through the render-time target map — no per-cell registration, no prefix
+/// parsing. the markup is a `role="grid"` table: body rows carry
+/// `aria-rowindex`, cells carry `role="gridcell"`, `aria-selected` and the
+/// active cell the `sheet__cell--selected` class.
 public struct WebUISheetTable: View {
 	public let id: String
 	public let session: SheetSession
@@ -47,14 +53,10 @@ public struct WebUISheetTable: View {
 		let rowWindow = rows.clamped(to: 0..<Swift.max(0, geometry.rows))
 		let columnWindow = columns.clamped(to: 0..<Swift.max(0, geometry.columns))
 		let handler = onSelect
-		let binding = handler.map { h in
-			ControlBinding(id: ComponentID(seed: id), event: .click, outcome: { event in
-				guard let target = event.targetID, let address = self.address(rendering: target) else {
-					return .fragments([])
-				}
-				return try await h(ElementRef.stable(id), address)
-			})
-		}
+		let root = IDToken(seed: id)
+		// the token cell id → address map the click dispatch reads; built at
+		// render time so a target that was not rendered cannot name a cell.
+		var cellTargets: [String: CellAddress] = [:]
 
 		var headerCells: [ViewNode] = [Element(.th) { Text("#") }.viewNode]
 		for column in columnWindow {
@@ -63,10 +65,9 @@ public struct WebUISheetTable: View {
 
 		var bodyRows: [ViewNode] = []
 		for row in rowWindow {
-			var rowAttributes: [ElementAttribute] = []
-			if active.row == row {
-				rowAttributes.append(.sheetClass(SheetClass.trSelected))
-			}
+			// the row carries its one-based grid index; no moving class lives on
+			// the row, so a selection move changes only the two moved cells.
+			let rowAttributes: [ElementAttribute] = [.custom(name: "aria-rowindex", value: String(row + 1))]
 			var cells: [ViewNode] = [Element(.th, [.scope(.row)]) { Text(String(row + 1)) }.viewNode]
 			for column in columnWindow {
 				let address = CellAddress(row: row, column: column)
@@ -76,11 +77,14 @@ public struct WebUISheetTable: View {
 					cellAttributes.append(.sheetClass(SheetClass.num))
 				}
 				if address == active {
-					cellAttributes.append(.aria([.selected(.yes)]))
+					cellAttributes.append(.sheetClass(SheetClass.sheetCellSelected))
 				}
+				cellAttributes.append(.custom(name: "role", value: "gridcell"))
+				cellAttributes.append(.aria([.selected(address == active ? .yes : .no)]))
 				if handler != nil {
-					let cellID = "\(id)-cell-\(address.a1)"
-					cellAttributes.append(.id(cellID))
+					let token = root.child("cell").child(row).child(column)
+					cellAttributes.append(.idToken(token))
+					cellTargets[token.domID] = address
 				}
 				let text = value.displayText
 				cells.append(Element(.td, cellAttributes) {
@@ -92,7 +96,20 @@ public struct WebUISheetTable: View {
 			bodyRows.append(Element(.tr, rowAttributes) { cells }.viewNode)
 		}
 
-		let table = Element(.table, [.sheetClass(SheetClass.table), .sheetClass(SheetClass.tableHoverable)]) {
+		let targets = cellTargets
+		let binding = handler.map { h in
+			ControlBinding(id: ComponentID(seed: id), event: .click, outcome: { event in
+				guard let target = event.targetID, let address = targets[target] else {
+					return .fragments([])
+				}
+				return try await h(ElementRef.stable(id), address)
+			})
+		}
+
+		let table = Element(
+			.table,
+			[.sheetClass(SheetClass.table), .sheetClass(SheetClass.tableHoverable), .custom(name: "role", value: "grid")]
+		) {
 			Element(.thead) { Element(.tr) { headerCells } }
 			Element(.tbody) { bodyRows }
 		}
@@ -100,17 +117,5 @@ public struct WebUISheetTable: View {
 		return Element(.div, [.sheetClass(SheetClass.tableWrap), .id(id)], control: binding) {
 			table
 		}
-	}
-
-	/// decode a clicked `targetId` into the cell it names, `nil` for any other
-	/// target or a cell outside the sheet.
-	private func address(rendering target: String) -> CellAddress? {
-		let prefix = id + "-cell-"
-		guard target.hasPrefix(prefix) else { return nil }
-		guard let address = CellAddress(a1: String(target.dropFirst(prefix.count))) else { return nil }
-		let geometry = session.model.geometry
-		guard address.row >= 0, address.row < geometry.rows,
-			address.column >= 0, address.column < geometry.columns else { return nil }
-		return address
 	}
 }
