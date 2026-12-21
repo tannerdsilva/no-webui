@@ -82,7 +82,7 @@ struct StaticCodegenTests {
 		let members = WebUIAssetTool.sheetClassMembers(in: css)
 		let emitted = try Self.emittedSheetClassMembers()
 		#expect(emitted.count == members.count)
-		#expect(emitted.count == 1_511)
+		#expect(emitted.count == 1_506)
 		var mismatched: [String] = []
 		for (index, member) in members.enumerated() where index < emitted.count {
 			let entry = emitted[index]
@@ -108,7 +108,7 @@ struct StaticCodegenTests {
 		("composerAttachment", "composer__attachment", SheetClass.composerAttachment),
 		("addressForm", "address-form", SheetClass.addressForm),
 		("tkCmt", "tk--cmt", SheetClass.tkCmt),
-		("lightboxCount", "lightbox__count", SheetClass.lightboxCount),
+		("lightboxModal", "lightbox--modal", SheetClass.lightboxModal),
 		("tableRowExpanded", "table__row--expanded", SheetClass.tableRowExpanded),
 		("toastTitle", "toast__title", SheetClass.toastTitle),
 		("statusBarValue", "status-bar__value", SheetClass.statusBarValue),
@@ -151,7 +151,7 @@ struct StaticCodegenTests {
 	func everyTokenIsALegalClassName() {
 		let tokens = SheetClass.allTokens()
 		#expect(tokens.count == SheetClass.allCount)
-		#expect(tokens.count == 1_511)
+		#expect(tokens.count == 1_506)
 		var invalid: [String] = []
 		for token in tokens where !Self.isClassToken(token) {
 			invalid.append(token)

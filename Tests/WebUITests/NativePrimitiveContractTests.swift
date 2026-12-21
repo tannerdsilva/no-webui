@@ -64,8 +64,8 @@ struct NativePrimitiveContractTests {
 	}
 
 	private static let selectorPairs: [SelectorPair] = [
-		// native <dialog>: the kernel bridge lands in WA-10/WA-13.
-		SelectorPair(hook: .dialog, selector: "data-dialog", jsFile: "designer/assets/engine/core/00-boot-config.js", forward: true),
+		// native <dialog>: the kernel bridge landed in the S-B07 slice.
+		SelectorPair(hook: .dialog, selector: "data-dialog", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
 		// native popover boot sync + kernel hooks: WA-11/WA-13.
 		SelectorPair(hook: .popoverTarget, selector: "popovertarget", jsFile: "designer/assets/webui-kernel.js", forward: true),
 		SelectorPair(hook: .popoverTargetAction, selector: "popovertargetaction", jsFile: "designer/assets/webui-kernel.js", forward: true),
@@ -326,7 +326,7 @@ struct NativePrimitiveContractTests {
 	@Test("the forward hooks are the documented pending kernel contract")
 	func forwardHooksAreTheExpectedSet() {
 		let forward = Set(Self.selectorPairs.filter(\.forward).map(\.hook))
-		#expect(forward == [.dialog, .popoverTarget, .popoverTargetAction, .popoverSync, .keyActivate, .toastExpire])
+		#expect(forward == [.popoverTarget, .popoverTargetAction, .popoverSync, .keyActivate, .toastExpire])
 	}
 
 	@Test("the engine tree shares the css anchor hook names and fallback chain")

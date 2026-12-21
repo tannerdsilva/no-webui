@@ -71,6 +71,8 @@ public struct WebUIStrings: Sendable {
     public var add: String = "Add"
     public var previous: String = "Previous"
     public var next: String = "Next"
+    /// a modal image viewer's accessible name when it has no explicit label or caption.
+    public var imageViewer: String = "Image viewer"
     public var noMatches: String = "No matches"
     public var typeACommand: String = "Type a command…"
     public var backToTop: String = "Back to top"
@@ -157,6 +159,7 @@ public struct WebUIStrings: Sendable {
         add: "إضافة",
         previous: "السابق",
         next: "التالي",
+        imageViewer: "عارض الصور",
         noMatches: "لا توجد نتائج",
         typeACommand: "اكتب أمرًا…",
         backToTop: "العودة إلى الأعلى",

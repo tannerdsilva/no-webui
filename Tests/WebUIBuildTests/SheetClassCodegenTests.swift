@@ -25,14 +25,15 @@ struct SheetClassCodegenTests {
 
 	// MARK: - the measured pin
 
-	/// the number moves only when the sheet does: the showcase extraction and
-	/// orphan purge in W1-I17 left 1,511 selectors. re-measure
+	/// the number moves only when the sheet does: the S-B07 lightbox dialog
+	/// block left 1,506 selectors (1,511 after the W1-I17 extraction/orphan
+	/// purge, less the five dead lightbox classes). re-measure
 	/// (`SheetClass+Generated.swift`'s `allCount`) rather than trusting this line.
-	@Test("the shipped sheet declares exactly 1,511 distinct class selectors")
+	@Test("the shipped sheet declares exactly 1,506 distinct class selectors")
 	func shippedSheetCount() throws {
 		let css = try #require(Self.sheet.isEmpty ? nil : Self.sheet)
 		let tokens = WebUIAssetTool.sheetClassTokens(in: css)
-		#expect(tokens.count == 1_511)
+		#expect(tokens.count == 1_506)
 		// a class name is collected once no matter how many rules use it.
 		#expect(Set(tokens).count == tokens.count)
 	}
@@ -111,17 +112,17 @@ struct SheetClassCodegenTests {
 		// spelling while `cssClass` is the protocol member.
 		#expect(source.contains("import WebUI\n"))
 		#expect(source.contains("public struct SheetClass: SheetClassToken, Sendable, Hashable {"))
-		#expect(source.contains("package static let allCount = 1511"))
+		#expect(source.contains("package static let allCount = 1506"))
 		#expect(source.contains("package static func allTokens() -> [String]"))
 
 		let emitted = source.components(separatedBy: "@inlinable public static var").count - 1
-		#expect(emitted == 1_511)
-		// the raw token list is the same 1,511 names, one per line.
+		#expect(emitted == 1_506)
+		// the raw token list is the same 1,506 names, one per line.
 		let listed = source
 			.split(separator: "\n", omittingEmptySubsequences: false)
-			.filter { $0.hasPrefix("\t\t\t\"") }
+			.filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix(String(UnicodeScalar(34))) }
 			.count
-		#expect(listed == 1_511)
+		#expect(listed == 1_506)
 		#expect(source.hasSuffix("}\n"))
 	}
 

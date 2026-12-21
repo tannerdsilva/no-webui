@@ -28,6 +28,14 @@ extension ClientAttribute {
 	@inlinable public static var componentId: ClientAttribute {
 		ClientAttribute(name: "data-component-id", feature: .core)
 	}
+	/// the `data-dialog` token.
+	@inlinable public static var dialog: ClientAttribute {
+		ClientAttribute(name: "data-dialog", feature: .core)
+	}
+	/// the `data-dialog-close` token.
+	@inlinable public static var dialogClose: ClientAttribute {
+		ClientAttribute(name: "data-dialog-close", feature: .core)
+	}
 	/// the `data-dismiss` token.
 	@inlinable public static var dismiss: ClientAttribute {
 		ClientAttribute(name: "data-dismiss", feature: .core)

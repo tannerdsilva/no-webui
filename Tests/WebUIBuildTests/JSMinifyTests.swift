@@ -485,11 +485,11 @@ struct JSMinifyTests {
 			        "\(payload.name): sha256 differs across repeated runs")
 		}
 
-		// measured at head, plus the WA-19 worker trim fix and WA-13 clean morph:
-		// 394,429 raw -> 302,801 minified. the totals
+		// measured at head, plus WA-19 worker trim, WA-13 clean morph and the
+		// S-B07 data-dialog kernel hook: 396,389 raw -> 304,198 minified. the totals
 		// only prove the assembled bytes are the live set; individual invariants
 		// above are the contract.
-		#expect(rawTotal == 394_429, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 302_801, "assembled minified payload bytes: \(minifiedTotal)")
+		#expect(rawTotal == 396_389, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 304_198, "assembled minified payload bytes: \(minifiedTotal)")
 	}
 }

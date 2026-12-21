@@ -198,8 +198,9 @@ window.WebUIEngine = (function () {
     window.ws_send_binary = function (header, payload) {
       return wsClient.sendBinary(header, payload);
     };
-    var behaviors = createBehaviors(log, stateStore);
-    var eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors, router);
+    var eventDelegator;
+    var behaviors = createBehaviors(log, stateStore, function (id, t, d) { return eventDelegator.sendEvent(id, t, d); });
+    eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors, router);
     router.attachTransport(eventDelegator.sendNavigate);
 
     wsClient.reset(config);

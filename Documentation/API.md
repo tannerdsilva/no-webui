@@ -1061,7 +1061,9 @@ below for registering inline-styled class families (e.g. `chart__*`) and
 allowlisting page-scoped classes.
 
 also accepts `locale: String?`, `strings: WebUIStrings?` (the string catalog the
-render binds into `RenderContext.localized`), `dir`/`direction` (the
+render binds into `RenderContext.localized` — the catalog carries the framework's
+own accessible names, e.g. `imageViewer` for a modal `WebUILightbox` with no
+label or caption), `dir`/`direction` (the
 `<html dir>` attribute), `pageScope: PageScope?` (the generated page catalog),
 and `scheme: String?` (the `data-scheme` attribute for a scoped theme).
 
@@ -1315,6 +1317,7 @@ the design-system components that remain:
 | `WebUIDescriptionList` | [(term, detail)] → `<dl class="list--desc">` |
 | `WebUISheetTable` | `id`, `session: SheetSession`, `rows: Range<Int>`, `columns: Range<Int>`, `selected: CellAddress?`, `onSelect(_ handler: @escaping SheetCellSelectHandler)`. one region id roots the table (root div carries `id="<id>"`, one `ControlBinding` decodes the clicked cell's `targetId` into a `CellAddress` — no per-cell registration or per-cell region); `SheetCellSelectHandler` is `@Sendable (ElementRef, CellAddress) async throws -> HandlerOutcome`. `SheetSession` (`WebUIWorkspaces`) is the grid model/geometry/engine/selection it reads |
 | `WebUISplitView` | `orientation: Orientation` (`.horizontal`/`.vertical`), `ratio`, `minimum`, `maximum`, `storageKey`, `collapsible: Collapsible?` (`.leading`/`.trailing`), `id`, `leading`/`trailing` `@ViewBuilder` panes; emits the generated `ClientAttribute.split*` tokens (`.splitPane`, `.splitOrientation`, `.splitRatio`, `.splitDefault`, `.splitMin`, `.splitMax`, `.splitStorage`, `.splitGrip`, `.splitCollapse`) through `.behavior(name:value:)` |
+| `WebUILightbox` | `image`, `caption`, `count`, `label`, `modal`, `id`/`target: some DOMTarget`/`target: ElementID`, `onNavigate`. `modal: false` (the default) renders the `<div role="dialog" aria-modal="true">` frame; `modal: true` renders a native `<dialog class="lightbox lightbox--modal" data-dialog aria-label="…">` — the browser supplies the dialog role, aria-modal, Escape, focus containment, inert background, scroll lock and `::backdrop`, and the kernel's `data-dialog` driver calls `showModal()`, closes on a backdrop click, dispatches the declared event with `targetId = "<id>-close"` (from `data-dialog-close`) on `close` and restores focus to the opener. `aria-label` resolves `label` → `caption` → `WebUIStrings.imageViewer` (localized). with no `onNavigate` the close control is `<form method="dialog"><button class="lightbox__close" …>×</button></form>` (zero-js close); with `onNavigate` it is the wired close button and prev/next stay wired |
 
 dismiss/remove/close buttons render with `data-dismiss` / `data-remove`
 markers and no auto-wiring. attach `.onDismiss { me, _ in ... }` to wire the

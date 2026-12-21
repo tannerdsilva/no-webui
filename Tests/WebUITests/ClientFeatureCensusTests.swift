@@ -27,7 +27,7 @@ import WebUIWire
 //   7. a `Raw` body naming `data-anchor` resolves `.anchor` even when the
 //      document declares `.upload`.
 //
-// measurements at this base (recorded in the slice reply): 12 scope rows, 134
+// measurements at this base (recorded in the slice reply): 12 scope rows, 136
 // unique tokens, 47 `AttributeRepresentable` conformers (46 C2 §2.4 rows plus
 // `DropPassthroughAttribute`, C1 §8 item 4), 11 feature modules (3 active
 // capability modules `islands`/`extensions`/`upload` plus 8 retired feature
@@ -372,7 +372,7 @@ struct ClientFeatureCensusTests {
 			#expect(!core.source.contains("// attrs:"), "\(core.file) declares an // attrs: line — core is not a module")
 		}
 		let coreBinders = Set(Self.binders(in: coreSource))
-		#expect(coreBinders.count == 10)
+		#expect(coreBinders.count == 11)
 		for binder in coreBinders {
 			#expect(scopeOf[binder] == "core", "core binds \(binder), classified into \(scopeOf[binder] ?? "nothing")")
 		}

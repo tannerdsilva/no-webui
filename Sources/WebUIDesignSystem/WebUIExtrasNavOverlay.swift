@@ -615,9 +615,13 @@ public struct WebUILightbox: View {
     public let image: String
     public let caption: String?
     public let count: String?
-    /// when true the frame is a full-screen dialog: adds `.lightbox--modal`
-    /// (`position: fixed; inset: 0; z-index: var(--z-modal)`); `role=dialog` /
-    /// `aria-modal` stay as today (`:650–651`).
+    /// the accessible name of the modal dialog. nil falls back to `caption`,
+    /// then to the localized image-viewer string.
+    public let label: String?
+    /// when true the frame is a native `<dialog>`: `.lightbox--modal` plus the
+    /// `data-dialog` driver hook, so the browser supplies Escape, focus
+    /// containment, an inert background and `::backdrop`. the browser owns the
+    /// `role="dialog"` and modal semantics — the component adds neither.
     public let modal: Bool
     /// the identity the frame and its three tools fold out of — a caller-spelled
     /// string or a typed target. when set with `onNavigate` the tools self-wire
@@ -627,22 +631,28 @@ public struct WebUILightbox: View {
     public var id: String? { identity?.baseID }
     public let onNavigate: OutcomeHandler?
     public init(image: String, caption: String? = nil, count: String? = nil,
-                modal: Bool = false, id: String? = nil, onNavigate: OutcomeHandler? = nil) {
-        self.image = image; self.caption = caption; self.count = count; self.modal = modal
+                label: String? = nil, modal: Bool = false, id: String? = nil,
+                onNavigate: OutcomeHandler? = nil) {
+        self.image = image; self.caption = caption; self.count = count; self.label = label
+        self.modal = modal
         self.identity = id.map(NavChildIdentity.legacy); self.onNavigate = onNavigate
     }
 
     /// the typed door: one target names the frame, and every tool folds out of it.
     public init(image: String, caption: String? = nil, count: String? = nil,
-                modal: Bool = false, target: some DOMTarget, onNavigate: OutcomeHandler? = nil) {
-        self.image = image; self.caption = caption; self.count = count; self.modal = modal
+                label: String? = nil, modal: Bool = false, target: some DOMTarget,
+                onNavigate: OutcomeHandler? = nil) {
+        self.image = image; self.caption = caption; self.count = count; self.label = label
+        self.modal = modal
         self.identity = .token(target.token); self.onNavigate = onNavigate
     }
 
     /// the typed door for a frame named by a declaration site.
     public init(image: String, caption: String? = nil, count: String? = nil,
-                modal: Bool = false, target: ElementID, onNavigate: OutcomeHandler? = nil) {
-        self.image = image; self.caption = caption; self.count = count; self.modal = modal
+                label: String? = nil, modal: Bool = false, target: ElementID,
+                onNavigate: OutcomeHandler? = nil) {
+        self.image = image; self.caption = caption; self.count = count; self.label = label
+        self.modal = modal
         self.identity = .token(target.token); self.onNavigate = onNavigate
     }
 
@@ -652,8 +662,16 @@ public struct WebUILightbox: View {
         if let identity, let onNavigate {
             root.append(contentsOf: identity.wire(onNavigate))
         }
-        root.append(.role(.dialog))
-        root.append(.aria([.modal(.yes)]))
+        if modal {
+            root.append(.behavior(name: "data-dialog", value: ""))
+            root.append(.aria([.label(label ?? caption ?? RenderContext.currentStrings.imageViewer)]))
+            if let identity {
+                root.append(.behavior(name: "data-dialog-close", value: identity.childID("close")))
+            }
+        } else {
+            root.append(.role(.dialog))
+            root.append(.aria([.modal(.yes)]))
+        }
         var prev: [ElementAttribute] = [.sheetClass(SheetClass.lightboxTool)]
         if let identity { prev.append(.id(identity.childID("prev"))) }
         prev.append(.aria([.label(RenderContext.currentStrings.previous)]))
@@ -663,7 +681,7 @@ public struct WebUILightbox: View {
         var closeAttrs: [ElementAttribute] = [.sheetClass(SheetClass.lightboxClose)]
         if let identity { closeAttrs.append(.id(identity.childID("close"))) }
         closeAttrs.append(.aria([.label(RenderContext.currentStrings.close)]))
-        return Element(.div, root) {
+        return Element(modal ? .dialog : .div, root) {
             Element(.div, [.sheetClass(SheetClass.lightboxStage)]) {
                 VoidElement(.img, [
                     .sheetClass(SheetClass.lightboxImg),
@@ -675,7 +693,15 @@ public struct WebUILightbox: View {
                 if let count { Element(.div, [.sheetClass(SheetClass.lightboxCounter)]) { Text(count) } }
                 Element(.button, prev) { Text("‹") }
                 Element(.button, next) { Text("›") }
-                Element(.button, closeAttrs) { Text("×") }
+                if modal && onNavigate == nil {
+                    // zero-js close: `method="dialog"` closes the nearest dialog
+                    // without a request, so the reader can dismiss with no handler.
+                    Element(.form, [.custom(name: "method", value: "dialog")]) {
+                        Element(.button, closeAttrs) { Text("×") }
+                    }
+                } else {
+                    Element(.button, closeAttrs) { Text("×") }
+                }
             }
             if let caption { Element(.div, [.sheetClass(SheetClass.lightboxCaption)]) { Text(caption) } }
         }

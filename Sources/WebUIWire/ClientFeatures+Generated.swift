@@ -47,6 +47,8 @@ extension ClientFeatureTable {
 		"data-bind-style": .core,
 		"data-bind-text": .core,
 		"data-component-id": .core,
+		"data-dialog": .core,
+		"data-dialog-close": .core,
 		"data-dismiss": .core,
 		"data-draft-id": .core,
 		"data-draft-value": .core,

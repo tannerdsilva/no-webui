@@ -198,8 +198,9 @@ window.WebUIEngine = (function () {
     window.ws_send_binary = function (header, payload) {
       return wsClient.sendBinary(header, payload);
     };
-    var behaviors = createBehaviors(log, stateStore);
-    var eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors, router);
+    var eventDelegator;
+    var behaviors = createBehaviors(log, stateStore, function (id, t, d) { return eventDelegator.sendEvent(id, t, d); });
+    eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors, router);
     router.attachTransport(eventDelegator.sendNavigate);
 
     wsClient.reset(config);
@@ -3232,7 +3233,7 @@ window.WebUIEngine = (function () {
       restoreModalFocus();
     }
 
-  function createBehaviors(log, stateStore) {
+  function createBehaviors(log, stateStore, sendEvent) {
     var followMemo = {};
     var scrollMemo = {};
     var openMemo = {};
@@ -3385,6 +3386,53 @@ window.WebUIEngine = (function () {
       if (gate && gate.open) { el.__webuiArmed = true; addLayer(el); }
       else if (!gate && onScreen(el)) { addLayer(el); }
       watchDismiss();
+    };
+
+    function dialogDeclaredEvent(el) {
+      var node = el;
+      while (node && node.nodeType === 1) {
+        if (node.hasAttribute('data-component-id')) {
+          var component = node.getAttribute('data-component-id');
+          if (node.hasAttribute('data-events')) {
+            var parts = (node.getAttribute('data-events') || '').split(',');
+            for (var i = 0; i < parts.length; i++) {
+              var name = parts[i].replace(/^\s+|\s+$/g, '');
+              if (name) { return { component: component, event: name }; }
+            }
+            return null;
+          }
+          var single = node.getAttribute('data-event');
+          return single ? { component: component, event: single } : null;
+        }
+        node = node.parentNode;
+      }
+      return null;
+    }
+
+    BEHAVIORS['data-dialog'] = function (el) {
+      if (el.tagName !== 'DIALOG' || el.__webuiDialog) { return; }
+      el.__webuiDialog = true;
+      var opener = null;
+      if (!el.open) {
+        var active = document.activeElement;
+        if (active && active !== el && active !== document.body && active !== document.documentElement) { opener = active; }
+        try { el.showModal(); } catch (e) { warn('data-dialog', el, e); }
+      }
+      el.addEventListener('click', function (e) {
+        if (e.target !== el) { return; }
+        e.stopPropagation();
+        el.close();
+      });
+      el.addEventListener('close', function () {
+        var spec = dialogDeclaredEvent(el);
+        if (spec && typeof sendEvent === 'function') {
+          var closeId = el.getAttribute('data-dialog-close') || '';
+          sendEvent(spec.component, spec.event, closeId ? { targetId: closeId } : {});
+        }
+        if (opener && opener.isConnected && typeof opener.focus === 'function') {
+          try { opener.focus(); } catch (e) { }
+        }
+      });
     };
 
 

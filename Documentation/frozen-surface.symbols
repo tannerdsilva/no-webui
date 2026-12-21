@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-21: 12122 symbols across 12 modules.
+# re-measured 2026-12-21: 12121 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -900,6 +900,8 @@ ClientAttribute.clearOnSubmit
 ClientAttribute.componentId
 ClientAttribute.copy
 ClientAttribute.copyRich
+ClientAttribute.dialog
+ClientAttribute.dialogClose
 ClientAttribute.dismiss
 ClientAttribute.draftId
 ClientAttribute.draftValue
@@ -7001,6 +7003,7 @@ WebUIStrings.expandRow
 WebUIStrings.filter
 WebUIStrings.findTimezone
 WebUIStrings.formula
+WebUIStrings.imageViewer
 WebUIStrings.increase
 WebUIStrings.loading
 WebUIStrings.mainNavigation
@@ -8368,14 +8371,9 @@ SheetClass.legendValue
 SheetClass.lightbox
 SheetClass.lightboxCaption
 SheetClass.lightboxClose
-SheetClass.lightboxCount
 SheetClass.lightboxCounter
-SheetClass.lightboxImage
 SheetClass.lightboxImg
 SheetClass.lightboxModal
-SheetClass.lightboxNav
-SheetClass.lightboxNavNext
-SheetClass.lightboxNavPrev
 SheetClass.lightboxStage
 SheetClass.lightboxTool
 SheetClass.lightboxToolbar
@@ -9901,8 +9899,9 @@ WebUILightbox.caption
 WebUILightbox.count
 WebUILightbox.id
 WebUILightbox.image
-WebUILightbox.init(image:caption:count:modal:id:onNavigate:)
-WebUILightbox.init(image:caption:count:modal:target:onNavigate:)
+WebUILightbox.init(image:caption:count:label:modal:id:onNavigate:)
+WebUILightbox.init(image:caption:count:label:modal:target:onNavigate:)
+WebUILightbox.label
 WebUILightbox.modal
 WebUILightbox.onNavigate
 WebUIListItem
