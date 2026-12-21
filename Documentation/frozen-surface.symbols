@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-21: 12208 symbols across 12 modules.
+# re-measured 2026-12-21: 12217 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -139,6 +139,7 @@ Aria
 Aria.attributes(_:role:)
 Aria.busy(_:)
 Aria.checked(_:)
+Aria.colindex(_:)
 Aria.controls(_:)
 Aria.controlsScoped(_:)
 Aria.controlsToken(_:)
@@ -162,6 +163,7 @@ Aria.modal(_:)
 Aria.orientation(_:)
 Aria.pressed(_:)
 Aria.render()
+Aria.rowindex(_:)
 Aria.selected(_:)
 Aria.sort(_:)
 Aria.value
@@ -226,9 +228,12 @@ AriaRole.alert
 AriaRole.banner
 AriaRole.button
 AriaRole.checkbox
+AriaRole.columnheader
 AriaRole.complementary
 AriaRole.dialog
 AriaRole.form
+AriaRole.grid
+AriaRole.gridcell
 AriaRole.group
 AriaRole.img
 AriaRole.init(rawValue:)
@@ -246,6 +251,8 @@ AriaRole.progressbar
 AriaRole.radioGroup
 AriaRole.region
 AriaRole.render()
+AriaRole.row
+AriaRole.rowheader
 AriaRole.search
 AriaRole.separator
 AriaRole.status
@@ -9415,7 +9422,8 @@ WebUIAppShell.body
 WebUIAppShell.brand
 WebUIAppShell.content
 WebUIAppShell.footer
-WebUIAppShell.init(_:navigation:footer:content:)
+WebUIAppShell.header
+WebUIAppShell.init(_:navigation:header:footer:content:)
 WebUIAppShell.navigation
 WebUIAspectRatio
 WebUIAspectRatio.Ratio
@@ -10144,7 +10152,8 @@ WebUISheetTable
 WebUISheetTable.body
 WebUISheetTable.columns
 WebUISheetTable.id
-WebUISheetTable.init(id:session:rows:columns:selected:)
+WebUISheetTable.init(id:session:rows:columns:selected:label:)
+WebUISheetTable.label
 WebUISheetTable.onSelect
 WebUISheetTable.onSelect(_:)
 WebUISheetTable.rows

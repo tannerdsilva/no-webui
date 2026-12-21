@@ -239,6 +239,18 @@ import WebUIWorkspaces
 		#expect(html.contains("data-ref=\"AB1\""))
 	}
 
+	@Test("label: names the role=grid table with aria-label")
+	func labelNamesTheGrid() {
+		let session = makeSession()
+		let named = WebUISheetTable(id: "grid", session: session, rows: 0..<2, columns: 0..<2, label: "Ledger grid").markup.html
+		#expect(named.contains(#"<table class="table table--hoverable" role="grid" aria-label="Ledger grid">"#), "label on the table: \(named)")
+		#expect(!named.contains("aria-label=\"Ledger grid\"><div"), "aria-label belongs to the table")
+		let unnamed = WebUISheetTable(id: "grid", session: session, rows: 0..<2, columns: 0..<2).markup.html
+		#expect(!unnamed.contains("aria-label"), "no label: no attribute: \(unnamed)")
+		let empty = WebUISheetTable(id: "grid", session: session, rows: 0..<2, columns: 0..<2, label: "").markup.html
+		#expect(!empty.contains("aria-label"), "empty label: no attribute: \(empty)")
+	}
+
 	/// the `<th scope="col">…</th>` labels in document order.
 	private func htmlHeaderLabels(_ html: String) -> [String] {
 		let marker = "<th scope=\"col\">"

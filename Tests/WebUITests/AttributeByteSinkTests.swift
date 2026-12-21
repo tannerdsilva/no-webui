@@ -89,6 +89,7 @@ private func everyAriaCase(payload: String, payloadDouble: Double) -> [Aria] {
 		.controlsScoped(ElementID()),
 		.level(0), .level(-3), .level(1_000_000), .level(.min), .level(.max),
 		.valuemin(.min), .valuemax(.max), .valuenow(-7),
+		.rowindex(1), .rowindex(.max), .colindex(2),
 		.valuenowDouble(payloadDouble),
 	]
 }
@@ -275,7 +276,7 @@ struct AttributeByteSinkTests {
 
 	@Test("every role writes its render() bytes")
 	func roleParity() {
-		#expect(AriaRole.allCases.count == 30)
+		#expect(AriaRole.allCases.count == 35)
 		for role in AriaRole.allCases {
 			#expect(attributeText(role) == role.render(), "\(role)")
 			#expect(attributeText(role) == " role=\"\(role.rawValue)\"", "\(role)")

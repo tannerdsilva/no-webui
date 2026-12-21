@@ -75,7 +75,7 @@ import WebUIBlocks
 // anatomy demo switching `<div>` to `<section>` (+8 each), and the showcase
 // `WebUIPanel` gaining `aria-label="Workspace"` (+23). no visible text
 // changed — semantics only.
-private let showcaseBytePin = 172783
+private let showcaseBytePin = 172827
 
 // pins the showcase's live interactive surface. if a wiring migration (like
 // the WebUIButton onTap flip, or a component dropping its typed handler)

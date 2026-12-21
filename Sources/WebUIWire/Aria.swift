@@ -18,9 +18,16 @@ public enum AriaRole: String, Sendable, CaseIterable {
 	case banner
 	case button
 	case checkbox
+	#if !hasFeature(Embedded)
+	case columnheader
+	#endif
 	case complementary
 	case dialog
 	case form
+	#if !hasFeature(Embedded)
+	case grid
+	case gridcell
+	#endif
 	case group
 	case img
 	case listbox
@@ -36,6 +43,10 @@ public enum AriaRole: String, Sendable, CaseIterable {
 	case progressbar
 	case radioGroup = "radiogroup"
 	case region
+	#if !hasFeature(Embedded)
+	case row
+	case rowheader
+	#endif
 	case search
 	case separator
 	case status
@@ -181,9 +192,16 @@ extension AriaRole: AriaStaticSpelling {
 			case .banner: return "banner"
 			case .button: return "button"
 			case .checkbox: return "checkbox"
+			#if !hasFeature(Embedded)
+			case .columnheader: return "columnheader"
+			#endif
 			case .complementary: return "complementary"
 			case .dialog: return "dialog"
 			case .form: return "form"
+			#if !hasFeature(Embedded)
+			case .grid: return "grid"
+			case .gridcell: return "gridcell"
+			#endif
 			case .group: return "group"
 			case .img: return "img"
 			case .listbox: return "listbox"
@@ -199,6 +217,10 @@ extension AriaRole: AriaStaticSpelling {
 			case .progressbar: return "progressbar"
 			case .radioGroup: return "radiogroup"
 			case .region: return "region"
+			#if !hasFeature(Embedded)
+			case .row: return "row"
+			case .rowheader: return "rowheader"
+			#endif
 			case .search: return "search"
 			case .separator: return "separator"
 			case .status: return "status"
@@ -374,6 +396,13 @@ public enum Aria: Sendable, Equatable, Hashable {
 	case valuemin(Int)
 	case valuemax(Int)
 	case valuenow(Int)
+	/// `aria-rowindex` / `aria-colindex` — the 1-based row and column a grid or
+	/// table cell occupies. host-gated: an island renders no grid table, and a
+	/// new case on a shared wire enum must not move island bytes.
+	#if !hasFeature(Embedded)
+	case rowindex(Int)
+	case colindex(Int)
+	#endif
 	/// fractional `aria-valuenow` for controls whose value is a `Double`
 	/// (the slider's native value carries its decimal point, so the aria
 	/// copy must too).
@@ -407,6 +436,10 @@ public enum Aria: Sendable, Equatable, Hashable {
 		case .valuemin: return "aria-valuemin"
 		case .valuemax: return "aria-valuemax"
 		case .valuenow, .valuenowDouble: return "aria-valuenow"
+		#if !hasFeature(Embedded)
+		case .rowindex: return "aria-rowindex"
+		case .colindex: return "aria-colindex"
+		#endif
 		}
 	}
 
@@ -435,6 +468,9 @@ public enum Aria: Sendable, Equatable, Hashable {
 		case .disabled(let v), .invalid(let v): return v ? "true" : "false"
 		case .level(let v): return String(v)
 		case .valuemin(let v), .valuemax(let v), .valuenow(let v): return String(v)
+		#if !hasFeature(Embedded)
+		case .rowindex(let v), .colindex(let v): return String(v)
+		#endif
 		case .valuenowDouble(let v): return String(v)
 		}
 	}
@@ -502,6 +538,9 @@ extension Aria: HTMLAttributeWritable {
 			case .valuemin(let value): writeDecimal(value, into: &buffer)
 			case .valuemax(let value): writeDecimal(value, into: &buffer)
 			case .valuenow(let value): writeDecimal(value, into: &buffer)
+			#if !hasFeature(Embedded)
+			case .rowindex(let value), .colindex(let value): writeDecimal(value, into: &buffer)
+			#endif
 			case .valuenowDouble(let value):
 				// the one numeric case with no digit pack of its own:
 				// `String(_: Double)` is the stdlib's shortest round-trip

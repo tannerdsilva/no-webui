@@ -23,6 +23,9 @@ public struct WebUISheetTable: View {
 	public let columns: Range<Int>
 	/// the highlighted cell; `nil` uses `session.model.selection.anchor`.
 	public let selected: CellAddress?
+	/// the grid's accessible name (`aria-label` on the `role="grid"` table);
+	/// `nil` or empty adds no attribute.
+	public let label: String?
 	public var onSelect: SheetCellSelectHandler?
 
 	public init(
@@ -30,13 +33,15 @@ public struct WebUISheetTable: View {
 		session: SheetSession,
 		rows: Range<Int>,
 		columns: Range<Int>,
-		selected: CellAddress? = nil
+		selected: CellAddress? = nil,
+		label: String? = nil
 	) {
 		self.id = id
 		self.session = session
 		self.rows = rows
 		self.columns = columns
 		self.selected = selected
+		self.label = label
 		self.onSelect = nil
 	}
 
@@ -67,7 +72,7 @@ public struct WebUISheetTable: View {
 		for row in rowWindow {
 			// the row carries its one-based grid index; no moving class lives on
 			// the row, so a selection move changes only the two moved cells.
-			let rowAttributes: [ElementAttribute] = [.custom(name: "aria-rowindex", value: String(row + 1))]
+			let rowAttributes: [ElementAttribute] = [.aria([.rowindex(row + 1)])]
 			var cells: [ViewNode] = [Element(.th, [.scope(.row)]) { Text(String(row + 1)) }.viewNode]
 			for column in columnWindow {
 				let address = CellAddress(row: row, column: column)
@@ -79,7 +84,7 @@ public struct WebUISheetTable: View {
 				if address == active {
 					cellAttributes.append(.sheetClass(SheetClass.sheetCellSelected))
 				}
-				cellAttributes.append(.custom(name: "role", value: "gridcell"))
+				cellAttributes.append(.role(.gridcell))
 				cellAttributes.append(.aria([.selected(address == active ? .yes : .no)]))
 				if handler != nil {
 					let token = root.child("cell").child(row).child(column)
@@ -106,10 +111,15 @@ public struct WebUISheetTable: View {
 			})
 		}
 
-		let table = Element(
-			.table,
-			[.sheetClass(SheetClass.table), .sheetClass(SheetClass.tableHoverable), .custom(name: "role", value: "grid")]
-		) {
+		var tableAttributes: [ElementAttribute] = [
+			.sheetClass(SheetClass.table),
+			.sheetClass(SheetClass.tableHoverable),
+			.role(.grid),
+		]
+		if let label, !label.isEmpty {
+			tableAttributes.append(.aria([.label(label)]))
+		}
+		let table = Element(.table, tableAttributes) {
 			Element(.thead) { Element(.tr) { headerCells } }
 			Element(.tbody) { bodyRows }
 		}

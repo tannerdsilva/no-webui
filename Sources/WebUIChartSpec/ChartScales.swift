@@ -580,7 +580,17 @@ package enum ChartValueFormat {
 		} else {
 			return automatic(value)
 		}
-		return trim(ChartMath.fixedString(scaled, decimals: 1)) + suffix
+		let text = trim(ChartMath.fixedString(scaled, decimals: 1))
+		// a value just under the next unit rounds to `1000k` / `1000M`; promote
+		// to the next suffix so `999_999` reads `1M` instead of `1000k`.
+		if text == "1000" || text == "-1000" {
+			switch suffix {
+			case "k": return trim(ChartMath.fixedString(value / 1_000_000, decimals: 1)) + "M"
+			case "M": return trim(ChartMath.fixedString(value / 1_000_000_000, decimals: 1)) + "B"
+			default: break
+			}
+		}
+		return text + suffix
 	}
 
 	/// the unasked-for style: compact above 9,999, integer when whole below

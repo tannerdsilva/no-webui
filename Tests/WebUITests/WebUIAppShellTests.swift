@@ -148,4 +148,22 @@ struct WebUIAppShellTests {
 		let findings = A11yAudit.audit(WebUIAppShell("Acme") { Text("Body") })
 		#expect(findings.isEmpty, "findings: \(findings)")
 	}
+
+	// MARK: - header slot (G-B04 veto V2)
+
+	@Test("the header slot renders beside the brand inside the header, before the nav")
+	func headerSlotRendersInsideHeader() {
+		let html = WebUIAppShell(
+			"Acme",
+			navigation: { Element(.a, [.href("/docs")]) { Text("Docs") } },
+			header: {
+				Element(.button, [.type("button")]) { Text("Theme") }
+				Element(.span, [.class("tagline")]) { Text("studio") }
+			}
+		) {
+			Text("Body")
+		}.markup.html
+		#expect(html.contains(#"<header class="app-shell__header"><span class="app-shell__brand">Acme</span><button type="button">Theme</button><span class="tagline">studio</span><nav class="app-shell__nav" aria-label="Primary">"#), "header slot order: \(html)")
+		#expect(A11yAudit.audit(WebUIAppShell("Acme", header: { Element(.button, [.type("button")]) { Text("Theme") } }) { Text("Body") }).isEmpty)
+	}
 }

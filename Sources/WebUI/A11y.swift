@@ -60,8 +60,10 @@ public struct A11yAudit {
 	/// walk into a buffer — the harvesting pass a page render takes, with a
 	/// manifest so every styled class is read off its attribute bag — and the
 	/// finished bytes go through the same rules. no `.markup.html` render is
-	/// needed, and an arena-backed view opens no raw-render site, so the
-	/// raw-render lost-styled-class warning cannot fire.
+	/// needed. an arena-backed view opens no raw-render site, so the
+	/// raw-render lost-styled-class warning cannot fire for it; a `Raw`
+	/// payload inside the view still takes the raw-render bridge and reports
+	/// an undeclared styled class exactly as a page render would.
 	public static func audit(_ view: some View) -> [A11yFinding] {
 		audit(view.viewNode)
 	}

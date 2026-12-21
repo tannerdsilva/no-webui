@@ -623,7 +623,7 @@ the structural audit: six flat rules over rendered markup (`button-no-name`, `im
 | API | Description |
 |---|---|
 | `A11yAudit.audit(_ html: String) -> [A11yFinding]` | parse the html into a tree and run the six rules over it |
-| `A11yAudit.audit(_ view: some View) -> [A11yFinding]` | audit a view's own bytes: the view's `viewNode` renders through the arena walk into an `HTMLBuffer` with a fresh `DocumentManifest` (the harvesting pass a page render takes), so no `.markup.html` render is needed and an arena-backed view opens no raw-render site (the raw-render lost-styled-class warning cannot fire); the findings equal auditing its html |
+| `A11yAudit.audit(_ view: some View) -> [A11yFinding]` | audit a view's own bytes: the view's `viewNode` renders through the arena walk into an `HTMLBuffer` with a fresh `DocumentManifest` (the harvesting pass a page render takes), so no `.markup.html` render is needed and an arena-backed view opens no raw-render site (the raw-render lost-styled-class warning cannot fire for it; a `Raw` payload inside the view still takes the raw-render bridge and reports an undeclared styled class as a page render would); the findings equal auditing its html |
 | `A11yAudit.audit(_ node: ViewNode) -> [A11yFinding]` | the same over an already materialized node |
 | `View.a11yAudit() -> [A11yFinding]` | convenience for `A11yAudit.audit(self)` — the view overload |
 

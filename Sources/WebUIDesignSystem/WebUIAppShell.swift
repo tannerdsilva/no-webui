@@ -13,9 +13,11 @@ import WebUI
 ///   it moves focus to the `main` element (`tabindex="-1"`). its text is
 ///   `RenderContext.currentStrings.skipToContent`.
 /// - `<header class="app-shell__header">` carries the brand as a
-///   `<span class="app-shell__brand">`, and — only when `navigation` renders a
-///   non-empty node — `<nav class="app-shell__nav" aria-label="…">` whose name
-///   is `RenderContext.currentStrings.primaryNavigation`.
+///   `<span class="app-shell__brand">`, an optional `header` slot for anything
+///   else the bar holds (a tagline, a theme toggle, a locale switch — rendered
+///   right after the brand, before the nav), and — only when `navigation`
+///   renders a non-empty node — `<nav class="app-shell__nav" aria-label="…">`
+///   whose name is `RenderContext.currentStrings.primaryNavigation`.
 /// - `<main id="main" class="app-shell__main" tabindex="-1">` wraps the
 ///   content; a visible `:focus-visible` ring is kept for the programmatic
 ///   focus the skip link gives it.
@@ -28,6 +30,9 @@ public struct WebUIAppShell: View {
 
     /// the product or site name shown at the start of the header.
     public let brand: String
+    /// header content beside the brand (a tagline, a theme toggle, a locale
+    /// switch); rendered inside `<header>` before the navigation.
+    public let header: ViewNode
     /// the primary navigation nodes; empty means no `<nav>` landmark renders.
     public let navigation: ViewNode
     /// the footer nodes; empty means no `<footer>` landmark renders.
@@ -35,16 +40,18 @@ public struct WebUIAppShell: View {
     /// the page body, wrapped in `<main id="main">`.
     public let content: ViewNode
 
-    /// the journal's signature names `navigation` and `content`; `footer` is
-    /// defaulted ahead of `content` so the trailing closure stays the content
-    /// and a two-argument call is unchanged.
+    /// the journal's signature names `navigation` and `content`; `header` and
+    /// `footer` are defaulted ahead of `content` so the trailing closure stays
+    /// the content and a two-argument call is unchanged.
     public init(
         _ brand: String,
         @ViewBuilder navigation: () -> ViewNode = { .empty },
+        @ViewBuilder header: () -> ViewNode = { .empty },
         @ViewBuilder footer: () -> ViewNode = { .empty },
         @ViewBuilder content: () -> ViewNode
     ) {
         self.brand = brand
+        self.header = header()
         self.navigation = navigation()
         self.footer = footer()
         self.content = content()
@@ -59,6 +66,9 @@ public struct WebUIAppShell: View {
             Element(.header, [.sheetClass(SheetClass.appShellHeader)]) {
                 Element(.span, [.sheetClass(SheetClass.appShellBrand)]) {
                     Text(brand)
+                }
+                if !header.isEmpty {
+                    header
                 }
                 if !navigation.isEmpty {
                     Element(.nav, [.sheetClass(SheetClass.appShellNav), .aria([.label(strings.primaryNavigation)])]) {

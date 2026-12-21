@@ -586,6 +586,9 @@ struct ChartValueFormatTests {
 		#expect(ChartValueFormat.format(100_000, style: .automatic) == "100k")
 		#expect(ChartValueFormat.format(124_800, style: .automatic) == "124.8k")
 		#expect(ChartValueFormat.format(1_234_567, style: .automatic) == "1.2M")
+		// a value just under the next unit promotes instead of reading 1000k/1000M
+		#expect(ChartValueFormat.format(999_999, style: .automatic) == "1M")
+		#expect(ChartValueFormat.format(999_999_999, style: .automatic) == "1B")
 	}
 
 	@Test("hidden formats to the empty string")

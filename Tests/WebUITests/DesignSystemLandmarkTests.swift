@@ -51,7 +51,7 @@ struct DesignSystemLandmarkTests {
     @Test("a titled card is a section and an untitled card stays a div")
     func titledCardIsASection() {
         let titled = rendered(WebUICard(title: "Deploys") { Text("body") })
-        #expect(titled.hasPrefix("<section class=\"card card--elevated\">"))
+        #expect(titled.hasPrefix("<section class=\"card card--elevated\" aria-label=\"Deploys\">"))
         #expect(titled.hasSuffix("</section>"))
         #expect(titled.contains("<div class=\"card__title\">Deploys</div>"))
 
@@ -62,7 +62,7 @@ struct DesignSystemLandmarkTests {
         #expect(emptyTitle.hasPrefix("<div class=\"card card--elevated\">"))
 
         let other = rendered(WebUICard(elevation: .outlined, eyebrow: "Uptime", title: "Health") { Text("ok") })
-        #expect(other.hasPrefix("<section class=\"card card--outlined\">"))
+        #expect(other.hasPrefix("<section class=\"card card--outlined\" aria-label=\"Health\">"))
         #expect(other.contains("card__eyebrow"))
     }
 }

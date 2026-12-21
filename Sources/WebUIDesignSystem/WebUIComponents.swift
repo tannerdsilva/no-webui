@@ -262,9 +262,12 @@ public struct WebUICard: View {
         if disabled { classes += " card--disabled" }
         var attributes: [ElementAttribute] = [.class(ClassName(classes))]
         if let id { attributes.append(.id(id)) }
-        // a titled card is a named piece of content, so it is a landmark region;
-        // an untitled one has no name to be a region under and stays a div.
-        let rootTag: Tag = (title?.isEmpty == false) ? .section : .div
+        // a titled card is a named piece of content, so it is a landmark region
+        // named by its title (aria-label, the WebUIPanel convention); an
+        // untitled one has no name to be a region under and stays a div.
+        let named = title?.isEmpty == false
+        let rootTag: Tag = named ? .section : .div
+        if named, let title { attributes.append(.aria([.label(title)])) }
         return Element(rootTag, attributes) {
             if let media {
                 Element(.div, [.sheetClass(SheetClass.cardMedia)]) {
