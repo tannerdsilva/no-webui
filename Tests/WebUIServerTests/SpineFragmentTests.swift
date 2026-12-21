@@ -77,9 +77,11 @@ struct SpineFragmentTests {
 
 		// the reason is the differ's own, not a shortcut taken here: the same
 		// bytes diffed against the first render's baseline are a full page.
-		let prior = RenderSnapshot.derived(fromMarkup: first.html).baseline
+		// the loop diffs the body inside its page-region wrapper (the wrapper
+		// is the transport's container, not a content region).
+		let prior = RenderSnapshot.derived(fromMarkup: bodyInsidePageRegion(first.html)).baseline
 		let verdict = RenderDiffer(previous: prior)
-			.patch(RenderSnapshot.derived(fromMarkup: patch.html))
+			.patch(RenderSnapshot.derived(fromMarkup: bodyInsidePageRegion(patch.html)))
 		#expect(verdict.isFullPage)
 	}
 
@@ -109,4 +111,12 @@ struct SpineFragmentTests {
 		#expect(fresh.fragments.isEmpty)
 		#expect(patched.fragments.count == 1)
 	}
+}
+
+/// the body inside the loop's page-region wrapper: the loop diffs the body it
+/// rendered, so a direct differ verdict over the same bytes takes the same view.
+private func bodyInsidePageRegion(_ html: String) -> String {
+	let open = "<div id=\"\(WebUIServer.pageRegion.idToken)\">"
+	guard html.hasPrefix(open), html.hasSuffix("</div>") else { return html }
+	return String(html.dropFirst(open.count).dropLast("</div>".count))
 }

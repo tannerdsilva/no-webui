@@ -116,6 +116,33 @@ public struct Bindable<Value: Sendable>: Sendable {
 	public var projectedValue: Binding<Value> { binding }
 }
 
+// MARK: - PagePrincipal
+
+/// who a render pass is for, as the page may read it: an identity id and the
+/// roles it carries.
+///
+/// auth-free by construction — the host maps its own principal onto this value
+/// at the render boundary, so neither `WebUI` nor `WebUIServer` links
+/// `WebUIAuth`. a view inside a page body reads it through the environment,
+/// like swiftui's:
+///
+///     @Environment(\.principal) var principal
+///     Text(principal.identityID ?? "guest")
+public struct PagePrincipal: Sendable, Equatable, Hashable {
+	/// the identity the pass renders for, or nil for an anonymous pass.
+	public let identityID: String?
+	/// the roles the identity carries; empty when anonymous or role-less.
+	public let roles: Set<String>
+
+	public init(identityID: String? = nil, roles: Set<String> = []) {
+		self.identityID = identityID
+		self.roles = roles
+	}
+
+	/// the anonymous pass: no identity, no roles.
+	public static let anonymous = PagePrincipal()
+}
+
 // MARK: - Environment
 
 /// the render-pass facts a view reads without being handed them.
@@ -123,10 +150,11 @@ public struct Bindable<Value: Sendable>: Sendable {
 /// swiftui reads an environment of system-provided values; the values this
 /// framework has are the ones a render pass actually carries: the locale and
 /// writing direction it speaks, the session it mints ids in, whether a pass is
-/// in force at all, and the store revision the render is looking at. outside a
-/// pass the defaults are the ones a bare `.markup` render has always produced
-/// (english, `ltr`, no session), so a view written with `@Environment` renders
-/// the same bytes as one that hard-coded the defaults.
+/// in force at all, who the pass renders for, and the store revision the render
+/// is looking at. outside a pass the defaults are the ones a bare `.markup`
+/// render has always produced (english, `ltr`, no session, anonymous), so a
+/// view written with `@Environment` renders the same bytes as one that
+/// hard-coded the defaults.
 public struct EnvironmentValues: Sendable {
 	/// the page's language, as a BCP-47 tag (`en` outside a pass).
 	public var locale: String
@@ -139,19 +167,23 @@ public struct EnvironmentValues: Sendable {
 	/// the store revision this render is bound to, or nil when the render is
 	/// not bound to a store — the same nil ``Binding/page(_:as:)`` answers.
 	public var stateRevision: UInt64?
+	/// who the render pass is for (`PagePrincipal/anonymous` outside a pass).
+	public var principal: PagePrincipal
 
 	public init(
 		locale: String = "en",
 		direction: Directionality = .ltr,
 		session: String = "",
 		hasRenderPass: Bool = false,
-		stateRevision: UInt64? = nil
+		stateRevision: UInt64? = nil,
+		principal: PagePrincipal = .anonymous
 	) {
 		self.locale = locale
 		self.direction = direction
 		self.session = session
 		self.hasRenderPass = hasRenderPass
 		self.stateRevision = stateRevision
+		self.principal = principal
 	}
 
 	/// the environment the render in force answers from.
@@ -162,7 +194,8 @@ public struct EnvironmentValues: Sendable {
 			direction: pass?.direction ?? .ltr,
 			session: pass?.session.rawValue ?? "",
 			hasRenderPass: pass != nil,
-			stateRevision: StateRenderScope.current?.revision
+			stateRevision: StateRenderScope.current?.revision,
+			principal: pass?.principal ?? .anonymous
 		)
 	}
 }

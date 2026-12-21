@@ -22,6 +22,16 @@ public protocol StatefulPage: Sendable {
 	/// with this, once.
 	func initialState() -> State
 
+	/// the state a fresh page instance starts from when the host knows who is
+	/// asking. the default forwards to ``initialState()``; a page that seeds
+	/// from the principal implements this instead.
+	func initialState(for seed: PageSeed) -> State
+
+	/// the localized environment this page renders `state` under, or nil for
+	/// the ambient one. the render loop reads it before the body renders — the
+	/// default answers nil, so a page with no locale of its own is unchanged.
+	func localization(for state: State) -> WebUILocalization?
+
 	/// the page, rendered from `state`.
 	///
 	/// implement this door, or the binding one — a page implements ONE of the
@@ -96,6 +106,51 @@ public struct Mutation<State: Sendable>: Sendable {
 	public init(_ apply: @escaping @Sendable (inout State) -> Void) {
 		self.apply = apply
 	}
+}
+
+// MARK: - the seed and the page's own catalog
+
+/// who a page's store is seeded for, as the host knows it: auth-free strings.
+///
+/// the host builds one at its boundary — `WebUIHost` maps its `AuthContext`
+/// onto this value — so `WebUIServer` never links `WebUIAuth`. a page that
+/// needs its first state to know who is asking reads the seed in
+/// ``StatefulPage/initialState(for:)``; a page that does not keeps
+/// `initialState()` and inherits the default below.
+public struct PageSeed: Sendable {
+	/// the session the store belongs to.
+	public let sessionKey: SessionKey
+	/// the identity the pass renders for, or nil when anonymous.
+	public let identityID: String?
+	/// the roles the identity carries; empty when anonymous or role-less.
+	public let roles: Set<String>
+
+	public init(sessionKey: SessionKey, identityID: String? = nil, roles: Set<String> = []) {
+		self.sessionKey = sessionKey
+		self.identityID = identityID
+		self.roles = roles
+	}
+}
+
+extension StatefulPage {
+	/// the state a fresh session starts from, when the host knows who is asking.
+	///
+	/// the default ignores the seed and answers ``initialState()``: a page
+	/// written against the zero-argument door keeps it, and one that seeds from
+	/// the principal overrides this and reads `seed.identityID` / `seed.roles`.
+	public func initialState(for seed: PageSeed) -> State { initialState() }
+
+	/// the localized environment this page renders `state` under, or nil for
+	/// the ambient one.
+	///
+	/// the render loop reads the state it is about to render, asks this, and —
+	/// when it answers a catalog — installs it before the body renders, so the
+	/// *first* render already speaks the locale: `RenderContext.$documentLocalized`
+	/// wraps the body walk and the pass's `RenderContext.localized` carries the
+	/// same catalog, which is what `WebUIDocument.localizedOverride` and
+	/// `RenderContext.currentStrings` both resolve. a page that sets the locale
+	/// inside its body is one render behind; this door exists so it need not.
+	public func localization(for state: State) -> WebUILocalization? { nil }
 }
 
 // MARK: - Renders and patches
@@ -205,6 +260,34 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 	/// the digest the buffer records.
 	private static var bodyRegion: RegionID { RegionID(seed: "body") }
 
+	/// the page-region wrapper every rendered body carries: the element a
+	/// whole-page refresh patches in place (`WebUIServer.pageRegion`).
+	private static var pageRegionOpen: String { "<div id=\"\(WebUIServer.pageRegion.idToken)\">" }
+	private static var pageRegionClose: String { "</div>" }
+
+	/// whether `html` already renders the page region, so the loop's own
+	/// wrapper is not nested inside a second element of the same id.
+	private static func carriesPageRegion(_ html: String) -> Bool {
+		html.contains("id=\"\(WebUIServer.pageRegion.idToken)\"")
+	}
+
+	/// the bytes the loop diffs: the body it rendered, without the page-region
+	/// wrapper the loop put around it.
+	///
+	/// the wrapper is the transport's container, not a content region: under
+	/// the default coarse coverage an outer tracked region swallows every
+	/// change inside it, so a loop that diffed its own wrapper would answer
+	/// every control's change with the whole page region. the region itself is
+	/// patched at document level (`plainDocument`, the server's `refresh` and
+	/// `navigate` answers), never from inside itself — so the loop's diff is
+	/// over what the page rendered.
+	private static func diffMarkup(_ html: String) -> String {
+		guard html.hasPrefix(pageRegionOpen), html.hasSuffix(pageRegionClose),
+			html.count > pageRegionOpen.count + pageRegionClose.count
+		else { return html }
+		return String(html.dropFirst(pageRegionOpen.count).dropLast(pageRegionClose.count))
+	}
+
 	public init(
 		_ page: Page,
 		store: Store<Page.State>,
@@ -250,7 +333,7 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 		// the same scan a patch takes, so "the last render" means one thing
 		// whichever door produced it: a render followed by a patch diffs against
 		// this render, not against nothing.
-		let baseline = RenderSnapshot.derived(fromMarkup: rendered.html, policy: policy).baseline
+		let baseline = RenderSnapshot.derived(fromMarkup: Self.diffMarkup(rendered.html), policy: policy).baseline
 		loop.withLock { state in
 			state.previous = rendered
 			state.baseline = baseline
@@ -273,7 +356,7 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 		guard claimRender() else { return nil }
 		let (before, prior) = loop.withLock { ($0.previous, $0.baseline) }
 		let rendered = renderSettled(in: context)
-		let snapshot = RenderSnapshot.derived(fromMarkup: rendered.html, policy: policy)
+		let snapshot = RenderSnapshot.derived(fromMarkup: Self.diffMarkup(rendered.html), policy: policy)
 		let moved = RenderDiffer(previous: prior, policy: policy).patch(snapshot)
 		loop.withLock { state in
 			state.previous = rendered
@@ -310,6 +393,7 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 		// one local: the closures below are `@Sendable` and escaping, so they
 		// capture the store itself rather than reaching for `self.store`.
 		let store = self.store
+		let page = self.page
 		var passes = 0
 		while true {
 			passes += 1
@@ -319,6 +403,20 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 			// why one click is one patch rather than a re-registration storm.
 			context.router.begin(context.session)
 			let revision = store.revision
+			// the state this pass is about to render: the page's own catalog is
+			// read off it *before* the body renders, so the first render already
+			// speaks the locale instead of the one after it.
+			let state = store.read()
+			let localization = page.localization(for: state)
+			// the pass's context, carrying the catalog and the principal the
+			// session renders under. recorded on the router store too, so a
+			// fragment render resumed later reads them back.
+			var pass = context
+			if let localization {
+				pass.localized = localization
+				pass.adopt(localization)
+			}
+			pass.adopt(principal: pass.principal)
 			// the pass's binding carries a reader as well as the writer: a
 			// projected `state.field` getter reads the store's committed state,
 			// and its setter is a key-path write through the store's own commit
@@ -333,13 +431,31 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 				get: { store.read() },
 				set: { next in scope.mutate { $0 = next } }
 			)
-			var buffer = HTMLBuffer()
-			let mark = buffer.beginRegion(Self.bodyRegion)
+			// the body renders into its own buffer first: the page region wraps
+			// it unless the page already renders one, and a wrapper cannot be
+			// prepended to bytes already written.
+			var body = HTMLBuffer()
 			var manifest: DocumentManifest? = DocumentManifest()
 			StateRenderScope.$current.withValue(scope) {
-				RenderContext.$current.withValue(context) {
-					page.body(binding).viewNode.render(into: &buffer, harvesting: &manifest)
+				RenderContext.$current.withValue(pass) {
+					if let localization {
+						// the document-level catalog: `currentStrings` reads it
+						// first, so a component in the body speaks it on this pass.
+						RenderContext.$documentLocalized.withValue(localization) {
+							page.body(binding).viewNode.render(into: &body, harvesting: &manifest)
+						}
+					} else {
+						page.body(binding).viewNode.render(into: &body, harvesting: &manifest)
+					}
 				}
+			}
+			let renderedBody = body.finish()
+			var buffer = HTMLBuffer()
+			let mark = buffer.beginRegion(Self.bodyRegion)
+			if Self.carriesPageRegion(renderedBody) {
+				buffer.append(renderedBody)
+			} else {
+				buffer.append(Self.pageRegionOpen + renderedBody + Self.pageRegionClose)
 			}
 			buffer.endRegion(Self.bodyRegion, from: mark)
 			let rendered = PageRender(

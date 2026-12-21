@@ -38,9 +38,10 @@ private func documentWithRegion(_ body: String, _ runtime: RuntimeConfig) -> Str
 }
 
 /// a document with no page region element: a full-page patch has nothing to
-/// patch in place, so the scene sends a reload.
+/// patch in place, so the scene sends a reload. its body is static — a
+/// stateful page's rendered body always carries the page region itself.
 private func documentWithoutRegion(_ body: String, _ runtime: RuntimeConfig) -> String {
-	"<!doctype html><html><head><title>observed</title></head><body>\(body)</body></html>"
+	"<!doctype html><html><head><title>observed</title></head><body><p>static</p></body></html>"
 }
 
 /// a sink that records what the observation pushed or sent.

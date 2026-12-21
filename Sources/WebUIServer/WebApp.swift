@@ -428,7 +428,10 @@ private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Ob
 	private func row(for token: String) -> Row {
 		let (fresh, evicted) = live.withLock { table -> (Row, String?) in
 			if let existing = table.rows[token] { return (existing, nil) }
-			let store = shared ?? Store(page.initialState())
+			// an unauthenticated scene: the seed carries the token's session key
+			// and no identity, which is exactly what `initialState(for:)`'s
+			// default reduces to — `initialState()`.
+			let store = shared ?? Store(page.initialState(for: Self.seed(for: token)))
 			let fresh = Row(store: store, loop: StatefulPageSession(page, store: store))
 			table.rows[token] = fresh
 			table.order.append(token)
@@ -442,6 +445,12 @@ private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Ob
 		}
 		if let evicted { observation.remove(token: evicted) }
 		return fresh
+	}
+
+	/// the anonymous seed one scene render session starts from: the token's
+	/// session key, no identity and no roles.
+	private static func seed(for token: String) -> PageSeed {
+		PageSeed(sessionKey: SessionKey(hash: Array(token.utf8)))
 	}
 }
 
@@ -504,21 +513,32 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 		/// the store binding the body rendered under, still in force while the
 		/// document materializes the node.
 		private let binding: StateBinding<Page.State>
+		/// the catalog the page named for the state it rendered, installed for
+		/// the materializing walk so the document's body speaks it too.
+		private let localized: WebUILocalization?
 		private let release: @Sendable () -> Void
 
 		init(
 			document: any BufferRendering,
 			binding: StateBinding<Page.State>,
+			localized: WebUILocalization?,
 			release: @escaping @Sendable () -> Void
 		) {
 			self.document = document
 			self.binding = binding
+			self.localized = localized
 			self.release = release
 		}
 
 		func render(into buffer: inout HTMLBuffer) {
 			StateRenderScope.$current.withValue(binding) {
-				document.render(into: &buffer)
+				if let localized {
+					RenderContext.$documentLocalized.withValue(localized) {
+						document.render(into: &buffer)
+					}
+				} else {
+					document.render(into: &buffer)
+				}
 			}
 		}
 
@@ -563,6 +583,7 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 		return LeasedPage(
 			document: document(rendered.node, runtime),
 			binding: rendered.binding,
+			localized: rendered.localized,
 			release: { row.release() }
 		)
 	}
@@ -577,9 +598,10 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 	private func render(
 		_ row: Row,
 		in context: RenderContext
-	) -> (node: ViewNode, binding: StateBinding<Page.State>) {
+	) -> (node: ViewNode, binding: StateBinding<Page.State>, localized: WebUILocalization?) {
 		// one local: the closures below are `@Sendable` and reach the store.
 		let store = row.store
+		let page = self.page
 		var passes = 0
 		while true {
 			passes += 1
@@ -588,6 +610,14 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 			// string loop keeps, and what makes a patch routable across passes.
 			context.router.begin(context.session)
 			let revision = store.revision
+			// the catalog is read off the state this pass renders, before the
+			// body builds — the first render already speaks the locale.
+			let localization = page.localization(for: store.read())
+			var pass = context
+			if let localization {
+				pass.localized = localization
+				pass.adopt(localization)
+			}
 			let binding = StateBinding<Page.State>(
 				revision: revision,
 				read: { store.read() },
@@ -598,12 +628,18 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 				set: { next in binding.mutate { $0 = next } }
 			)
 			let node = StateRenderScope.$current.withValue(binding) {
-				RenderContext.$current.withValue(context) {
-					page.body(state).viewNode
+				RenderContext.$current.withValue(pass) {
+					RenderContext.$documentLocalized.withValue(localization) {
+						// the body node carries the page region the same way the
+						// string loop wraps its bytes: the document that
+						// materializes the node receives one region to patch, so a
+						// whole-page refresh is a region update, not a reload.
+						Div(id: WebUIServer.pageRegion) { page.body(state) }.viewNode
+					}
 				}
 			}
 			if store.revision == revision || passes >= maxRenderPasses {
-				return (node, binding)
+				return (node, binding, localization)
 			}
 		}
 	}
@@ -611,7 +647,8 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 	private func row(for token: String) -> Row {
 		live.withLock { table in
 			if let existing = table.rows[token] { return existing }
-			let fresh = Row(store: shared ?? Store(page.initialState()))
+			let seed = PageSeed(sessionKey: SessionKey(hash: Array(token.utf8)))
+			let fresh = Row(store: shared ?? Store(page.initialState(for: seed)))
 			table.rows[token] = fresh
 			table.order.append(token)
 			while table.order.count > cap {

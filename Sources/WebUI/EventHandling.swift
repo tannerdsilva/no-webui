@@ -58,6 +58,11 @@ public final class EventRouter: Sendable {
             /// ``RenderContext/resuming(_:session:)``. dropped with the session,
             /// never by `begin` — a re-render keeps the page's catalog.
             var localized: [RenderSessionID: LocalizedEnvironment] = [:]
+            /// the principal each session's last page render was for. the same
+            /// lifetime as `localized`: a resumed fragment render reads it back
+            /// through ``RenderContext/resuming(_:session:)``, so a control's
+            /// re-rendered view still sees who the page was rendered for.
+            var principals: [RenderSessionID: PagePrincipal] = [:]
             /// set once by ``EventRouter/sealHostRegistrations()``: the host's
             /// boot wiring is complete, so a later host registration is refused
             /// (and logged) rather than silently growing a table under a server
@@ -104,6 +109,7 @@ public final class EventRouter: Sendable {
             values.withLock { values in
                 values.live.remove(session)
                 values.localized.removeValue(forKey: session)
+                values.principals.removeValue(forKey: session)
                 guard let gone = values.sessions.removeValue(forKey: session) else { return 0 }
                 return gone.handlers.count
             }
@@ -304,6 +310,18 @@ public final class EventRouter: Sendable {
         /// the catalog last bound for `session`, or the default english/ltr one.
         func localized(in session: RenderSessionID) -> LocalizedEnvironment {
             values.withLock { $0.localized[session] ?? WebUILocalization() }
+        }
+
+        /// record `principal` as the identity `session`'s render was for; a
+        /// later fragment render resumed in the session reads it back through
+        /// `principal(in:)`.
+        func bindPrincipal(_ principal: PagePrincipal, in session: RenderSessionID) {
+            values.withLock { $0.principals[session] = principal }
+        }
+
+        /// the principal last bound for `session`, or the anonymous one.
+        func principal(in session: RenderSessionID) -> PagePrincipal {
+            values.withLock { $0.principals[session] ?? .anonymous }
         }
 
         func registerFallback(_ handler: @escaping FragmentHandler, for componentID: ComponentID, in session: RenderSessionID) {
@@ -855,6 +873,17 @@ public final class EventRouter: Sendable {
         state.localized(in: session)
     }
 
+    /// record `principal` as the identity `session` renders for, so a fragment
+    /// render resumed in the session reads it back.
+    package func bindPrincipal(_ principal: PagePrincipal, in session: RenderSessionID) {
+        state.bindPrincipal(principal, in: session)
+    }
+
+    /// the principal last bound for `session`, or `PagePrincipal.anonymous`.
+    package func principal(in session: RenderSessionID) -> PagePrincipal {
+        state.principal(in: session)
+    }
+
     // MARK: dispatch
 
     /// route `event` within `session`, returning the full outcome.
@@ -1097,6 +1126,11 @@ public struct RenderContext: Sendable {
     /// catalog's strings from here, so a page sets the locale once.
     public var localized: LocalizedEnvironment = WebUILocalization()
 
+    /// who this pass renders for. a host that resolved a request's principal
+    /// sets it before rendering; anonymous (the default) otherwise. views read
+    /// it through ``EnvironmentValues/principal``.
+    public var principal: PagePrincipal = .anonymous
+
     public init(router: EventRouter, session: RenderSessionID = .default) {
         installRenderEnvironment()
         self.router = router
@@ -1117,10 +1151,12 @@ public struct RenderContext: Sendable {
 
     /// the context an event dispatch or fragment render runs under: the router's
     /// stored catalog for `session` rides along, so a component re-rendered from
-    /// a handler speaks the locale the page rendered in.
+    /// a handler speaks the locale the page rendered in; so does the principal
+    /// the page rendered for.
     public static func resuming(_ router: EventRouter, session: RenderSessionID) -> RenderContext {
         var context = RenderContext(router: router, session: session)
         context.localized = router.localized(in: session)
+        context.principal = router.principal(in: session)
         return context
     }
 
@@ -1128,6 +1164,12 @@ public struct RenderContext: Sendable {
     /// so a later fragment render in this session reads it back.
     package func adopt(_ environment: LocalizedEnvironment) {
         router.bindLocalized(environment, in: session)
+    }
+
+    /// record `principal` as this session's principal through the router store,
+    /// so a later `RenderContext.resuming` fragment render reads it back.
+    package func adopt(principal: PagePrincipal) {
+        router.bindPrincipal(principal, in: session)
     }
 
     public mutating func nextComponentID() -> ComponentID {

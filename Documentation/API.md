@@ -598,7 +598,7 @@ the same set is expressible through the bag when a caller builds one:
 | `FieldID` | one identity for a form field — the html `id`, the posted `name`, the stored-value key and `selector` — constructed as `FieldID("cat-name")`, so the typed and string spellings read the same |
 | `DecodableAction` | an `Action` decodable from a `data-action` frame's slots alone (`init?(parts:)`). `.action(_:)` emits the child's identity; a container's `.onAction(A.self, id:on:outcome:)` decodes the payload's `actionKey` into it |
 | `EventRouter` | routes events to registered handlers. `maxHandlers: Int` (default 10,000), `handlerCount: Int`. one router per render pass — call `reset()` before rendering a fresh page. `begin(_:preservingRegistrations:)` starts a render pass, resetting the session; `preservingRegistrations: true` keeps the handlers and fallbacks it already holds and restarts only the mint counters — the in-place re-render shape the server's `navigate` answer uses, so handlers a host registered outside a render pass survive it. the default (`false`) is the original reset. note the signature moved from `begin(_:)` to `begin(_:preservingRegistrations:)` (defaulted, so source-compatible) |
-| `RenderContext` | `@TaskLocal` context providing component ID generation, element ID minting, and handler registration |
+| `RenderContext` | `@TaskLocal` context providing component ID generation, element ID minting, and handler registration. carries the pass's `localized` catalog and its `principal: PagePrincipal` (anonymous by default); `RenderContext.resuming(_:session:)` reads both back from the router for a fragment render, so `@Environment(\.principal)` / `@Environment(\.locale)` inside a re-rendered view see what the page was rendered for |
 | `ComponentID` | hashable id wrapper over the 8-byte `IDToken`: `init(_ token:)`, `init(seed:)`, `init(_ target: some DOMTarget)`, `init?(domID:)`, `value` (`token.domID`, what `data-component-id` writes and the router routes by) |
 | `ElementRef.stable(_:)` | framework-facing factory for a ref to an element with a caller-chosen stable id (minted by typed component handlers for their root). callers should keep receiving refs rather than fabricating them |
 | `ElementRef` | typed handle to a rendered element minted by the framework. `remove()` → empty-html fragment (the runtime removes the element), `replace(with:)` → outerHTML swap, `update(view)` → re-render from a `View`. no caller-supplied ids |
@@ -1064,6 +1064,13 @@ also accepts `locale: String?`, `strings: WebUIStrings?` (the string catalog the
 render binds into `RenderContext.localized`), `dir`/`direction` (the
 `<html dir>` attribute), `pageScope: PageScope?` (the generated page catalog),
 and `scheme: String?` (the `data-scheme` attribute for a scoped theme).
+
+a stateful page sets its catalog per render instead: `StatefulPage.localization(for:)`
+answers a `WebUILocalization?` from the state the loop is about to render, and
+the loop installs it (`RenderContext.$documentLocalized` around the body walk and
+the same catalog on the pass's `RenderContext.localized`) **before** the body
+renders — so the first render already speaks the locale and no body-side
+`withValue` wrapper is needed.
 
 `WebUIDocument` also takes a rendered body: `init(title:rendered:runtimeConfig:includeRuntime:)`
 (`title` defaults `"WebUI"`, `includeRuntime` `true`). `rendered` is a
@@ -1816,6 +1823,12 @@ public protocol WebApp: Sendable {
   document the loop's body with the manifest the walk harvested
   (`RenderedBody(markup:manifest:)`), so a `WebUIDocument(rendered:)` document
   folds the styles, island grants and CSP source without re-trusting bytes.
+  every stateful scene's document receives the body wrapped in
+  `Div(id: WebUIServer.pageRegion)` (the string and rendered arms from the
+  render loop, the node-preserving arm around its body node), so a whole-page
+  refresh or a full-page scene patch is a page-region fragment rather than a
+  reload; a scene's store is seeded with an anonymous `PageSeed(sessionKey:)`
+  (the render token's session key, no identity or roles).
 
 ### PeriodicService
 
@@ -1988,8 +2001,10 @@ mutates that state, and the host re-renders — no handler authors a fragment.
 |---|---|
 | `Store<State>` | one page instance's committed state. `final class` over a `Mutex` (not an actor: render is synchronous and cannot `await`). `read()`, `mutate { }` (throwing) / `commit { }` (non-throwing), monotonic `revision`, `binding`, `observe(_:session:)` |
 | `StateStore<State>` | the port: `read()` / `mutate(_:)` / `revision`. synchronous by contract |
-| `StatefulPage` | `associatedtype State: Sendable`, `associatedtype Body: View`, `initialState()`, `body(_ state: State) -> Body` **or** `body(_ state: Binding<State>) -> Body` (implement one; each default forwards to the other, and the render loop calls the binding door). `binding` / `stateBinding` read the pass's bound store; the body receives the only state it may see |
-| `StatefulPageSession<Page>` | the render loop (`init(_ page:store:maxRenderPasses: Int = 3, policy: RegionPolicy = .default)`). `render(in:)` and `patch(in:)` take a `RenderContext` and return the package `PageRender` / a public `PagePatch?`. `patch` renders, settles against the store's revision (`maxRenderPasses`, default 3), and diffs the region digest under `policy`. it begins the router session itself — never wrap it in `EventRouter.begin` |
+| `StatefulPage` | `associatedtype State: Sendable`, `associatedtype Body: View`, `initialState()`, `initialState(for: PageSeed)` (defaults to `initialState()`; a page that seeds from the principal reads `seed.identityID` / `seed.roles`), `localization(for: State) -> WebUILocalization?` (defaults to nil; the loop reads the state it is about to render and installs the catalog **before** the body renders, so the first render already speaks the locale), `body(_ state: State) -> Body` **or** `body(_ state: Binding<State>) -> Body` (implement one; each default forwards to the other, and the render loop calls the binding door). `binding` / `stateBinding` read the pass's bound store; the body receives the only state it may see |
+| `PageSeed` | who a page's store is seeded for, as auth-free strings: `sessionKey: SessionKey`, `identityID: String?`, `roles: Set<String>` (`init(sessionKey:identityID:roles:)`). `SessionPages.render` builds it from the request's principal (`PageSeed(from: AuthContext)` in `WebUIHost`, plus `seed.principal: PagePrincipal`); a `WebApp` stateful scene seeds with `PageSeed(sessionKey:)` — the token's session key, no identity |
+| `PagePrincipal` | the view-facing principal (`identityID: String?`, `roles: Set<String>`, `init(identityID:roles:)`, `.anonymous`) — in `WebUI`, auth-free. `RenderContext.principal` carries it and `EnvironmentValues.principal` exposes it, so a body reads it with `@Environment(\.principal) var principal` |
+| `StatefulPageSession<Page>` | the render loop (`init(_ page:store:maxRenderPasses: Int = 3, policy: RegionPolicy = .default)`). `render(in:)` and `patch(in:)` take a `RenderContext` and return the package `PageRender` / a public `PagePatch?`. `patch` renders, settles against the store's revision (`maxRenderPasses`, default 3), and diffs the region digest under `policy`. every rendered body is wrapped in `Div(id: WebUIServer.pageRegion)` (the page's own wrapper is kept — one wrapper, never two), and the diff is derived from the body inside that wrapper, so the coarse default policy keeps its per-control granularity. it begins the router session itself — never wrap it in `EventRouter.begin` |
 | `PagePatch` | `html`, `revision`, `changedRegions: [RegionID]`, `fragments: [FragmentUpdate]`, `isFullPage`, `passes`. `html` is always the whole page at that revision; `fragments` is the per-control bytes that moved — one entry per `data-component-id` element whose bytes changed, and empty when the wire cannot express the change (a first render, a value outside every control, a control that appeared or vanished). the fragment verdict is `fragments.isEmpty`, not `isFullPage` |
 | `SessionStores` | one `Store` per `(page, session)`. `resolve(for:initial:)` returns the store plus the idle sessions the insert reaped (callers end those router sessions); `markLive` / `markClosed` / `isLive`; eviction is idle-only, so a live page is never reaped. `sessions` returns keys sorted lexicographically by hash bytes (not insertion order) |
 | `StateBinding<State>` | the typed door a render hands its controls: `revision` + `mutate(_:)` (and `AnyStateBinding`) — a binding has no html door |
@@ -2037,7 +2052,7 @@ not the transport's job.
 | `SessionCookie` | `typealias` for `HTTPCookie` |
 | `AuthenticatedHostService` | the whole product as a `Service`: the server, the host's four ports, the per-session state layer and an `IdleSessionReaper` in one `ServiceGroup`, started and stopped together. the primary init takes the ports (`resolver:routers:revocation:sessions:stores:loginPath:cookieName:secureCookies:config:shutdownGrace:logger:routes:`) and builds the host, the catalog and the server — `routes` receives the `SessionPages` so a page value is never built before the store it renders is reachable — and wires `HostAuthorizer` + `SessionLivenessObserver` into the server config, with `requireRenderToken` default `true` and **`requireSessionAtUpgrade = true`** (an unauthenticated `/ws` upgrade is refused `403` before the `101`). `init(host:server:config:shutdownGrace:logger:extras:)` hosts a composition assembled elsewhere, which is the door an app needs when it serves routes of its own (a login form) beside the host's pages. producer doors: `broadcast(_ patches:)`, `refresh(session:)` |
 | `HostedDocument` | what a `DocumentBuilder` receives: `body: String` (the rendered page body, verbatim), `renderedBody: RenderedBody` (the typed door: the same bytes with `manifest`, which cannot be forged), `renderToken: RenderToken`, `manifest: DocumentManifest` (the styles, islands and framework markup the render walk harvested). a custom builder passes `doc.renderedBody` to `WebUIDocument(rendered:)` — or re-emits `doc.manifest.compiledStyles.css` (and the manifest's islands) by hand — or the page ships with its declared styles missing |
-| `SessionPages` | the per-session render table: one `Store` per session (via `SessionStores`), one `HostedPage` (loop, and therefore the `RenderBaseline`) per session and page, and the `EventRouter` every pass registers into. `page(_:at:title:requiresRole:document:)` declares a page (`document: DocumentBuilder? = nil`, defaulting to `plainDocument(title:)`); `plainDocument(title:)` is the default document — a `WebUIDocument(rendered:)` that wraps the body in `WebUIServer.pageRegion`, folds the manifest and links the design-system sheet, no `Raw`; `render(_:for:document:)` renders the session's own store; `store(for:initial:)` is the door a test or a background job reaches a session's state through. `DocumentBuilder` is `@Sendable (HostedDocument) -> String`; `SessionPageError` is `.stateTypeConflict` / `.renderBusy`. the server must be handed `events` (`WebUIServer.init(router:eventRouter:…)`), or a rendered page's controls are unreachable from its socket |
+| `SessionPages` | the per-session render table: one `Store` per session (via `SessionStores`), one `HostedPage` (loop, and therefore the `RenderBaseline`) per session and page, and the `EventRouter` every pass registers into. `page(_:at:title:requiresRole:document:)` declares a page (`document: DocumentBuilder? = nil`, defaulting to `plainDocument(title:)`); `plainDocument(title:)` is the default document — a `WebUIDocument(rendered:)` that adds the `WebUIServer.pageRegion` wrapper only when the body carries none (the loop already wraps every stateful body, so a delivered page ships exactly one page region), folds the manifest and links the design-system sheet, no `Raw`; `render(_:for:document:)` seeds the store from the request's principal (`page.initialState(for: PageSeed(from: request.principal))`), sets the pass's `RenderContext.principal` so `@Environment(\.principal)` reads it, and renders the session's own store; `store(for:initial:)` is the door a test or a background job reaches a session's state through. `DocumentBuilder` is `@Sendable (HostedDocument) -> String`; `SessionPageError` is `.stateTypeConflict` / `.renderBusy`. the server must be handed `events` (`WebUIServer.init(router:eventRouter:…)`), or a rendered page's controls are unreachable from its socket |
 | `IdleSessionReaper` / `LifecycleClock` | a `Service` that ticks `SessionStores.reapIdle()` and drops each reaped session's routers. the interval is a dependency and the *sleeping* is one (`LifecycleClock`, production conformer `ContinuousLifecycleClock`), so a test drives the same loop with no real time. cleanup is the last thing `run()` does |
 
 ## Auth demo (`WebUIExample --auth`)
@@ -2092,9 +2107,13 @@ and two seams the demo pays for by hand:
   does exactly that, and hands the server `pages.events` — a page rendered into
   a fresh `EventRouter` ships controls the server can never dispatch.
 - **no principal-aware initial state.** `SessionPages.render` seeds a session's
-  store from `StatefulPage.initialState()`, which cannot see the request, so the
-  demo seeds the store first (`SessionPages.store(for:initial:)`, built from the
-  resolved principal) and then lets the loop render it.
+  store from `StatefulPage.initialState()`, which cannot see the request. this
+  is now closed for pages that override `initialState(for: PageSeed)`: the host
+  builds the seed from the request's principal (`PageSeed(from: AuthContext)`)
+  and seeds the store with it, and `RenderContext.principal` carries the same
+  identity to `@Environment(\.principal)`. a page that keeps the zero-argument
+  seed still inherits `initialState()`, and an explicit
+  `SessionPages.store(for:initial:)` seed still stands in for either.
 
 the framework's own gaps on this path are recorded in `ARCHITECTURE.md` ("what
 these products do not yet carry").

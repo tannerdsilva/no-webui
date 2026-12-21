@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-21: 12103 symbols across 12 modules.
+# re-measured 2026-12-21: 12119 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -5584,8 +5584,9 @@ EnvironmentValues
 EnvironmentValues.current
 EnvironmentValues.direction
 EnvironmentValues.hasRenderPass
-EnvironmentValues.init(locale:direction:session:hasRenderPass:stateRevision:)
+EnvironmentValues.init(locale:direction:session:hasRenderPass:stateRevision:principal:)
 EnvironmentValues.locale
+EnvironmentValues.principal
 EnvironmentValues.session
 EnvironmentValues.stateRevision
 ErrorBoundary
@@ -6520,6 +6521,11 @@ OutcomeEventHandlerModifier.decorate(_:into:)
 OutcomeEventHandlerModifier.event
 OutcomeEventHandlerModifier.handler
 OutcomeEventHandlerModifier.init(event:handler:)
+PagePrincipal
+PagePrincipal.anonymous
+PagePrincipal.identityID
+PagePrincipal.init(identityID:roles:)
+PagePrincipal.roles
 Picker
 Picker.content
 Picker.init(_:selection:content:)
@@ -6555,6 +6561,7 @@ RenderContext.locale
 RenderContext.localized
 RenderContext.nextComponentID()
 RenderContext.nextElementID()
+RenderContext.principal
 RenderContext.register(fallback:for:)
 RenderContext.register(outcome:for:)
 RenderContext.resuming(_:session:)
@@ -11180,6 +11187,11 @@ PagePatch.html
 PagePatch.isFullPage
 PagePatch.passes
 PagePatch.revision
+PageSeed
+PageSeed.identityID
+PageSeed.init(sessionKey:identityID:roles:)
+PageSeed.roles
+PageSeed.sessionKey
 PageSubscription
 PageSubscription.connect(for:)
 PageSubscription.disconnect(from:)
@@ -11437,6 +11449,8 @@ StatefulPage.State
 StatefulPage.binding
 StatefulPage.body(_:)
 StatefulPage.initialState()
+StatefulPage.initialState(for:)
+StatefulPage.localization(for:)
 StatefulPage.stateBinding
 StatefulPageSession
 StatefulPageSession.init(_:maxRenderPasses:policy:)
@@ -11725,6 +11739,8 @@ PageScope
 PageScope.$current
 PageScope.actions(of:)
 PageScope.current
+PageSeed.init(from:)
+PageSeed.principal
 PasswordThreadPoolService
 PasswordThreadPoolService.executor
 PasswordThreadPoolService.init(numberOfThreads:logger:)

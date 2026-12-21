@@ -125,6 +125,30 @@ public enum SessionPageError: Error, Sendable {
 	case renderBusy
 }
 
+// MARK: - the host boundary's seed
+
+extension PageSeed {
+	/// the seed one request's principal yields: its session key (the token
+	/// hash the session registry is keyed by), its identity id and its roles.
+	///
+	/// this is the one place `WebUIAuth`'s `AuthContext` becomes the auth-free
+	/// ``PageSeed`` — `WebUIServer` never links `WebUIAuth`, so the mapping
+	/// lives here at the host boundary.
+	public init(from principal: AuthContext) {
+		self.init(
+			sessionKey: SessionKey(hash: principal.session.tokenHash),
+			identityID: principal.identity?.id,
+			roles: principal.identity?.roles ?? []
+		)
+	}
+
+	/// the view-facing principal this seed is for: the same identity id and
+	/// roles, as `@Environment(\.principal)` reads them.
+	public var principal: PagePrincipal {
+		PagePrincipal(identityID: identityID, roles: roles)
+	}
+}
+
 // MARK: - one session's loop
 
 /// one session's render loop for one page value: the store the host resolved
@@ -324,44 +348,62 @@ public final class SessionPages: Sendable {
 	/// body document folds its own walk's facts.
 	///
 	/// the wrapper is `WebUIServer.pageRegion`, the typed target the server's
-	/// in-place `navigate` and whole-page `refresh` patch: the element the page
-	/// renders and the element the transport addresses are one declaration, so
-	/// a hosted page cannot be answered with a full reload because two files
-	/// spelled the region differently.
+	/// in-place `navigate` and whole-page `refresh` patch. the render loop
+	/// already wraps every stateful body in that region, so the wrapper is
+	/// added here only for a body that carries none (a document builder handed
+	/// bare bytes): a delivered page ships exactly one page region, and the
+	/// element the page renders and the element the transport addresses are one
+	/// declaration, so a hosted page cannot be answered with a full reload
+	/// because two files spelled the region differently.
 	public static func plainDocument(title: String) -> DocumentBuilder {
 		{ doc in
 			WebUIDocument(
 				title: title,
-				rendered: RenderedBody(
-					markup: Div(id: WebUIServer.pageRegion) { doc.renderedBody }.markup,
-					manifest: doc.manifest
-				),
+				rendered: Self.regionWrapped(doc),
 				runtimeConfig: RuntimeConfig(renderToken: doc.renderToken.value)
 			).markup.html
 		}
+	}
+
+	/// `doc`'s body with the page region around it — unless the body already
+	/// renders one (the loop's own wrapper), in which case it passes through:
+	/// one wrapper, never a nested second element with the same id.
+	private static func regionWrapped(_ doc: HostedDocument) -> RenderedBody {
+		let region = WebUIServer.pageRegion.idToken
+		if doc.body.contains("id=\"\(region)\"") {
+			return doc.renderedBody
+		}
+		return RenderedBody(
+			markup: Div(id: WebUIServer.pageRegion) { doc.renderedBody }.markup,
+			manifest: doc.manifest
+		)
 	}
 
 	// MARK: rendering
 
 	/// render `page` for the session that asked, from that session's store.
 	///
-	/// the pass: resolve the store (creating it from the page's initial state
-	/// on first use), take the session's loop, install the actions a control
-	/// uses, and let the loop diff. a first render is a full page by
-	/// definition; every later pass ships only what moved.
+	/// the pass: resolve the store (creating it from the page's seed — its
+	/// `initialState(for:)` for the request's principal — on first use), take
+	/// the session's loop, install the actions a control uses, and let the loop
+	/// diff. a first render is a full page by definition; every later pass
+	/// ships only what moved.
 	///
 	/// the context is the ambient one when a server established it for this
 	/// request, and the host's own ``events`` router otherwise. one pass, one
 	/// router: the server opened `request.renderSession` on the table its socket
 	/// dispatches through, so registering anywhere else would ship controls the
-	/// transport can never reach.
+	/// transport can never reach. the context carries the request's principal,
+	/// so `@Environment(\.principal)` reads it on the first render and on every
+	/// patch.
 	public func render<P: StatefulPage>(
 		_ page: P,
 		for request: PageRequest,
 		document: DocumentBuilder = SessionPages.plainDocument(title: "WebUI")
 	) async throws -> RenderedPage {
-		let key = SessionKey(hash: request.principal.session.tokenHash)
-		let resolution = stores.resolve(for: key) { page.initialState() }
+		let seed = PageSeed(from: request.principal)
+		let key = seed.sessionKey
+		let resolution = stores.resolve(for: key) { page.initialState(for: seed) }
 		// a reaped store whose session still routes is a leak: the handlers
 		// that pass registered hold the store's binding. drop both.
 		for evicted in resolution.evicted {
@@ -377,7 +419,9 @@ public final class SessionPages: Sendable {
 		} else {
 			context = RenderContext(router: events, session: request.renderSession)
 		}
-		guard let patch = loop.render(in: context) else { throw SessionPageError.renderBusy }
+		var pass = context
+		pass.principal = seed.principal
+		guard let patch = loop.render(in: pass) else { throw SessionPageError.renderBusy }
 
 		let markup = document(
 			HostedDocument(
