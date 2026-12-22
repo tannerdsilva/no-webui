@@ -38,7 +38,7 @@ public struct Tag: RawRepresentable, Sendable, Hashable, ExpressibleByStringLite
 	}
 
 	/// whether this element has no closing tag and no children.
-	public var isVoid: Bool { Self.voidNames.contains(rawValue) }
+	public var isVoid: Bool { wireTableContains(Self.voidTable, rawValue) }
 
 	public var description: String { rawValue }
 
@@ -49,6 +49,37 @@ public struct Tag: RawRepresentable, Sendable, Hashable, ExpressibleByStringLite
 	public static let voidNames: Set<String> = [
 		"area", "br", "col", "hr", "img", "input", "source", "track", "wbr",
 	]
+
+	// the two lookup tables. the vocabulary is ascii, so membership is a byte
+	// compare over the same spellings the sets above carry — no `String ==`,
+	// no hash probe, and one spelling per name (`EnumTableTests` pins the
+	// table's entries against the sets).
+	//
+	// `isVoid` reads `voidTable`; `isValidElementName` reads `contentTable`.
+	// both go through `wireTableContains`.
+
+	/// the nine void element spellings, `0x00`-delimited.
+	package static let voidTable: StaticString = """
+	area\0br\0col\0hr\0img\0input\0source\0track\0wbr
+	"""
+
+	/// the 97 content element spellings, `0x00`-delimited, in `contentElements`
+	/// order.
+	package static let contentTable: StaticString = """
+	address\0article\0aside\0footer\0header\0hgroup\0main\0nav\0section\0\
+	blockquote\0dd\0div\0dl\0dt\0figcaption\0figure\0hr\0li\0menu\0\
+	ol\0p\0pre\0search\0ul\0\
+	a\0abbr\0b\0bdi\0bdo\0br\0cite\0code\0data\0dfn\0em\0i\0\
+	kbd\0mark\0q\0rp\0rt\0ruby\0s\0samp\0small\0span\0strong\0\
+	sub\0sup\0time\0u\0var\0wbr\0\
+	del\0ins\0\
+	area\0audio\0canvas\0img\0map\0picture\0source\0track\0video\0\
+	caption\0col\0colgroup\0table\0tbody\0td\0tfoot\0th\0thead\0tr\0\
+	button\0datalist\0fieldset\0form\0input\0label\0legend\0meter\0\
+	optgroup\0option\0output\0progress\0select\0textarea\0\
+	details\0dialog\0summary\0\
+	h1\0h2\0h3\0h4\0h5\0h6
+	"""
 
 	/// the 97 content elements — the audited vocabulary.
 	public static let contentElements: Set<String> = [
@@ -78,22 +109,38 @@ public struct Tag: RawRepresentable, Sendable, Hashable, ExpressibleByStringLite
 
 	/// a content element name, or a well-formed custom element name.
 	public static func isValidElementName(_ name: String) -> Bool {
-		contentElements.contains(name) || isCustomElementName(name)
+		wireTableContains(contentTable, name) || isCustomElementName(name)
 	}
 
 	/// a custom element name: a dash, a lowercase first scalar, and only
 	/// `a-z`, `0-9`, `-`, `.`, `_` — never ending on a dash, dot or underscore.
+	///
+	/// read as utf8 bytes rather than scalars: every allowed byte is ascii, so a
+	/// non-ascii byte fails the same way a scalar outside `a`…`z` does, and the
+	/// loop never builds an array of scalars.
 	public static func isCustomElementName(_ name: String) -> Bool {
-		guard name.contains("-") else { return false }
-		let scalars = Array(name.unicodeScalars)
-		guard let first = scalars.first, first >= "a", first <= "z" else { return false }
-		for s in scalars {
-			let ok = (s >= "a" && s <= "z") || (s >= "0" && s <= "9")
-				|| s == "-" || s == "." || s == "_"
-			if !ok { return false }
+		var sawDash = false
+		var sawAny = false
+		var last: UInt8 = 0
+		for byte in name.utf8 {
+			if !sawAny {
+				guard byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "z") else { return false }
+				sawAny = true
+				last = byte
+				continue
+			}
+			if byte == UInt8(ascii: "-") {
+				sawDash = true
+			} else if !((byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "z"))
+				|| (byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9"))
+				|| byte == UInt8(ascii: ".")
+				|| byte == UInt8(ascii: "_")) {
+				return false
+			}
+			last = byte
 		}
-		guard let last = scalars.last, last != "-", last != ".", last != "_" else { return false }
-		return true
+		guard sawAny, sawDash else { return false }
+		return last != UInt8(ascii: "-") && last != UInt8(ascii: ".") && last != UInt8(ascii: "_")
 	}
 
 	// MARK: - content element tokens

@@ -49,6 +49,67 @@ private func renderedAttributes(_ pairs: [(String, String)]) -> String {
 	pairs.map { " \(htmlEscape($0.0))=\"\(htmlEscape($0.1))\"" }.joined()
 }
 
+// MARK: - wire byte tables
+//
+// the closed wire vocabularies (html element names, event names) are ascii
+// tokens, so a lookup against one is a byte compare. `String ==` and
+// `Set<String>` both walk the unicode normalization path — the islands link
+// that machinery for other reasons, and for an ascii identifier it is pure
+// overhead. one `StaticString` of `0x00`-delimited entries plus one loop is
+// the whole table, and the table is spelled once so the forward and reverse
+// doors read the same bytes.
+
+/// whether `text`'s utf8 equals one `0x00`-delimited entry of `table`.
+///
+/// every entry is ascii, so a non-ascii byte never matches — the answer
+/// `String ==` gives for an ascii entry too. no `String` comparison, no
+/// hashing, no dictionary probe.
+package func wireTableContains(_ table: StaticString, _ text: String) -> Bool {
+	var hit = false
+	let wanted = text.utf8.count
+	let input = text.utf8
+	table.withUTF8Buffer { buffer in
+		let count = buffer.count
+		var entryStart = 0
+		var index = 0
+		while index <= count {
+			if index == count || buffer[index] == 0 {
+				if index - entryStart == wanted {
+					var same = true
+					var cursor = entryStart
+					for byte in input {
+						if buffer[cursor] != byte {
+							same = false
+							break
+						}
+						cursor += 1
+					}
+					if same {
+						hit = true
+						return
+					}
+				}
+				entryStart = index + 1
+			}
+			index += 1
+		}
+	}
+	return hit
+}
+
+/// whether two strings carry the same utf8 bytes — the wire's equality for
+/// ascii identifiers, without the normalization walk `String ==` takes.
+package func wireUTF8Equals(_ lhs: String, _ rhs: String) -> Bool {
+	let right = rhs.utf8
+	guard lhs.utf8.count == right.count else { return false }
+	var left = lhs.utf8.makeIterator()
+	var other = right.makeIterator()
+	while let byte = left.next() {
+		guard let partner = other.next(), byte == partner else { return false }
+	}
+	return true
+}
+
 // MARK: - aria
 
 extension View {

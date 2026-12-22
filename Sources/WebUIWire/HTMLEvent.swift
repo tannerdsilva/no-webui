@@ -104,8 +104,12 @@ public enum HTMLEvent: Sendable, Hashable {
     /// an inbound frame carries a bare string, and a newer engine may name an
     /// event this build has never heard of — that is data to route, not a decode
     /// failure, so an unknown name becomes `.custom` rather than `nil`.
+    ///
+    /// the match is `wireUTF8Equals`, not `String ==`: every named event is an
+    /// ascii token, so the byte compare is the same answer without the
+    /// normalization walk.
     public init(rawValue: String) {
-        if let known = HTMLEvent.named.first(where: { $0.rawValue == rawValue }) {
+        if let known = HTMLEvent.named.first(where: { wireUTF8Equals($0.rawValue, rawValue) }) {
             self = known
         } else {
             self = .custom(rawValue)
