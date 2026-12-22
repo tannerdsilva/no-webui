@@ -49,6 +49,16 @@ public enum IslandEntry {
 	/// leaves the region alone — the same degrade a missing artifact gets.
 	nonisolated(unsafe) public static var dispatch: ((_ region: String, _ action: String, _ value: String?) -> String?)?
 
+	#if WEBUI_BUNDLE
+	/// the bundle's renderer: the whole `{name, args, region}` envelope in, the
+	/// named member's html out, `nil` for an unknown member name.
+	///
+	/// installed only by the bundle `run` overload, and compiled only when the
+	/// island plugin defines `WEBUI_BUNDLE` for a bundle product — so a
+	/// single-island artifact's export surface and code path are unchanged.
+	nonisolated(unsafe) public static var bundleRender: ((String) -> String?)?
+	#endif
+
 	/// the frame buffer's base pointer, for the exports.
 	public static var framePointer: Int { Int(bitPattern: FrameBuffer.buffer) }
 
@@ -688,6 +698,16 @@ func webuiFrameLen() -> Int {
 @_expose(wasm, "webui_render_region")
 func webuiRenderRegion(_ ptr: UnsafeRawPointer?, _ len: Int) -> Int {
 	guard let ptr, len > 0 else { return 0 }
+	#if WEBUI_BUNDLE
+	// a bundle routes on the whole envelope: the member name (and the region)
+	// rides beside `args`, so the raw envelope reaches the bundle renderer
+	// before the single-island unwrap below would drop it. an unknown name
+	// answers `0`, which the engine reads as an unmapped region.
+	if let bundleRender = IslandEntry.bundleRender {
+		guard let html = bundleRender(IslandEntry.decode(ptr, len)) else { return 0 }
+		return IslandEntry.writeFrame(html)
+	}
+	#endif
 	guard let render = IslandEntry.render else { return 0 }
 	let json = IslandEntry.decode(ptr, len)
 	// the mount envelope is `{name, args, region}` — unwrap the args payload the
@@ -718,6 +738,19 @@ func webuiDispatchEvent(_ ptr: UnsafeRawPointer?, _ len: Int) -> Int {
 	guard let html = dispatch(request.region, request.action, request.value) else { return 0 }
 	return IslandEntry.writeFrame(html)
 }
+
+#if WEBUI_BUNDLE
+/// the bundle's introspection payload: member names, resize flags and grants
+/// as `{"schema":1,"islands":[…]}` written into the frame buffer; returns the
+/// frame's base pointer, and `webui_frame_len` gives the length.
+///
+/// compiled only when the island plugin defines `WEBUI_BUNDLE` for a bundle
+/// product — a single-island artifact never exports it.
+@_expose(wasm, "webui_bundle_info")
+func webuiBundleInfo() -> Int {
+	IslandEntry.writeFrame(BundleRegistry.infoJSON)
+}
+#endif
 
 private enum FrameBuffer {
 	nonisolated(unsafe) static let buffer = UnsafeMutableRawPointer.allocate(byteCount: frameCapacity, alignment: 16)

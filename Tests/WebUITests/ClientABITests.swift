@@ -494,9 +494,13 @@ struct ClientABITests {
 
 		let pluginABI = Self.stringSet(in: plugin, marker: "private static let abiExports: Set<String> = [")
 		let pluginWire = Self.stringSet(in: plugin, marker: "private static let wireExports: Set<String> = [")
+		let pluginBundle = Self.stringSet(in: plugin, marker: "private static let bundleExports: Set<String> = [")
 		#expect(pluginABI == Self.exposedNames(in: leaf), "the plugin's ABI set drifted from WebUIWire's @_expose names")
-		#expect(pluginWire == Self.exposedNames(in: runtime), "the plugin's wire set drifted from WebUIClientRuntime's @_expose names")
+		#expect(pluginWire.union(pluginBundle) == Self.exposedNames(in: runtime), "the plugin's wire ∪ bundle sets drifted from WebUIClientRuntime's @_expose names")
 		#expect(pluginWire.count == 5)
+		#expect(pluginBundle == ["webui_bundle_info"], "the bundle-only export set is exactly webui_bundle_info")
+		#expect(runtime.contains("#if WEBUI_BUNDLE"), "the bundle export is compiled only under WEBUI_BUNDLE")
+		#expect(runtime.contains("@_expose(wasm, \"webui_bundle_info\")"))
 		#expect(pluginABI.count == 8)
 		#expect(pluginABI.contains("webui_worker_exec"))
 	}
@@ -643,7 +647,11 @@ struct ClientABITests {
 			"webui_alloc", "webui_free", "webui_boot", "webui_frame", "webui_event",
 			"webui_pump", "webui_alloc_table", "webui_worker_exec",
 		]
-		return wire.union(abi)
+		// the bundle-only export (`IslandEntry.run(Bundle)`): declared in
+		// `WebUIClientRuntime` under `#if WEBUI_BUNDLE`, absent from every plain
+		// island artifact — canonical, not bespoke.
+		let bundle: Set<String> = ["webui_bundle_info"]
+		return wire.union(abi).union(bundle)
 	}
 
 	/// the plugin's `customExports` predicate: a product's names beyond the

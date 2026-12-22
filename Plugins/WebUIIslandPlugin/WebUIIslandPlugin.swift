@@ -837,6 +837,14 @@ struct WebUIIslandPlugin: CommandPlugin {
 		"webui_dispatch_event",
 	]
 
+	/// the bundle-only export: a `WEBUI_BUNDLE` artifact (`IslandEntry.run(Bundle)`)
+	/// compiles `webui_bundle_info` beside the wire set; a plain island never does
+	/// (the artifact check below still refuses it on an island). the source scan is
+	/// `#if`-blind, so the runtime cross-check expects `wireExports ∪ bundleExports`.
+	private static let bundleExports: Set<String> = [
+		"webui_bundle_info",
+	]
+
 	/// the client ABI's entry points (`D5`): exported only by an artifact whose
 	/// product declares capabilities, because `IslandEntry` compiles them behind
 	/// `WEBUI_CLIENT_ABI` — which this verb defines exactly for that product.
@@ -904,8 +912,9 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// is cross-checked against its target's `@_expose` names, so the two
 		// cannot drift apart silently.
 		let runtimeExposed = Set(Self.exposedNames(in: context.package, target: "WebUIClientRuntime"))
-		if !runtimeExposed.isEmpty, runtimeExposed != Self.wireExports {
-			let drift = runtimeExposed.symmetricDifference(Self.wireExports).sorted()
+		let declaredRuntime = Self.wireExports.union(Self.bundleExports)
+		if !runtimeExposed.isEmpty, runtimeExposed != declaredRuntime {
+			let drift = runtimeExposed.symmetricDifference(declaredRuntime).sorted()
 			print("WebUIIsland: export audit: wire contract drifted \(drift)")
 			throw WebUIIslandError.artifactViolation("WebUIClientRuntime exports \(drift) beyond the canonical wire set")
 		}

@@ -1,0 +1,461 @@
+// MARK: - the island bundle
+//
+// one executable artifact, one linear memory, one runtime floor, N capabilities:
+// a bundle registers several islands behind the same five wire exports. the
+// engine already sends `{name, args, region}` to `webui_render_region` and
+// `{region, action, value}` to `webui_dispatch_event`, so a bundle multiplexes
+// on data the wire already carries — no protocol change, one additive
+// introspection export (`webui_bundle_info`, compiled only when the island
+// plugin defines `WEBUI_BUNDLE` for a bundle product).
+//
+// the authoring surface is one type in one file: a conformer lists its islands
+// with the result builder below and gets `main()` from the protocol extension,
+// so
+//
+//     @main struct SpecAppBundle: IslandBundle {
+//         static var islands: IslandList { CounterIsland.self }
+//     }
+//
+// is the whole client side. `Island`/`InteractiveIsland` and `IslandBundle`
+// are disjoint protocols, so `IslandEntry.run(MyIsland.self)` and
+// `IslandEntry.run(MyBundle.self)` stay unambiguous.
+
+import Synchronization
+import WebUIWire
+
+// MARK: - the bundle contract
+
+/// one executable artifact that registers several islands behind the shared
+/// wire exports.
+///
+/// the builder collects each member's name, resize flag, interactivity and
+/// grant; ``capabilities`` is the union of every member's grant, and the
+/// plugin's import audit and the exported ABI surface derive from it.
+public protocol IslandBundle {
+	/// the islands this bundle registers, collected by ``IslandBundleBuilder``.
+	@IslandBundleBuilder
+	static var islands: IslandList { get }
+
+	/// the union of every member's grant. the plugin's import audit and the
+	/// exported ABI surface derive from it.
+	static var capabilities: ClientCapabilities { get }
+}
+
+public extension IslandBundle {
+	/// the union of every member's declared grant.
+	///
+	/// derived from ``islands``, so a bundle that declares nothing explicit
+	/// still reports exactly what its members asked for; a conformer whose
+	/// artifact declares a wider grant may override it.
+	static var capabilities: ClientCapabilities {
+		islands.members.reduce(into: ClientCapabilities()) { union, member in
+			union.formUnion(member.grant)
+		}
+	}
+
+	/// the artifact's entry point: install every member as the capability table.
+	///
+	/// provided here so `@main struct SpecAppBundle: IslandBundle {}` needs no
+	/// `main.swift` of its own — the same shape `ParsableCommand` gives its
+	/// conformers. on a host build this is a no-op, exactly as the
+	/// single-island `IslandEntry.run` overloads are.
+	static func main() {
+		IslandEntry.run(Self.self)
+	}
+}
+
+// MARK: - the member list
+
+/// the members a bundle registers, in declaration order.
+public struct IslandList: Sendable {
+	/// the registered members, in the order the builder collected them.
+	public let members: [IslandMember]
+
+	/// an empty list — the `nil` branch of an optional builder block.
+	public static let empty = IslandList(members: [])
+
+	init(members: [IslandMember]) {
+		self.members = members
+	}
+}
+
+/// type-erased registration: a member's name and metadata plus the closures
+/// the wire exports route through the registry.
+///
+/// the builder is the one constructor; a consumer reads the metadata to
+/// introspect a bundle and never builds a member by hand.
+public struct IslandMember: Sendable {
+	/// the island's declared name — the routing key a render envelope carries.
+	public let name: String
+	/// whether the engine re-renders the region at its measured container width.
+	public let resizes: Bool
+	/// whether the member holds per-region state and answers dispatch frames.
+	public let isInteractive: Bool
+	/// the member's declared capability grant.
+	public let grant: ClientCapabilities
+
+	/// args payload (with the region folded in for an interactive member) → html.
+	package let render: @Sendable (String) -> String
+	/// region, action, value → html; `nil` for a static member.
+	package let dispatch: (@Sendable (String, String, String?) -> String?)?
+	/// one binary host event, handed to the member's own region table.
+	package let handleEvent: (@Sendable (Int32, UnsafeRawPointer?, Int) -> Int32)?
+	/// one frame tick, repainting the member's live regions.
+	package let renderHost: (@Sendable (Double) -> Int32)?
+
+	init(
+		name: String,
+		resizes: Bool,
+		isInteractive: Bool,
+		grant: ClientCapabilities,
+		render: @escaping @Sendable (String) -> String,
+		dispatch: (@Sendable (String, String, String?) -> String?)? = nil,
+		handleEvent: (@Sendable (Int32, UnsafeRawPointer?, Int) -> Int32)? = nil,
+		renderHost: (@Sendable (Double) -> Int32)? = nil
+	) {
+		self.name = name
+		self.resizes = resizes
+		self.isInteractive = isInteractive
+		self.grant = grant
+		self.render = render
+		self.dispatch = dispatch
+		self.handleEvent = handleEvent
+		self.renderHost = renderHost
+	}
+}
+
+extension IslandMember {
+	/// a static string island's member: the mount args' `{input, width}` decoded
+	/// by the ascii known-key scanner, `body(input, width:)` rendered to html.
+	///
+	/// the same door `IslandEntry.run` installs for a single-island artifact;
+	/// a malformed mount degrades to the empty input with no width.
+	init<I: Island>(island _: I.Type) where I.Input == String {
+		self.init(
+			name: I.name,
+			resizes: I.resizes,
+			isInteractive: false,
+			grant: I.capabilities,
+			render: { argsJSON in
+				let mount = IslandEnvelopeScanner.stringMount(argsJSON)
+				let width = I.resizes ? mount?.width : nil
+				return I.body(mount?.input ?? "", width: width).markup.html
+			}
+		)
+	}
+
+	/// an interactive string island's member: one region table per member, the
+	/// renderer seeding a region from its mount input and the dispatch and
+	/// binary host doors stepping that region's state.
+	init<I: InteractiveIsland>(interactive _: I.Type) where I.Input == String {
+		let regions = InteractiveRegionTable<I>()
+		self.init(
+			name: I.name,
+			resizes: I.resizes,
+			isInteractive: true,
+			grant: I.capabilities,
+			render: { argsJSON in
+				let mount = IslandEnvelopeScanner.stringMount(argsJSON)
+				let width = I.resizes ? mount?.width : nil
+				return regions.render(
+					region: mount?.region ?? "",
+					input: mount?.input ?? "",
+					width: width
+				)
+			},
+			dispatch: { region, action, value in
+				regions.dispatch(region: region, wireAction: action, value: value)
+			},
+			handleEvent: { channel, pointer, length in
+				regions.handle(channel: channel, pointer: pointer, length: length)
+			},
+			renderHost: { nowMilliseconds in
+				regions.renderHost(nowMilliseconds: nowMilliseconds)
+			}
+		)
+	}
+}
+
+// MARK: - the result builder
+
+/// the result builder that collects a bundle's islands.
+///
+/// each expression is an island *type* — `CounterIsland.self` — and builds one
+/// member. `Island` and `InteractiveIsland` are disjoint protocols, so the two
+/// `buildExpression` arms never compete for a conformer; a type conforming to
+/// both is refused at compile time. a client feature adds a third arm later.
+///
+/// C4-A's arms are the string doors (`Input == String`): a typed island has no
+/// builder arm yet and is reported as a gap rather than guessed at.
+@resultBuilder
+public enum IslandBundleBuilder {
+	/// a static string island.
+	public static func buildExpression<I: Island>(_ type: I.Type) -> IslandList where I.Input == String {
+		IslandList(members: [IslandMember(island: I.self)])
+	}
+
+	/// an interactive string island.
+	public static func buildExpression<I: InteractiveIsland>(_ type: I.Type) -> IslandList where I.Input == String {
+		IslandList(members: [IslandMember(interactive: I.self)])
+	}
+
+	/// every expression in a block, in declaration order.
+	public static func buildBlock(_ parts: IslandList...) -> IslandList {
+		// an explicit closure, not `flatMap(\.members)`: embedded swift refuses
+		// key-path literals
+		IslandList(members: parts.flatMap { $0.members })
+	}
+
+	/// an `if` without an `else`: the false branch contributes nothing.
+	public static func buildOptional(_ part: IslandList?) -> IslandList {
+		part ?? .empty
+	}
+
+	/// the taken branch of an `if`/`else`.
+	public static func buildEither(first part: IslandList) -> IslandList {
+		part
+	}
+
+	/// the other branch of an `if`/`else`.
+	public static func buildEither(second part: IslandList) -> IslandList {
+		part
+	}
+
+	/// an `if #available` block.
+	public static func buildLimitedAvailability(_ part: IslandList) -> IslandList {
+		part
+	}
+}
+
+// MARK: - the routing tables
+
+/// the bundle's routing tables: member name → member, region → member name,
+/// and the event-channel seam a feature registers on.
+///
+/// one table per artifact, installed once by the bundle `IslandEntry.run`
+/// overload. a render envelope resolves its `name` through it and
+/// records the region it rendered; a dispatch frame resolves its region back
+/// to the member that last rendered it. unknown names and regions resolve to
+/// `nil`, which every export answers as `0` — the same degrade an unmapped
+/// region gets.
+public enum BundleRegistry {
+	/// the tables, behind one lock. wasm execution is single-threaded, but a
+	/// host test may drive them concurrently.
+	private struct Tables: Sendable {
+		var members: [String: IslandMember] = [:]
+		var regions: [String: String] = [:]
+		var channels: [String: String] = [:]
+
+		mutating func install(_ list: IslandList) {
+			members = [:]
+			regions = [:]
+			channels = [:]
+			// an empty name is never granted, and a duplicate keeps the first
+			// declaration (the plugin's name audit rejects duplicates at build
+			// time, so the runtime refuses to let a later one hijack a route)
+			for member in list.members where !member.name.isEmpty && members[member.name] == nil {
+				members[member.name] = member
+			}
+		}
+
+		func member(named name: String) -> IslandMember? {
+			members[name]
+		}
+
+		mutating func register(region: String, member name: String) {
+			guard !region.isEmpty, members[name] != nil else { return }
+			regions[region] = name
+		}
+
+		func member(forRegion region: String) -> IslandMember? {
+			regions[region].flatMap { members[$0] }
+		}
+
+		mutating func register(channel: String, member name: String) {
+			guard !channel.isEmpty, members[name] != nil else { return }
+			channels[channel] = name
+		}
+
+		func member(forChannel channel: String) -> IslandMember? {
+			channels[channel].flatMap { members[$0] }
+		}
+
+		/// the members in name order — the deterministic order `infoJSON` and
+		/// the binary-door walk use, independent of declaration order.
+		var orderedMembers: [IslandMember] {
+			members.values.sorted { $0.name < $1.name }
+		}
+
+		/// resolve one outer render envelope: the member its `name` names and
+		/// the args payload that member renders. an interactive member's
+		/// region is recorded so a dispatch frame routes back to it; a static
+		/// member has no dispatch and records none.
+		mutating func route(envelope: String) -> (member: IslandMember, argsJSON: String)? {
+			let name = IslandEnvelopeScanner.envelopeName(envelope)
+			guard !name.isEmpty, let member = members[name] else { return nil }
+			let argsJSON = IslandEnvelopeScanner.renderArgs(envelope, interactive: member.isInteractive)
+			if member.isInteractive {
+				let region = IslandEnvelopeScanner.region(envelope)
+				if !region.isEmpty { regions[region] = name }
+			}
+			return (member, argsJSON)
+		}
+
+		/// the `webui_bundle_info` payload: `schema`, then each member's name,
+		/// resize flag and grant names in canonical bit order.
+		var infoJSON: String {
+			var out = "{\"schema\":1,\"islands\":["
+			for (index, member) in orderedMembers.enumerated() {
+				if index > 0 { out += "," }
+				out += "{\"name\":"
+				out += JSONString.quote(member.name)
+				out += ",\"resizes\":"
+				out += member.resizes ? "true" : "false"
+				out += ",\"grants\":["
+				for (grantIndex, grant) in member.grant.names.enumerated() {
+					if grantIndex > 0 { out += "," }
+					out += JSONString.quote(grant)
+				}
+				out += "]}"
+			}
+			out += "]}"
+			return out
+		}
+	}
+
+	private static let tables = Mutex(Tables())
+
+	/// install `list` as this artifact's capability table, replacing what was there.
+	///
+	/// a duplicate member name keeps the first declaration; an empty name is
+	/// never registered.
+	public static func install(_ list: IslandList) {
+		tables.withLock { $0.install(list) }
+	}
+
+	/// the member registered under `name`, or `nil`.
+	public static func member(named name: String) -> IslandMember? {
+		tables.withLock { $0.member(named: name) }
+	}
+
+	/// record that `region` was last rendered by the member named `name`.
+	///
+	/// an empty region, or a name no member answers to, is refused.
+	public static func register(region: String, member name: String) {
+		tables.withLock { $0.register(region: region, member: name) }
+	}
+
+	/// the member that last rendered `region`, or `nil`.
+	public static func member(forRegion region: String) -> IslandMember? {
+		tables.withLock { $0.member(forRegion: region) }
+	}
+
+	/// bind an event-channel key to the member named `name`.
+	///
+	/// the seam a client feature's channel routing fills; nothing routes
+	/// through it yet. an empty channel or an unknown member name is refused.
+	public static func register(channel: String, member name: String) {
+		tables.withLock { $0.register(channel: channel, member: name) }
+	}
+
+	/// the member bound to `channel`, or `nil`.
+	public static func member(forChannel channel: String) -> IslandMember? {
+		tables.withLock { $0.member(forChannel: channel) }
+	}
+
+	/// the `webui_bundle_info` payload, compact ascii json:
+	/// `{"schema":1,"islands":[{"name":…,"resizes":…,"grants":[…]},…]}`.
+	public static var infoJSON: String {
+		tables.withLock { $0.infoJSON }
+	}
+
+	// MARK: - the host-testable routing doors
+
+	/// resolve a render envelope through the table: records an interactive
+	/// member's region and returns the member with the args payload it renders.
+	package static func route(envelope: String) -> (member: IslandMember, argsJSON: String)? {
+		tables.withLock { $0.route(envelope: envelope) }
+	}
+
+	/// render one outer envelope (`{name, args, region}`) through the table;
+	/// `nil` for an unknown member name (the export answers `0`).
+	package static func render(envelope: String) -> String? {
+		guard let routed = route(envelope: envelope) else { return nil }
+		return routed.member.render(routed.argsJSON)
+	}
+
+	/// dispatch one local action frame to the member that last rendered its
+	/// region; `nil` for an unknown region (the export answers `0`).
+	package static func dispatch(region: String, action: String, value: String?) -> String? {
+		guard let member = member(forRegion: region) else { return nil }
+		return member.dispatch?(region, action, value)
+	}
+
+	/// deliver one binary host event to every member's live regions; `1` when
+	/// any member consumed it.
+	package static func handleEvent(channel: Int32, pointer: UnsafeRawPointer?, length: Int) -> Int32 {
+		var consumed: Int32 = 0
+		for member in orderedMembers {
+			guard let handle = member.handleEvent else { continue }
+			if handle(channel, pointer, length) != 0 { consumed = 1 }
+		}
+		return consumed
+	}
+
+	/// repaint every member's live regions for one frame tick; `1` when any
+	/// member rendered.
+	package static func renderHost(nowMilliseconds: Double) -> Int32 {
+		var rendered: Int32 = 0
+		for member in orderedMembers {
+			guard let renderHost = member.renderHost else { continue }
+			if renderHost(nowMilliseconds) != 0 { rendered = 1 }
+		}
+		return rendered
+	}
+
+	/// a snapshot of the members in name order, taken under the lock so the
+	/// binary doors walk it without holding the lock across a member's render.
+	private static var orderedMembers: [IslandMember] {
+		tables.withLock { $0.orderedMembers }
+	}
+}
+
+// MARK: - the bundle entry point
+
+public extension IslandEntry {
+	/// install every member of `bundle` as this artifact's capability table.
+	///
+	/// the bundle's union grant drives the client ABI: when it is non-empty the
+	/// ABI installs once and its event/frame hooks walk the members' region
+	/// tables (each member's table only answers for the regions it rendered).
+	/// the render and dispatch exports route through ``BundleRegistry`` by
+	/// member name and region. on a host build this is a no-op, exactly as the
+	/// single-island overloads are.
+	static func run<B: IslandBundle>(_ bundle: B.Type) {
+		#if os(WASI)
+		let list = B.islands
+		BundleRegistry.install(list)
+		#if WEBUI_CLIENT_ABI
+		if !B.capabilities.isEmpty {
+			ClientABI.install()
+			ClientABI.eventHook = { channel, pointer, length in
+				BundleRegistry.handleEvent(channel: channel, pointer: pointer, length: length)
+			}
+			ClientABI.frameHook = { nowMilliseconds in
+				BundleRegistry.renderHost(nowMilliseconds: nowMilliseconds)
+			}
+		}
+		#endif
+		#if WEBUI_BUNDLE
+		bundleRender = { envelope in
+			BundleRegistry.render(envelope: envelope)
+		}
+		#endif
+		dispatch = { region, action, value in
+			BundleRegistry.dispatch(region: region, action: action, value: value)
+		}
+		#else
+		_ = bundle
+		#endif
+	}
+}

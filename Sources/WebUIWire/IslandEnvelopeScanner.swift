@@ -66,6 +66,16 @@ package enum IslandEnvelopeScanner {
 		fields(in: argsJSON)?.width
 	}
 
+	/// the outer render envelope's routing name (`{name, args, region}`), or
+	/// `""` when the document is not a valid json object or names none.
+	///
+	/// the bundle runtime routes a render envelope by this key: the
+	/// single-island doors ignore it, and `renderArgs` still unwraps the
+	/// envelope's `args` member the way they always have.
+	package static func envelopeName(_ json: String) -> String {
+		fields(in: json)?.name ?? ""
+	}
+
 	/// the mount envelope's region id, or `""` when it names none (or the
 	/// document is not a valid json object).
 	package static func region(_ argsJSON: String) -> String {
@@ -213,7 +223,7 @@ package enum IslandEnvelopeScanner {
 
 	/// the known top-level key a decoded key bytes spell, or `0` for an
 	/// unknown key: `1` input, `2` region, `3` width, `4` action, `5` value,
-	/// `6` frame, `7` args.
+	/// `6` frame, `7` args, `8` name.
 	static func keyID(_ key: [UInt8]) -> Int {
 		if matches(key, "input") { return 1 }
 		if matches(key, "region") { return 2 }
@@ -222,6 +232,7 @@ package enum IslandEnvelopeScanner {
 		if matches(key, "value") { return 5 }
 		if matches(key, "frame") { return 6 }
 		if matches(key, "args") { return 7 }
+		if matches(key, "name") { return 8 }
 		return 0
 	}
 
@@ -333,6 +344,7 @@ private struct Fields {
 	var hasArgs = false
 	var argsKind: ValueKind = .other
 	var argsRange: Range<Int> = 0..<0
+	var name: String?
 }
 
 // MARK: - the byte scanner
@@ -431,6 +443,8 @@ private struct Scanner {
 			fields.hasArgs = true
 			fields.argsKind = kind
 			fields.argsRange = range
+		case 8:
+			fields.name = stringValue(kind, range)
 		default:
 			break
 		}
