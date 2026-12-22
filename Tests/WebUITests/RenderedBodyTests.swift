@@ -127,7 +127,7 @@ private func renderedSceneDocument(_ body: RenderedBody, _ runtime: RuntimeConfi
 
 private struct RenderedSceneApp: WebApp {
 	@WebSceneBuilder var body: [WebSceneItem] {
-		WebSceneItem.stateful(
+		WebSceneItem.rendered(
 			RenderedScenePath.self,
 			RenderedScenePage.self,
 			store: nil,
@@ -331,7 +331,7 @@ struct RenderedBodyTests {
 
 	// MARK: - overload resolution
 
-	@Test("WebSceneItem.stateful resolves the three document doors by closure type")
+	@Test("WebSceneItem.stateful resolves the String and ViewNode doors, rendered resolves the RenderedBody door")
 	func statefulOverloadResolution() throws {
 		let legacy: SceneDocument = { body, _ in "<!doctype html><html><body>\(body)</body></html>" }
 		let node: ViewSceneDocument = { node, _ in HTMLDocument(title: "node", body: { node }) }
@@ -341,7 +341,7 @@ struct RenderedBodyTests {
 
 		let legacyItem = WebSceneItem.stateful(RenderedScenePath.self, RenderedScenePage.self, store: nil, document: legacy)
 		let nodeItem = WebSceneItem.stateful(RenderedScenePath.self, RenderedScenePage.self, store: nil, document: node)
-		let renderedItem = WebSceneItem.stateful(RenderedScenePath.self, RenderedScenePage.self, store: nil, document: rendered)
+		let renderedItem = WebSceneItem.rendered(RenderedScenePath.self, RenderedScenePage.self, store: nil, document: rendered)
 
 		guard case .stateful(let legacyPath, let legacyPage, _, _) = legacyItem else {
 			Issue.record("the String document did not resolve to the legacy .stateful arm")
@@ -398,7 +398,7 @@ struct RenderedBodyTests {
 			return
 		}
 
-		let annotatedRendered = WebSceneItem.stateful(
+		let annotatedRendered = WebSceneItem.rendered(
 			RenderedScenePath.self,
 			RenderedScenePage.self,
 			store: nil,
@@ -412,8 +412,8 @@ struct RenderedBodyTests {
 		}
 
 		// an unannotated closure whose body is used as a RenderedBody resolves
-		// to the rendered arm too (only that door's body has the type)
-		let inferred = WebSceneItem.stateful(
+		// to the rendered door too (only that door's body has the type)
+		let inferred = WebSceneItem.rendered(
 			RenderedScenePath.self,
 			RenderedScenePage.self,
 			store: nil,
@@ -421,6 +421,37 @@ struct RenderedBodyTests {
 		)
 		guard case .renderedStateful = inferred else {
 			Issue.record("an unannotated closure rendering body as RenderedBody must pick the .renderedStateful arm")
+			return
+		}
+	}
+
+	@Test("trailing closures resolve unannotated on stateful and rendered")
+	func trailingClosuresResolveUnannotated() {
+		// the inline-closure shape a consumer writes: the body parameter is
+		// elided, so the closure type must come from `stateful`'s own overloads
+		let inlineView = WebSceneItem.stateful(RenderedScenePath.self, RenderedScenePage.self, store: nil) { _, rc in
+			WebUIDocument(title: "T", runtimeConfig: rc) { Text("fixed") }
+		}
+		guard case .viewStateful = inlineView else {
+			Issue.record("an inline `{ _, rc in … }` trailing closure must resolve to the .viewStateful arm")
+			return
+		}
+
+		let inlineNode = WebSceneItem.stateful(RenderedScenePath.self, RenderedScenePage.self, store: nil) { node, rc in
+			HTMLDocument(title: "T", body: { node })
+		}
+		guard case .viewStateful = inlineNode else {
+			Issue.record("an inline `{ node, rc in … }` trailing closure must resolve to the .viewStateful arm")
+			return
+		}
+
+		// the rendered door has its own base name, so its trailing closure
+		// infers `body: RenderedBody` with no annotation or label
+		let inlineRendered = WebSceneItem.rendered(RenderedScenePath.self, RenderedScenePage.self, store: nil) { body, rc in
+			WebUIDocument(title: "T", runtimeConfig: rc, rendered: body)
+		}
+		guard case .renderedStateful = inlineRendered else {
+			Issue.record("a `{ body, rc in … rendered: body }` trailing closure must resolve to the .renderedStateful arm")
 			return
 		}
 	}

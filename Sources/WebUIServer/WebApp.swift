@@ -105,8 +105,8 @@ public enum WebSceneItem: Sendable {
 	/// loop, the same store, and a document that receives the body bytes with
 	/// the manifest the render walk harvested.
 	///
-	/// the arm ``WebSceneItem/stateful(_:_:store:document:)-(_,_,_,RenderedSceneDocument)``
-	/// builds. the manifest-preserving door: the document folds what the walk
+	/// the arm ``WebSceneItem/rendered(_:_:store:document:)`` builds. the
+	/// manifest-preserving door: the document folds what the walk
 	/// recorded instead of re-scanning the bytes, and no `Raw` re-trusts the
 	/// body. the `String` arm above stays the legacy door.
 	case renderedStateful(any RoutePath.Type, any SceneStatefulPage.Type, store: (any SceneStore)?, document: RenderedSceneDocument)
@@ -175,14 +175,17 @@ extension WebSceneItem {
 	/// a stateful page whose document is handed the rendered body and the
 	/// manifest the render walk harvested.
 	///
-	/// the manifest-preserving overload beside the `String` and `ViewNode`
-	/// doors: same page, same store, same render loop — the document receives
-	/// the body bytes the loop settled on together with the manifest that
-	/// pass's walk recorded, which is what a `WebUIDocument(rendered:)`
-	/// document folds. a closure whose `body` is used as a `RenderedBody`
-	/// resolves here; one that uses `body` as a `String` or a `ViewNode`
-	/// resolves to the legacy doors.
-	public static func stateful(
+	/// the manifest-preserving door beside the `stateful` `String` and
+	/// `ViewNode` forms: same page, same store, same render loop — the document
+	/// receives the body bytes the loop settled on together with the manifest
+	/// that pass's walk recorded, which is what a `WebUIDocument(rendered:)`
+	/// document folds. a distinct base name (not a third same-label `stateful`
+	/// overload) so a trailing closure's parameter type is never inferred across
+	/// an overload set: `{ body, runtime in … rendered: body }` resolves here
+	/// directly, and `stateful`'s closures stay unambiguous.
+	///
+	/// the arm ``WebSceneItem/renderedStateful(_:_:store:document:)`` builds.
+	public static func rendered(
 		_ path: any RoutePath.Type,
 		_ page: any SceneStatefulPage.Type,
 		store: (any SceneStore)?,

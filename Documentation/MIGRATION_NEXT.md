@@ -843,7 +843,7 @@ non-positive inputs. the new `CSSProperty` cases (`transform`, `opacity`,
   walk harvested), so a pre-rendered page folds its compiled styles, island
   grants and the `'wasm-unsafe-eval'` policy without a `Raw` seam.
   `RenderedBody` is not a `View`; the scene door is `RenderedSceneDocument` +
-  `.stateful(rendered:)`. a canvas frame in a body is `CanvaSVG(scene:camera:)`
+  `WebSceneItem.rendered(_:_:store:document:)`. a canvas frame in a body is `CanvaSVG(scene:camera:)`
   (a `View` over `CanvaRenderer.svg`), the typed replacement for
   `Raw(.trusted(board()))`.
 - **`clientFeatures`.** `WebUIDocument.clientFeatures(_:)` (and
