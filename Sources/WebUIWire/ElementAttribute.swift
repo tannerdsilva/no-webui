@@ -420,8 +420,18 @@ extension ElementAttribute {
 			}
 		case .wire(let w):
 			// the wire pair is the one spelling of the client-owned half; it
-			// is already escaped by `renderedAttributes`.
-			bag.append(contentsOf: parseAttributeString(w.attributeText))
+			// is already escaped at its door, so the typed pairs are built
+			// here rather than re-parsed out of `attributeText`.
+			for pair in w.attributePairs {
+				let key = htmlEscape(pair.0)
+				bag.append(ParsedAttr(
+					key: key,
+					keyLower: key.lowercased(),
+					value: htmlEscape(pair.1),
+					hadValue: true,
+					sourceQuote: "\""
+				))
+			}
 		default:
 			// a rejected url contributes NO attribute: an empty `href` would
 			// navigate to the current page, which is a different intent.

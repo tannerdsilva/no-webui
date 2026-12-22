@@ -104,14 +104,19 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 
 	/// the one lean-symbol prefix table, two tiers. enforced rows must appear
 	/// zero times in every island artifact; deferred rows are present today and
-	/// name the child that clears them. C2-A fenced StyleDecl/CSSProperty and
-	/// C2-B split the harvest walk out of embedded, flipping
-	/// DocumentManifest/IslandDescriptor — the deferred tier is now empty.
+	/// name the child that clears them. C2-A fenced StyleDecl/CSSProperty,
+	/// C2-B split the harvest walk out of embedded (DocumentManifest/
+	/// IslandDescriptor), and C2-C split the html-string re-parse/serialize
+	/// family out of embedded while keeping the typed element-bag fold
+	/// (`mergeAttributes`/`mergeSmallBag`/`appendClassList`/`appendParsed`) —
+	/// the deferred tier is empty.
 	///
 	/// measured with `llvm-nm --defined-only` on all 8 unstripped artifacts
-	/// after the C2-B harvest split: every row is enforced and every enforced
-	/// row measures zero mangled symbols (`no symbol at 7e6f1fb` records the
-	/// pre-existing rows; the C2-A/C2-B rows carry their clearing slice).
+	/// after the C2-C html-string split: every row is enforced and every
+	/// enforced row measures zero mangled symbols (`no symbol at 7e6f1fb`
+	/// records the pre-existing rows; the C2-A/C2-B/C2-C rows carry their
+	/// clearing slice). the C2-C rows are the string helpers only: the typed
+	/// bag fold they once fed is a retained island contract and has no row.
 	public static let rules: [LeanSymbolRule] = [
 		// enforced — must appear zero times in every island artifact.
 		// `no symbol at 7e6f1fb`: the type is already fenced/dead-stripped at
@@ -230,6 +235,51 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 			prefix: "$e9WebUIWire16IslandDescriptor",
 			tier: .enforced,
 			note: "cleared by the C2-B harvest split"
+		),
+		// C2-C split the html-string re-parse/serialize helpers out of the
+		// embedded leaf (host-gated in Attributes.swift / HTMLBuffer.swift /
+		// CSSMinify.swift, replaced there by the compact byte scanner and
+		// `appendSerializedAttr`). the typed element-bag fold
+		// (mergeAttributes/mergeSmallBag/appendClassList/appendParsed) stays in
+		// embedded and has no row: islands fold duplicate class keys.
+		LeanSymbolRule(
+			name: "parseOpeningTag",
+			prefix: "$e9WebUIWire15parseOpeningTag",
+			tier: .enforced,
+			note: "C2-C html-string split; typed-bag fold (mergeAttributes/mergeSmallBag/appendClassList/appendParsed) retained"
+		),
+		LeanSymbolRule(
+			name: "parseAttributeString",
+			prefix: "$e9WebUIWire20parseAttributeString",
+			tier: .enforced,
+			note: "C2-C html-string split; typed-bag fold (mergeAttributes/mergeSmallBag/appendClassList/appendParsed) retained"
+		),
+		LeanSymbolRule(
+			name: "serializeAttr",
+			prefix: "$e9WebUIWire13serializeAttr",
+			tier: .enforced,
+			note: "C2-C html-string split; typed-bag fold (mergeAttributes/mergeSmallBag/appendClassList/appendParsed) retained"
+		),
+		LeanSymbolRule(
+			name: "mergedAttributeText",
+			prefix: "$e9WebUIWire19mergedAttributeText",
+			tier: .enforced,
+			note: "C2-C html-string split; typed-bag fold (mergeAttributes/mergeSmallBag/appendClassList/appendParsed) retained"
+		),
+		LeanSymbolRule(
+			name: "trimmingHTMLWhitespace",
+			prefix: "$e9WebUIWire22trimmingHTMLWhitespace",
+			tier: .enforced,
+			note: "C2-C html-string split; typed-bag fold (mergeAttributes/mergeSmallBag/appendClassList/appendParsed) retained"
+		),
+		// a private HTMLBuffer method: the mangled prefix carries the nominal
+		// type (`10HTMLBufferV`) before the method name. host-gated with the
+		// rest of the merge arm; the embedded `writeOpenTag` folds byte-wise.
+		LeanSymbolRule(
+			name: "writeMergedAttributes",
+			prefix: "$e9WebUIWire10HTMLBufferV21writeMergedAttributes",
+			tier: .enforced,
+			note: "C2-C html-string split; typed-bag fold (mergeAttributes/mergeSmallBag/appendClassList/appendParsed) retained"
 		),
 	]
 

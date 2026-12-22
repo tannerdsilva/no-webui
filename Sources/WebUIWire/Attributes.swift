@@ -5,22 +5,28 @@
 // rendering core never links Foundation/ICU. Behaviour matches the Foundation
 // equivalents exactly for the inputs these renderers produce.
 
+#if !hasFeature(Embedded)
 /// trims leading/trailing space + tab (U+0020/U+0009) — the same set
 /// `CharacterSet.whitespaces` covers (NOT newlines, matching Foundation).
+///
+/// host-only after the C2-C html-string split: the embedded leaf trims style
+/// values with the byte-level ``trimmedStyleValue(_:)`` and never scans an
+/// opening tag or minifies a stylesheet.
 package func trimmingHTMLWhitespace(_ string: String) -> String {
 	var start = string.startIndex
 	var end = string.endIndex
 	while start < end {
 		let c = string[start]
-		if c == " " || c == "\t" { start = string.index(after: start) } else { break }
+		if c == " " || c.asciiValue == 0x09 { start = string.index(after: start) } else { break }
 	}
 	while end > start {
 		let prev = string.index(before: end)
 		let c = string[prev]
-		if c == " " || c == "\t" { end = prev } else { break }
+		if c == " " || c.asciiValue == 0x09 { end = prev } else { break }
 	}
 	return String(string[start..<end])
 }
+#endif
 
 /// substring membership without `firstRange(of:)`/`contains(_:)` — the embedded
 /// stdlib drops the range-returning String API, and `String.contains(_:)` with it.
@@ -105,11 +111,15 @@ package struct ParsedAttr {
 	}
 }
 
+#if !hasFeature(Embedded)
 /// Scans an opening tag (without its terminating `>` / `/>`) into its tag
 /// name and attribute occurrences. Quoted values are respected, so `=` and
 /// `>` inside an attribute value never terminate a token. Returns nil when
 /// the tag name is not recognizable (the caller falls back to the legacy
 /// append behaviour).
+///
+/// host-only after the C2-C html-string split: the embedded leaf scans the
+/// same tag with the byte-level ``scanOpeningTagBytes(_:)`` instead.
 package func parseOpeningTag(_ tag: String) -> (name: String, attrs: [ParsedAttr])? {
 	var i = tag.index(after: tag.startIndex)
 	let nameStart = i
@@ -169,6 +179,7 @@ package func parseOpeningTag(_ tag: String) -> (name: String, attrs: [ParsedAttr
 	}
 	return (name, attrs)
 }
+#endif
 
 /// One attribute's plain spelling, before escaping: the key and the value
 /// `serializeAttr` writes as ` key="value"`, with `nil` for the bare form.
@@ -193,10 +204,14 @@ package struct DirectAttribute: Sendable {
 	}
 }
 
+#if !hasFeature(Embedded)
 /// Serializes one attribute. Quote choice never re-escapes: a value that
 /// already carries a literal `"` (possible only when the source used single
 /// quotes) either keeps single quotes or is `&quot;`-escaped into double
 /// quotes — both semantically identical in the DOM.
+///
+/// host-only after the C2-C html-string split: the embedded leaf appends the
+/// same bytes with ``appendSerializedAttr(_:into:)`` instead.
 package func serializeAttr(_ a: ParsedAttr) -> String {
 	guard a.hadValue else { return " \(a.key)" }
 	let v = a.value
@@ -214,32 +229,69 @@ package func serializeAttr(_ a: ParsedAttr) -> String {
 	}
 	return " \(a.key)=\"\(v)\""
 }
+#endif
 
 /// Appends one attribute's bytes — exactly the text ``serializeAttr(_:)``
 /// returns, appended instead of built.
 ///
-/// The plain branch (a quoted pair whose value carries neither quote
-/// character) is written byte by byte; every other shape delegates to
-/// ``serializeAttr(_:)``, which stays the single owner of the quote-choice
-/// rules. The value is never re-escaped here: `parsed()` escaped it at its own
-/// door, and `serializeAttr` re-emits it verbatim.
+/// this is the one byte-level owner of the quote-choice rules after the C2-C
+/// html-string split: it spells every branch `serializeAttr` spells (the plain
+/// quoted pair, the single-quoted pair, the `&quot;` rewrite for a value that
+/// carries both quote characters, and the bare presence form) without building
+/// a `String`. the value is never re-escaped here: `parsed()` escaped it at its
+/// own door, and both serializers re-emit it verbatim.
 package func appendSerializedAttr(_ a: ParsedAttr, into storage: inout [UInt8]) {
+	storage.append(UInt8(ascii: " "))
+	storage.append(contentsOf: a.key.utf8)
+	guard a.hadValue else { return }
 	let value = a.value
-	if a.hadValue, a.sourceQuote != "'", !value.contains("\""), !value.contains("'") {
-		storage.append(UInt8(ascii: " "))
-		storage.append(contentsOf: a.key.utf8)
-		storage.append(UInt8(ascii: "="))
+	var hasDouble = false
+	var hasSingle = false
+	for byte in value.utf8 {
+		if byte == 0x22 {
+			hasDouble = true
+		} else if byte == 0x27 {
+			hasSingle = true
+		}
+	}
+	storage.append(UInt8(ascii: "="))
+	if hasDouble, !hasSingle {
+		storage.append(UInt8(ascii: "'"))
+		storage.append(contentsOf: value.utf8)
+		storage.append(UInt8(ascii: "'"))
+		return
+	}
+	if hasDouble {
+		// both quote characters present: double-quote the `&quot;`-escaped value
+		storage.append(UInt8(ascii: "\""))
+		for byte in value.utf8 {
+			if byte == 0x22 {
+				storage.append(contentsOf: "&quot;".utf8)
+			} else {
+				storage.append(byte)
+			}
+		}
+		storage.append(UInt8(ascii: "\""))
+		return
+	}
+	if hasSingle || a.sourceQuote != "'" {
 		storage.append(UInt8(ascii: "\""))
 		storage.append(contentsOf: value.utf8)
 		storage.append(UInt8(ascii: "\""))
 		return
 	}
-	storage.append(contentsOf: serializeAttr(a).utf8)
+	storage.append(UInt8(ascii: "'"))
+	storage.append(contentsOf: value.utf8)
+	storage.append(UInt8(ascii: "'"))
 }
 
+#if !hasFeature(Embedded)
 /// Parses an injected attribute string (whitespace-separated `key=value`
 /// tokens; values quoted or unquoted). Values are returned verbatim — the
 /// emitters escape them, and re-escaping would double-escape entities.
+///
+/// host-only after the C2-C html-string split: the embedded leaf scans the
+/// same text with the byte-level ``scanAttributeBytes(_:)`` instead.
 package func parseAttributeString(_ attributes: String) -> [ParsedAttr] {
 	var attrs: [ParsedAttr] = []
 	var i = attributes.startIndex
@@ -279,14 +331,236 @@ package func parseAttributeString(_ attributes: String) -> [ParsedAttr] {
 	}
 	return attrs
 }
+#endif
+
+// MARK: - byte-level attribute scanning
+
+/// the ascii bytes an opening tag name can carry: letters, digits and the
+/// four punctuation marks `parseOpeningTag` admits.
+@inline(__always)
+private func isTagNameByte(_ byte: UInt8) -> Bool {
+	(byte >= 0x30 && byte <= 0x39)
+		|| (byte >= 0x41 && byte <= 0x5a)
+		|| (byte >= 0x61 && byte <= 0x7a)
+		|| byte == 0x2d || byte == 0x5f || byte == 0x3a || byte == 0x2e
+}
+
+/// the utf-8 byte width a lead byte announces: `1` for ascii, `2`–`4` for a
+/// multi-byte scalar.
+@inline(__always)
+private func utf8ScalarWidth(_ lead: UInt8) -> Int {
+	if lead < 0xc0 { return 1 }
+	if lead < 0xe0 { return 2 }
+	if lead < 0xf0 { return 3 }
+	return 4
+}
+
+/// the width in bytes of the whitespace character at `bytes[index]`, or `0`
+/// when the byte does not start one.
+///
+/// ascii space, tab, newline, vertical tab, form feed and carriage return are
+/// the fast path; a non-ascii scalar asks `Character.isWhitespace`, the same
+/// predicate the host parser's Character scan uses, so a non-ascii separator
+/// splits attributes exactly as the host parser does.
+@inline(__always)
+private func attributeSpaceWidth(_ bytes: [UInt8], at index: Int) -> Int {
+	let byte = bytes[index]
+	if byte < 0x80 {
+		return byte == 0x20 || (byte >= 0x09 && byte <= 0x0d) ? 1 : 0
+	}
+	let width = utf8ScalarWidth(byte)
+	guard width > 1, index + width <= bytes.count else { return 0 }
+	let scalar = String(decoding: bytes[index..<(index + width)], as: UTF8.self)
+	return scalar.first?.isWhitespace == true ? width : 0
+}
+
+/// the width in bytes of a tag-name character at `bytes[index]`, or `0` when
+/// the byte does not start one.
+///
+/// ascii letters, digits and `-`/`_`/`:`/`.` are the fast path; a non-ascii
+/// scalar asks `Character.isLetter`/`isNumber`, the host
+/// `parseOpeningTag` predicates.
+@inline(__always)
+private func tagNameWidth(_ bytes: [UInt8], at index: Int) -> Int {
+	let byte = bytes[index]
+	if byte < 0x80 {
+		return isTagNameByte(byte) ? 1 : 0
+	}
+	let width = utf8ScalarWidth(byte)
+	guard width > 1, index + width <= bytes.count else { return 0 }
+	let scalar = String(decoding: bytes[index..<(index + width)], as: UTF8.self)
+	guard let first = scalar.first else { return 0 }
+	return first.isLetter || first.isNumber ? width : 0
+}
+
+/// scans whitespace-separated `key=value` / `key` occurrences from
+/// `bytes[start..<end]`, byte-wise — the embedded twin of the host-only
+/// ``parseAttributeString(_:)`` with the same key, quote and value rules.
+///
+/// `stopAtGreaterThan` is `true` for an opening-tag scan, where `>` ends the
+/// tag and therefore terminates a key or an unquoted value, and `false` for
+/// plain attribute text.
+package func scanAttributeBytes(
+	_ bytes: [UInt8],
+	start: Int,
+	end: Int,
+	stopAtGreaterThan: Bool
+) -> [ParsedAttr] {
+	var attrs: [ParsedAttr] = []
+	var i = start
+	while i < end {
+		var space = attributeSpaceWidth(bytes, at: i)
+		while space > 0 {
+			i += space
+			if i >= end { break }
+			space = attributeSpaceWidth(bytes, at: i)
+		}
+		if i >= end { break }
+		if stopAtGreaterThan, bytes[i] == UInt8(ascii: ">") { break }
+		let keyStart = i
+		while i < end {
+			if attributeSpaceWidth(bytes, at: i) > 0 { break }
+			if bytes[i] == UInt8(ascii: "=") { break }
+			if stopAtGreaterThan, bytes[i] == UInt8(ascii: ">") { break }
+			i += 1
+		}
+		let keyEnd = i
+		guard keyEnd > keyStart else {
+			i += 1
+			continue
+		}
+		let key = String(decoding: bytes[keyStart..<keyEnd], as: UTF8.self)
+		if i < end, bytes[i] == UInt8(ascii: "=") {
+			i += 1
+			if i < end, bytes[i] == UInt8(ascii: "\"") || bytes[i] == UInt8(ascii: "'") {
+				let quote = bytes[i]
+				i += 1
+				let valueStart = i
+				while i < end, bytes[i] != quote { i += 1 }
+				let valueEnd = i
+				if i < end { i += 1 }
+				attrs.append(ParsedAttr(
+					key: key,
+					keyLower: key.lowercased(),
+					value: String(decoding: bytes[valueStart..<valueEnd], as: UTF8.self),
+					hadValue: true,
+					sourceQuote: quote == UInt8(ascii: "'") ? "'" : "\""
+				))
+			} else if i < end, attributeSpaceWidth(bytes, at: i) == 0 {
+				let valueStart = i
+				while i < end, attributeSpaceWidth(bytes, at: i) == 0 {
+					if stopAtGreaterThan, bytes[i] == UInt8(ascii: ">") { break }
+					i += 1
+				}
+				attrs.append(ParsedAttr(
+					key: key,
+					keyLower: key.lowercased(),
+					value: String(decoding: bytes[valueStart..<i], as: UTF8.self),
+					hadValue: true,
+					sourceQuote: nil
+				))
+			} else {
+				attrs.append(ParsedAttr(
+					key: key,
+					keyLower: key.lowercased(),
+					value: "",
+					hadValue: true,
+					sourceQuote: "\""
+				))
+			}
+		} else {
+			attrs.append(ParsedAttr(
+				key: key,
+				keyLower: key.lowercased(),
+				value: "",
+				hadValue: false,
+				sourceQuote: nil
+			))
+		}
+	}
+	return attrs
+}
+
+/// ``scanAttributeBytes(_:start:end:stopAtGreaterThan:)`` over a string's raw
+/// utf-8 bytes.
+package func scanAttributeBytes(_ text: String) -> [ParsedAttr] {
+	let bytes = Array(text.utf8)
+	return scanAttributeBytes(bytes, start: 0, end: bytes.count, stopAtGreaterThan: false)
+}
+
+/// scans an opening tag (without its terminating `>` / `/>`) into its tag name
+/// and attribute occurrences — the embedded twin of the host-only
+/// ``parseOpeningTag(_:)``, over raw bytes.
+///
+/// the first scalar is skipped, whatever it is: `<` for a tag, or the preamble
+/// character the legacy string path read as part of the tag. returns `nil` when
+/// the tag name is not recognizable.
+package func scanOpeningTagBytes(_ tag: [UInt8]) -> (name: [UInt8], attrs: [ParsedAttr])? {
+	guard let first = tag.first else { return nil }
+	var i = utf8ScalarWidth(first)
+	if i > tag.count { i = tag.count }
+	guard i < tag.count else { return nil }
+	let nameStart = i
+	while i < tag.count {
+		let width = tagNameWidth(tag, at: i)
+		if width == 0 { break }
+		i += width
+	}
+	let nameEnd = i
+	guard nameEnd > nameStart else { return nil }
+	let name = Array(tag[nameStart..<nameEnd])
+	let attrs = scanAttributeBytes(tag, start: i, end: tag.count, stopAtGreaterThan: true)
+	return (name, attrs)
+}
+
+#if hasFeature(Embedded)
+/// trims U+0020/U+0009 from both ends of a style value, byte-wise — the
+/// embedded twin of the host-only ``trimmingHTMLWhitespace(_:)``.
+private func trimmedStyleValue(_ value: String) -> String {
+	let bytes = Array(value.utf8)
+	var start = 0
+	var end = bytes.count
+	while start < end, bytes[start] == 0x20 || bytes[start] == 0x09 { start += 1 }
+	while end > start, bytes[end - 1] == 0x20 || bytes[end - 1] == 0x09 { end -= 1 }
+	if start == 0, end == bytes.count { return value }
+	return String(decoding: bytes[start..<end], as: UTF8.self)
+}
+
+/// the merged attribute text for `base` and `incoming`, built byte-wise: scan
+/// both with the compact byte scanner, fold through the kept
+/// ``mergeAttributes(base:incoming:)``, and append each attribute with
+/// ``appendSerializedAttr(_:into:)``.
+package func mergedAttributeTextBytes(base: String, incoming: String) -> String {
+	let merged = mergeAttributes(
+		base: scanAttributeBytes(base),
+		incoming: scanAttributeBytes(incoming)
+	)
+	return serializedAttributeText(merged)
+}
+
+/// one attribute list's serialized text — exactly what joining `serializeAttr`'s
+/// output would produce, built byte-wise with ``appendSerializedAttr(_:into:)``.
+package func serializedAttributeText(_ attributes: [ParsedAttr]) -> String {
+	var bytes: [UInt8] = []
+	for attribute in attributes {
+		appendSerializedAttr(attribute, into: &bytes)
+	}
+	return String(decoding: bytes, as: UTF8.self)
+}
+#endif
 
 /// Joins a new style declaration onto an existing style value, inserting the
 /// `; ` separator when the existing value is non-empty and lacks one.
 /// (CSS drops a declaration when two run together without a separator, so
 /// the join is what keeps both halves of a merged style alive.)
 package func appendStyleDeclaration(existing: String, declaration: String) -> String {
+#if hasFeature(Embedded)
+	let e = trimmedStyleValue(existing)
+	let d = trimmedStyleValue(declaration)
+#else
 	let e = trimmingHTMLWhitespace(existing)
 	let d = trimmingHTMLWhitespace(declaration)
+#endif
 	if d.isEmpty { return existing }
 	if e.isEmpty { return d }
 	if e.hasSuffix(";") { return e + " " + d }
@@ -457,12 +731,16 @@ private func mergeSmallBag(base: consuming [ParsedAttr], incoming: [ParsedAttr])
 	return merged
 }
 
+#if !hasFeature(Embedded)
 /// Merge `incoming` attribute text into a tag's own `base` attribute text, and
 /// serialize the result. every attribute is preceded by a space, so a caller
 /// writes `"<div" + mergedAttributeText(base: existing, incoming: added) + ">"`.
 ///
 /// this is the whole reason the machinery lives in the shared leaf: the render
 /// buffer merges at open-tag time instead of re-parsing rendered html.
+///
+/// host-only after the C2-C html-string split: the embedded leaf builds the
+/// same text with ``mergedAttributeTextBytes(base:incoming:)``.
 package func mergedAttributeText(base: String, incoming: String) -> String {
 	var out = ""
 	for a in mergeAttributes(base: parseAttributeString(base), incoming: parseAttributeString(incoming)) {
@@ -470,3 +748,4 @@ package func mergedAttributeText(base: String, incoming: String) -> String {
 	}
 	return out
 }
+#endif

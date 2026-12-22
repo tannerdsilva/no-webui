@@ -6,8 +6,11 @@
 // intact. the goals are comment-free shipped css (the first law) and a
 // meaningful payload reduction, not maximal compression.
 // Foundation-free: `trimmingHTMLWhitespace` (U+0020/U+0009 only, matching
-// `CharacterSet.whitespaces`) lives in Utilities.swift — newlines are NOT
+// `CharacterSet.whitespaces`) lives in Attributes.swift — newlines are NOT
 // trimmed, so a stray `\r` on a CRLF line survives exactly as Foundation did.
+// host-only after the C2-C html-string split: the stylesheet minifier runs in
+// the host build tool, and the embedded leaf does not link it.
+#if !hasFeature(Embedded)
 public func minifyCSS(_ css: String) -> String {
 	let chars = Array(css)
 	var out = ""
@@ -38,3 +41,4 @@ public func minifyCSS(_ css: String) -> String {
 	let trimmed = lines.map { trimmingHTMLWhitespace(String($0)) }.filter { !$0.isEmpty }
 	return trimmed.joined(separator: "\n")
 }
+#endif

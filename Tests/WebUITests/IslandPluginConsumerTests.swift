@@ -130,6 +130,12 @@ struct IslandPluginConsumerTests {
 			"$e9WebUIWire11CSSProperty",
 			"$e9WebUIWire16DocumentManifest",
 			"$e9WebUIWire16IslandDescriptor",
+			"$e9WebUIWire15parseOpeningTag",
+			"$e9WebUIWire20parseAttributeString",
+			"$e9WebUIWire13serializeAttr",
+			"$e9WebUIWire19mergedAttributeText",
+			"$e9WebUIWire22trimmingHTMLWhitespace",
+			"$e9WebUIWire10HTMLBufferV21writeMergedAttributes",
 		] {
 			#expect(audit.contains("\"\(prefix)\""), "lean-symbol table is missing prefix \(prefix)")
 		}

@@ -29,6 +29,12 @@ struct LeanSymbolAuditTests {
 		"$e9WebUIWire11CSSProperty",
 		"$e9WebUIWire16DocumentManifest",
 		"$e9WebUIWire16IslandDescriptor",
+		"$e9WebUIWire15parseOpeningTag",
+		"$e9WebUIWire20parseAttributeString",
+		"$e9WebUIWire13serializeAttr",
+		"$e9WebUIWire19mergedAttributeText",
+		"$e9WebUIWire22trimmingHTMLWhitespace",
+		"$e9WebUIWire10HTMLBufferV21writeMergedAttributes",
 	]
 
 	static let deferredPrefixes: [String: String] = [:]
@@ -113,6 +119,52 @@ struct LeanSymbolAuditTests {
 		#expect(report.text().contains("lean-symbol violation: \(styleSymbol) (module WebUIWire) in WebUICanvaWorkspaceIsland"))
 	}
 
+	@Test("the html-string helpers fail as enforced while the typed fold stays clean")
+	func htmlStringSplitRulesAreEnforced() throws {
+		let removed = [
+			"$e9WebUIWire15parseOpeningTagySS4name_SayAA10ParsedAttrVG5attrstSgSSF",
+			"$e9WebUIWire20parseAttributeStringySayAA10ParsedAttrVGSSF",
+			"$e9WebUIWire13serializeAttrySSAA06ParsedD0VF",
+			"$e9WebUIWire19mergedAttributeText4base8incomingS2S_SStF",
+			"$e9WebUIWire22trimmingHTMLWhitespaceyS2SF",
+			"$e9WebUIWire10HTMLBufferV21writeMergedAttributes33_5A081F042BCDEEC8E340B782AC15E871LL4base8incomingySS_SStF",
+		]
+		let report = LeanSymbolAuditReport.audit(symbols: removed, product: "WebUIWidthProbeIsland")
+		#expect(!report.passed)
+		#expect(report.enforced.count == removed.count)
+		#expect(report.deferred.isEmpty)
+		for ruleName in [
+			"parseOpeningTag", "parseAttributeString", "serializeAttr",
+			"mergedAttributeText", "trimmingHTMLWhitespace", "writeMergedAttributes",
+		] {
+			let hit = try #require(
+				report.enforced.first { $0.rule.name == ruleName },
+				"missing enforced hit for \(ruleName)"
+			)
+			#expect(hit.rule.tier == .enforced)
+			#expect(hit.rule.note?.contains("C2-C html-string split") == true)
+			#expect(hit.rule.note?.contains("typed-bag fold") == true)
+		}
+		// the typed element-bag fold the split retains, plus the byte-level
+		// replacements: none of these symbols may trip a rule.
+		let retained = [
+			"$e9WebUIWire15mergeAttributes4base8incomingSayAA10ParsedAttrVGAGn_AGtF",
+			"$e9WebUIWire13mergeSmallBag33_F5EB19A169B653EF7738B730323EFCA1LL4base8incomingSayAA10ParsedAttrVGAHn_AHtF",
+			"$e9WebUIWire15appendClassList8existing8incomingS2S_SStF",
+			"$e9WebUIWire16ElementAttributeO12appendParsed4intoySayAA0F4AttrVGz_tF",
+			"$e9WebUIWire16ElementAttributeO12appendParsed4into5scopeySayAA0F4AttrVGz_AA7IDTokenVtF",
+			"$e9WebUIWire20appendSerializedAttr_4intoyAA06ParsedE0V_Says5UInt8VGztF",
+			"$e9WebUIWire20routingAttributeTextySSSayAA07ElementD0OGF",
+			"$e9WebUIWire23mergedAttributeTextBytes4base8incomingS2S_SStF",
+			"$e9WebUIWire20scanAttributeBytesySayAA10ParsedAttrVGAG10start3end17stopAtGreaterThanSbtF",
+			"$e9WebUIWire19scanOpeningTagBytesySS4name_SayAA10ParsedAttrVG5attrstSgSayS4UInt8VGF",
+		]
+		let clean = LeanSymbolAuditReport.audit(symbols: retained, product: "WebUIWidthProbeIsland")
+		#expect(clean.passed)
+		#expect(clean.enforced.isEmpty)
+		#expect(clean.deferred.isEmpty)
+	}
+
 	@Test("an enforced hit fails with the artifact name in the violation")
 	func enforcedHitFailsNamingProduct() throws {
 		let symbol = "$e9WebUIWire13StyleCompilerO7compileyS2SF"
@@ -178,12 +230,27 @@ struct LeanSymbolAuditTests {
 				#expect(!Self.enforcedPrefixes.contains(rule.prefix))
 			}
 		}
-		// the table's declared prefix must agree with the mangling lengths,
-		// otherwise the rule matches nothing and is dead
+		// the table's declared prefix must agree with the mangling lengths:
+		// a free function/type is `$e<moduleLen><module><nameLen><name>`; a
+		// nominal-type member carries the type token between them
+		// (`$e9WebUIWire10HTMLBufferV21writeMergedAttributes`). the module
+		// head and the name tail must both match, otherwise the rule matches
+		// nothing and is dead
 		for rule in rules {
-			let expected = "$e\(rule.module.count)\(rule.module)\(rule.name.count)\(rule.name)"
-			#expect(rule.prefix == expected, "bad mangled prefix \(rule.prefix) for \(rule.module).\(rule.name)")
+			let head = "$e\(rule.module.count)\(rule.module)"
+			#expect(
+				rule.prefix.hasPrefix(head),
+				"bad mangled module head \(rule.prefix) for \(rule.module).\(rule.name)"
+			)
+			#expect(
+				rule.prefix.hasSuffix("\(rule.name.count)\(rule.name)"),
+				"bad mangled name tail \(rule.prefix) for \(rule.module).\(rule.name)"
+			)
 		}
+		// the rule-count pin: 17 rows before the C2-C html-string split, plus
+		// the five string helpers and the host-gated HTMLBuffer method.
+		#expect(LeanSymbolAuditReport.enforcedRules.count == 23)
+		#expect(LeanSymbolAuditReport.enforcedRules.count == rules.count)
 	}
 
 	@Test("no deferred rows remain and the harvest vocabulary is enforced")

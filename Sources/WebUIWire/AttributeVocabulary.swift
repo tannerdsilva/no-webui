@@ -218,13 +218,13 @@ public struct Wire: Sendable, Hashable {
 }
 
 extension Wire {
-	/// single event: ` data-component-id="…" data-event="…"` (byte-identical).
-	/// >1: appends ` data-events="a,b,c"` (raw values, comma-separated, no spaces, in order).
+	/// the wire's attribute pairs in attribute order: `data-component-id`,
+	/// `data-event`, and `data-events` when the wire names more than one event.
 	///
-	/// the design system still builds some components as html strings, so the
-	/// attributes exist in two worlds. this property is what keeps them one
-	/// text: the modifier contributes it, and a string builder splices it.
-	public var attributeText: String {
+	/// the one pair list both worlds read: ``attributeText`` splices the escaped
+	/// text, and `.wire`'s `ElementAttribute.appendParsed` builds the same
+	/// escaped `ParsedAttr` pairs without a string re-parse.
+	package var attributePairs: [(String, String)] {
 		var pairs: [(String, String)] = [
 			("data-component-id", component.value),
 			("data-event", event.rawValue),
@@ -232,7 +232,17 @@ extension Wire {
 		if events.count > 1 {
 			pairs.append(("data-events", events.map { $0.rawValue }.joined(separator: ",")))
 		}
-		return renderedAttributes(pairs)
+		return pairs
+	}
+
+	/// single event: ` data-component-id="…" data-event="…"` (byte-identical).
+	/// >1: appends ` data-events="a,b,c"` (raw values, comma-separated, no spaces, in order).
+	///
+	/// the design system still builds some components as html strings, so the
+	/// attributes exist in two worlds. this property is what keeps them one
+	/// text: the modifier contributes it, and a string builder splices it.
+	public var attributeText: String {
+		renderedAttributes(attributePairs)
 	}
 }
 

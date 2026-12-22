@@ -1560,10 +1560,18 @@ public struct ViewNode: ArenaBackedView, Identified {
 		)
 		if isVoid {
 			if buffer.voidElementMerged(tag.rawValue, folded) { return }
+#if hasFeature(Embedded)
+			buffer.voidElement(tag.rawValue, serializedAttributeText(folded))
+#else
 			buffer.voidElement(tag.rawValue, folded.map(serializeAttr).joined())
+#endif
 		} else {
 			if buffer.beginElementMerged(tag.rawValue, folded) { return }
+#if hasFeature(Embedded)
+			buffer.beginElement(tag.rawValue, serializedAttributeText(folded))
+#else
 			buffer.beginElement(tag.rawValue, folded.map(serializeAttr).joined())
+#endif
 			buffer.endOpenTag()
 		}
 	}
@@ -1729,7 +1737,10 @@ public struct ViewNode: ArenaBackedView, Identified {
 			return
 		}
 		for parsed in parsedBag(attrs, scope: scope).reversed() {
-			buffer.addAttribute(String(serializeAttr(parsed).dropFirst()))
+			var piece: [UInt8] = []
+			appendSerializedAttr(parsed, into: &piece)
+			if !piece.isEmpty { piece.removeFirst() }
+			buffer.addAttribute(String(decoding: piece, as: UTF8.self))
 		}
 		site.body(&buffer)
 		let wired = wireControls(controls, on: "a raw-render node", scope: scope, ordinal: controlOrdinal)

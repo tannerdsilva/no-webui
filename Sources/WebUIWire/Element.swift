@@ -128,11 +128,18 @@ package func routingAttributes(id: ComponentID, event: HTMLEvent) -> [ElementAtt
 
 /// the pair as one attribute string, escaped, with no leading space:
 /// `addAttribute` owns the separator it joins with.
+///
+/// the bytes are ``appendSerializedAttr(_:into:)``'s, one attribute at a time
+/// (its leading space dropped for the first), so the embedded leaf needs no
+/// string serializer.
 package func routingAttributeText(_ attributes: [ElementAttribute]) -> String {
-	attributes
-		.compactMap { $0.parsed().first }
-		.map { String(serializeAttr($0).dropFirst()) }
-		.joined(separator: " ")
+	var bytes: [UInt8] = []
+	for attribute in attributes {
+		guard let first = attribute.parsed().first else { continue }
+		appendSerializedAttr(first, into: &bytes)
+	}
+	if !bytes.isEmpty { bytes.removeFirst() }
+	return String(decoding: bytes, as: UTF8.self)
 }
 
 /// resolve `controls` against the render environment in force.

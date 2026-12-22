@@ -371,11 +371,25 @@ public struct HTMLBuffer {
 				storage.append(contentsOf: base.utf8)
 			}
 		} else {
+#if hasFeature(Embedded)
+			// the compact embedded fold: scan both texts byte-wise, fold through
+			// the kept `mergeAttributes`, and append the bytes — the same bytes
+			// `writeMergedAttributes` writes on host.
+			let merged = mergeAttributes(
+				base: scanAttributeBytes(base),
+				incoming: scanAttributeBytes(incoming)
+			)
+			for attribute in merged {
+				appendSerializedAttr(attribute, into: &storage)
+			}
+#else
 			writeMergedAttributes(base: base, incoming: incoming)
+#endif
 		}
 		storage.append(UInt8(ascii: ">"))
 	}
 
+#if !hasFeature(Embedded)
 	/// append `mergeAttributes`'s output one attribute at a time.
 	///
 	/// `serializeAttr` already owns the quote and escape rules, so this appends
@@ -391,6 +405,7 @@ public struct HTMLBuffer {
 			storage.append(contentsOf: serializeAttr(attribute).utf8)
 		}
 	}
+#endif
 
 	/// write the closing tag and pop the element.
 	public mutating func endElement() {
@@ -500,6 +515,17 @@ public struct HTMLBuffer {
 		append("</span>")
 	}
 
+	/// the attribute text a bare `<span>` wrap contributes: the host's
+	/// `mergedAttributeText(base: "", incoming:)`, or the embedded byte-level
+	/// `mergedAttributeTextBytes` — the two are byte-identical.
+	private func wrapSpanAttributes(_ attributes: String) -> String {
+#if hasFeature(Embedded)
+		mergedAttributeTextBytes(base: "", incoming: attributes)
+#else
+		mergedAttributeText(base: "", incoming: attributes)
+#endif
+	}
+
 	/// the rendered bytes.
 	public var bytes: [UInt8] { storage }
 
@@ -535,12 +561,12 @@ public struct HTMLBuffer {
 		guard !attributes.isEmpty else { return }
 
 		guard let firstLessThan = storage[mark...].firstIndex(of: UInt8(ascii: "<")) else {
-			wrapSpan(from: mark, attributes: mergedAttributeText(base: "", incoming: attributes))
+			wrapSpan(from: mark, attributes: wrapSpanAttributes(attributes))
 			return
 		}
 		let afterLT = firstLessThan + 1
 		guard afterLT < storage.count else {
-			wrapSpan(from: mark, attributes: mergedAttributeText(base: "", incoming: attributes))
+			wrapSpan(from: mark, attributes: wrapSpanAttributes(attributes))
 			return
 		}
 		let peek = storage[afterLT]
@@ -567,7 +593,7 @@ public struct HTMLBuffer {
 			i += 1
 		}
 		guard let end = tagEnd else {
-			wrapSpan(from: mark, attributes: mergedAttributeText(base: "", incoming: attributes))
+			wrapSpan(from: mark, attributes: wrapSpanAttributes(attributes))
 			return
 		}
 
@@ -575,6 +601,20 @@ public struct HTMLBuffer {
 		// included, which is what the string path sliced
 		let beforeEnd = end - 1
 		let tagRangeEnd = storage[beforeEnd] == UInt8(ascii: "/") ? beforeEnd : end
+#if hasFeature(Embedded)
+		guard let parsed = scanOpeningTagBytes(Array(storage[mark..<tagRangeEnd])) else {
+			// unparseable tag — the legacy append, byte-for-byte
+			storage.insert(contentsOf: (" " + attributes).utf8, at: tagRangeEnd)
+			return
+		}
+
+		let merged = mergeAttributes(base: parsed.attrs, incoming: scanAttributeBytes(attributes))
+		var out: [UInt8] = []
+		out.append(UInt8(ascii: "<"))
+		out.append(contentsOf: parsed.name)
+		for a in merged { appendSerializedAttr(a, into: &out) }
+		storage.replaceSubrange(mark..<tagRangeEnd, with: out)
+#else
 		let tag = String(decoding: storage[mark..<tagRangeEnd], as: UTF8.self)
 
 		guard let parsed = parseOpeningTag(tag) else {
@@ -587,6 +627,7 @@ public struct HTMLBuffer {
 		var out = "<" + parsed.name
 		for a in merged { out += serializeAttr(a) }
 		storage.replaceSubrange(mark..<tagRangeEnd, with: out.utf8)
+#endif
 	}
 
 	/// the rendered html.
