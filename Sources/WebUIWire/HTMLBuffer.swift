@@ -84,6 +84,7 @@ public struct RenderDigest: Sendable {
 /// hash needs no secrecy (it detects change, it does not authenticate), and one
 /// dependency-free function is cheaper than pulling `CryptoKit`'s
 /// platform-split facade into the leaf target.
+#if !hasFeature(Embedded)
 @inline(__always)
 private func regionHash(_ bytes: ArraySlice<UInt8>) -> UInt64 {
 	var hash: UInt64 = 0xcbf2_9ce4_8422_2325
@@ -93,6 +94,7 @@ private func regionHash(_ bytes: ArraySlice<UInt8>) -> UInt64 {
 	}
 	return hash
 }
+#endif
 
 /// a growable utf-8 html buffer with element framing and a pending-attribute
 /// slot.
@@ -141,8 +143,14 @@ public struct HTMLBuffer {
 	/// `beginElement` drains them.
 	private var pending: String = ""
 	private var frames: [Frame] = []
+#if !hasFeature(Embedded)
 	/// region id → hash of the bytes that region's subtree rendered.
+	///
+	/// host-only: an embedded island records no regions (no island calls
+	/// `beginRegion`/`endRegion`/`renderDigest`), so the dictionary storage
+	/// stays out of the island artifacts.
 	private var regions: [RegionID: UInt64] = [:]
+#endif
 
 	/// create an empty buffer.
 	///
@@ -435,13 +443,23 @@ public struct HTMLBuffer {
 	/// close `id`'s region, hashing everything written since `mark`.
 	public mutating func endRegion(_ id: RegionID, from mark: Int) {
 		precondition(mark >= 0 && mark <= storage.count, "endRegion mark out of range")
+#if hasFeature(Embedded)
+		// embedded records no regions: no island reads a digest, and the
+		// dictionary storage would pull dictionary specializations in for
+		// nothing. the mark check above is the door's only observable effect.
+#else
 		regions[id] = regionHash(storage[mark...])
+#endif
 	}
 
 	/// the hashes recorded so far — what a differ compares against the previous
 	/// render.
 	public var renderDigest: RenderDigest {
+#if hasFeature(Embedded)
+		RenderDigest(regions: [:])
+#else
 		RenderDigest(regions: regions)
+#endif
 	}
 
 	/// contribute attribute text.

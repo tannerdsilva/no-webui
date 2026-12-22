@@ -4,7 +4,11 @@
 // door every render path escapes at, and the leaf cannot reach `WebUICore`.
 
 // MARK: - URL Sanitization
-private let unsafeURLProtocols: Set<String> = ["javascript", "data", "vbscript"]
+// the three unsafe schemes as one `0x00`-delimited byte table: a byte scan
+// answers the scheme check without a `Set<String>` hash probe (String hashing
+// walks the unicode normalization path, and every island reachable through
+// `ElementAttribute.parsed()` calls `sanitizeURL`).
+private let unsafeURLProtocolTable: StaticString = "javascript\0data\0vbscript"
 private let urlForbiddenControlScalars: Set<UnicodeScalar> = {
     var set = Set<UnicodeScalar>()
     for value in 0x00...0x1F {
@@ -38,7 +42,7 @@ public func sanitizeURL(_ url: String) -> String? {
     let normalized = normalizedURLString(url)
     guard let colonIndex = normalized.firstIndex(of: ":") else { return normalized }
     let scheme = String(normalized[normalized.startIndex..<colonIndex]).lowercased()
-    guard !unsafeURLProtocols.contains(scheme) else { return nil }
+    guard !wireTableContains(unsafeURLProtocolTable, scheme) else { return nil }
     return normalized
 }
 

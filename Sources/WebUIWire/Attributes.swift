@@ -577,8 +577,10 @@ package func appendStyleDeclaration(existing: String, declaration: String) -> St
 package func appendClassList(existing: String, incoming: String) -> String {
 	let separators: (Character) -> Bool = { $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" }
 	var names = existing.split(whereSeparator: separators).map(String.init)
-	var seen = Set(names)
-	for name in incoming.split(whereSeparator: separators).map(String.init) where seen.insert(name).inserted {
+	// a linear membership scan: a class list is a handful of names, and a
+	// `Set<String>` pulls String hashing (and its unicode normalization path)
+	// into every island that ever merges a duplicate class.
+	for name in incoming.split(whereSeparator: separators).map(String.init) where !names.contains(name) {
 		names.append(name)
 	}
 	return names.joined(separator: " ")
@@ -609,6 +611,13 @@ package func mergeAttributes(base: consuming [ParsedAttr], incoming: [ParsedAttr
 	// compaction) to answer a question eight string comparisons answer. the
 	// rules and the order are the same — `mergeSmallBag` is this function with
 	// the index replaced by a scan.
+#if hasFeature(Embedded)
+	// embedded islands always take the scan: the `[String: Int]` index below is
+	// a heap allocation plus a String hash probe per key (String hashing walks
+	// the unicode normalization tables), and an island element carries a
+	// handful of attributes at most. the rules and order are identical.
+	return mergeSmallBag(base: base, incoming: incoming)
+#else
 	if base.count <= smallAttributeBagLimit, incoming.count <= smallAttributeBagLimit {
 		return mergeSmallBag(base: base, incoming: incoming)
 	}
@@ -665,6 +674,7 @@ package func mergeAttributes(base: consuming [ParsedAttr], incoming: [ParsedAttr
 		}
 	}
 	return merged
+#endif
 }
 
 /// the largest bag `mergeAttributes` merges by linear scan.
@@ -682,7 +692,11 @@ private let smallAttributeBagLimit = 8
 /// what the tombstone-and-filter dance does in the large path — same positions,
 /// same order, no allocation. `base` is consumed for the same reason
 /// ``mergeAttributes(base:incoming:)`` consumes it.
-private func mergeSmallBag(base: consuming [ParsedAttr], incoming: [ParsedAttr]) -> [ParsedAttr] {
+///
+/// `package` so the host tests can hold the scan to the large-bag index path
+/// on bags past `smallAttributeBagLimit` (the embedded large path is this
+/// function).
+package func mergeSmallBag(base: consuming [ParsedAttr], incoming: [ParsedAttr]) -> [ParsedAttr] {
 	var merged = base
 
 	// fold pre-existing duplicate occurrences into their first sibling

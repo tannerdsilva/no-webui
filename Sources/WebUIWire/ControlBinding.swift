@@ -130,9 +130,11 @@ public struct ControlBinding: Sendable {
 
 /// remove duplicate events, keeping the first occurrence of each in order.
 func dedupedEvents(_ events: [HTMLEvent]) -> [HTMLEvent] {
-	var seen = Set<HTMLEvent>()
+	// a linear scan over the small event list: an event binding carries one or
+	// two events, so a `Set<HTMLEvent>` heap allocation buys nothing and pulls
+	// set storage specializations into every island that renders a control.
 	var unique: [HTMLEvent] = []
-	for event in events where seen.insert(event).inserted {
+	for event in events where !unique.contains(event) {
 		unique.append(event)
 	}
 	return unique
