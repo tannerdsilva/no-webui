@@ -100,7 +100,7 @@ the worked detail.
    static render ships one root region and no per-cell ids; when `onSelect` is
    wired every `<td>` is its own token region
    (`IDToken(seed: id).child("cell").child(row).child(column)`, plus
-   `data-ref`) and the handler decodes `event.targetId` through the render-time
+   `data-ref`) and the handler decodes `event.targetID` through the render-time
    `[String: CellAddress]` map — a selection move patches the two moved cells
    (~205 B on a 14×6 sheet) instead of the whole table.
 

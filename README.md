@@ -78,7 +78,7 @@ See `Sources/WebUIExample/main.swift` and `Documentation/GETTING_STARTED.md`.
 
 ```bash
 swift build          # WebUIBuildPlugin auto-generates Assets+Generated.swift + DesignTokens+Generated.swift + IconLibrary.swift
-swift test           # 4,075 tests / 4,078 @Test declarations across 6 test targets
+swift test           # 5,158 tests / 5,160 @Test lines (5,158 declarations) across 6 test targets
 ```
 
 all project tooling is command plugins — no shell scripts. see

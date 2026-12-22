@@ -11,7 +11,7 @@ public typealias SheetCellSelectHandler = @Sendable (ElementRef, CellAddress) as
 /// table's root token (`IDToken(seed: id)`), so each cell is a patch region
 /// under the default elementID policy; a selection move ships the two moved
 /// cells instead of the whole table. the root div keeps the readable
-/// `id="{id}"` and one `ControlBinding` whose closure decodes `event.targetId`
+/// `id="{id}"` and one `ControlBinding` whose closure decodes `event.targetID`
 /// through the render-time target map — no per-cell registration, no prefix
 /// parsing. the markup is a `role="grid"` table: body rows carry
 /// `aria-rowindex`, cells carry `role="gridcell"`, `aria-selected` and the

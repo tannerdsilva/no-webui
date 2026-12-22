@@ -1214,7 +1214,7 @@ the table root).
 
 when a handler is attached every `<td>` is a token region — its id is
 `IDToken(seed: id).child("cell").child(row).child(column)`, alongside
-`data-ref="{a1}"` — and the `ControlBinding` closure decodes `event.targetId`
+`data-ref="{a1}"` — and the `ControlBinding` closure decodes `event.targetID`
 through a render-time `[String: CellAddress]` target map (no prefix parsing, no
 `CellAddress(a1:)` re-parse); a static render (no handler) emits no per-cell
 ids. a selection move patches only the two moved cells (205 B on a 14 × 6 sheet

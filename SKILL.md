@@ -33,8 +33,8 @@ swift package describe --type json | python3 -c \
 ```
 
 - **Library products (15):** `WebUI` (the core: view protocol, primitives,
-  layouts, modifiers), `WebUIDesignSystem` (the nexus design system: 174
-  `DesignToken` tokens and 97 public `WebUI*` structs), `WebUIChart`,
+  layouts, modifiers), `WebUIDesignSystem` (the nexus design system: 176
+  `DesignToken` tokens and 98 public `WebUI*` structs), `WebUIChart`,
   `WebUIAuth`, `WebUIServer` (also hosts `WebApp` / `@WebSceneBuilder`),
   `WebUIHost` (the auth + server composition: `AuthenticatedHost`,
   `SessionPages`, `HostedDocument`), `WebUIBuild`, `WebUIBlocks`, `WebUIWire`
@@ -127,8 +127,8 @@ grep -rnE '@Test[[:space:]]*(\(|[A-Za-z_])' Tests/ | wc -l   # @Test DECLARATION
 swift test --no-parallel 2>&1 | grep -oE 'Test run with [0-9]+ tests' | grep -oE '[0-9]+' | awk '{s+=$1} END {print s"s executed"}'
 ```
 
-at HEAD the tree carries **4,735** `@Test` lines (`grep -rc '@Test' Tests/`),
-**4,733** of them declarations — the raw grep also matches two prose comments
+at HEAD the tree carries **5,160** `@Test` lines (`grep -rc '@Test' Tests/`),
+**5,158** of them declarations — the raw grep also matches two prose comments
 (`StateTests.swift`, `CeremonyParityTests.swift`), so the recipe above excludes
 them. the suite runs across six bundles; Swift Testing prints one summary line
 per test target, so the second command sums six of them, and the executed count
@@ -198,7 +198,7 @@ dispatch from their first argument.
   `ClientAttribute+Generated.swift` are generated from `client-features.txt` too
   — never hand-edit them.
 - `swift build` prints the measured asset facts every run — the CSS byte count,
-  every JS payload's byte count, the token count (`(174 tokens)`), the sheet
+  every JS payload's byte count, the token count (`(176 tokens)`), the sheet
   class census and the page scope count. **read them there; never copy a
   number into prose.** a mismatch between the printed size and
   `designer/assets/*` is the fastest way to spot a stale generated source.
@@ -394,11 +394,11 @@ a copied number is a number that rots.** read the count off the run.
 
 plus the **byte pin**: the showcase byte-pin suite
 (`Tests/WebUITests/ShowcaseWiringTests.swift`) asserts its in-process
-`WebUIDocument(title:body:includeRuntime:false)` render is **172,697 bytes**; a
+`WebUIDocument(title:body:includeRuntime:false)` render is **172,827 bytes**; a
 docs-only change must not move that pin. the committed
 `designer/previews/showcase.html` is a separate, regenerated artifact — the
 `showcase` verb renders it through `ShowcaseGenerate.renderShowcase()` with
-`rawStyles`/`styleSheets`/`stylesheetURL` the pin test omits (183,410 bytes at
+`rawStyles`/`styleSheets`/`stylesheetURL` the pin test omits (183,540 bytes at
 HEAD), so its byte count is not the pin. re-measure that file separately with
 `wc -c < designer/previews/showcase.html` after a `showcase` regeneration.
 

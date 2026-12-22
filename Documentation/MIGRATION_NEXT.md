@@ -1196,7 +1196,7 @@ _ = (style, stamp, periodic, save)
   (`.aria([.rowindex(row + 1)])`), cells `role="gridcell"` with
   `aria-selected`; when an `onSelect` handler is attached every `<td>` is a
   token region (`IDToken(seed: id).child("cell").child(row).child(column)`) and
-  the closure decodes `event.targetId` through a render-time
+  the closure decodes `event.targetID` through a render-time
   `[String: CellAddress]` map — a selection move patches two cells (~205 B on a
   14×6 sheet vs ~8.5 KB for the whole table). `label: String? = nil` adds an
   `aria-label` to the `<table>`. `WebUIDataSheet` keeps `data-ref` and the

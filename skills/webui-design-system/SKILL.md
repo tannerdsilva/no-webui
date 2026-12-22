@@ -172,7 +172,7 @@ and `label:` sets the grid's `aria-label`. the table emits typed `role="grid"`
 (rows carry `aria-rowindex`, cells `role="gridcell"` + `aria-selected`). a
 static render ships one root region and no per-cell ids; when `onSelect` is
 wired every `<td>` is its own token region (`IDToken(seed: id).child("cell").child(row).child(column)`)
-and the closure decodes `event.targetId` through a render-time
+and the closure decodes `event.targetID` through a render-time
 `[String: CellAddress]` map — a selection move patches the two moved cells
 (~205 B on a 14×6 sheet) instead of the whole table.
 

@@ -8,8 +8,8 @@ possible", and a host app should lean on it maximally.
 
 ## The components (the library side)
 
-`Sources/WebUIDesignSystem/WebUIShell.swift` (link and `import
-WebUIDesignSystem`; `WebUI` does not re-export it), with CSS for each in
+`Sources/WebUIDesignSystem/WebUIShell.swift` and `WebUIAppShell.swift` (link
+and `import WebUIDesignSystem`; `WebUI` does not re-export it), with CSS for each in
 `designer/assets/design-system.css`:
 
 | component | purpose | key params |
@@ -77,9 +77,9 @@ let shell = WebUIAppShell("Acme", navigation: {
 }
 ```
 
-put the 4-column composition inside `content:`:
+put the 4-column composition inside `content:`
 
-```
+```text
 WebUIAppShell("Acme", navigation: { /* nav links */ }) {
     HStack(spacing: 0) {
         WebUISidebar(items: railItems, activeID: active, id: "nav-rail", style: .rail).stretch() // ~72px
