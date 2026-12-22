@@ -37,13 +37,15 @@ private struct IslandFixture {
 
 	/// write the manifest `plugin wasm-island` would have written for this fixture. the
 	/// digests default to the bytes on disk; passing one overrides it (to prove the builder
-	/// holds the artifact to the record).
+	/// holds the artifact to the record). a schema-2 manifest always carries a `bundles`
+	/// array (empty unless the test passes entries); a schema-1 manifest refuses one.
 	func writeManifest(
 		sha256: String? = nil,
 		gzipSha256: String? = nil,
 		artifact: String = IslandFixture.artifact,
 		schema: Int = 1,
-		declareBytes: Int? = nil
+		declareBytes: Int? = nil,
+		bundles: [[String: Any]]? = nil
 	) throws {
 		let entry: [String: Any] = [
 			"name": "chart",
@@ -58,11 +60,16 @@ private struct IslandFixture {
 			"sdk": "swift-6.4.0-RELEASE_wasm-embedded",
 			"stripped": true,
 		]
-		let root: [String: Any] = [
+		var root: [String: Any] = [
 			"schema": schema,
 			"sdk": "swift-6.4.0-RELEASE_wasm-embedded",
 			"islands": [entry],
 		]
+		if schema >= 2 {
+			root["bundles"] = bundles ?? []
+		} else if let bundles {
+			root["bundles"] = bundles
+		}
 		try FileManager.default.createDirectory(
 			at: manifestURL.deletingLastPathComponent(), withIntermediateDirectories: true
 		)
@@ -101,6 +108,11 @@ private func hexSHA256(_ bytes: [UInt8]) -> String {
 
 private func packageSource(_ path: String) throws -> String {
 	try String(contentsOf: packageRootURL().appendingPathComponent(path), encoding: .utf8)
+}
+
+/// the manifest `plugin wasm-island --all` leaves in this checkout, when it has been run.
+private var shippedManifestURL: URL {
+	packageRootURL().appendingPathComponent(".build/wasm-islands/IslandsManifest.json")
 }
 
 // MARK: - the generated table
@@ -218,13 +230,52 @@ struct IslandAssetEmbeddingTests {
 	@Test("a newer manifest schema is refused by number")
 	func newerSchemaIsRefused() throws {
 		let fixture = try IslandFixture()
-		try fixture.writeManifest(schema: 2)
+		try fixture.writeManifest(schema: 3)
 		do {
 			_ = try IslandsManifest.load(from: fixture.manifestURL)
-			Issue.record("schema 2 loaded")
+			Issue.record("schema 3 loaded")
 		} catch let error as WebUIIslandsError {
-			#expect(error.description.contains("schema 2"))
+			#expect(error.description.contains("schema 3"))
 		}
+	}
+
+	@Test("a schema-2 manifest with an empty bundles list loads and emits the same table")
+	func schemaTwoEmptyBundlesLoads() throws {
+		let fixture = try IslandFixture()
+		try fixture.writeManifest(schema: 2)
+		let manifest = try IslandsManifest.load(from: fixture.manifestURL)
+		#expect(manifest.schema == 2)
+		#expect(manifest.bundles.isEmpty)
+		#expect(manifest.islands.count == 1)
+		let (_, receipts) = try fixture.emit()
+		#expect(receipts.map(\.name) == ["chart"])
+	}
+
+	@Test("a schema-1 manifest carrying a bundles key is refused, not half-read")
+	func schemaOneRefusesBundlesKey() throws {
+		let fixture = try IslandFixture()
+		try fixture.writeManifest(schema: 1, bundles: [])
+		do {
+			_ = try IslandsManifest.load(from: fixture.manifestURL)
+			Issue.record("a schema-1 manifest with a bundles key loaded")
+		} catch let error as WebUIIslandsError {
+			#expect(error.description.contains("unknown key 'bundles'"))
+		}
+	}
+
+	@Test("the manifest the plugin wrote loads through the reader (schema 2, bundles present)",
+	      .enabled(if: FileManager.default.fileExists(atPath: shippedManifestURL.path)))
+	func shippedManifestLoads() throws {
+		let manifest = try IslandsManifest.load(from: shippedManifestURL)
+		#expect(manifest.schema == IslandsManifest.supportedSchema)
+		#expect(
+			manifest.schema == 2,
+			"the manifest is schema \(manifest.schema) — re-run `swift package --disable-sandbox plugin wasm-island --all`"
+		)
+		#expect(manifest.islands.count == 8)
+		// no *Bundle product exists yet in this package: the schema-2 list is present
+		// and empty, and every island entry still loads.
+		#expect(manifest.bundles.isEmpty)
 	}
 
 	// MARK: - the engine

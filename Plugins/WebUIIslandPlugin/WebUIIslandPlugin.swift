@@ -1,20 +1,21 @@
 import Foundation
 import PackagePlugin
 
-/// `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...`
+/// `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--bundle | --no-bundles] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...`
 ///
-/// cross-builds capability island products with the official wasm sdk's **embedded**
-/// variant, strips custom sections, pre-gzips each artifact, audits symbols and exports,
-/// and records every product in `.build/wasm-islands/IslandsManifest.json` — the file
-/// `WebUIEmbedPlugin` reads, so a normal host build needs no cross-build at all.
+/// cross-builds capability island and bundle products with the official wasm sdk's
+/// **embedded** variant, strips custom sections, pre-gzips each artifact, audits symbols
+/// and exports, and records every product in `.build/wasm-islands/IslandsManifest.json` —
+/// the file `WebUIEmbedPlugin` reads, so a normal host build needs no cross-build at all.
 ///
-/// `--all` is the default: every target whose name ends in `Island` is discovered and
-/// built in sorted order. `--product X` narrows the run to one product (the pre-`--all`
-/// invocation shape, unchanged). `--product <Product>=<name>` also overrides the manifest
-/// `name`: the plugin cannot read `Island.name` out of a binary and the wire is a fixed
-/// 5-export contract, so the name is derived from the product name — `WebUI` prefix and
-/// `Island` suffix stripped, camelCase → kebab-case (`WebUIWidthProbeIsland` →
-/// `width-probe`).
+/// `--all` is the default: every target whose name ends in `Island` or `Bundle` is
+/// discovered and built in sorted order. `--product X` narrows the run to one product (the
+/// pre-`--all` invocation shape, unchanged). `--bundle` builds only the bundle products;
+/// `--no-bundles` skips them (the island-only run). `--product <Product>=<name>` also
+/// overrides the manifest `name`: the plugin cannot read `Island.name` out of a binary
+/// and the wire is a fixed 5-export contract, so the name is derived from the product
+/// name — `WebUI` prefix and `Island`/`Bundle` suffix stripped, camelCase → kebab-case
+/// (`WebUIWidthProbeIsland` → `width-probe`, `WebUISmokeBundle` → `smoke`).
 ///
 /// the sdk is auto-detected from `swift sdk list` (the highest `*_wasm-embedded` id), and
 /// every sdk builds in its own scratch root, `.build/wasm-island-scratch/<sdk>`, so two
@@ -22,12 +23,12 @@ import PackagePlugin
 /// embedded sdk is listed the verb warns and falls back to the id below rather than
 /// silently building against something that is not installed.
 ///
-/// manifest schema, version 1:
+/// manifest schema, version 2:
 ///
 /// ```json
 /// {
-///   "schema": 1,
-///   "sdk": "swift-6.4.0-RELEASE_wasm-embedded",
+///   "schema": 2,
+///   "sdk": "swift-6.4.4-RELEASE_wasm-embedded",
 ///   "islands": [
 ///     {
 ///       "name": "chart",
@@ -40,16 +41,62 @@ import PackagePlugin
 ///       "gzipSha256": "<64 lowercase hex>",
 ///       "exports": ["_start", "memory", "webui_dispatch_event", "webui_frame_len",
 ///                   "webui_frame_ptr", "webui_input_ptr", "webui_render_region"],
-///       "sdk": "swift-6.4.0-RELEASE_wasm-embedded",
+///       "sdk": "swift-6.4.4-RELEASE_wasm-embedded",
 ///       "stripped": true
+///     }
+///   ],
+///   "bundles": [
+///     {
+///       "name": "smoke",
+///       "product": "WebUISmokeBundle",
+///       "artifact": ".build/out/Products/Release-webassembly-wasm32/WebUISmokeBundle.wasm",
+///       "bytes": 418203,
+///       "sha256": "<64 lowercase hex>",
+///       "gzip": ".build/out/Products/Release-webassembly-wasm32/WebUISmokeBundle.wasm.gz",
+///       "gzipBytes": 101234,
+///       "gzipSha256": "<64 lowercase hex>",
+///       "exports": ["_start", "memory", "webui_bundle_info", "webui_dispatch_event",
+///                   "webui_frame_len", "webui_frame_ptr", "webui_input_ptr",
+///                   "webui_render_region"],
+///       "sdk": "swift-6.4.4-RELEASE_wasm-embedded",
+///       "stripped": true,
+///       "members": ["counter", "validate", "width-probe"]
 ///     }
 ///   ]
 /// }
 /// ```
 ///
-/// `islands` is sorted by `name`, then `product`; `artifact`/`gzip` are package-relative;
-/// there are no timestamps and no absolute paths — the artifact is content-addressed, so
-/// two runs over unchanged sources produce byte-identical json.
+/// `islands` and `bundles` are each sorted by `name`, then `product`; `artifact`/`gzip`
+/// are package-relative; there are no timestamps and no absolute paths — the artifact is
+/// content-addressed, so two runs over unchanged sources produce byte-identical json.
+/// `bundles` is always written (empty when the package has no `*Bundle` target) so the
+/// reader's schema-2 root key set is stable.
+///
+/// ## the bundle product
+///
+/// a `*Bundle` executable target hosts one artifact for several capability members
+/// (`IslandBundle` in `WebUIClientRuntime`). it builds with `-DWEBUI_BUNDLE`, plus
+/// `-DWEBUI_CLIENT_ABI` when its **union grant** is non-empty and `-DWEBUI_CLIENT_WORKER`
+/// when any member grants `.worker`; the union grant is every capability declared by any
+/// module in the bundle's dependency closure (minus the shared layer), each module's
+/// `static var capabilities: ClientCapabilities { [...] }` literal. its scratch root is
+/// `.build/wasm-island-scratch/<sdk>/bundle` — a shape of its own, so a bundle define can
+/// never invalidate an island's incremental state.
+///
+/// bundle audits (per-island audits are unchanged):
+///
+/// - graph r1/r2′/r3: a bundle owns exactly the capability modules of its closure, each
+///   must declare at least one `Island`/`InteractiveIsland`/`ClientFeature`; a closure
+///   module with no island declaration must be declared shared (`webui-islands.json` /
+///   `--shared-module`) or the build fails naming it;
+/// - symbol audit: defined symbols must belong to the shared layer or the bundle's
+///   closure; foreign is any other island/bundle product's closure;
+/// - export audit: `wire ∪ abiSurface(union grant) ∪ {webui_bundle_info}` exactly — no
+///   per-app `@_expose`;
+/// - import audit: every `webui_*` import covered by the union grant;
+/// - name audit: every `Island`/`InteractiveIsland`/`ClientFeature` conformer in the
+///   closure must carry a unique `static let name = "…"` literal; the manifest records
+///   those names as `members` (the runtime `webui_bundle_info` must equal them).
 ///
 /// ## the capability grant and its audit (D5)
 ///
@@ -91,11 +138,17 @@ struct WebUIIslandPlugin: CommandPlugin {
 		var outputOverride: String?
 		var noStrip = false
 		var sharedModuleFlags: [String] = []
+		var onlyBundles = false
+		var skipBundles = false
 		var iterator = arguments.makeIterator()
 		while let flag = iterator.next() {
 			switch flag {
 			case "--all":
 				explicitAll = true
+			case "--bundle":
+				onlyBundles = true
+			case "--no-bundles":
+				skipBundles = true
 			case "--product":
 				guard let value = iterator.next(), !value.isEmpty else {
 					throw WebUIIslandError.usage("--product needs a product name")
@@ -120,6 +173,9 @@ struct WebUIIslandPlugin: CommandPlugin {
 				break
 			}
 		}
+		guard !(onlyBundles && skipBundles) else {
+			throw WebUIIslandError.usage("--bundle and --no-bundles are mutually exclusive")
+		}
 
 		// artifact contract, part 0 — the graph shape the artifact audits rely on.
 		// a deny-list derived from the manifest is worthless if an accidental
@@ -141,61 +197,88 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// a shared root would rebuild every island on every alternating run.
 		let scratchBase = packageDir + "/.build/wasm-island-scratch/" + Self.pathComponent(sdk)
 
-		let discovered = Self.islandProducts(in: context.package)
+		let islands = Self.islandProducts(in: context.package)
+		let bundles = Self.bundleProducts(in: context.package)
+		let discovered: [String]
+		if onlyBundles {
+			discovered = bundles
+		} else if skipBundles {
+			discovered = islands
+		} else {
+			discovered = islands + bundles
+		}
+		// the same selection path for both kinds: `--product` names an island or a bundle.
+		let known = islands + bundles
 		let runAll = explicitAll || selections.isEmpty
 		let products: [String]
 		var overrides: [String: String] = [:]
+		func reject(_ selection: (product: String, name: String?)) throws -> Never {
+			if known.contains(selection.product) {
+				let kind = islands.contains(selection.product) ? "island" : "bundle"
+				throw WebUIIslandError.usage(
+					"--product \(selection.product) is a \(kind) target, excluded by the --bundle/--no-bundles filter"
+				)
+			}
+			throw WebUIIslandError.usage(
+				"--product \(selection.product) is not an island or bundle target (islands: \(islands.isEmpty ? "none" : islands.joined(separator: ", ")); bundles: \(bundles.isEmpty ? "none" : bundles.joined(separator: ", ")))"
+			)
+		}
 		if runAll {
 			products = discovered
 			for selection in selections {
-				guard discovered.contains(selection.product) else {
-					throw WebUIIslandError.usage(
-						"--product \(selection.product) is not an island target (found: \(discovered.joined(separator: ", ")))"
-					)
-				}
+				guard discovered.contains(selection.product) else { try reject(selection) }
 				if let name = selection.name { overrides[selection.product] = name }
 			}
 		} else {
 			guard selections.count == 1, let selection = selections.first else {
-				throw WebUIIslandError.usage("--product takes exactly one product; pass --all (or no --product) to build every island")
+				throw WebUIIslandError.usage("--product takes exactly one product; pass --all (or no --product) to build every island and bundle")
 			}
-			guard discovered.contains(selection.product) else {
-				throw WebUIIslandError.usage(
-					"--product \(selection.product) is not an island target (found: \(discovered.joined(separator: ", ")))"
-				)
-			}
+			guard discovered.contains(selection.product) else { try reject(selection) }
 			products = [selection.product]
 			if let name = selection.name { overrides[selection.product] = name }
 		}
 		guard !(products.count > 1 && outputOverride != nil) else {
-			throw WebUIIslandError.usage("--output names a single artifact; drop it (or pass one --product) to build several islands")
+			throw WebUIIslandError.usage("--output names a single artifact; drop it (or pass one --product) to build several products")
 		}
 
 		guard !products.isEmpty else {
-			print("WebUIIsland: no target ends in 'Island' — nothing to build")
+			if onlyBundles {
+				print("WebUIIsland: no target ends in 'Bundle' — nothing to build")
+			} else if skipBundles {
+				print("WebUIIsland: no target ends in 'Island' — nothing to build")
+			} else {
+				print("WebUIIsland: no target ends in 'Island' or 'Bundle' — nothing to build")
+			}
 			return
 		}
 
-		var built: [ManifestEntry] = []
+		let bundleProducts = Set(bundles)
+		var builtIslands: [ManifestEntry] = []
+		var builtBundles: [BundleEntry] = []
 		var failed: [String] = []
 		for (index, product) in products.enumerated() {
-			let name = overrides[product] ?? Self.capabilityName(for: product)
-			print("WebUIIsland: [\(index + 1)/\(products.count)] \(product) (name '\(name)')")
+			let isBundle = bundleProducts.contains(product)
+			let name = overrides[product]
+				?? (isBundle ? Self.bundleName(for: product) : Self.capabilityName(for: product))
+			print("WebUIIsland: [\(index + 1)/\(products.count)] \(product)\(isBundle ? " [bundle]" : "") (name '\(name)')")
 			do {
-				built.append(
-					try buildOne(
-						product: product,
-						name: name,
-						sdk: sdk,
-						swiftBin: swiftBin,
-						packageDir: packageDir,
-						scratchBase: scratchBase,
-						context: context,
-						noStrip: noStrip,
-						destinationOverride: outputOverride,
-						shared: shared
-					)
+				let entry = try buildOne(
+					product: product,
+					name: name,
+					isBundle: isBundle,
+					sdk: sdk,
+					swiftBin: swiftBin,
+					packageDir: packageDir,
+					scratchBase: scratchBase,
+					context: context,
+					noStrip: noStrip,
+					destinationOverride: outputOverride,
+					shared: shared
 				)
+				switch entry {
+				case .island(let island): builtIslands.append(island)
+				case .bundle(let bundle): builtBundles.append(bundle)
+				}
 			} catch {
 				print("WebUIIsland: \(product) FAILED — \(error)")
 				failed.append(product)
@@ -203,33 +286,46 @@ struct WebUIIslandPlugin: CommandPlugin {
 		}
 
 		guard failed.isEmpty else {
-			print("WebUIIsland: \(failed.count)/\(products.count) island(s) failed (\(failed.sorted().joined(separator: ", "))) — manifest not written")
+			print("WebUIIsland: \(failed.count)/\(products.count) product(s) failed (\(failed.sorted().joined(separator: ", "))) — manifest not written")
 			throw WebUIIslandError.productsFailed(failed.sorted())
 		}
 
 		// an `--all` run is authoritative: it replaces the manifest. a single-product
-		// run patches its own entry, so a dev loop on one island never erases the rest.
+		// run patches its own entry, so a dev loop on one product never erases the rest.
 		guard outputOverride == nil else {
 			print("WebUIIsland: --output given — manifest not written (it tracks the canonical .build/out/… artifacts)")
 			return
 		}
 		let manifest = try Self.writeManifest(
-			built,
+			builtIslands,
+			bundles: builtBundles,
 			merge: !runAll,
 			packageDir: packageDir,
 			sdk: sdk
 		)
-		let tally = built.map { "\($0.name)=\($0.bytes)B/\($0.gzipBytes)B gz" }.joined(separator: ", ")
-		print("WebUIIsland: \(built.count)/\(products.count) island(s) ready with \(sdk) [\(tally)] — manifest \(Self.packageRelative(manifest, packageDir: packageDir))")
+		let builtCount = builtIslands.count + builtBundles.count
+		let tally = (
+			builtIslands.map { "\($0.name)=\($0.bytes)B/\($0.gzipBytes)B gz" }
+				+ builtBundles.map { "\($0.name)=\($0.bytes)B/\($0.gzipBytes)B gz (\($0.members.count) members)" }
+		).joined(separator: ", ")
+		print("WebUIIsland: \(builtCount)/\(products.count) product(s) ready with \(sdk) [\(tally)] — manifest \(Self.packageRelative(manifest, packageDir: packageDir))")
 	}
 
 	// MARK: - build
+
+	/// what one built product contributes to the manifest: a standalone island entry
+	/// or a bundle entry.
+	private enum BuiltEntry {
+		case island(ManifestEntry)
+		case bundle(BundleEntry)
+	}
 
 	/// one product: cross-build → symbol audit (unstripped) → strip → export audit → gzip.
 	/// returns the manifest entry for the artifact that actually ships.
 	private func buildOne(
 		product: String,
 		name: String,
+		isBundle: Bool,
 		sdk: String,
 		swiftBin: String,
 		packageDir: String,
@@ -238,16 +334,34 @@ struct WebUIIslandPlugin: CommandPlugin {
 		noStrip: Bool,
 		destinationOverride: String?,
 		shared: Set<String>
-	) throws -> ManifestEntry {
+	) throws -> BuiltEntry {
 		let env = ProcessInfo.processInfo.environment
 
-		// the grant first: it decides both the build flags and the audit.
-		let capabilities = try declaredCapabilities(product: product, package: context.package)
+		// the grant first: it decides both the build flags and the audit. an island
+		// declares its own; a bundle gets the union over its closure's declarations.
+		let capabilities: Set<String>
+		if isBundle {
+			capabilities = try bundleUnionGrant(product: product, package: context.package, shared: shared)
+		} else {
+			capabilities = try declaredCapabilities(product: product, package: context.package)
+		}
+		// the name audit runs before the cross-build: the manifest's member list is
+		// derived from the closure's `static let name` literals, so a duplicate or an
+		// unreadable name fails here instead of after minutes of compilation.
+		let members = isBundle
+			? try auditIslandNames(product: product, package: context.package)
+			: []
 		// a capability product compiles the client ABI, so it builds in its own
 		// scratch root — a `-D` flag that flips per product would otherwise
 		// invalidate every other island's incremental state on each run. a
-		// `.worker` grant adds a second define, hence a third root.
-		let shape = capabilities.isEmpty ? "plain" : (capabilities.contains("worker") ? "abi-worker" : "abi")
+		// `.worker` grant adds a second define, hence a third root; a bundle
+		// always builds in `bundle` (its `-DWEBUI_BUNDLE` define is its own shape).
+		let shape: String
+		if isBundle {
+			shape = "bundle"
+		} else {
+			shape = capabilities.isEmpty ? "plain" : (capabilities.contains("worker") ? "abi-worker" : "abi")
+		}
 		let scratch = scratchBase + "/" + shape
 
 		// the embedded unicode tables are declared as a wasi-scoped linker
@@ -258,7 +372,8 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// `swift_ConcurrencyDefaultExecutor`, which is why both are target
 		// settings rather than flags here.
 
-		print("WebUIIsland: cross-building '\(product)' with \(sdk) (via \(swiftBin))\(capabilities.isEmpty ? "" : " [capabilities: \(capabilities.sorted().joined(separator: ","))]")")
+		let grantLabel = capabilities.isEmpty ? "" : " [capabilities: \(capabilities.sorted().joined(separator: ","))]"
+		print("WebUIIsland: cross-building '\(product)' with \(sdk) (via \(swiftBin))\(isBundle ? " [bundle]" : "")\(grantLabel)")
 		let build = Process()
 		build.executableURL = URL(fileURLWithPath: swiftBin)
 		// the codegen flags ride on `-Xswiftc` so they reach every swiftc job of
@@ -286,6 +401,12 @@ struct WebUIIslandPlugin: CommandPlugin {
 			"-Xswiftc", "-Xfrontend",
 			"-Xswiftc", "4",
 		]
+		// a bundle compiles its raw-envelope render door and `webui_bundle_info`
+		// behind WEBUI_BUNDLE, and its member code behind the union grant's ABI
+		// flags — the same two gates a capability island uses.
+		if isBundle {
+			buildArguments += ["-Xswiftc", "-DWEBUI_BUNDLE"]
+		}
 		// the client ABI is compiled only for a product that declares a
 		// capability: `IslandEntry` guards its exports on this flag, and an
 		// ordinary island must not carry the allocator/pump code. the generic
@@ -385,6 +506,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 			artifact: destination,
 			product: product,
 			capabilities: capabilities,
+			isBundle: isBundle,
 			context: context,
 			shared: shared
 		)
@@ -395,9 +517,25 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// reached through the tool the plugin already runs.
 		let gzipPath = destination + ".gz"
 		let digest = try Self.gzip(tool: tool.url, source: destination, destination: gzipPath)
-		print("WebUIIsland: ready \(product) (name '\(name)') — \(digest.bytes) B\(noStrip ? "" : " stripped") → \(digest.gzipBytes) B gz, sha \(digest.sha256.prefix(12))…, \(exports.count) exports, \(hostImports.count) host imports")
+		print("WebUIIsland: ready \(product)\(isBundle ? " [bundle]" : "") (name '\(name)') — \(digest.bytes) B\(noStrip ? "" : " stripped") → \(digest.gzipBytes) B gz, sha \(digest.sha256.prefix(12))…, \(exports.count) exports, \(hostImports.count) host imports")
 
-		return ManifestEntry(
+		if isBundle {
+			return .bundle(BundleEntry(
+				name: name,
+				product: product,
+				artifact: Self.packageRelative(destination, packageDir: packageDir),
+				bytes: digest.bytes,
+				sha256: digest.sha256,
+				gzip: Self.packageRelative(gzipPath, packageDir: packageDir),
+				gzipBytes: digest.gzipBytes,
+				gzipSha256: digest.gzipSha256,
+				exports: exports,
+				sdk: sdk,
+				stripped: !noStrip,
+				members: members
+			))
+		}
+		return .island(ManifestEntry(
 			name: name,
 			product: product,
 			artifact: Self.packageRelative(destination, packageDir: packageDir),
@@ -409,7 +547,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 			exports: exports,
 			sdk: sdk,
 			stripped: !noStrip
-		)
+		))
 	}
 
 	// MARK: - sdk
@@ -494,7 +632,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 
 	// MARK: - manifest
 
-	private static let manifestSchema = 1
+	private static let manifestSchema = 2
 
 	private struct ManifestEntry {
 		let name: String
@@ -526,38 +664,82 @@ struct WebUIIslandPlugin: CommandPlugin {
 		}
 	}
 
+	/// one bundle product's record: the island entry's fields plus the member names
+	/// the closure's island declarations carry (the runtime `webui_bundle_info` must
+	/// equal them).
+	private struct BundleEntry {
+		let name: String
+		let product: String
+		let artifact: String
+		let bytes: Int
+		let sha256: String
+		let gzip: String
+		let gzipBytes: Int
+		let gzipSha256: String
+		let exports: [String]
+		let sdk: String
+		let stripped: Bool
+		let members: [String]
+
+		var json: [String: Any] {
+			[
+				"name": name,
+				"product": product,
+				"artifact": artifact,
+				"bytes": bytes,
+				"sha256": sha256,
+				"gzip": gzip,
+				"gzipBytes": gzipBytes,
+				"gzipSha256": gzipSha256,
+				"exports": exports,
+				"sdk": sdk,
+				"stripped": stripped,
+				"members": members,
+			]
+		}
+	}
+
 	/// `.build/wasm-islands/IslandsManifest.json`. `merge` keeps the entries of products
 	/// this run did not build (a single-product dev loop); an `--all` run replaces the
-	/// set, so a removed island leaves no stale entry. both shapes sort by `name`, so
-	/// the same inputs produce the same bytes.
+	/// set, so a removed island or bundle leaves no stale entry. both kinds sort by
+	/// `name`, then `product`, so the same inputs produce the same bytes.
 	private static func writeManifest(
-		_ entries: [ManifestEntry],
+		_ builtIslands: [ManifestEntry],
+		bundles builtBundles: [BundleEntry],
 		merge: Bool,
 		packageDir: String,
 		sdk: String
 	) throws -> String {
 		let path = packageDir + "/.build/wasm-islands/IslandsManifest.json"
 		var islands: [[String: Any]] = []
+		var bundles: [[String: Any]] = []
 		if merge, let data = FileManager.default.contents(atPath: path) {
 			let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-			let existing = root?["islands"] as? [[String: Any]] ?? []
-			let replaced = Set(entries.map(\.product))
-			islands = existing.filter { entry in
+			let existingIslands = root?["islands"] as? [[String: Any]] ?? []
+			let existingBundles = root?["bundles"] as? [[String: Any]] ?? []
+			let replacedIslands = Set(builtIslands.map(\.product))
+			let replacedBundles = Set(builtBundles.map(\.product))
+			islands = existingIslands.filter { entry in
 				guard let product = entry["product"] as? String else { return false }
-				return !replaced.contains(product)
+				return !replacedIslands.contains(product)
+			}
+			bundles = existingBundles.filter { entry in
+				guard let product = entry["product"] as? String else { return false }
+				return !replacedBundles.contains(product)
 			}
 		}
-		islands.append(contentsOf: entries.map(\.json))
-		islands.sort { left, right in
-			let leftName = left["name"] as? String ?? ""
-			let rightName = right["name"] as? String ?? ""
-			if leftName != rightName { return leftName < rightName }
-			return (left["product"] as? String ?? "") < (right["product"] as? String ?? "")
+		islands.append(contentsOf: builtIslands.map(\.json))
+		bundles.append(contentsOf: builtBundles.map(\.json))
+		func sortKey(_ entry: [String: Any]) -> (String, String) {
+			(entry["name"] as? String ?? "", entry["product"] as? String ?? "")
 		}
+		islands.sort { sortKey($0) < sortKey($1) }
+		bundles.sort { sortKey($0) < sortKey($1) }
 		let root: [String: Any] = [
 			"schema": manifestSchema,
 			"sdk": sdk,
 			"islands": islands,
+			"bundles": bundles,
 		]
 		guard JSONSerialization.isValidJSONObject(root),
 		      let data = try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys]),
@@ -584,13 +766,13 @@ struct WebUIIslandPlugin: CommandPlugin {
 		return path.hasPrefix(root) ? String(path.dropFirst(root.count)) : path
 	}
 
-	/// `WebUIWidthProbeIsland` → `width-probe`. the wire is locked at 5 exports, so the
-	/// plugin cannot read `Island.name` out of a binary; the product name is the only
-	/// stable input. `--product X=name` overrides it.
-	private static func capabilityName(for product: String) -> String {
+	/// `WebUIWidthProbeIsland` → `width-probe`, `WebUISmokeBundle` → `smoke`. the wire
+	/// is locked at 5 exports, so the plugin cannot read `Island.name` out of a binary;
+	/// the product name is the only stable input. `--product X=name` overrides it.
+	private static func derivedName(for product: String, suffix: String) -> String {
 		var base = product
 		if base.hasPrefix("WebUI") { base.removeFirst("WebUI".count) }
-		if base.hasSuffix("Island") { base.removeLast("Island".count) }
+		if base.hasSuffix(suffix) { base.removeLast(suffix.count) }
 		guard !base.isEmpty else { return product.lowercased() }
 		let characters = Array(base)
 		var output = ""
@@ -605,6 +787,14 @@ struct WebUIIslandPlugin: CommandPlugin {
 			output.append(character.lowercased())
 		}
 		return output
+	}
+
+	private static func capabilityName(for product: String) -> String {
+		derivedName(for: product, suffix: "Island")
+	}
+
+	private static func bundleName(for product: String) -> String {
+		derivedName(for: product, suffix: "Bundle")
 	}
 
 	// MARK: - gzip
@@ -738,6 +928,25 @@ struct WebUIIslandPlugin: CommandPlugin {
 			.sorted()
 	}
 
+	/// every target whose name ends in `Bundle` and that builds an executable — the
+	/// bundle pass, parallel to ``islandProducts(in:)``.
+	private static func bundleProducts(in package: Package) -> [String] {
+		package.targets
+			.filter { $0.name.hasSuffix("Bundle") }
+			.filter { target in
+				guard let source = target as? SwiftSourceModuleTarget else { return false }
+				return source.kind == .executable
+			}
+			.map(\.name)
+			.sorted()
+	}
+
+	/// a product target is either an island or a bundle: the set the graph and symbol
+	/// audits treat as an owner (and never as a capability module).
+	private static func isProductTargetName(_ name: String) -> Bool {
+		name.hasSuffix("Island") || name.hasSuffix("Bundle")
+	}
+
 	private func auditSymbols(
 		artifact: String,
 		product: String,
@@ -747,7 +956,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 	) throws {
 		let forbidden = Self.foreignCapabilityModules(product: product, package: context.package, shared: shared)
 		guard !forbidden.isEmpty else {
-			print("WebUIIsland: symbol audit: single island product, nothing foreign to check")
+			print("WebUIIsland: symbol audit: no other island or bundle product, nothing foreign to check")
 			return
 		}
 		guard let nm = Self.llvmNM(swiftBin: swiftBin) else {
@@ -888,11 +1097,13 @@ struct WebUIIslandPlugin: CommandPlugin {
 
 	/// returns the artifact's full export surface, sorted — the manifest's `exports`.
 	///
-	/// two artifact shapes are legal, and each has its own required surface:
+	/// three artifact shapes are legal, and each has its own required surface:
 	///
 	/// - an *island* artifact (its closure links `WebUIClientRuntime`) exports the
 	///   five-export wire, plus the seven-export ABI only when the product
 	///   declares a capability;
+	/// - a *bundle* artifact is island-shaped and exports the wire, the ABI when its
+	///   union grant is non-empty, and `webui_bundle_info` — exactly;
 	/// - a *kernel* artifact (leaf-only, no island runtime) exports the seven
 	///   ABI doors and nothing else, so it must declare at least one capability.
 	///
@@ -903,6 +1114,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 		artifact: String,
 		product: String,
 		capabilities: Set<String>,
+		isBundle: Bool,
 		context: PluginContext,
 		shared: Set<String>
 	) throws -> [String] {
@@ -937,7 +1149,20 @@ struct WebUIIslandPlugin: CommandPlugin {
 			.map { Self.moduleClosure(of: $0).contains("WebUIClientRuntime") } ?? false
 
 		let required: Set<String>
-		if isIslandArtifact {
+		if isBundle {
+			// a bundle is always island-shaped (it links the runtime) and always
+			// carries `webui_bundle_info`: wire ∪ abiSurface(union grant) ∪ the
+			// bundle export, exactly. no per-app `@_expose` is allowed even when
+			// the union grant is empty.
+			guard isIslandArtifact else {
+				throw WebUIIslandError.artifactViolation(
+					"\(product) links no island runtime — a bundle product must link WebUIClientRuntime"
+				)
+			}
+			required = Self.wireExports
+				.union(capabilities.isEmpty ? [] : Self.abiSurface(for: capabilities))
+				.union(Self.bundleExports)
+		} else if isIslandArtifact {
 			required = capabilities.isEmpty
 				? Self.wireExports
 				: Self.wireExports.union(Self.abiSurface(for: capabilities))
@@ -949,11 +1174,16 @@ struct WebUIIslandPlugin: CommandPlugin {
 			}
 			required = Self.abiSurface(for: capabilities)
 		}
-		let declared = required.union(productExposed)
-		if !capabilities.isEmpty {
+		let declared = isBundle ? required : required.union(productExposed)
+		if isBundle || !capabilities.isEmpty {
 			let custom = Self.customExports(productExposed: productExposed, canonical: required)
 			guard custom.isEmpty else {
 				print("WebUIIsland: export audit: \(product) adds \(custom)")
+				if isBundle {
+					throw WebUIIslandError.artifactViolation(
+						"\(product) exports \(custom.joined(separator: ", ")) beyond the canonical wire ∪ ABI ∪ bundle set — a bundle may not add a per-app @_expose"
+					)
+				}
 				throw WebUIIslandError.artifactViolation(
 					"\(product) exports \(custom.joined(separator: ", ")) beyond the canonical wire ∪ ABI set — a capability island may not add a per-app @_expose"
 				)
@@ -973,8 +1203,457 @@ struct WebUIIslandPlugin: CommandPlugin {
 			}
 			throw WebUIIslandError.artifactViolation("export surface of \(product) does not match its declarations")
 		}
-		print("WebUIIsland: export audit: \(exported.count) exports (\(exported.sorted().joined(separator: ", "))) [\(isIslandArtifact ? "island" : "kernel") shape]")
+		print("WebUIIsland: export audit: \(exported.count) exports (\(exported.sorted().joined(separator: ", "))) [\(isBundle ? "bundle" : (isIslandArtifact ? "island" : "kernel")) shape]")
 		return exported.sorted()
+	}
+
+	// MARK: - the name audit (bundle members)
+
+	/// one `Island`/`InteractiveIsland`/`ClientFeature` conformance the source scan
+	/// found. `name` is nil when the declaration carries no readable
+	/// `static let name = "…"` literal (a computed `static var name`, or a name
+	/// declared outside the body) — the audit refuses it rather than guessing.
+	private struct IslandConformer {
+		let typeName: String
+		let path: String
+		let line: Int
+		let name: String?
+	}
+
+	/// one lexical token of a masked source file.
+	private struct SourceToken {
+		let text: String
+		let start: Int
+		let line: Int
+		let depth: Int
+		let isString: Bool
+	}
+
+	/// the layout whitespace the header scanner skips: space, tab, carriage return,
+	/// newline. spelled through `asciiValue` so the source holds no literal tab.
+	private static func isLayoutSpace(_ character: Character) -> Bool {
+		character == " " || character == "\n" || character.asciiValue == 0x09 || character.asciiValue == 0x0D
+	}
+
+	/// blank comments and string interiors in a source file, preserving every
+	/// character offset and newline. braces, colons and commas left in the masked
+	/// text are real code, so the declaration and body scans below never trip on a
+	/// comment or a string literal. quotes stay so a literal's extent is readable.
+	private static func maskedStructure(_ characters: [Character]) -> [Character] {
+		var out = characters
+		let count = characters.count
+		func mask(_ from: Int, _ to: Int) {
+			var k = from
+			while k < to && k < count {
+				if out[k] != "\n" { out[k] = " " }
+				k += 1
+			}
+		}
+		// the index just past the closing delimiter of the string that opens at
+		// `start`; a `\( … )` interpolation may nest further strings.
+		func skipString(_ start: Int) -> Int {
+			var i = start + 1
+			if i + 2 < count, characters[i] == "\"", characters[i + 1] == "\"", characters[i + 2] == "\"" {
+				i += 3
+				while i + 2 < count {
+					if characters[i] == "\"", characters[i + 1] == "\"", characters[i + 2] == "\"" { return i + 3 }
+					i += 1
+				}
+				return count
+			}
+			while i < count {
+				let c = characters[i]
+				if c == "\\" {
+					if i + 1 < count, characters[i + 1] == "(" {
+						var depth = 1
+						var j = i + 2
+						while j < count, depth > 0 {
+							let d = characters[j]
+							if d == "(" { depth += 1 }
+							else if d == ")" { depth -= 1 }
+							else if d == "\"" { j = skipString(j) - 1 }
+							j += 1
+						}
+						i = j
+						continue
+					}
+					i += 2
+					continue
+				}
+				if c == "\"" { return i + 1 }
+				i += 1
+			}
+			return count
+		}
+		var index = 0
+		while index < count {
+			let c = characters[index]
+			if c == "/", index + 1 < count, characters[index + 1] == "/" {
+				var j = index
+				while j < count, characters[j] != "\n" { j += 1 }
+				mask(index, j)
+				index = j
+				continue
+			}
+			if c == "/", index + 1 < count, characters[index + 1] == "*" {
+				var depth = 1
+				var j = index + 2
+				while j < count, depth > 0 {
+					if j + 1 < count, characters[j] == "/", characters[j + 1] == "*" { depth += 1; j += 2; continue }
+					if j + 1 < count, characters[j] == "*", characters[j + 1] == "/" { depth -= 1; j += 2; continue }
+					j += 1
+				}
+				mask(index, j)
+				index = j
+				continue
+			}
+			if c == "\"" {
+				let end = skipString(index)
+				if end > index + 2 { mask(index + 1, end - 1) }
+				index = end
+				continue
+			}
+			index += 1
+		}
+		return out
+	}
+
+	/// tokenize a file over its masked structure: identifiers, single punctuation
+	/// characters, `{`/`}` (with depth), and each string literal as one token. a
+	/// blanked comment contributes no token at all.
+	private static func sourceTokens(_ characters: [Character], structure: [Character]) -> [SourceToken] {
+		var tokens: [SourceToken] = []
+		var index = 0
+		var depth = 0
+		var line = 1
+		let count = characters.count
+		while index < count {
+			let c = characters[index]
+			if c == "\n" { line += 1; index += 1; continue }
+			if Self.isLayoutSpace(c) { index += 1; continue }
+			if c == "{" {
+				tokens.append(SourceToken(text: "{", start: index, line: line, depth: depth, isString: false))
+				depth += 1
+				index += 1
+				continue
+			}
+			if c == "}" {
+				depth -= 1
+				tokens.append(SourceToken(text: "}", start: index, line: line, depth: depth, isString: false))
+				index += 1
+				continue
+			}
+			if c == "\"", structure[index] == "\"" {
+				var end = index + 1
+				while end < count, structure[end] != "\"" { end += 1 }
+				let close = min(end + 1, count)
+				tokens.append(SourceToken(text: String(characters[index..<close]), start: index, line: line, depth: depth, isString: true))
+				for k in index..<close where characters[k] == "\n" { line += 1 }
+				index = close
+				continue
+			}
+			if c.isLetter || c == "_" {
+				var end = index + 1
+				while end < count, characters[end].isLetter || characters[end].isNumber || characters[end] == "_" { end += 1 }
+				tokens.append(SourceToken(text: String(characters[index..<end]), start: index, line: line, depth: depth, isString: false))
+				index = end
+				continue
+			}
+			tokens.append(SourceToken(text: String(c), start: index, line: line, depth: depth, isString: false))
+			index += 1
+		}
+		return tokens
+	}
+
+	/// every `Island`/`InteractiveIsland`/`ClientFeature` conformance the source scan
+	/// finds in one file: a `struct`/`enum`/`class`/`extension`/`actor` declaration at
+	/// top level whose conformance list names one of the three protocols. the scan is
+	/// lexical — masked comments/strings, brace depth — and reads the first
+	/// top-level `static let name = "…"` in the declaration's body as its name.
+	private static func conformers(in text: String, path: String) -> [IslandConformer] {
+		let characters = Array(text)
+		let structure = maskedStructure(characters)
+		let tokens = sourceTokens(characters, structure: structure)
+		let keywords: Set<String> = ["struct", "enum", "class", "extension", "actor"]
+		let modifiers: Set<String> = [
+			"public", "internal", "fileprivate", "private", "package", "open",
+			"final", "indirect", "nonisolated", "distributed",
+		]
+		var found: [IslandConformer] = []
+		var index = 0
+		while index < tokens.count {
+			let token = tokens[index]
+			guard token.depth == 0, !token.isString, keywords.contains(token.text),
+			      isDeclarationHead(tokens, at: index, modifiers: modifiers),
+			      let parsed = parseDeclaration(
+					tokens: tokens,
+					keywordIndex: index,
+					characters: characters,
+					structure: structure,
+					path: path
+			      )
+			else {
+				index += 1
+				continue
+			}
+			if let conformer = parsed.conformer { found.append(conformer) }
+			index = parsed.bodyCloseIndex + 1
+		}
+		return found
+	}
+
+	/// a declaration keyword is a head only when everything before it on its line
+	/// is a modifier (or the line opens with an attribute `@…`).
+	private static func isDeclarationHead(_ tokens: [SourceToken], at index: Int, modifiers: Set<String>) -> Bool {
+		let line = tokens[index].line
+		var head = index
+		while head > 0, tokens[head - 1].line == line { head -= 1 }
+		if tokens[head].text == "@" { return true }
+		for k in head..<index where !modifiers.contains(tokens[k].text) { return false }
+		return true
+	}
+
+	private struct ParsedDeclaration {
+		let conformer: IslandConformer?
+		let bodyCloseIndex: Int
+	}
+
+	/// parse one declaration header (`keyword Type <generics> : conformances where … {`)
+	/// out of the masked text, pair its body braces, and read the first top-level
+	/// `static let name` literal inside. returns nil when the header does not open a
+	/// body or cannot be read as a declaration.
+	private static func parseDeclaration(
+		tokens: [SourceToken],
+		keywordIndex: Int,
+		characters: [Character],
+		structure: [Character],
+		path: String
+	) -> ParsedDeclaration? {
+		let count = structure.count
+		var cursor = tokens[keywordIndex].start + tokens[keywordIndex].text.count
+		func skipSpace() {
+			while cursor < count, Self.isLayoutSpace(structure[cursor]) { cursor += 1 }
+		}
+		func identifier() -> String? {
+			skipSpace()
+			guard cursor < count, structure[cursor].isLetter || structure[cursor] == "_" else { return nil }
+			let start = cursor
+			while cursor < count, structure[cursor].isLetter || structure[cursor].isNumber || structure[cursor] == "_" { cursor += 1 }
+			return String(structure[start..<cursor])
+		}
+		func matches(_ keyword: String) -> Bool {
+			let chars = Array(keyword)
+			guard cursor + chars.count <= count else { return false }
+			for offset in 0..<chars.count where structure[cursor + offset] != chars[offset] { return false }
+			let after = cursor + chars.count
+			if after < count, structure[after].isLetter || structure[after].isNumber || structure[after] == "_" { return false }
+			return true
+		}
+		guard let typeName = identifier() else { return nil }
+		skipSpace()
+		if cursor < count, structure[cursor] == "<" {
+			var depth = 0
+			while cursor < count {
+				if structure[cursor] == "<" { depth += 1 }
+				else if structure[cursor] == ">" {
+					depth -= 1
+					cursor += 1
+					if depth == 0 { break }
+					continue
+				}
+				cursor += 1
+			}
+		}
+		skipSpace()
+		var conformances: [String] = []
+		if cursor < count, structure[cursor] == ":" {
+			cursor += 1
+			let start = cursor
+			var depth = 0
+			while cursor < count {
+				let c = structure[cursor]
+				if c == "<" || c == "(" { depth += 1 }
+				else if c == ">" || c == ")" { depth -= 1 }
+				else if depth == 0, c == "{" || c == "\n" { break }
+				else if depth == 0, c == "w", matches("where") { break }
+				cursor += 1
+			}
+			conformances = protocolNames(in: String(structure[start..<cursor]))
+			skipSpace()
+		}
+		// the body opens at the first `{` after the header.
+		while cursor < count, structure[cursor] != "{" {
+			if structure[cursor] == ";" { return nil }
+			cursor += 1
+		}
+		guard cursor < count, structure[cursor] == "{" else { return nil }
+		let bodyOpen = cursor
+		var braceDepth = 0
+		var close = bodyOpen
+		while close < count {
+			if structure[close] == "{" { braceDepth += 1 }
+			else if structure[close] == "}" {
+				braceDepth -= 1
+				if braceDepth == 0 { break }
+			}
+			close += 1
+		}
+		guard close < count else { return nil }
+		// token indices for the body: the open token is the first token at/after the
+		// keyword whose start is the opening brace; the close token is the first `}`
+		// at the opener's depth after it.
+		var openToken = keywordIndex
+		while openToken < tokens.count, tokens[openToken].start < bodyOpen { openToken += 1 }
+		guard openToken < tokens.count, tokens[openToken].start == bodyOpen, tokens[openToken].text == "{" else { return nil }
+		var closeToken = openToken + 1
+		while closeToken < tokens.count {
+			if tokens[closeToken].text == "}", tokens[closeToken].depth == tokens[openToken].depth { break }
+			closeToken += 1
+		}
+		guard closeToken < tokens.count else { return nil }
+		// the first top-level `static let name = "…"` in the body.
+		var name: String? = nil
+		var j = openToken + 1
+		while j < closeToken {
+			let t = tokens[j]
+			guard t.depth == tokens[openToken].depth + 1, !t.isString, t.text == "static",
+			      j + 2 < closeToken,
+			      !tokens[j + 1].isString, tokens[j + 1].text == "let" || tokens[j + 1].text == "var",
+			      !tokens[j + 2].isString, tokens[j + 2].text == "name"
+			else {
+				j += 1
+				continue
+			}
+			if tokens[j + 1].text == "let" {
+				var k = j + 3
+				if k < closeToken, tokens[k].text == ":" {
+					k += 1
+					if k < closeToken, tokens[k].text == "String" { k += 1 }
+				}
+				if k < closeToken, tokens[k].text == "=" {
+					k += 1
+					if k < closeToken, tokens[k].isString {
+						let literal = tokens[k].text
+						let next = k + 1 < closeToken ? tokens[k + 1] : nil
+						let endsStatement = next == nil || next!.line > tokens[k].line
+							|| next!.text == "}" || next!.text == ";"
+						if endsStatement, literal.count >= 2, literal.hasPrefix("\""), literal.hasSuffix("\"") {
+							let interior = String(literal.dropFirst().dropLast())
+							if !interior.contains("\\") { name = interior }
+						}
+					}
+				}
+			}
+			break
+		}
+		let protocols: Set<String> = ["Island", "InteractiveIsland", "ClientFeature"]
+		let conformer = conformances.contains(where: { protocols.contains($0) })
+			? IslandConformer(
+				typeName: typeName,
+				path: path,
+				line: tokens[keywordIndex].line,
+				name: name
+			)
+			: nil
+		return ParsedDeclaration(conformer: conformer, bodyCloseIndex: closeToken)
+	}
+
+	/// the protocol names in one conformance clause (`A, B<T>, @unchecked Sendable`).
+	private static func protocolNames(in clause: String) -> [String] {
+		var names: [String] = []
+		var current = ""
+		var depth = 0
+		for character in clause {
+			if character == "<" || character == "(" { depth += 1 }
+			else if character == ">" || character == ")" { depth -= 1 }
+			if character == ",", depth == 0 {
+				if let name = protocolName(in: current) { names.append(name) }
+				current = ""
+				continue
+			}
+			current.append(character)
+		}
+		if let name = protocolName(in: current) { names.append(name) }
+		return names
+	}
+
+	/// the protocol one conformance entry names: leading attributes are dropped
+	/// (`@unchecked Sendable` → `Sendable`) and the identifier is read.
+	private static func protocolName(in entry: String) -> String? {
+		let characters = Array(entry)
+		var i = 0
+		func skipSpace() {
+			while i < characters.count, Self.isLayoutSpace(characters[i]) { i += 1 }
+		}
+		while true {
+			skipSpace()
+			guard i < characters.count, characters[i] == "@" else { break }
+			i += 1
+			while i < characters.count, characters[i].isLetter || characters[i].isNumber || characters[i] == "_" { i += 1 }
+			if i < characters.count, characters[i] == "(" {
+				var depth = 0
+				while i < characters.count {
+					if characters[i] == "(" { depth += 1 }
+					else if characters[i] == ")" {
+						depth -= 1
+						i += 1
+						if depth == 0 { break }
+						continue
+					}
+					i += 1
+				}
+			}
+		}
+		skipSpace()
+		let start = i
+		while i < characters.count, characters[i].isLetter || characters[i].isNumber || characters[i] == "_" { i += 1 }
+		guard i > start else { return nil }
+		return String(characters[start..<i])
+	}
+
+	private static func conformers(in target: SwiftSourceModuleTarget) -> [IslandConformer] {
+		var found: [IslandConformer] = []
+		for file in target.sourceFiles where file.url.path.hasSuffix(".swift") {
+			guard let text = try? String(contentsOfFile: file.url.path, encoding: .utf8) else { continue }
+			found.append(contentsOf: conformers(in: text, path: file.url.path))
+		}
+		return found
+	}
+
+	/// the name audit: every island declaration in the bundle's dependency closure
+	/// must carry a unique `static let name = "…"` literal (the builder's members are
+	/// `Island`/`InteractiveIsland` conformers' static names). returns the sorted
+	/// member names — the manifest's `members`; the runtime `webui_bundle_info` must
+	/// equal them.
+	private func auditIslandNames(product: String, package: Package) throws -> [String] {
+		guard let target = Self.rootTarget(named: product, in: package) else { return [] }
+		var found: [IslandConformer] = []
+		for module in Self.moduleClosure(of: target).sorted() {
+			guard let moduleTarget = Self.sourceTarget(named: module, in: package) else { continue }
+			found.append(contentsOf: Self.conformers(in: moduleTarget))
+		}
+		var byName: [String: [String]] = [:]
+		for conformer in found {
+			guard let name = conformer.name, !name.isEmpty else {
+				print("  name audit: \(conformer.path):\(conformer.line) \(conformer.typeName) has no readable static let name literal")
+				throw WebUIIslandError.artifactViolation(
+					"\(product): island \(conformer.typeName) (\(conformer.path):\(conformer.line)) does not declare a readable `static let name = \"…\"` literal — the bundle's manifest members are derived from the closure's name literals"
+				)
+			}
+			byName[name, default: []].append("\(conformer.typeName) (\(conformer.path):\(conformer.line))")
+		}
+		let duplicates = byName.filter { $0.value.count > 1 }
+		guard duplicates.isEmpty else {
+			for (name, entries) in duplicates.sorted(by: { $0.key < $1.key }) {
+				print("  name audit: duplicate island name '\(name)': \(entries.joined(separator: ", "))")
+			}
+			throw WebUIIslandError.artifactViolation(
+				"\(product): duplicate Island.name among the closure's island declarations: \(duplicates.keys.sorted()) — one name owns one route"
+			)
+		}
+		let members = byName.keys.sorted()
+		print("WebUIIsland: name audit: \(members.count) member(s) [\(members.joined(separator: ", "))]")
+		return members
 	}
 
 	// MARK: - the capability grant (D5)
@@ -997,23 +1676,41 @@ struct WebUIIslandPlugin: CommandPlugin {
 	/// a computed grant (`.all`, a union, a conditional) is refused rather than
 	/// guessed — an audit that guessed would grant a door nobody declared. no
 	/// declaration at all is the empty grant.
+	///
+	/// the target is resolved through this package *and* its dependencies: a
+	/// bundle's union grant scans modules that live in the framework package.
 	private func declaredCapabilities(product: String, package: Package) throws -> Set<String> {
-		guard let target = package.targets.first(where: { $0.name == product }) as? SwiftSourceModuleTarget else {
+		guard let target = Self.sourceTarget(named: product, in: package) else {
 			return []
 		}
 		let vocabulary = Self.capabilityVocabulary(in: package)
 		var capabilities: Set<String> = []
-		for file in target.sourceFiles where file.path.string.hasSuffix(".swift") {
-			guard let text = try? String(contentsOfFile: file.path.string, encoding: .utf8) else { continue }
+		for file in target.sourceFiles where file.url.path.hasSuffix(".swift") {
+			guard let text = try? String(contentsOfFile: file.url.path, encoding: .utf8) else { continue }
 			guard let tokens = try Self.capabilityTokens(in: text) else { continue }
 			for token in tokens {
 				guard let capability = Self.capabilityName(from: token), vocabulary.contains(capability) else {
 					throw WebUIIslandError.artifactViolation(
-						"\(product): '\(token)' is not a ClientCapabilities name (\(file.path.string)) — the vocabulary is [\(vocabulary.joined(separator: ", "))]"
+						"\(product): '\(token)' is not a ClientCapabilities name (\(file.url.path)) — the vocabulary is [\(vocabulary.joined(separator: ", "))]"
 					)
 				}
 				capabilities.insert(capability)
 			}
+		}
+		return capabilities
+	}
+
+	/// the union grant of a bundle: every capability declared by any module in the
+	/// bundle target's dependency closure, minus the shared layer. each module's
+	/// `static var capabilities: ClientCapabilities { [...] }` literal is parsed by
+	/// ``declaredCapabilities(product:package:)``; modules resolve across this
+	/// package's targets and its dependencies' targets. it decides both the ABI
+	/// compile flags and the import audit's coverage.
+	private func bundleUnionGrant(product: String, package: Package, shared: Set<String>) throws -> Set<String> {
+		guard let target = Self.rootTarget(named: product, in: package) else { return [] }
+		var capabilities: Set<String> = []
+		for module in Self.moduleClosure(of: target).subtracting(shared).sorted() {
+			capabilities.formUnion(try declaredCapabilities(product: module, package: package))
 		}
 		return capabilities
 	}
@@ -1130,7 +1827,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 	/// consumer.
 	private static func wireSourceFiles(in package: Package) -> [String] {
 		guard let target = sourceTarget(named: "WebUIWire", in: package) else { return [] }
-		return target.sourceFiles.filter { $0.path.string.hasSuffix(".swift") }.map { $0.path.string }
+		return target.sourceFiles.filter { $0.url.path.hasSuffix(".swift") }.map { $0.url.path }
 	}
 
 	/// the artifact's `webui_*` imports, audited against the product's grant.
@@ -1308,6 +2005,9 @@ struct WebUIIslandPlugin: CommandPlugin {
 			guard !name.hasSuffix("Island") else {
 				throw WebUIIslandError.usage("\(origin) names '\(name)' — an island product, not a shared module")
 			}
+			guard !name.hasSuffix("Bundle") else {
+				throw WebUIIslandError.usage("\(origin) names '\(name)' — a bundle product, not a shared module")
+			}
 			guard rootNames.contains(name) else {
 				throw WebUIIslandError.usage(
 					"\(origin) names shared module '\(name)', which is not a target of this package (targets: \(rootNames.sorted().joined(separator: ", ")))"
@@ -1320,7 +2020,9 @@ struct WebUIIslandPlugin: CommandPlugin {
 
 	/// graph rules, checked before any build:
 	///   r1  a capability module is a leaf — it depends only on the shared layer
-	///   r2  an island product owns at most one capability module
+	///   r2  an island product owns at most one capability module (or its grant count)
+	///   r2′ a bundle owns exactly the capability modules of its closure, and each of
+	///       them declares at least one `Island`/`InteractiveIsland`/`ClientFeature`
 	///   r3  a shared module never depends on a capability module
 	/// without these, the symbol audit's "foreign" set is self-referential: an
 	/// accidental edge would move the leaked module into the product's own closure
@@ -1328,8 +2030,10 @@ struct WebUIIslandPlugin: CommandPlugin {
 	private func auditDependencyGraph(package: Package, shared: Set<String>) throws {
 		let byName = Dictionary(uniqueKeysWithValues: package.targets.map { ($0.name, $0) })
 		let rootNames = Set(byName.keys)
-		let products = package.targets.filter { $0.name.hasSuffix("Island") }
+		let products = package.targets.filter { Self.isProductTargetName($0.name) }
 		guard !products.isEmpty else { return }
+		let islandProducts = products.filter { $0.name.hasSuffix("Island") }
+		let bundleProducts = products.filter { $0.name.hasSuffix("Bundle") }
 
 		var capability: Set<String> = []
 		for product in products {
@@ -1366,7 +2070,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 		}
 
 		// r2: a product owns at most as many capability modules as it grants.
-		for product in products {
+		for product in islandProducts {
 			let owned = product.dependencies.compactMap { dependency -> String? in
 				Self.dependencyNames(dependency).first { capability.contains($0) }
 			}
@@ -1384,6 +2088,28 @@ struct WebUIIslandPlugin: CommandPlugin {
 					"\(product.name) owns \(owned.count) capability modules (\(owned.sorted())) but declares \(grant.count) capabilities (\(grant.sorted())) — a workspace product links only what it grants"
 				)
 			}
+		}
+
+		// r2′: a bundle owns exactly the capability modules of its closure. every one
+		// of them must carry at least one island declaration — a closure module with
+		// no island is support code and belongs to the shared layer (declared in
+		// `webui-islands.json` or with `--shared-module`), not to a bundle's private
+		// capability set.
+		let productNames = Set(products.map(\.name))
+		for bundle in bundleProducts {
+			let owned = Self.moduleClosure(of: bundle)
+				.intersection(rootNames)
+				.subtracting(shared)
+				.subtracting(productNames)
+			for module in owned.sorted() {
+				guard let target = byName[module] as? SwiftSourceModuleTarget else { continue }
+				guard !Self.conformers(in: target).isEmpty else {
+					throw WebUIIslandError.artifactViolation(
+						"\(bundle.name) links capability module \(module), which declares no Island, InteractiveIsland or ClientFeature — declare it shared (webui-islands.json / --shared-module) or move an island declaration into it"
+					)
+				}
+			}
+			print("WebUIIsland: graph audit: bundle \(bundle.name) owns capability modules [\(owned.sorted().joined(separator: ", "))]")
 		}
 	}
 
@@ -1420,9 +2146,10 @@ struct WebUIIslandPlugin: CommandPlugin {
 		return seen
 	}
 
-	/// capability modules another island product reaches but `product` does not.
-	/// both closures are restricted to this package's targets; `shared` is
-	/// subtracted from both.
+	/// capability modules another island or bundle product reaches but `product`
+	/// does not. both closures are restricted to this package's targets; `shared`
+	/// is subtracted from both. a bundle's owner set is the same shape: its own
+	/// closure is what it may carry, every other product's closure is foreign.
 	private static func foreignCapabilityModules(
 		product: String,
 		package: Package,
@@ -1433,7 +2160,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 		let ownClosure = moduleClosure(of: own)
 		var foreign: Set<String> = []
 		for target in package.targets
-		where target.name.hasSuffix("Island") && target.name != product {
+		where isProductTargetName(target.name) && target.name != product {
 			foreign.formUnion(
 				moduleClosure(of: target).intersection(rootNames).subtracting(shared).subtracting(ownClosure)
 			)
@@ -1462,8 +2189,8 @@ struct WebUIIslandPlugin: CommandPlugin {
 	private static func exposedNames(in package: Package, target name: String) -> [String] {
 		guard let target = sourceTarget(named: name, in: package) else { return [] }
 		var names: [String] = []
-		for file in target.sourceFiles where file.path.string.hasSuffix(".swift") {
-			guard let text = try? String(contentsOfFile: file.path.string, encoding: .utf8) else { continue }
+		for file in target.sourceFiles where file.url.path.hasSuffix(".swift") {
+			guard let text = try? String(contentsOfFile: file.url.path, encoding: .utf8) else { continue }
 			var remainder = Substring(text)
 			while let marker = remainder.range(of: "@_expose(wasm,") {
 				remainder = remainder[marker.upperBound...]

@@ -43,21 +43,62 @@ public struct IslandsManifest: Sendable {
 		public let stripped: Bool
 	}
 
+	/// one prebuilt bundle: a single artifact carrying several capability members.
+	public struct Bundle: Sendable {
+		/// the bundle name the manifest records (`smoke`, derived from the product name).
+		public let name: String
+		/// the swift product the artifact was built from.
+		public let product: String
+		/// the artifact path, package-relative.
+		public let artifact: String
+		/// the artifact's size in bytes.
+		public let bytes: Int
+		/// lowercase hex sha-256 of the artifact.
+		public let sha256: String
+		/// the gzip twin's path, package-relative.
+		public let gzip: String
+		/// the gzip twin's size in bytes.
+		public let gzipBytes: Int
+		/// lowercase hex sha-256 of the gzip twin.
+		public let gzipSha256: String
+		/// the export surface the plugin gated the artifact on.
+		public let exports: [String]
+		/// the swift sdk the artifact was built with.
+		public let sdk: String
+		/// whether custom sections were stripped.
+		public let stripped: Bool
+		/// the capability names the artifact carries, as the plugin recorded them.
+		public let members: [String]
+	}
+
 	/// the manifest's schema version.
 	public let schema: Int
 	/// the sdk every entry was built with.
 	public let sdk: String
 	/// the entries, in manifest order.
 	public let islands: [Island]
+	/// the prebuilt bundles, in manifest order (empty for a schema-1 manifest).
+	public let bundles: [Bundle]
 
-	/// the only schema this reader understands. a newer one is refused *by number* rather
+	/// the newest schema this reader understands. a newer one is refused *by number* rather
 	/// than half-read — a field this build does not know could be the one that matters.
-	public static let supportedSchema = 1
+	public static let supportedSchema = 2
 
+	/// the oldest schema this reader still accepts: schema 1 (islands only, no `bundles`
+	/// key), kept so a checkout that has not re-run `plugin wasm-island --all` still builds.
+	static let minimumSchema = 1
+
+	/// the schema-1 root keys — a `bundles` key is refused on schema 1 rather than read.
 	static let rootKeys: Set<String> = ["schema", "sdk", "islands"]
+	/// the schema-2 root keys: the schema-1 set plus the bundle list.
+	static let bundleRootKeys: Set<String> = ["schema", "sdk", "islands", "bundles"]
 	static let islandKeys: Set<String> = [
 		"name", "product", "artifact", "bytes", "sha256", "gzip", "gzipBytes",
 		"gzipSha256", "exports", "sdk", "stripped",
+	]
+	static let bundleKeys: Set<String> = [
+		"name", "product", "artifact", "bytes", "sha256", "gzip", "gzipBytes",
+		"gzipSha256", "exports", "sdk", "stripped", "members",
 	]
 
 	/// read and validate a manifest. every structural problem fails naming what is wrong:
@@ -69,13 +110,13 @@ public struct IslandsManifest: Sendable {
 		guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
 			throw WebUIIslandsError.malformed("\(url.path) is not a json object")
 		}
-		try rejectUnknown(root, allowed: rootKeys, context: "islands manifest")
 		guard let schema = root["schema"] as? Int else {
 			throw WebUIIslandsError.malformed("'schema' is required")
 		}
-		guard schema == supportedSchema else {
+		guard schema >= minimumSchema, schema <= supportedSchema else {
 			throw WebUIIslandsError.unsupportedSchema(schema)
 		}
+		try rejectUnknown(root, allowed: schema >= 2 ? bundleRootKeys : rootKeys, context: "islands manifest")
 		guard let rawIslands = root["islands"] as? [[String: Any]] else {
 			throw WebUIIslandsError.malformed("'islands' must be an array of entries")
 		}
@@ -83,13 +124,43 @@ public struct IslandsManifest: Sendable {
 		for raw in rawIslands {
 			islands.append(try island(from: raw))
 		}
-		// one name owns one route. a duplicate would silently mount one island's bytes at
-		// another island's url — the exact class of mistake an embedded table must not make.
-		let names = islands.map(\.name)
-		guard Set(names).count == names.count else {
-			throw WebUIIslandsError.malformed("island names repeat — every name owns one route")
+		var bundles: [Bundle] = []
+		if schema >= 2 {
+			guard let rawBundles = root["bundles"] as? [[String: Any]] else {
+				throw WebUIIslandsError.malformed("schema \(schema) requires 'bundles' to be an array of entries")
+			}
+			for raw in rawBundles {
+				bundles.append(try bundle(from: raw))
+			}
 		}
-		return IslandsManifest(schema: schema, sdk: (root["sdk"] as? String) ?? "", islands: islands)
+		// one name owns one route — across the standalone islands *and* every bundle
+		// member. a duplicate would silently mount one capability's bytes at another's
+		// url — the exact class of mistake an embedded table must not make.
+		var owner: [String: String] = [:]
+		for island in islands {
+			if let previous = owner[island.name] {
+				throw WebUIIslandsError.malformed(
+					"island name '\(island.name)' repeats — every name owns one route (already declared by \(previous))"
+				)
+			}
+			owner[island.name] = "island \(island.name)"
+		}
+		for bundle in bundles {
+			for member in bundle.members {
+				if let previous = owner[member] {
+					throw WebUIIslandsError.malformed(
+						"bundle member '\(member)' in bundle \(bundle.name) repeats a name — every name owns one route (already declared by \(previous))"
+					)
+				}
+				owner[member] = "bundle \(bundle.name)"
+			}
+		}
+		return IslandsManifest(
+			schema: schema,
+			sdk: (root["sdk"] as? String) ?? "",
+			islands: islands,
+			bundles: bundles
+		)
 	}
 
 	static func island(from raw: [String: Any]) throws -> Island {
@@ -116,6 +187,53 @@ public struct IslandsManifest: Sendable {
 			exports: (raw["exports"] as? [String]) ?? [],
 			sdk: try required("sdk"),
 			stripped: (raw["stripped"] as? Bool) ?? true
+		)
+	}
+
+	static func bundle(from raw: [String: Any]) throws -> Bundle {
+		// the name first: every later failure can then name the bundle.
+		guard let name = raw["name"] as? String, !name.isEmpty else {
+			throw WebUIIslandsError.malformed("a bundle entry has no 'name'")
+		}
+		try rejectUnknown(raw, allowed: bundleKeys, context: "bundle \(name)")
+		func required<T>(_ key: String, as _: T.Type = T.self) throws -> T {
+			guard let value = raw[key] as? T else {
+				throw WebUIIslandsError.malformed("bundle \(name): '\(key)' is required")
+			}
+			return value
+		}
+		// a bundle name becomes a route segment like an island name, and every member
+		// name is one too — refuse a name the embedded table cannot address here rather
+		// than at embed time.
+		guard WebUIIslandAssetsBuilder.isRouteSegment(name) else {
+			throw WebUIIslandsError.unsafeName(name)
+		}
+		let members: [String] = try required("members")
+		var seen: Set<String> = []
+		for member in members {
+			guard !member.isEmpty else {
+				throw WebUIIslandsError.malformed("bundle \(name): a member name is empty")
+			}
+			guard WebUIIslandAssetsBuilder.isRouteSegment(member) else {
+				throw WebUIIslandsError.unsafeName(member)
+			}
+			guard seen.insert(member).inserted else {
+				throw WebUIIslandsError.malformed("bundle \(name): member '\(member)' repeats — every name owns one route")
+			}
+		}
+		return Bundle(
+			name: name,
+			product: try required("product"),
+			artifact: try required("artifact"),
+			bytes: try required("bytes"),
+			sha256: try required("sha256"),
+			gzip: try required("gzip"),
+			gzipBytes: try required("gzipBytes"),
+			gzipSha256: try required("gzipSha256"),
+			exports: (raw["exports"] as? [String]) ?? [],
+			sdk: try required("sdk"),
+			stripped: (raw["stripped"] as? Bool) ?? true,
+			members: members
 		)
 	}
 

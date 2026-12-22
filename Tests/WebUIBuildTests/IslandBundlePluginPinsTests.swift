@@ -1,0 +1,168 @@
+import Foundation
+import Testing
+
+/// static pins on the island plugin's bundle door (C4-B): `*Bundle` discovery, the
+/// `-DWEBUI_BUNDLE` define and the `bundle` scratch shape, the union grant, graph
+/// r2′, the symbol/export/import audits, the name audit and manifest schema 2.
+@Suite("island plugin bundle door")
+struct IslandBundlePluginPinsTests {
+	private static let pluginPath = "Plugins/WebUIIslandPlugin/WebUIIslandPlugin.swift"
+
+	// MARK: - discovery + selection
+
+	@Test("the plugin discovers *Bundle executables beside *Island executables")
+	func pluginDiscoversBundleProducts() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		#expect(plugin.contains("private static func islandProducts(in package: Package) -> [String]"))
+		#expect(plugin.contains("private static func bundleProducts(in package: Package) -> [String]"))
+		#expect(plugin.contains("$0.name.hasSuffix(\"Bundle\")"))
+		#expect(plugin.contains("private static func isProductTargetName(_ name: String) -> Bool"))
+		#expect(plugin.contains("name.hasSuffix(\"Island\") || name.hasSuffix(\"Bundle\")"))
+		// the optional filters and the one selection path
+		#expect(plugin.contains("case \"--bundle\":"))
+		#expect(plugin.contains("case \"--no-bundles\":"))
+		#expect(plugin.contains("--bundle and --no-bundles are mutually exclusive"))
+		#expect(plugin.contains("[--bundle | --no-bundles]"))
+		#expect(plugin.contains("let discovered: [String]"))
+		#expect(plugin.contains("discovered = islands + bundles"))
+		#expect(plugin.contains("--product \\(selection.product) is not an island or bundle target"))
+		#expect(plugin.contains("excluded by the --bundle/--no-bundles filter"))
+		// the manifest name derivation strips the Bundle suffix
+		#expect(plugin.contains("private static func bundleName(for product: String) -> String"))
+		#expect(plugin.contains("derivedName(for: product, suffix: \"Bundle\")"))
+		#expect(plugin.contains("Self.bundleName(for: product)"))
+		#expect(plugin.contains("let isBundle = bundleProducts.contains(product)"))
+	}
+
+	// MARK: - defines + scratch root + union grant
+
+	@Test("a bundle builds with -DWEBUI_BUNDLE in its own scratch shape under the union grant")
+	func bundleDefinesScratchAndUnionGrant() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		// the bundle define
+		#expect(plugin.contains("buildArguments += [\"-Xswiftc\", \"-DWEBUI_BUNDLE\"]"))
+		// the scratch shape is a fourth root beside plain / abi / abi-worker
+		#expect(plugin.contains("shape = \"bundle\""))
+		#expect(plugin.contains("let scratch = scratchBase + \"/\" + shape"))
+		// the ABI and worker defines ride the union grant, the same gates an island uses
+		#expect(plugin.contains("if !capabilities.isEmpty {"))
+		#expect(plugin.contains("buildArguments += [\"-Xswiftc\", \"-DWEBUI_CLIENT_ABI\"]"))
+		#expect(plugin.contains("if capabilities.contains(\"worker\") {"))
+		#expect(plugin.contains("buildArguments += [\"-Xswiftc\", \"-DWEBUI_CLIENT_WORKER\"]"))
+		// the union grant: the closure's declared capabilities, shared layer excluded
+		#expect(plugin.contains("private func bundleUnionGrant(product: String, package: Package, shared: Set<String>) throws -> Set<String>"))
+		#expect(plugin.contains("Self.moduleClosure(of: target).subtracting(shared).sorted()"))
+		#expect(plugin.contains("capabilities.formUnion(try declaredCapabilities(product: module, package: package))"))
+		#expect(plugin.contains("capabilities = try bundleUnionGrant(product: product, package: context.package, shared: shared)"))
+		// declaredCapabilities resolves modules across the package graph (dependency modules too)
+		#expect(plugin.contains("guard let target = Self.sourceTarget(named: product, in: package) else {"))
+	}
+
+	// MARK: - audits
+
+	@Test("bundle graph r2′ requires every closure capability module to declare an island")
+	func bundleGraphR2Prime() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		#expect(plugin.contains("r2′: a bundle owns exactly the capability modules of its closure"))
+		#expect(plugin.contains("for bundle in bundleProducts {"))
+		#expect(plugin.contains("which declares no Island, InteractiveIsland or ClientFeature"))
+		#expect(plugin.contains("declare it shared (webui-islands.json / --shared-module)"))
+		#expect(plugin.contains("graph audit: bundle \\(bundle.name) owns capability modules"))
+		#expect(plugin.contains("let islandProducts = products.filter { $0.name.hasSuffix(\"Island\") }"))
+		#expect(plugin.contains("let bundleProducts = products.filter { $0.name.hasSuffix(\"Bundle\") }"))
+		// a bundle product is never a shared module
+		#expect(plugin.contains("a bundle product, not a shared module"))
+	}
+
+	@Test("bundle symbol/export/import audits use the owner set, the exact surface and the union grant")
+	func bundleSymbolExportImportAudits() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		// symbol audit: foreign is any other island/bundle product's closure
+		#expect(plugin.contains("where isProductTargetName(target.name) && target.name != product"))
+		#expect(plugin.contains("capability modules another island or bundle product reaches"))
+		// export audit: wire ∪ abiSurface(union grant) ∪ bundleExports, exactly
+		#expect(plugin.contains("if isBundle {"))
+		#expect(plugin.contains(".union(Self.bundleExports)"))
+		#expect(plugin.contains("a bundle product must link WebUIClientRuntime"))
+		#expect(plugin.contains("a bundle may not add a per-app @_expose"))
+		#expect(plugin.contains("let declared = isBundle ? required : required.union(productExposed)"))
+		#expect(plugin.contains("if isBundle || !capabilities.isEmpty {"))
+		#expect(plugin.contains("isBundle ? \"bundle\" :"))
+		#expect(plugin.contains("private static let bundleExports: Set<String> = ["))
+		#expect(plugin.contains("\"webui_bundle_info\""))
+		// import audit: auditImports receives the union grant
+		#expect(plugin.contains("let hostImports = try auditImports("))
+		#expect(plugin.contains("capabilities: capabilities,"))
+	}
+
+	@Test("the name audit scans the closure's island declarations for unique static let name literals")
+	func bundleNameAudit() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		#expect(plugin.contains("private func auditIslandNames(product: String, package: Package) throws -> [String]"))
+		#expect(plugin.contains("for module in Self.moduleClosure(of: target).sorted() {"))
+		#expect(plugin.contains("private static func conformers(in text: String, path: String) -> [IslandConformer]"))
+		#expect(plugin.contains("private static func conformers(in target: SwiftSourceModuleTarget) -> [IslandConformer]"))
+		#expect(plugin.contains("let protocols: Set<String> = [\"Island\", \"InteractiveIsland\", \"ClientFeature\"]"))
+		#expect(plugin.contains("duplicate Island.name among the closure's island declarations"))
+		#expect(plugin.contains("name audit: \\(members.count) member(s)"))
+		#expect(plugin.contains("members: members"))
+		// the scan is lexical: comments/strings masked, brace depth tracked
+		#expect(plugin.contains("private static func maskedStructure(_ characters: [Character]) -> [Character]"))
+		#expect(plugin.contains("private static func sourceTokens(_ characters: [Character], structure: [Character]) -> [SourceToken]"))
+		// the name audit runs before the cross-build
+		#expect(plugin.contains("let members = isBundle"))
+		#expect(plugin.contains("? try auditIslandNames(product: product, package: context.package)"))
+	}
+
+	// MARK: - manifest schema 2
+
+	@Test("the plugin writes manifest schema 2 with a bundles array and bundle entries")
+	func manifestSchemaTwo() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		#expect(plugin.contains("private static let manifestSchema = 2"))
+		#expect(plugin.contains("private struct BundleEntry"))
+		#expect(plugin.contains("\"bundles\": bundles,"))
+		#expect(plugin.contains("\"members\": members,"))
+		#expect(plugin.contains("bundles: builtBundles"))
+		#expect(plugin.contains("existingBundles = root?[\"bundles\"] as? [[String: Any]] ?? []"))
+		#expect(plugin.contains("replacedBundles = Set(builtBundles.map(\\.product))"))
+		#expect(plugin.contains("bundles.sort { sortKey($0) < sortKey($1) }"))
+		#expect(plugin.contains("return .bundle(BundleEntry("))
+		#expect(plugin.contains("return .island(ManifestEntry("))
+		// the doc comment documents schema 2 and both arrays
+		#expect(plugin.contains("manifest schema, version 2:"))
+		#expect(plugin.contains("\"schema\": 2,"))
+		#expect(plugin.contains("## the bundle product"))
+		#expect(plugin.contains("`bundles` is always written"))
+	}
+
+	@Test("the manifest reader and its schema constant moved to 2")
+	func readerSchemaPin() throws {
+		let reader = try Self.source("Sources/WebUIBuild/Islands.swift")
+		#expect(reader.contains("public static let supportedSchema = 2"))
+		#expect(reader.contains("static let minimumSchema = 1"))
+		#expect(reader.contains("public struct Bundle: Sendable"))
+		#expect(reader.contains("public let bundles: [Bundle]"))
+		#expect(reader.contains("static let bundleRootKeys: Set<String> = [\"schema\", \"sdk\", \"islands\", \"bundles\"]"))
+		#expect(reader.contains("static let bundleKeys: Set<String> = ["))
+		#expect(reader.contains("static func bundle(from raw: [String: Any]) throws -> Bundle"))
+		#expect(reader.contains("already declared by \\(previous)"))
+	}
+
+	// MARK: - source access
+
+	private static func source(_ path: String) throws -> String {
+		try String(contentsOf: packageRoot.appendingPathComponent(path), encoding: .utf8)
+	}
+
+	private static var packageRoot: URL {
+		var url = URL(fileURLWithPath: #filePath)
+		while url.path != "/" {
+			url = url.deletingLastPathComponent()
+			if FileManager.default.fileExists(atPath: url.appendingPathComponent("Package.swift").path) {
+				return url
+			}
+		}
+		return URL(fileURLWithPath: "/")
+	}
+}

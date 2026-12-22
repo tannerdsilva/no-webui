@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-22: 12218 symbols across 12 modules.
+# re-measured 2026-12-22: 12232 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -11943,6 +11943,19 @@ Emitted.gzipBytes
 Emitted.stamp
 Emitted.typeName
 IslandsManifest
+IslandsManifest.Bundle
+IslandsManifest.Bundle.artifact
+IslandsManifest.Bundle.bytes
+IslandsManifest.Bundle.exports
+IslandsManifest.Bundle.gzip
+IslandsManifest.Bundle.gzipBytes
+IslandsManifest.Bundle.gzipSha256
+IslandsManifest.Bundle.members
+IslandsManifest.Bundle.name
+IslandsManifest.Bundle.product
+IslandsManifest.Bundle.sdk
+IslandsManifest.Bundle.sha256
+IslandsManifest.Bundle.stripped
 IslandsManifest.Island
 IslandsManifest.Island.artifact
 IslandsManifest.Island.bytes
@@ -11955,6 +11968,7 @@ IslandsManifest.Island.product
 IslandsManifest.Island.sdk
 IslandsManifest.Island.sha256
 IslandsManifest.Island.stripped
+IslandsManifest.bundles
 IslandsManifest.islands
 IslandsManifest.load(from:)
 IslandsManifest.schema
