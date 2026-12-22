@@ -14,6 +14,14 @@ pieces:
 the sheet's `.select` styling — the same class `WebUIPagination`'s rows-per-page
 select carries.
 
+`noRestore: Bool = false` (or the fluent `.noRestore()` / `.noRestore(_ active: Bool)`)
+emits `data-no-restore` on the select — the clean-morph form-restore opt-out,
+for a control whose value the server owns and the engine must not resurrect
+from its pre-patch snapshot. When the select belongs to a typed `FormField`,
+`Select(field:options:selected:)` takes the field's minted id and wire name in
+one call (the mirror of `Input(field:)` and the partner of
+`LabeledField(_:field:)`).
+
 Two handler doors, one binding:
 
 - `onChange: (@Sendable (String) -> Void)?` — the control's own closure; it

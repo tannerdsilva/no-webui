@@ -1078,7 +1078,7 @@ runnable by one human:
 | cascade probe | `node designer/cascade-probe.mjs` | 12/0 |
 | theme default probe | `node designer/theme-default-probe.mjs` | 40/0 |
 | engine theme default probe | `node designer/engine-theme-default-probe.mjs` | 5/0 |
-| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | the pin is the in-process `WebUIDocument(title:body:includeRuntime:false)` render: exactly 172,697 bytes, asserted by `showcaseArtifactByteCountIsPinned` (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes). the `showcase` verb's committed `designer/previews/showcase.html` is a distinct artifact (it adds `rawStyles`/`styleSheets`/`stylesheetURL`; 183,410 bytes at HEAD) — re-measure it separately with `wc -c`, never conflate the two |
+| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | the pin is the in-process `WebUIDocument(title:body:includeRuntime:false)` render: exactly 172,827 bytes, asserted by `showcaseArtifactByteCountIsPinned` (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes). the `showcase` verb's committed `designer/previews/showcase.html` is a distinct artifact (it adds `rawStyles`/`styleSheets`/`stylesheetURL`; 183,540 bytes at HEAD) — re-measure it separately with `wc -c`, never conflate the two |
 
 `swift test` (the frozen surface + the byte pin) plus every gate above is run
 end-to-end before a wave commits; the byte pin and the frozen surface can each

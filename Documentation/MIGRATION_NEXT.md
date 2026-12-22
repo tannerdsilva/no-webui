@@ -37,6 +37,12 @@ left-hand side of a mapping or in a **before** block.
 - components: `WebUINotificationBell` → `WebUIBell`; `WebUISheetTable` is new; erased-view `WebUICarousel`/`WebUIMessageScroller` inits are `[ViewNode]` only.
 - tooling: `swift run WebUITool <assets|icons|wasm>` (not `WebUIIconTool`); the grouped plugin verbs are `dev …` and `gate …` (`showcase`, `budget`, `wasm-island` keep their names).
 - if you contribute docs: run the doc-snippet gate (`WEBUI_DOC_SNIPPET_GATE=1` + `WEBUI_EXTERNAL_CANARY`).
+- hardening round 2 (Wave B): see §13 — typed style vocabulary, rendered-body
+  document seam, lean `WebUIDocument` + fluent modifiers, native `<dialog>`
+  lightbox, upload policy, seeded pages + `@Environment(\.principal)`,
+  `PasswordLoginCeremony`, sheet-table regions — and the **breaking** changes:
+  `WebUIGantt` percent units, `VStack` `.stretch` default, `WebUIToast.milliseconds`
+  now package, `PasswordLoginCeremony.csrfSecret` private.
 
 ## 1. rendering & handlers
 
@@ -269,7 +275,7 @@ returning-nil door is `StyleDecl.rawIfValid(_:_:) -> StyleDecl?`: it returns
 `nil` rather than a sanitized value, so a dropped declaration is visible to the
 caller.
 
-`CSSProperty` grew from 22 to 40 cases (`cssProperty` is total and truthful);
+`CSSProperty` grew from 22 to 40 cases (`cssProperty` is total and truthful) and from 40 to 60 in hardening round 2 (§13.1);
 `.margin`/`.padding` edge shorthands emit the typed `margin<Edge>`/`padding<Edge>`
 cases; `View.length(_:_:)` / `ViewNode.length(_:_:)` are the typed length door.
 the composite `.styled`∘`.styled` fold is deleted — two `.styled` modifiers
@@ -744,6 +750,557 @@ fence grammar for owned docs: at column 0 only ```` ```swift ```` (a complete
 ```` ```swift,illustrative="<reason>" ```` (not compiled, reason mandatory).
 any other `swift` info string is a diagnostic; non-`swift` fences are ignored by
 the extractor.
+
+## 13. hardening round 2 (Wave B): the SwiftUI-grade core API
+
+round 2 (the 14.0 hardening release, Wave B) closed the remaining ergonomics
+gaps on top of the 14.0 cut: a typed style vocabulary, a rendered-body
+document seam with a lean `WebUIDocument` and fluent modifiers, native
+`<dialog>` modals, layout/component fixes, a composed password ceremony,
+sync/realtime seams, and sheet/table/a11y/chart fixes. everything below is
+additive unless marked **breaking**. new vocabulary that is host-only sits
+behind `#if !hasFeature(Embedded)`, so the wasm island artifacts stay at 0 B
+delta.
+
+### 13.1 typed style vocabulary
+
+`StyleDecl` stays a closed sum with no `String` in it (106 cases, 109 typed
+factories over 85 names; `MemoryLayout` stride pinned at 24 bytes) and
+`CSSProperty` grew from 40 to 60 cases (`cssProperty` stays total).
+
+| door | replaces |
+|---|---|
+| `CSSColor` (`.token(_:)`, `.hex(_:)`, `.rgba(r:g:b:a:)`, `.mix(space:color:percent:with:)`, `.transparent`, `.inherit`, `.current`) and `HexColor` | `.raw(.color, "var(--…)" / "#…")` strings |
+| `GridTemplate.adaptive(minimum:maximum:fill:)` + the `.gridColumns(_:)` alias, `GridTrack`/`GridRepeat` | hand-written `repeat(auto-fit, minmax(…))` strings |
+| 13 host-only `ColorToken` roles (`primarySoft`/`primaryStrong`, `successSoft`/`successStrong`, `warningSoft`/`warningStrong`, `dangerSoft`/`dangerStrong`, `infoSoft`/`infoStrong`, `textSecondary`, `white`, `surface`) | hand-built `color-mix()` strings |
+| `CSSLength.dvh/.svh/.lvh`, `fontWeight(Int)` (clamped 1…1000), `margin(vertical:horizontal:)`/`padding(vertical:horizontal:)` | `100dvh`, numeric weights, paired shorthands |
+| text flow: `wordBreak`, `overflowWrap`, `textOverflow`, `textDecoration`, `whiteSpace`, `lineHeight`, `letterSpacing`, `textTransform` | `.raw(.custom("word-break"), …)` and friends |
+| geometry: `aspectRatio(_:)` / `aspectRatio(width:height:)`, `objectFit`, `pointerEvents`, `placeItems`, `resize`, `borderCollapse`, `overflowX`/`overflowY`, `position(.static)` | matching raw declarations |
+| borders/outline/effects: `border(_:_:_:)` + the edge form, `borderNone()`, `outline(_:)`, `outlineOffset(_:)`, `shadow(x:y:blur:spread:color:inset:)`, `filter([FilterValue])` / `filter(_:)`, `transition([Transition])`, `backgroundImage(CSSImage)` | raw `border` / `box-shadow` / `filter` / `transition` / `background-image` |
+| `.monospacedDigit()` (`View`/`ViewNode`) | `font-variant-numeric: tabular-nums` raw |
+
+```text
+// before — nine raw declarations
+.styled(Style([
+    .raw(.backgroundColor, "var(--color-primary-soft)"),
+    .raw(.gridTemplateColumns, "repeat(auto-fit, minmax(260px, 1fr))"),
+    .raw(.gap, "var(--space-4)"),
+    .raw(.color, "#a5b4fc"),
+    .raw(.border, "1px dashed #cbd5e1"),
+    .raw(.boxShadow, "0 0 0 1px #000000 inset"),
+    .raw(.fontWeight, "600"),
+    .raw(.transition, "background-color 200ms ease-in-out"),
+    .raw(.filter, "brightness(1.06)"),
+]))
+```
+
+```swift
+struct MigrationNextR2Style: View {
+    var body: some View {
+        Div { Text("cards") }
+            .styled(Style([
+                .background(.primarySoft),
+                .gridColumns(.adaptive(minimum: 260)),
+                .gap(4),
+                .color(.hex("#a5b4fc")),
+                .border(.px(1), .dashed, .hex("#cbd5e1")),
+                .shadow(x: 0, y: 0, blur: 0, spread: 1, color: .hex("#000000"), inset: true),
+                .fontWeight(600),
+                .transition([Transition(property: .backgroundColor, durationMs: 200, easing: .easeInOut)]),
+                .filter(.brightness(1.06)),
+            ]))
+    }
+}
+```
+
+`HexColor` is `ExpressibleByStringLiteral` (an invalid *authored* literal traps
+when constructed); a runtime string goes through `HexColor(validating:)` and
+`.hex(HexColor(validating: text))`. the `shadow(... color: CSSColor)` door
+keeps `color:` required and `spread:` defaulted to `0`, so the shorter
+`shadow()` overloads stay unambiguous. out-of-range values clamp at the byte
+sink (`rgba` channels `0...255`, alpha `0...1`, `color-mix` weight `0...100`, a
+negative transition duration `0`), and `aspectRatio` / `adaptive` reject
+non-positive inputs. the new `CSSProperty` cases (`transform`, `opacity`,
+`background`, plus the text/geometry/border/effect vocabulary) make a
+`Transition(property:)` nameable without `.custom`.
+
+### 13.2 document & page authoring
+
+- **lean `WebUIDocument` + fluent modifiers.** the designated init is
+  `init(title:runtimeConfig:includeRuntime:body:)`; every other document field
+  is a copy-returning modifier: `.theme(_:)`, `.locale(_:strings:direction:)`,
+  `.clientFeatures(_:)`, `.stylesheets(_:)`, `.pageScope(_:)`, `.head(_:)`,
+  `.head(raw:)`, `.scripts(_:)`, `.contentSecurityPolicy(_:)` (typed) /
+  `.contentSecurityPolicy(raw:)`, `.bodyAttributes(_:)`, `.checkClasses(_:)`,
+  `.scheme(_:)`, `.themeStylesheet(_:)`, `.devMode(_:)`, `.rawStyles(_:)`,
+  `.lang(_:)`, `.dir(_:)`, `.stylesheetURL(_:)`, `.clientMode(_:)`,
+  `.contentSecurityPolicyExtras(_:)`, `.contentSecurityPolicyCapabilities(_:)`.
+  a second call replaces the first (lists included); `.locale` sets locale,
+  strings and direction together. the 26-parameter and `body:` inits remain
+  documented forwarding overloads.
+- **rendered body.** `WebUIDocument(title:runtimeConfig:includeRuntime:rendered:)`
+  takes a `RenderedBody` (bytes plus the `DocumentManifest` the same render
+  walk harvested), so a pre-rendered page folds its compiled styles, island
+  grants and the `'wasm-unsafe-eval'` policy without a `Raw` seam.
+  `RenderedBody` is not a `View`; the scene door is `RenderedSceneDocument` +
+  `.stateful(rendered:)`. a canvas frame in a body is `CanvaSVG(scene:camera:)`
+  (a `View` over `CanvaRenderer.svg`), the typed replacement for
+  `Raw(.trusted(board()))`.
+- **`clientFeatures`.** `WebUIDocument.clientFeatures(_:)` (and
+  `HTMLDocument(clientFeatures:)`) declares the client shard bits explicitly;
+  the declared set unions with the features the body walk harvests.
+- **seeded pages and the principal.** `StatefulPage.initialState(for: PageSeed)`
+  receives `sessionKey`, `identityID` and `roles` (the host seeds from
+  `PageSeed(from: AuthContext)`); `StatefulPage.localization(for:)` returns the
+  `WebUILocalization?` the loop installs **before** the body renders, so the
+  first render already speaks the locale. a view reads
+  `@Environment(\.principal)` (`PagePrincipal`, anonymous outside a pass); the
+  same value rides `RenderContext.principal` for code that renders outside a
+  view.
+- **the page region wraps every stateful body.** the loop wraps each stateful
+  body in `Div(id: WebUIServer.pageRegion)` unless the page already renders the
+  region, so a `.refresh` becomes a page-region patch; a custom document
+  builder must not wrap the body a second time
+  (`strippingDuplicatePageRegion` collapses a direct duplicate).
+- **the theme attributes split.** `data-theme` on `<html>` is now the
+  *resolved* theme (`light` or `dark`), while `data-theme-mode` carries the
+  stored preference (`light`, `dark` or `system`). the core theme driver reads
+  the `webui-theme` local-storage preference first, then a server-rendered
+  `data-theme-mode` (falling back to the legacy `data-theme`), resolves
+  `system` against `prefers-color-scheme`, and reflects both attributes; a
+  server-rendered `data-theme="dark"`/`"light"` still resolves as that mode.
+  `[data-theme-choice]` controls (`WebUIThemeToggle`) drive the preference, and
+  the sheet keys its dark rules on `:root[data-theme="dark"]` plus the
+  `@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) }`
+  block.
+
+```text
+// before — 26-parameter document + a Raw seam over a finished body
+WebUIDocument(
+    title: "Runbooks",
+    body: { Raw(.trusted(hosted.body)) },
+    rawStyles: [hosted.manifest.compiledStyles.css],
+    contentSecurityPolicyCapabilities: [.wasm],
+    includeRuntime: true,
+    runtimeConfig: runtime
+)
+```
+
+```swift
+struct MigrationNextR2DocumentBody: View {
+    var body: some View {
+        VStack(spacing: 4) {
+            Heading("Runbooks", level: .h1)
+            Text("hello")
+        }
+    }
+}
+
+enum MigrationNextR2Document {
+    static func lean(runtime: RuntimeConfig) -> WebUIDocument {
+        WebUIDocument(title: "Runbooks", runtimeConfig: runtime) {
+            MigrationNextR2DocumentBody()
+        }
+        .clientFeatures([.forms, .upload])
+        .locale("fr", direction: .ltr)
+        .theme(.standard)
+        .contentSecurityPolicyCapabilities([.wasm])
+    }
+
+    static func rendered(_ body: RenderedBody) -> WebUIDocument {
+        WebUIDocument(title: "Runbooks", rendered: body)
+    }
+}
+```
+
+```swift
+struct MigrationNextR2PrincipalBadge: View {
+    @Environment(\.principal) var principal
+
+    var body: some View {
+        Text(principal.identityID ?? "guest")
+    }
+}
+
+struct MigrationNextR2SeededPage: StatefulPage {
+    struct State: Sendable {
+        var identityID: String?
+        var isAdmin: Bool
+    }
+
+    typealias Body = MigrationNextR2PrincipalBadge
+
+    func initialState() -> State { State(identityID: nil, isAdmin: false) }
+
+    func initialState(for seed: PageSeed) -> State {
+        State(identityID: seed.identityID, isAdmin: seed.roles.contains("admin"))
+    }
+
+    func localization(for state: State) -> WebUILocalization? {
+        WebUILocalization(locale: state.isAdmin ? "en" : "fr")
+    }
+
+    func body(_ state: State) -> MigrationNextR2PrincipalBadge {
+        MigrationNextR2PrincipalBadge()
+    }
+}
+```
+
+### 13.3 components, forms & realtime
+
+- **native `<dialog>` lightbox.** `WebUILightbox(..., modal: true)` renders
+  `<dialog class="lightbox lightbox--modal" data-dialog aria-label="…">`: the
+  browser supplies the dialog role, aria-modal, Escape, focus containment,
+  inert background and `::backdrop`, and the core `data-dialog` driver calls
+  `showModal()`, closes on a backdrop click and dispatches the declared event
+  (`targetId = "<id>-close"`). the accessible name resolves `label` →
+  `caption` → `WebUIStrings.imageViewer`. `modal: false` keeps the
+  `<div role="dialog" aria-modal="true">` bytes.
+- **composer enter-sends.** `WebUIComposer(..., submitOnEnter:)` takes a
+  `SubmitOnEnterMode?`: `.legacy` (bare `data-submit-on-enter`), `.plain`
+  (`data-submit-on-enter="plain"`: Enter sends, Shift+Enter newlines), `.meta`
+  (Meta/Ctrl+Enter sends); `nil` ships nothing.
+- **toast ttl and placement.** `WebUIToast(..., expiresAfter: Duration? = nil)`
+  emits `data-toast-expire="<ms>"` on the root; `WebUIToastStack(placement: ToastPlacement = .topTrailing)`
+  pins the stack to a corner above the page (`.topLeading` / `.topTrailing` /
+  `.bottomLeading` / `.bottomTrailing` / `.inline`) and the sheet makes the
+  stack click-through (`pointer-events: none`). `WebUIToast.milliseconds` is
+  now package — the public door is the `Duration?` parameter.
+- **command palette.** palette rows carry `role="option"` +
+  `data-key-activate`, the results list `role="listbox" data-filter-panel`,
+  the input `aria-label` + `data-focus-on-appear`; Enter now selects the
+  focused (or first visible) row in both engines.
+- **layout.** `VStack`'s `alignment` **defaults to `.stretch`**
+  (`HorizontalAlignment.stretch` is new), so a grid placed in a `VStack` fills
+  the column; pass `alignment: .leading` for a text column that used to
+  shrink-wrap. `HStack(wraps: true)` adds `flex-wrap`.
+  `WebUISplitView(presentation:)` takes `SplitPresentation` (`.card` default,
+  `.workspace` = no border/radius, flex fill, stacks below `48rem`).
+  `WebUIKanban` is an auto-fit grid whose columns and cards take ids and whose
+  `.onReorder(_:)` (`ReorderHandler = @Sendable (ElementRef, WebUIKanban.Order) async throws -> HandlerOutcome`)
+  receives the new `Order { columns, cards }` (decoded from the `reorder`
+  event or built directly). **breaking:** `WebUIGantt.Bar(start:span:)` is now
+  percent of the track (`0...100`), not arbitrary units.
+- **drop-zone intake.** `WebUIDropZone(id:)` now always reaches the zone (root
+  `id="<id>"` and the component id), with `onComplete:` routing
+  `upload-complete` under it; `onComplete: OutcomeHandler?` and
+  `inputAttributes:` are new doors. `Route.dropZone(_:into:policy:)` is the
+  streaming intake behind it: `UploadPolicy` (`maxBytes`,
+  `allowedContentTypes`, `requireSameOrigin`, `pathRule: .relativeFilename` /
+  `.under(prefix:)`) validates origin and path, streams the body while hashing
+  SHA-256, and answers an `UploadReceipt { ok, path, name, bytes, sha256 }`
+  JSON (or a refusal JSON with `400`/`403`/`413`/`415`/`500`).
+- **labeled fields and selects.** `LabeledField` wraps its label + control in
+  the sheet's `div class="field"` column (`stacked: Bool = true`;
+  `stacked: false` keeps the flat siblings), and `LabeledField(_:field:)` takes
+  the field's identity. `Select(field:options:selected:)` and `Input(field)`
+  pair with a `FormField`'s minted `idToken` and wire `name`; `Select` gains
+  `noRestore: Bool = false` and `.noRestore(_ active: Bool = true)`.
+  `WebUIInlineEdit`'s editing input carries the derived `name` (and id).
+- **passkey autofill.** `PasskeyAutofill` is one `<div class="passkey-autofill">`
+  root (it was four sibling roots), with `class:` and `testHook:` (an
+  `any TestHook`); the label/input pair still shares a declaration-site id.
+- **composed login ceremony.** `PasswordLoginCeremony` (`WebUIHost`) owns the
+  three routes: `routes(login:)` returns `GET login` (60/min mint throttle →
+  reserve a single-use token under a per-render key → render), `POST login`
+  (validate CSRF → consume before the KDF → 20/min per-account throttle → dummy
+  verify on an unknown user at the strongest account parameters → verify → mint
+  session → `303` + httpOnly cookie; a failure re-renders with a fresh reserved
+  token; `429` + `Retry-After`), and `POST logout` (validate CSRF →
+  `host.signOut`). `init(accounts:verifier:store:resolver:host:csrfSecret:loginPath:logoutPath:sessionLifetime:)`
+  defaults `loginPath` `/login`, `logoutPath` `/logout` and the lifetime to
+  8 hours; `logoutToken()` mints a page's sign-out token. `csrfSecret` is
+  `private` — pass it to the init, do not read it back.
+- **per-session fan-out.** `SessionPages.refreshAll() async -> [(SessionKey, [FragmentUpdate])]`
+  re-renders every live loop against its own store/router/baseline;
+  `AuthenticatedHostService.refreshAllSessions()` pushes each session's diff
+  only to that session's sockets.
+- **page routes set headers and cookies.** both `Route.page` overloads take
+  `headers: [String: String] = [:]` and
+  `cookies: @Sendable (HTTPRequest) -> [HTTPCookie] = { _ in [] }`.
+- **dynamic cadence.** `PeriodicService(interval next: @escaping @Sendable () async -> Duration, _ body:)`
+  asks `next()` before every sleep (a non-positive answer floors to `1 ms`);
+  `interval` reads `.zero` on that door. the fixed `every:` init is unchanged.
+- **idle patching.** `StatefulPageSession.patchWhenIdle(in:) async -> PagePatch?`
+  suspends on a waiter until the in-flight render releases; the 8×
+  `Task.yield()` retry loop, the `.retry` case and the retry-exhausted warning
+  are deleted.
+- **stamps, forms, bindings, buttons.** `HLC.next(peer:now:) -> HLC` steps a
+  stamp against wall-clock seconds (`epoch = max(now, epoch)`; counter bumped
+  on the same epoch, else `0`; peer set). `FormValues` moved to `WebUIWire`
+  (with its typed `FormField` subscript) — `import WebUI` suffices, no
+  `import WebUIServer`. `Binding.mutate(_:)` mutates in place.
+  `buttonStyle(_: ButtonStyleToken)` on `View`/`ViewNode` makes a ternary infer
+  (`active ? .primary : .secondary`), and `ButtonStyleToken.when(_:else:)`
+  spells the conditional.
+- **core kernel hooks.** `data-dialog`, `data-dialog-close`,
+  `data-key-activate`, `data-toast-expire`, `data-reorder`,
+  `data-focus-on-appear` and `data-submit-on-enter` are classified `core` in
+  `client-features.txt` — the frozen kernel carries them, so a page using them
+  needs no feature bit. `data-no-restore` remains the form-restore opt-out.
+
+```text
+// before — a non-modal div dialog, a lightbox__counter override, dead palette
+// Enter, a toast with no ttl, a composer with no enter-sends param
+WebUILightbox(image: shot, caption: "Shot", count: "1 / 9", id: "lightbox")
+WebUIToast(tone: .success, message: "Saved")
+```
+
+```swift,body
+let lightbox = WebUILightbox(
+    image: "/media/shot.png",
+    caption: "Shot",
+    count: "1 / 9",
+    modal: true,
+    id: "lightbox"
+)
+let composer = WebUIComposer(
+    placeholder: "Message",
+    inputID: "chat-input",
+    id: "chat-bar",
+    onSubmit: { _ in .refresh },
+    submitOnEnter: .plain
+)
+let toasts = WebUIToastStack(placement: .bottomTrailing) {
+    WebUIToast(tone: .success, message: "Saved", expiresAfter: .seconds(4))
+}
+```
+
+```text
+// before — VStack shrink-wrapped grids, SplitView needed CSS overrides, the app
+// converted Gantt days to px, kanban reorder was hand-wired
+```
+
+```swift,body
+let column = VStack(alignment: .leading, spacing: 2) {
+    Heading("Runbooks", level: .h2)
+    Text("line one")
+}
+let grid = VStack(spacing: 3) {
+    Div { Text("cards") }
+        .styled(Style([.display(.grid), .gridColumns(.adaptive(minimum: 260)), .gap(4)]))
+}
+let row = HStack(spacing: 2, wraps: true) {
+    Text("a")
+    Text("b")
+}
+let split = WebUISplitView(presentation: .workspace) {
+    Text("list")
+} trailing: {
+    Text("detail")
+}
+let gantt = WebUIGantt(rows: [
+    WebUIGantt.Row("Design", bars: [WebUIGantt.Bar("wireframes", start: 10, span: 25)]),
+])
+let board = WebUIKanban(columns: [
+    WebUIKanban.Column("Todo", cards: [WebUIKanban.Card("Wireframes", id: "t1")]),
+    WebUIKanban.Column("Done", cards: []),
+], id: "sprint-board")
+    .onReorder { _, order in
+        _ = order.columns
+        return .refresh
+    }
+```
+
+```swift,body
+let email = FormField<String>("email")
+let role = FormField<String>("role")
+let fields = VStack(spacing: 3) {
+    LabeledField("Email", field: email) {
+        Input(email)
+    }
+    LabeledField("Role", field: role) {
+        Select(field: role, options: [
+            SelectOption(value: "member", label: "Member"),
+            SelectOption(value: "admin", label: "Admin"),
+        ], selected: "member")
+            .noRestore()
+    }
+}
+```
+
+```swift
+import Foundation
+
+enum MigrationNextR2Upload {
+    static let policy = UploadPolicy(
+        maxBytes: 8 << 20,
+        allowedContentTypes: ["application/pdf", "image/png"],
+        requireSameOrigin: true,
+        pathRule: .under(prefix: "compliance/")
+    )
+
+    static func route(root: URL) -> Route {
+        Route.dropZone(PathPattern("/upload"), into: root, policy: policy)
+    }
+
+    static func zone() -> WebUIDropZone {
+        WebUIDropZone(
+            "Upload evidence",
+            hint: "PDF or PNG",
+            route: "/upload",
+            id: "compliance-upload",
+            onComplete: { _ in .refresh }
+        )
+    }
+}
+```
+
+```swift
+struct MigrationNextR2LoginView: View {
+    let error: String?
+    let csrfToken: String
+
+    var body: some View {
+        VStack(spacing: 3) {
+            if let error { Text(error) }
+            Form(action: "/login", method: .post) {
+                Input(name: "_csrf", type: .hidden, value: csrfToken)
+                Input(name: "username")
+                Input(name: "password", type: .password)
+                Button("Sign in", type: .submit)
+            }
+        }
+    }
+}
+
+enum MigrationNextR2Ceremony {
+    static func routes(ceremony: PasswordLoginCeremony) -> [Route] {
+        ceremony.routes { error, csrfToken in
+            MigrationNextR2LoginView(error: error, csrfToken: csrfToken)
+        }
+    }
+}
+```
+
+```swift,body
+let active = true
+let save = Button("Save", id: "save", type: .button)
+    .buttonStyle(active ? .primary : .secondary)
+let style = ButtonStyleToken.primary.when(active, else: .secondary)
+
+let stamp = HLC(epochSeconds: 1_000, counter: 0, peerID: 1).next(peer: 1, now: 1_000)
+let counter = Binding(get: { 1 }, set: { _ in })
+counter.mutate { $0 += 1 }
+
+let periodic = PeriodicService(interval: { .milliseconds(250) }) {
+    // poll a source whose cadence changes at runtime
+}
+_ = (style, stamp, periodic, save)
+```
+
+### 13.4 data, a11y, charts & warnings
+
+- **`WebUISheetTable` cell regions + accessible name.** the table is a typed
+  `role="grid"` (`.role(.grid)`), rows carry `aria-rowindex`
+  (`.aria([.rowindex(row + 1)])`), cells `role="gridcell"` with
+  `aria-selected`; when an `onSelect` handler is attached every `<td>` is a
+  token region (`IDToken(seed: id).child("cell").child(row).child(column)`) and
+  the closure decodes `event.targetId` through a render-time
+  `[String: CellAddress]` map — a selection move patches two cells (~205 B on a
+  14×6 sheet vs ~8.5 KB for the whole table). `label: String? = nil` adds an
+  `aria-label` to the `<table>`. `WebUIDataSheet` keeps `data-ref` and the
+  single root region only (no per-cell token ids).
+- **`WebUITable` keyboard + label + intersection.** sortable header spans and
+  checkbox spans add `data-key-activate` (Enter/Space takes the click path),
+  the select-all `aria-checked` is the **intersection** of `selectedRows` with
+  `rowIds` (`true` / `false` / `mixed`; an empty `rowIds` reads `false`), and
+  `label: String? = nil` adds `aria-label` to the `<table>`.
+- **typed aria additions (host-only).** `AriaRole` gains `columnheader`,
+  `grid`, `gridcell`, `row`, `rowheader`; `Aria` gains `.rowindex(Int)` and
+  `.colindex(Int)`. `AttributeByteSinkTests` pins `AriaRole.allCases.count == 35`.
+- **audit a view.** `A11yAudit.audit(_ view: some View)` renders the view
+  through the arena walk with a fresh manifest and runs the six rules (no
+  `.markup.html` needed, no lost-styled-class report for arena-backed
+  content); `A11yAudit.audit(_ node: ViewNode)` does the same for a
+  materialized node; `View.a11yAudit()` is the convenience.
+- **named landmarks by default.** `WebUIPanel` emits `<section aria-label="…">`
+  from a non-empty title; `WebUICard` is a `<section>` when titled and a `<div>`
+  otherwise; `WebUISidebar` is a `<nav>`.
+- **`WebUIAppShell`.** `WebUIAppShell(_ brand:navigation:header:footer:content:)`
+  renders `<div class="app-shell">` > `<a class="skip-link" href="#main">`
+  (first focusable, hidden until `:focus`) > `<header class="app-shell__header">`
+  with brand, the `header:` slot (tagline, theme toggle, locale switch), and
+  `<nav class="app-shell__nav" aria-label="…">` only when non-empty >
+  `<main id="main" class="app-shell__main" tabindex="-1">` >
+  `<footer class="app-shell__footer">` only when non-empty. localized strings:
+  `WebUIStrings.skipToContent`, `.primaryNavigation`.
+- **charts.** `ChartLayout.bandedLabelStride` takes
+  `max(requestedStride, collisionStride)` — a `tickCount` thins further but
+  never bypasses collision thinning. `ChartValueFormat.automatic` compacts
+  above `9,999` (`10k`, `124.8k`, `1M`, `1B`) while keeping exact integers
+  below. new tokens `--color-success-on-accent` / `--color-danger-on-accent`
+  and `.stat-card--accent .delta--up/.delta--down` keep the accent-card delta
+  readable (measured on the indigo gradient: 8.91:1 / 6.16:1 for up and
+  7.90:1 / 5.46:1 for down; every stop clears AA, the 900 stop clears 7:1).
+- **warnings.** the lost-styled-class report is manifest-aware — a token the
+  same render pass harvested (or a declared sheet class) never warns; a raw
+  render naming an undeclared `w-…` still warns once.
+
+```text
+// before — one whole-table region per selection move, no grid roles or
+// accessible name, no keyboard path on a sortable header, select-all counted
+// every selected id, the audit took rendered html, landmarks hand-built
+WebUISheetTable(id: "ledger", session: session, rows: 0..<10, columns: 0..<6)
+    .onSelect { _, address in … }
+WebUITable<String>(headers: ["Name", "Status"], rows: [[Text("run-17"), Text("green")]])
+let report = A11yAudit.audit(page.markup.html)
+```
+
+```swift
+enum MigrationNextR2Grid {
+    static func sheet(_ session: SheetSession) -> some View {
+        WebUISheetTable(
+            id: "ledger",
+            session: session,
+            rows: 0..<10,
+            columns: 0..<6,
+            label: "Ledger grid"
+        )
+        .onSelect { _, address in
+            _ = address
+            return .refresh
+        }
+    }
+}
+
+struct MigrationNextR2Table: View {
+    var body: some View {
+        WebUITable<String>(
+            headers: ["Name", "Status"],
+            rows: [[Text("run-17"), Text("green")]],
+            label: "Runs"
+        )
+    }
+}
+```
+
+```swift,body
+let findings = A11yAudit.audit(Text("hello"))
+let clean = A11yAudit.audit(Text("hello")).isEmpty
+let named = Div { Text("content") }
+    .role(.grid)
+    .aria([.rowindex(1)])
+_ = (findings, clean, named)
+```
+
+```swift
+struct MigrationNextR2Shell: View {
+    var body: some View {
+        WebUIAppShell("Acme", navigation: {
+            Link("Home", href: "/")
+            Link("Docs", href: "/docs")
+        }, header: {
+            WebUIThemeToggle()
+        }) {
+            VStack(spacing: 3) {
+                Heading("Runbooks", level: .h1)
+                Text("hello")
+            }
+        }
+    }
+}
+```
 
 ## provenance
 

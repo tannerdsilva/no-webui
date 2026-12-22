@@ -120,7 +120,9 @@ grep -rhoE '^public struct WebUI[A-Za-z]+' Sources/WebUIDesignSystem/*.swift | s
 `WebUITooltip`, `WebUIStat`, `WebUIPagination`, `WebUITimeline`, `WebUITree`,
 `WebUIBreadcrumb`, `WebUIDescriptionList`, `WebUIAspectRatio`.
 
-**Shell / app frame** (`WebUIShell.swift`, `WebUISplitView.swift`):
+**Shell / app frame** (`WebUIShell.swift`, `WebUISplitView.swift`, `WebUIAppShell.swift`):
+`WebUIAppShell` (the page-level landmark frame: skip link, `header` with an
+optional `header:` slot and primary `nav`, `main#main`, optional `footer`),
 `WebUISidebar` (`WebUISidebarItem`), `WebUISegmentedControl`
 (`WebUISegmentedItem`), `WebUISearchField`, `WebUIListItem`, `WebUIComposer`,
 `WebUIPanel`, `WebUIEngineStatus`, `WebUIThemeToggle`, `WebUIItem`,
@@ -162,12 +164,17 @@ controls `Stepper`, `DatePicker`, `ColorPicker`, `TextEditor`, `Gauge`,
 
 **Sheet table** (`WebUISheetTable.swift`): `WebUISheetTable` — a
 server-rendered interactive grid over a `SheetSession` from `WebUIWorkspaces`
-(`import WebUIWorkspaces` to name the session and `CellAddress`). one region id
-roots the table (`id=` on the root div) and one `ControlBinding` decodes the
-clicked cell from `targetId` — no per-cell registration. the API is
-`init(id:session:rows:columns:selected:)` plus
+(`import WebUIWorkspaces` to name the session and `CellAddress`). the API is
+`init(id:session:rows:columns:selected:label:)` plus
 `.onSelect { me, address in … }`, where
-`SheetCellSelectHandler = @Sendable (ElementRef, CellAddress) async throws -> HandlerOutcome`.
+`SheetCellSelectHandler = @Sendable (ElementRef, CellAddress) async throws -> HandlerOutcome`
+and `label:` sets the grid's `aria-label`. the table emits typed `role="grid"`
+(rows carry `aria-rowindex`, cells `role="gridcell"` + `aria-selected`). a
+static render ships one root region and no per-cell ids; when `onSelect` is
+wired every `<td>` is its own token region (`IDToken(seed: id).child("cell").child(row).child(column)`)
+and the closure decodes `event.targetId` through a render-time
+`[String: CellAddress]` map — a selection move patches the two moved cells
+(~205 B on a 14×6 sheet) instead of the whole table.
 
 Most of these are **presentational** display components; the **interactive
 subset** self-wires through typed handlers (see the gotcha below). Pass a stable
@@ -226,11 +233,26 @@ let html = doc.markup.html
 
 - **`@ViewBuilder` is the body door.** the public `WebUIDocument` and
   `HTMLDocument` initializers take `@ViewBuilder body: () -> some View` (the
-  spelling every in-tree page uses); `WebUIDocument` also has a `body: ViewNode`
-  door for an already-built node. there is no public `body: String` door — a
-  page holding raw markup wraps it in `Raw(.trusted(...))`. the builder harvests
-  the document's facts (islands, styles, framework markup) from the same walk
-  that renders, so nothing can drift.
+  spelling every in-tree page uses); the designated `WebUIDocument` init is the
+  lean four-parameter
+  `init(title:runtimeConfig:includeRuntime:@ViewBuilder body:)`, and every
+  other field is a copy-returning modifier (`.theme(_:)`,
+  `.locale(_:strings:direction:)`, `.clientFeatures(_:)`, `.stylesheets(_:)`,
+  `.pageScope(_:)`, `.head(_:)` / `.head(raw:)`, `.scripts(_:)`,
+  `.contentSecurityPolicy(_:)` (typed) / `.contentSecurityPolicy(raw:)`,
+  `.bodyAttributes(_:)`, `.checkClasses(_:)`, `.scheme(_:)`,
+  `.themeStylesheet(_:)`, `.devMode(_:)`, `.rawStyles(_:)`, `.lang(_:)`,
+  `.dir(_:)`, `.stylesheetURL(_:)`, `.clientMode(_:)`,
+  `.contentSecurityPolicyExtras(_:)`, `.contentSecurityPolicyCapabilities(_:)`).
+  a pre-rendered page takes a `RenderedBody` through
+  `WebUIDocument(title:runtimeConfig:includeRuntime:rendered:)` — the bytes a
+  render walk produced plus the manifest it harvested — so its compiled styles,
+  island grants and CSP fold without a `Raw` seam; `RenderedBody` is not a
+  `View`, and a page region around it is `doc.renderedBody.inPageRegion()`.
+  `WebUIDocument` also has a `body: ViewNode` door for an already-built node;
+  a page holding arbitrary markup wraps it in `Raw(.trusted(...))`. the builder
+  harvests the document's facts (islands, styles, framework markup) from the
+  same walk that renders, so nothing can drift.
 - **`.markup` is the materializer** — the `BufferRendering` door that yields the
   bytes. `render(into:)` is the sole `View` requirement; there is no
   hand-materialized `String` step and the `HTMLBuffer` → `String(decoding:)` shim
@@ -414,17 +436,20 @@ shard script its document links.
   sheet re-keys its dark rules on `:root[data-theme="dark"]` **and** ships an
   `@media (prefers-color-scheme: dark)` pass scoped to
   `:root:not([data-theme="light"])`, so an explicit choice and the OS
-  preference both resolve. the engine sets `data-theme` (`system` / `light` /
-  `dark`) on `<html>`: a stored `localStorage` choice (`webui-theme`) wins,
-  else the server-rendered `data-theme` attribute is the default, else
-  `system`; the inline pre-paint prelude (`HTMLDocument.themePrelude`, a
-  nonce-carrying script in `<head>`, on by default) applies the stored choice
-  before first paint. `WebUIThemeToggle` (System/Light/Dark, in
-  `WebUIShell.swift`) drives `[data-theme-choice]` buttons client-side and
-  persists `webui-theme`, no round trip. Design and verify **both** themes;
-  never hardcode a theme. On a page-scoped tweak, put it in
-  `WebUIDocument.rawStyles` — and note that **unlayered css always wins**: the
-  sheet ships in `@layer webui, webui.utilities`, so rawStyles, an app
+  preference both resolve. `data-theme` on `<html>` is the **resolved** theme
+  (`light` / `dark`) and `data-theme-mode` is the stored **preference**
+  (`light` / `dark` / `system`). the engine reads the `localStorage` preference
+  (`webui-theme`) first, else a server-rendered `data-theme-mode` (falling back
+  to a legacy server `data-theme`), else `system`; it resolves `system` against
+  `prefers-color-scheme` and reflects both attributes. a server-rendered
+  `data-theme="dark"` / `"light"` resolves as that mode. the inline pre-paint
+  prelude (`HTMLDocument.themePrelude`, a nonce-carrying script in `<head>`, on
+  by default) applies the stored choice before first paint. `WebUIThemeToggle`
+  (System/Light/Dark, in `WebUIShell.swift`) drives `[data-theme-choice]`
+  buttons client-side and persists `webui-theme`, no round trip. Design and
+  verify **both** themes; never hardcode a theme. On a page-scoped tweak, put
+  it in `WebUIDocument.rawStyles` — and note that **unlayered css always wins**:
+  the sheet ships in `@layer webui, webui.utilities`, so rawStyles, an app
   stylesheet, and the theme sheet outrank the framework by cascade origin.
   no `!important`, no matching specificity.
 - **The theme surface** is `WebUITheme` (a base `ThemePalette` + optional
@@ -464,13 +489,21 @@ override there is compiler-checked against the generated `DesignToken` enum:
   `!important`; `cascade-probe` proves it on computed style). wire it with
   `WebUIDocument.styleSheets` / `stylesheetURL` (a cacheable `<link>`).
 - **`StyleDecl` / `CSSWritable`** — a declaration is a typed case, not a string
-  pair: `.paddingSpace(4)`, `.gapSpace(2)`, `.colorToken(.primary)`,
-  `.displayValue(.flex)`. every css value implements `CSSWritable` — it appends
-  its own utf8 bytes through `writeCSS(into:)` — so a rule renders with no
-  `String` and no intermediate allocation on the emit path. `CSSRule` takes
-  `[StyleDecl]` (an untyped escape is `StyleDecl.rawIfValid(.margin, "0")`,
-  which returns `nil` for an unsafe property name or value; `StyleDecl.raw`
-  preconditions instead).
+  pair: `.padding(4)`, `.gap(2)`, `.color(.primary)`, `.display(.flex)` (the
+  factories forward the `.paddingSpace`/`.gapSpace`/`.colorToken`/`.displayValue`
+  cases). the hardening round-2 vocabulary covers the old raw escape hatches:
+  `.color(.hex("#a5b4fc"))` / `.rgba(r:g:b:a:)` /
+  `.mix(space:color:percent:with:)`, `.gridColumns(.adaptive(minimum: 260))`,
+  `.border(_:_:_:)` / `.shadow(x:y:blur:spread:color:inset:)` /
+  `.filter(...)` / `.transition([...])`, the text-flow doors (`.wordBreak`,
+  `.overflowWrap`, `.textOverflow`, `.lineHeight`, `.letterSpacing`, …), the
+  geometry doors (`.aspectRatio`, `.objectFit`, `.overflowX`/`.overflowY`,
+  `.placeItems`, `.resize`, `.borderCollapse`), and `.monospacedDigit()` on a
+  view. every css value implements `CSSWritable` — it appends its own utf8
+  bytes through `writeCSS(into:)` — so a rule renders with no `String` and no
+  intermediate allocation on the emit path. `CSSRule` takes `[StyleDecl]` (an
+  untyped escape is `StyleDecl.rawIfValid(.margin, "0")`, which returns `nil`
+  for an unsafe property name or value; `StyleDecl.raw` preconditions instead).
 - **`@StyleScope`** — a plain enum marked `@StyleScope` becomes the **closed**
   catalog of every `Style` a page, component or island can render across all its
   branches: the macro emits `static allStyles` plus a `writeStyles(into:)` byte
@@ -530,6 +563,36 @@ re-renders the dispatch session's page and ships the diff.
   `.control(id:on:perform:)` (and its typed-identity twins) for an explicit
   binding; `Element(_:control:)` for a binding built by hand. Every handler is
   an `OutcomeHandler = @Sendable (EventData) async throws -> HandlerOutcome`.
+- **Round-2 component doors (14.0 hardening).** `WebUITable` takes `label:`
+  (`aria-label` on the `<table>`), its sortable header spans and checkbox spans
+  carry `data-key-activate` (Enter/Space takes the click path), and its
+  select-all `aria-checked` is the **intersection** of `selectedRows` with
+  `rowIds` (`true` / `false` / `mixed`; an empty `rowIds` reads `false`).
+  `LabeledField` wraps the label + control in the sheet's `<div class="field">`
+  column (`stacked: Bool = true`; `stacked: false` keeps the flat siblings) and
+  `LabeledField(_:field:)` takes a typed form field; `Input(field:)` and
+  `Select(field:options:selected:)` pair with the field's minted id and wire
+  name; `Select` takes `noRestore: Bool = false` (or `.noRestore()`) to emit
+  `data-no-restore`, the form-restore opt-out. `WebUIDropZone(id:)` now always
+  reaches the zone root (id honored, `onComplete:` routes `upload-complete`
+  under it); `Route.dropZone(_:into:policy:)` streams an upload under an
+  `UploadPolicy` (origin, path rule, content types, `maxBytes`) and answers an
+  `UploadReceipt` JSON. `WebUILightbox(..., modal: true)` renders a native
+  `<dialog>` (`.lightbox--modal` + `data-dialog`: the core driver calls
+  `showModal()`, closes on a backdrop click and dispatches the declared close
+  event; the name resolves `label` → `caption` → localized image-viewer string;
+  with no `onNavigate` the close control is a zero-js `<form method="dialog">`).
+  `WebUIComposer(..., submitOnEnter: .plain | .meta | .legacy)` adds
+  enter-sends; `WebUIToast(..., expiresAfter: .seconds(4))` expires client-side
+  and `WebUIToastStack(placement:)` pins a corner (`.topTrailing` default);
+  `WebUISplitView(presentation: .workspace)` is the borderless fill layout that
+  stacks below 48rem; `WebUIKanban` is an auto-fit grid with ids and
+  `.onReorder { _, order in … }` (a `ReorderHandler` receiving
+  `WebUIKanban.Order { columns, cards }`); `WebUIGantt.Bar(start:span:)` is
+  **percent of the track (`0...100`)** — not arbitrary units;
+  `Button("Save").buttonStyle(active ? .primary : .secondary)` now infers via
+  `ButtonStyleToken` (`.when(_:else:)` spells the conditional);
+  `Binding.mutate { $0.count += 1 }` mutates in place.
 - **What a handler can answer** (`HandlerOutcome`): `.fragments([FragmentUpdate])`,
   `.refresh`, `.redirect(to:replace:)` (static `.redirect(to:)`),
   `.navigate(to:replace:)` (static `.navigate(to:)`: in-place navigation that
@@ -606,11 +669,63 @@ typed-identity doors — for example `.on(.pointerdown, id: "pad") { event in �
   *inside* the component boundary** — a click usually lands on a label or icon
   child, and clicking the component's own root reports `nil`.
 
+### Form state restore and `Select.noRestore` (14.0)
+
+the engine's clean morph (`40-fragment-patcher.js`) keeps a form control's
+live value across a patch that replaces the element. a control is matched by
+its control key — the element `id`, else `form scope + name`, else
+`data-webui-key`, else a keyed ancestor + `name` — so an unnamed control with
+no key cannot be matched (a debug line names it: `clean morph: control without
+a stable controlKey`). the decision table: a focused control keeps its live
+value (the server value is remembered and adopted on blur when the reader has
+not touched it since — IME composition is respected), an untouched control
+adopts the server value, and a dirty unfocused control keeps its live value
+unless the server value itself changed. `<input type="file">` is never
+restored.
+
+two doors opt out or stabilize:
+
+- `Select(..., noRestore: true)` (or the fluent `.noRestore()`, and the
+  `.noRestore(_:)` view modifier on any element) emits `data-no-restore`, which
+  the morph skips wholesale — for a control whose value the server owns and
+  the browser must not put back from its pre-patch snapshot. `Toggle` already
+  defaults to `noRestore: true`; `WebUIInlineEdit` gives its editing input a
+  stable derived `name` (and id) so it restores by key instead of by position.
+- `Select(field:options:selected:)` and `Input(field:)` pair a control with a
+  typed `FormField`'s minted `id` and wire `name`, so a
+  `LabeledField(_:field:)` wraps it without a dangling `for=` and the control
+  key is stable (the readable `name` is what the browser posts).
+
+```swift,body
+let material = FormField<String>("material")
+let region = FormField<String>("region")
+let form = VStack(spacing: 3) {
+    LabeledField("Material", field: material) {
+        Select(field: material, options: [
+            SelectOption(value: "steel", label: "Steel"),
+            SelectOption(value: "oak", label: "Oak"),
+        ], selected: "steel")
+    }
+    LabeledField("Region", field: region) {
+        Select(field: region, options: [
+            SelectOption(value: "eu", label: "EU"),
+            SelectOption(value: "us", label: "US"),
+        ], selected: "eu")
+            .noRestore()
+    }
+}
+```
+
 ## Filling the space
 
-- Inside `VStack(alignment: .leading)` everything **shrink-wraps**. Add `align-self: stretch`
-  to panels/lists/grids/the page content so they fill the width, and `.fill()`
-  panel bodies so content uses the full height.
+- **`VStack` stretches its children by default.** `VStack`'s `alignment`
+  defaults to `.stretch` (`HorizontalAlignment.stretch`), so a grid, chart
+  container, panel or page content placed in a plain `VStack` fills the column.
+  An explicit `VStack(alignment: .leading)` emits `.vstack.align-flex-start`
+  and **shrink-wraps** its children — there, add `align-self: stretch`
+  (`.stretch()`) to panels/lists/grids/page content so they fill the width, and
+  `.fill()` panel bodies so content uses the full height. `HStack(wraps: true)`
+  adds `flex-wrap` to a row.
 - **`.fill()` vs `.stretch()`**: `fill()` = `flex: 1 1 0%` + `align-self:
   stretch` + zero min-size floors (grows on the main axis and stretches across
   the cross axis); `stretch()` = `align-self: stretch` + zero min-size floors
@@ -789,6 +904,83 @@ struct SkillApp: WebApp {
 - Render the page per request to reflect current Swift source (each render
   mints a fresh CSP nonce). see `references/live-server-and-showcase.md`.
 
+### Authenticated host, seeded pages & realtime (14.0 hardening)
+
+- **`PasswordLoginCeremony`** (`WebUIHost`) owns the three auth routes:
+  `routes(login:)` returns `GET login` (60/min mint throttle → reserve a
+  single-use token under a per-render key → render), `POST login` (validate
+  CSRF → consume before the KDF → 20/min per-account throttle → dummy verify on
+  an unknown user at the strongest account parameters → verify → mint session →
+  `303` + httpOnly cookie; a failure re-renders with a fresh reserved token;
+  `429` + `Retry-After`) and `POST logout` (validate CSRF → `host.signOut`).
+  `logoutToken()` mints a page's sign-out token; `logoutPath:` defaults
+  `/logout`; `csrfSecret` is `private` (pass it in, do not read it back).
+- **seeded pages + the principal.** `StatefulPage.initialState(for: PageSeed)`
+  receives `sessionKey`, `identityID` and `roles`; `localization(for:)` returns
+  the `WebUILocalization?` the loop installs **before** the body renders; a
+  view reads `@Environment(\.principal)` (`PagePrincipal`, anonymous outside a
+  pass). the loop wraps every stateful body in
+  `Div(id: WebUIServer.pageRegion)` unless the page already renders the region,
+  so `.refresh` is a page-region patch.
+- **per-session fan-out.** `SessionPages.refreshAll() async -> [(SessionKey, [FragmentUpdate])]`
+  re-renders every live loop against its own store/router/baseline;
+  `AuthenticatedHostService.refreshAllSessions()` pushes each session's diff
+  only to that session's sockets.
+- **route doors.** both `Route.page` overloads take
+  `headers: [String: String] = [:]` and
+  `cookies: @Sendable (HTTPRequest) -> [HTTPCookie] = { _ in [] }`;
+  `Route.dropZone(_:into:policy:)` is the upload intake. `FormValues` lives in
+  `WebUIWire` (with its typed `FormField` subscript) — `import WebUI` suffices.
+- **cadence and idle work.** `PeriodicService(interval: { .milliseconds(250) }) { … }`
+  asks the closure for the next interval before every sleep (a non-positive
+  answer floors to 1 ms); `StatefulPageSession.patchWhenIdle(in:)` suspends
+  until the in-flight render releases and returns its `PagePatch?`;
+  `HLC.next(peer:now:)` steps a hybrid-logical-clock stamp against wall-clock
+  seconds.
+
+## Sync & collaboration (offline)
+
+three layers share the word "sync"; keep them apart:
+
+- **`WebUISync`** — a pure-value CRDT leaf (library product `WebUISync`,
+  embedded-wasm clean): `LWWMap` (last-writer-wins map with tombstones),
+  `FugueSequence` (ordered sequence CRDT), `CycleFreeTree`, `StateVector`,
+  `FractionalKey` (orderable keys between neighbours), and the collaborative
+  undo manager `EditHistory<Document: UndoableDocument>` (`EditRecord`,
+  bounded at 200 steps, grouped by transaction, undo re-derives an inverse at
+  a fresh stamp through `UndoableDocument.transform(_:at:)`). it backs the
+  `WebUIWorkspaces` document engine (`SheetSession`, `CellAddress`, the docs
+  surface); `HLC` itself lives in `WebUIWire`.
+- **stamps** — every mergeable op carries a `WebUIWire.HLC`
+  (`epochSeconds`, `counter`, `peerID`, 16 bytes): `HLC.next(peer:now:)` mints
+  the next local stamp (the epoch never moves backwards; the counter increments
+  within a second and resets on a new epoch), `merged(with:)` folds a received
+  stamp in so a local edit stays causally after it, and `LWWMap.set(_:for:at:)`
+  / `merge(_:)` apply under that total order.
+- **the room transport** — `WebUIServerConfig.binaryIngress` hands decoded
+  binary frames to a `BinaryFrameIngress`; `RoomIngress` (actor) owns bind,
+  ACL, presence, catch-up, the canonical log and fan-out for one named room,
+  and `RoomDirectory` (+ `PresenceBeacon`, `RoomAuthorizer`,
+  `DocumentPersistence`) is the `Service` that keeps the resident rooms and
+  their WAL. the browser side is the engine's lazy link shim
+  (`webui-abi-link.js` — leader election, BroadcastChannel relay, IndexedDB
+  outbox), the OPFS worker (`webui-worker.js`) and the service-worker shell
+  (`webui-shell.js`, precache + zero-request offline reload).
+
+```swift,body
+var presence = LWWMap<String, String>()
+let first = HLC.zero.next(peer: 1, now: 1_700_000_000)
+let second = first.merged(with: HLC.zero.next(peer: 2, now: 1_700_000_001))
+_ = presence.set("online", for: "alice", at: first)
+_ = presence.set("editing", for: "alice", at: second)
+let current = presence.value(for: "alice")
+_ = (current, presence.liveCount, StateVector())
+```
+
+the architecture and wire format (the 38-byte canva pose op, the link/room
+lanes, the offline limits) live in `Documentation/OFFLINE_SYNC.md` in the
+package checkout; the island authoring side is `Documentation/ISLANDS.md`.
+
 ## Verify (both themes)
 
 Serve the page and check it in a browser before shipping:
@@ -827,6 +1019,7 @@ Serve the page and check it in a browser before shipping:
 | Interactive server-re-rendered regions (table sort/select/expand) | `references/interactive-table-recipe.md` |
 | WCAG contrast audit + guardrail tests | `references/contrast-audit.md` |
 | Pitfalls & debugging (CSS cascade, Swift escape/arg-order) | `references/pitfalls-and-debugging.md` |
+| Sync, rooms & offline collaboration | this file's *Sync & collaboration (offline)* section + `Documentation/OFFLINE_SYNC.md` |
 
 Everything else — **maintaining the no-webui package itself**: the designer
 assets, the icon pipeline, class-namespace/type-scale/design-consistency
@@ -834,6 +1027,38 @@ audits, showcase regeneration, and the serve/smoke/fullstack-smoke deployment
 gates — is not this skill's audience. It belongs to the no-webui repo and lives
 in its `README.md`, `AGENTS.md`, and `Documentation/*`; reach for those (or the
 `no-webui` skill) when you're working *on* the package.
+
+## Hardening round 2 (14.0): what changed for a consumer
+
+the full old → new inventory is `Documentation/MIGRATION_NEXT.md` §13 in the
+package checkout. the short list:
+
+- **breaking:** `WebUIGantt.Bar(start:span:)` is percent of the track
+  (`0...100`); `VStack`'s `alignment` defaults to `.stretch`;
+  `WebUIToast.milliseconds` is no longer public (use `expiresAfter: Duration?`);
+  `PasswordLoginCeremony.csrfSecret` is `private`; `FormValues` moved to
+  `WebUIWire` (`import WebUI`); the theme attribute split (`data-theme` is the
+  resolved `light`/`dark`, `data-theme-mode` is the `light`/`dark`/`system`
+  preference).
+- **additive:** the typed `StyleDecl` vocabulary (colors, adaptive grid,
+  text-flow/geometry/borders/effects, `.monospacedDigit()`), the lean
+  `WebUIDocument` + fluent modifiers + `(rendered:)` + `.clientFeatures`,
+  `StatefulPage.initialState(for:)/localization(for:)` + `@Environment(\.principal)`,
+  native `<dialog>` `WebUILightbox`, `WebUICommandPalette` Enter,
+  `WebUIComposer(submitOnEnter:)`, `WebUIToast(expiresAfter:)`/placement,
+  `WebUISplitView(presentation: .workspace)`, `HStack(wraps:)`,
+  `WebUIKanban.onReorder`, `WebUIAppShell`, `Route.dropZone`/`UploadPolicy`,
+  `LabeledField` `.field` + `Select(field:)`/`Input(field:)` + `Select.noRestore`,
+  `PasswordLoginCeremony`, `SessionPages.refreshAll`/`refreshAllSessions`,
+  `Route.page` headers/cookies, dynamic `PeriodicService`, `patchWhenIdle`,
+  `HLC.next(peer:now:)`, `Binding.mutate`, `ButtonStyleToken`,
+  `WebUISheetTable` cell regions + `label:`, `WebUITable` `label:` + keyboard
+  + intersection `aria-checked`, `A11yAudit.audit(_ view:)`, the typed grid
+  `AriaRole`/`Aria.rowindex`/`.colindex` additions.
+- **kernel hooks now core:** `data-dialog`, `data-dialog-close`,
+  `data-key-activate`, `data-toast-expire`, `data-reorder`,
+  `data-focus-on-appear`, `data-submit-on-enter` are classified `core` in
+  `client-features.txt`; a page using them needs no feature bit.
 
 ## The 2.0 contract (what changed)
 
@@ -870,10 +1095,16 @@ migrating a 1.x host. the short version a 2.0 host writes against:
   adds a `View` requirement: `Identified` (`stableID`), `Recoverable`.
   `ErrorBoundary` is the shipped `Recoverable` conformer.
 - **typed aria.** `Aria` (one case per attribute: `.label`, `.expanded(.yes)`,
-  `.checked(.mixed)`, `.live(.polite)`, `.sort(.ascending)`, …) and `AriaRole`
-  replace hand-written `aria-*`/`role=` strings; `.role(_:)`/`.aria(_:)`/
-  `.ariaLabel(_:)`/`.ariaLive(_:)`/`.focusable()` attach them to any view.
-  `A11yAudit.audit(_:)` applies the same six rules the browser gate runs.
+  `.checked(.mixed)`, `.live(.polite)`, `.sort(.ascending)`, `.rowindex(1)`,
+  `.colindex(2)`, …) and `AriaRole` (including the grid family `grid`,
+  `gridcell`, `row`, `columnheader`, `rowheader`) replace hand-written
+  `aria-*`/`role=` strings; `.role(_:)`/`.aria(_:)`/`.ariaLabel(_:)`/
+  `.ariaLive(_:)`/`.focusable()` attach them to any view. `A11yAudit.audit(_:)`
+  applies the same six rules the browser gate runs — the view door
+  `A11yAudit.audit(someView)` renders through the arena walk (no `.markup.html`
+  step) and `A11yAudit.audit(node)` takes a materialized `ViewNode`;
+  `WebUIPanel`/`WebUICard` emit named `<section>` landmarks from a title and
+  `WebUISidebar` is a `<nav>`.
 - **`ErrorBoundary`** + `.errorBoundary { … }` answer a *failing handler*
   inside the guarded subtree with a rendered fallback — and the honest
   boundary: a swift **trap** (`precondition`, a force unwrap, an out-of-bounds

@@ -14,12 +14,13 @@ WebUIDesignSystem`; `WebUI` does not re-export it), with CSS for each in
 
 | component | purpose | key params |
 |---|---|---|
+| `WebUIAppShell` | page-level landmark frame | `brand`, `navigation: @ViewBuilder`, `header: @ViewBuilder` (defaulted; tagline / theme toggle / locale switch, inside `<header>` before the nav), `footer: @ViewBuilder` (defaulted, renders only when non-empty), `content: @ViewBuilder` (trailing); emits `<a class="skip-link" href="#main">`, `<header>`, `<nav aria-label="Primary">` only when non-empty, `<main id="main" tabindex="-1">`, `<footer>` |
 | `WebUISidebar<ItemID>` | nav rail or full sidebar | `items:[WebUISidebarItem]` (`id`, `label`, `icon`, `badge`, `href`), `activeID`, `id`, `style:.full/.rail`, `header`, `onSelect: OutcomeHandler?`; item `href` → renders `<a>`, otherwise a `<div>` with `renderedID(item.id)` |
 | `WebUISegmentedControl<ItemID>` | single-select tabs w/ counts | `items:[WebUISegmentedItem]` (`id`, `label`, `count`), `selectedID`, `id`, `size:WebUISegmentedControlSize?` (`.sm/.md/.lg`), `onSelect: OutcomeHandler?` |
 | `WebUISearchField` | labelled search input | `placeholder`, `id`, `value`, `ariaLabel`, `onInput: OutcomeHandler?`; typed doors take `target: DOMTarget` |
 | `List<ItemID>` (`List.Item` rows) | selectable rows | `items` (`id`, `title`, `subtitle`, `meta`, `icon`), `selectedID`, `id`, `onSelect: OutcomeHandler?` |
-| `WebUIComposer` | docked composer | `placeholder`, `inputID`, `id`, `disabled` (default `false`), `ariaLabel`, `onSubmit: OutcomeHandler?`, `onAttach: OutcomeHandler?`, `clearOnSubmit` (default `false`), `hint` |
-| `WebUIPanel` | titled side panel | `title`, `subtitle`, `id`, `edge:.leading/.trailing/.none`, `actions:[ViewNode]`, `content` |
+| `WebUIComposer` | docked composer | `placeholder`, `inputID`, `id`, `disabled` (default `false`), `ariaLabel`, `onSubmit: OutcomeHandler?`, `onAttach: OutcomeHandler?`, `clearOnSubmit` (default `false`), `submitOnEnter: SubmitOnEnterMode?` (`.plain` = Enter sends / Shift+Enter newlines, `.meta` = Meta/Ctrl+Enter, `.legacy` = bare hook), `hint` |
+| `WebUIPanel` | titled side panel | `title` (a non-empty title becomes the `<section>`'s `aria-label`), `subtitle`, `id`, `edge:.leading/.trailing/.none`, `actions:[ViewNode]`, `content` |
 | `WebUIThemeToggle` | system/light/dark switch | no params; engine-driven `[data-theme-choice]`, labels resolve from `WebUIStrings` (`theme`, `themeSystem`, `themeLight`, `themeDark`) through `RenderContext.currentStrings` |
 | `WebUIEngineStatus` | live connection chip | no params; two states (`connected` / `reconnecting`), engine drives `data-webui-status` |
 
@@ -50,29 +51,54 @@ Compose with `TabView`/`WebUITree`/`Button`/`WebUIBadge`/`WebUIEmptyState` and
 stacks (`HStack`/`VStack`/`ScrollView`) are fine in the host; raw `Div`/`Button`
 are not.
 
-## The 4-column app shell (host-side composition)
+## The app shell frame (`WebUIAppShell`) + the 4-column composition
 
-```
-HStack(spacing: 0) {
-    WebUISidebar(items: railItems, activeID: active, id: "nav-rail", style: .rail).stretch() // ~72px
-    WebUIPanel(title: "Chat", subtitle: count, edge: .leading) { search + segmented + list }
-        .frame(width: .px(280)).stretch()
-    VStack(spacing: 0) {
-        ScrollView { threadBubbles }.id("chat-thread").fill().frame(maxWidth: .percent(100))
-        WebUIComposer(placeholder: "Message", inputID: inputID, id: "chat-bar",
-                      clearOnSubmit: true, onSubmit: submit).padding(3)
-    }.fill()
-    WebUIPanel(title: "Workspace", subtitle: n, edge: .trailing) { TabView + WebUITree }
-        .frame(width: .px(320)).stretch()
+`WebUIAppShell` (`Sources/WebUIDesignSystem/WebUIAppShell.swift`) is the
+page-level landmark frame: a skip link, a `<header class="app-shell__header">`
+(brand + optional `header:` slot + a `<nav class="app-shell__nav" aria-label="…">`
+only when `navigation` renders something), a `<main id="main" tabindex="-1">`
+and an optional `<footer>`. it emits the landmarks and the skip link for you —
+no hand-written `header`/`nav`/`main`/`footer` markup, and the `main` id comes
+from the typed anchor door (never `.id("main")`).
+
+```swift,body
+let shell = WebUIAppShell("Acme", navigation: {
+    Link("Home", href: "/")
+    Link("Docs", href: "/docs")
+}, header: {
+    WebUIThemeToggle()
+}, footer: {
+    Text("Acme Labs")
+}) {
+    VStack(spacing: 3) {
+        Heading("Runbooks", level: .h1)
+        Text("hello")
+    }
 }
-.fill()
 ```
 
-There is no shell-document helper: a host wraps the composition in its own
-`WebApp` scene document (`WebUIDocument` body, or a
-`WebSceneItem.stateful`/`viewStateful` document closure). Give the shell root
-`.fill()` so it takes the remaining space and owns its scroll regions; the
-sizing doors come from `Sources/WebUI/Modifiers.swift`:
+put the 4-column composition inside `content:`:
+
+```
+WebUIAppShell("Acme", navigation: { /* nav links */ }) {
+    HStack(spacing: 0) {
+        WebUISidebar(items: railItems, activeID: active, id: "nav-rail", style: .rail).stretch() // ~72px
+        WebUIPanel(title: "Chat", subtitle: count, edge: .leading) { search + segmented + list }
+            .frame(width: .px(280)).stretch()
+        VStack(spacing: 0) {
+            ScrollView { threadBubbles }.id("chat-thread").fill().frame(maxWidth: .percent(100))
+            WebUIComposer(placeholder: "Message", inputID: inputID, id: "chat-bar",
+                          onSubmit: submit, clearOnSubmit: true, submitOnEnter: .plain).padding(3)
+        }.fill()
+        WebUIPanel(title: "Workspace", subtitle: n, edge: .trailing) { TabView + WebUITree }
+            .frame(width: .px(320)).stretch()
+    }
+    .fill()
+}
+```
+
+Give a shell root `.fill()` so it takes the remaining space and owns its scroll
+regions; the sizing doors come from `Sources/WebUI/Modifiers.swift`:
 
 - `.fill()` — grow on the main axis, shrink below content size, stretch across
   the cross axis, and drop the `min-width`/`min-height` floors

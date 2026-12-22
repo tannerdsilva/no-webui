@@ -2,12 +2,13 @@
 
 The single most common class of bug when composing a no-webui app (a shell,
 a chat surface, a dashboard) is **content collapsing to its intrinsic size**
-inside a flex/`VStack(alignment: .leading)` parent, instead of filling it.
-The framework faithfully mirrors SwiftUI, so `VStack(alignment: .leading)`
-emits `.vstack.align-flex-start` (`align-items: flex-start`), and
-`HStack(alignment: .top)` emits `.hstack.align-flex-start` — children
-**shrink-wrap**. Every fix below is the same idea applied to a different
-component.
+inside a `VStack(alignment: .leading)` or `HStack` parent, instead of filling
+it. Since hardening round 2 a plain `VStack` defaults to
+`alignment: .stretch` (children fill the column); an explicit
+`VStack(alignment: .leading)` emits `.vstack.align-flex-start`
+(`align-items: flex-start`), and `HStack(alignment: .top)` emits
+`.hstack.align-flex-start` — there children **shrink-wrap**. Every fix below
+is the same idea applied to a different component.
 
 ## The shrink-to-content family (add `align-self: stretch` when it bites)
 

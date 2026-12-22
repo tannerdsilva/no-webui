@@ -91,20 +91,30 @@ the worked detail.
    ```
 
    `WebUISheetTable` (`Sources/WebUIDesignSystem/WebUISheetTable.swift`) is the
-   sheet-grid twin: `WebUISheetTable(id:session:rows:columns:selected:)` over a
-   `WebUIWorkspaces.SheetSession`, with
+   sheet-grid twin: `WebUISheetTable(id:session:rows:columns:selected:label:)`
+   over a `WebUIWorkspaces.SheetSession`, with
    `.onSelect { me, address in … }` (`SheetCellSelectHandler =
-   @Sendable (ElementRef, CellAddress) async throws -> HandlerOutcome`). When a
-   handler is wired, the root `div` carries `id` and one `ControlBinding`;
-   each cell carries a DOM id `{id}-cell-{A1}` and the handler receives the
-   decoded `CellAddress` — no per-cell registration or fragment region.
+   @Sendable (ElementRef, CellAddress) async throws -> HandlerOutcome`). It is a
+   typed `role="grid"` with `aria-rowindex` on the rows and `role="gridcell"` +
+   `aria-selected` on the cells (`label:` adds the grid's `aria-label`). A
+   static render ships one root region and no per-cell ids; when `onSelect` is
+   wired every `<td>` is its own token region
+   (`IDToken(seed: id).child("cell").child(row).child(column)`, plus
+   `data-ref`) and the handler decodes `event.targetId` through the render-time
+   `[String: CellAddress]` map — a selection move patches the two moved cells
+   (~205 B on a 14×6 sheet) instead of the whole table.
 
 3. **Single container handler, dispatch on `targetId`.** `WebUITable` puts ONE
    `data-component-id` on the `<table>` (`wrapped: true` adds an outer
    `.table-wrap` div that carries no routing pair) and dispatches the clicked
    element's `id`
    (`event.targetID`, from `event.data["targetId"]`) to `onSort`/`onSelectAll`/
-   `onSelect`/`onToggleExpand`. Don't give every row/column its own handler.
+   `onSelect`/`onToggleExpand`. Its sortable header spans and checkbox spans
+   carry `data-key-activate` (Enter/Space takes the click path), the select-all
+   `aria-checked` is the **intersection** of `selectedRows` with `rowIds`
+   (`true` / `false` / `mixed`; empty `rowIds` reads `false`), and `label:` puts
+   an `aria-label` on the `<table>`. Don't give every row/column its own
+   handler.
    For a hand-rolled container, give interactive targets stable ids and switch
    on the suffix:
 

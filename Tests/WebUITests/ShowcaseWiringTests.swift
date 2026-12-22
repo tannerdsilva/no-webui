@@ -75,6 +75,10 @@ import WebUIBlocks
 // anatomy demo switching `<div>` to `<section>` (+8 each), and the showcase
 // `WebUIPanel` gaining `aria-label="Workspace"` (+23). no visible text
 // changed — semantics only.
+// 172,783 -> 172,827 (major hardening G-B04 veto fix): +44 bytes, every
+// titled `WebUICard` `<section>` gaining `aria-label` from its title (the same
+// named-landmark contract as `WebUIPanel`). no visible text changed —
+// semantics only.
 private let showcaseBytePin = 172827
 
 // pins the showcase's live interactive surface. if a wiring migration (like

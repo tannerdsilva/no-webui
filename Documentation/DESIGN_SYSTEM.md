@@ -4,7 +4,7 @@ The WebUI design system provides the nexus token set and styled components.
 the canonical token source is `designer/assets/design-system.css` — **176** css
 custom properties declared on `:root` (plus the dual dark re-keying rules) —
 embedded in the binary as `WebUIAssets.css` (the working file, verbatim:
-318,126 bytes) and minified at build time into the content-addressed sheet
+315,552 bytes) and minified at build time into the content-addressed sheet
 `/__assets/css.<sha256>` (immutable for a year; `plugin budget` pins the served
 sheet at ceilings of 284,200 raw / 40,500 gzip / 32,100 brotli).
 a page that declares its classes to the build tool gets a **pruned shard**
@@ -582,7 +582,7 @@ its own frame.
 a `ViewNode` is 24 B and its subtree lives in heap chunks, so a composed page
 holds 24 bytes per level, not a nested value. `ShowcasePage.section` is
 non-generic and returns `ViewNode`; no page-boundary erasure is needed, and the
-showcase page's bytes are unchanged (172,697 B, `showcaseBytePin`).
+showcase page's bytes are unchanged (172,827 B, `showcaseBytePin`).
 
 app-invented property names bind to the token vocabulary with `TokenAlias`:
 `TokenAlias("--bg", .colorBg)` emits `--bg: var(--color-bg)` — an indirection, so

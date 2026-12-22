@@ -1123,7 +1123,7 @@ for both the body and the document.
 
 the canonical typed-body door is the lean 4-parameter init:
 
-```swift
+```swift,illustrative="type-signature excerpt — WebUIDocument lean initializer"
 public init(
     title: String = "WebUI",
     runtimeConfig: RuntimeConfig? = nil,

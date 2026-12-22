@@ -325,7 +325,7 @@ load-bearing: `EmptyView` (the `ViewBuilder` sentinel every empty branch
 produces) and `Argon2Parameters` (the config type in the frozen
 `PasswordVerifier`'s signature).
 
-**the long tail — deliberately outside.** the design system ships **97** public
+**the long tail — deliberately outside.** the design system ships **98** public
 `WebUI*` structs (measured: `grep -rhoE '^public struct WebUI[A-Za-z]+'
 Sources/WebUIDesignSystem/*.swift | sort -u | wc -l`). the frozen list above
 names the ones a shipped page renders; the rest are the long tail, and the rule
@@ -341,11 +341,9 @@ internal target layout.
 ## the showcase byte pin
 
 the showcase artifact — the page `swift run WebUIShowcase --generate` writes —
-is **183,410 bytes** at this epoch (measured at the major-hardening epoch after
-the W3-I08 change that collapsed the interactive table's per-control wiring
-pairs onto one root binding): `renderShowcase()` adds `rawStyles`,
-`styleSheets` and `stylesheetURL` on top of the document. the in-process render
-the suite pins is **172,697 bytes**:
+is **183,540 bytes** at this epoch (measured at the hardening round-2 epoch;
+`renderShowcase()` adds `rawStyles`, `styleSheets` and `stylesheetURL` on top of
+the document). the in-process render the suite pins is **172,827 bytes**:
 `Tests/WebUITests/ShowcaseWiringTests.swift` renders
 `WebUIDocument(title:body:includeRuntime:false)` (without those three
 arguments) in-process (`RenderContext.$current` snapshot) and
