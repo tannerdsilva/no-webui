@@ -261,6 +261,18 @@ struct WebUIIslandPlugin: CommandPlugin {
 		print("WebUIIsland: cross-building '\(product)' with \(sdk) (via \(swiftBin))\(capabilities.isEmpty ? "" : " [capabilities: \(capabilities.sorted().joined(separator: ","))]")")
 		let build = Process()
 		build.executableURL = URL(fileURLWithPath: swiftBin)
+		// the codegen flags ride on `-Xswiftc` so they reach every swiftc job of
+		// the wasm cross-build (the same mechanism as `-Osize`; the host macro/tool
+		// links in the graph also see them, which is harmless for a SIL/codegen
+		// heuristic and costs one host rebuild per fresh scratch root).
+		// `-sil-inline-caller-benefit-reduction-factor` is the SIL inliner's
+		// caller-benefit divisor: the default is 2, and 4 means less aggressive
+		// inlining under `-Osize` (more calls, fewer inlined callee bodies).
+		// measured on swift 6.4.4 (run C3-A, separate-arg spelling only): WidthProbe
+		// 312,721 -> 310,522 B, Chart 656,804 -> 649,167 B, exports/imports and
+		// the lean-symbol audit unchanged; CMO and the wasm-ld linker knobs
+		// measured 0 B. the optimum is toolchain-version-specific — re-measure the
+		// shootout on a toolchain bump.
 		var buildArguments = [
 			"build",
 			"-c", "release",
@@ -269,6 +281,10 @@ struct WebUIIslandPlugin: CommandPlugin {
 			"--package-path", packageDir,
 			"--product", product,
 			"-Xswiftc", "-Osize",
+			"-Xswiftc", "-Xfrontend",
+			"-Xswiftc", "-sil-inline-caller-benefit-reduction-factor",
+			"-Xswiftc", "-Xfrontend",
+			"-Xswiftc", "4",
 		]
 		// the client ABI is compiled only for a product that declares a
 		// capability: `IslandEntry` guards its exports on this flag, and an
