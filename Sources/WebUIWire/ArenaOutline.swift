@@ -103,8 +103,12 @@ public struct ArenaOutline: Sendable {
 		nodes[Int(index)] = nodes[Int(index)].settingNext(ArenaNode.none)
 		let scratch = ArenaChunk(ChunkPayload(nodes: nodes, rootFirst: index, rootLast: index))
 		var buffer = HTMLBuffer(capacity: 256)
+#if !hasFeature(Embedded)
 		var manifest: DocumentManifest? = nil
 		ViewNode.renderChunk(scratch, into: &buffer, seedScope: seedScope, harvesting: &manifest)
+#else
+		ViewNode.renderChunk(scratch, into: &buffer, seedScope: seedScope)
+#endif
 		return String(decoding: buffer.bytes, as: UTF8.self)
 	}
 }
@@ -177,6 +181,7 @@ private struct ArenaOutlineBuilder {
 					scope: frame.scope.child(salt), into: &stack
 				)
 				continue
+#if !hasFeature(Embedded)
 			case .islandMount(_, _, _, let firstChild, _, _):
 				// the mount point writes no bytes of its own: its children are
 				// the server-rendered fallback, and they take its place.
@@ -185,6 +190,7 @@ private struct ArenaOutlineBuilder {
 					scope: frame.scope, into: &stack
 				)
 				continue
+#endif
 			case .text(let text, _):
 				append(
 					ArenaOutline.Node(

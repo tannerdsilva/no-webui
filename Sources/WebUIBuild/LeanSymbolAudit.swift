@@ -104,13 +104,14 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 
 	/// the one lean-symbol prefix table, two tiers. enforced rows must appear
 	/// zero times in every island artifact; deferred rows are present today and
-	/// name the child that clears them (C2-A fenced StyleDecl/CSSProperty and
-	/// flipped them to enforced; C2-B clears DocumentManifest/IslandDescriptor).
+	/// name the child that clears them. C2-A fenced StyleDecl/CSSProperty and
+	/// C2-B split the harvest walk out of embedded, flipping
+	/// DocumentManifest/IslandDescriptor — the deferred tier is now empty.
 	///
-	/// measured with `llvm-nm --defined-only` on all 8 unstripped artifacts at
-	/// 7e6f1fb/5ac1729: every enforced row has zero mangled symbols today (the
-	/// `no symbol at 7e6f1fb` note records that); the deferred rows hit
-	/// DocumentManifest (all 8) and IslandDescriptor (all 8).
+	/// measured with `llvm-nm --defined-only` on all 8 unstripped artifacts
+	/// after the C2-B harvest split: every row is enforced and every enforced
+	/// row measures zero mangled symbols (`no symbol at 7e6f1fb` records the
+	/// pre-existing rows; the C2-A/C2-B rows carry their clearing slice).
 	public static let rules: [LeanSymbolRule] = [
 		// enforced — must appear zero times in every island artifact.
 		// `no symbol at 7e6f1fb`: the type is already fenced/dead-stripped at
@@ -214,17 +215,21 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 			tier: .enforced,
 			note: "cleared by the C2-A embedded fence"
 		),
-
-		// deferred — present today, cleared by the named child.
+		// C2-B split the harvest walk out of embedded: DocumentManifest.swift
+		// compiles only on host, the embedded render walk takes no manifest and
+		// IslandDescriptor has no embedded leaf, so both prefixes measure zero
+		// across all 8 artifacts.
 		LeanSymbolRule(
 			name: "DocumentManifest",
 			prefix: "$e9WebUIWire16DocumentManifest",
-			tier: .deferred(owner: "C2-B")
+			tier: .enforced,
+			note: "cleared by the C2-B harvest split"
 		),
 		LeanSymbolRule(
 			name: "IslandDescriptor",
 			prefix: "$e9WebUIWire16IslandDescriptor",
-			tier: .deferred(owner: "C2-B")
+			tier: .enforced,
+			note: "cleared by the C2-B harvest split"
 		),
 	]
 

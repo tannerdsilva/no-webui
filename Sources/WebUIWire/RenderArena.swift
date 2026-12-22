@@ -38,6 +38,7 @@ let spliceThreshold = 16
 
 // MARK: - raw-render sites
 
+#if !hasFeature(Embedded)
 /// the document facts a raw-render site's own bytes imply.
 ///
 /// a `.rawRender` closure writes html the arena never inspects, so the walk
@@ -83,6 +84,20 @@ package struct RawRenderSite: Sendable {
 		self.harvests = harvests
 	}
 }
+#else
+/// one raw-render site: the bytes its closure writes.
+///
+/// embedded carries no manifest and no harvest pass, so the site carries only
+/// its closure and writes straight into the walk's buffer.
+package struct RawRenderSite: Sendable {
+	/// the bytes, written into the walk's buffer.
+	package let body: @Sendable (inout HTMLBuffer) -> Void
+
+	package init(body: @escaping @Sendable (inout HTMLBuffer) -> Void) {
+		self.body = body
+	}
+}
+#endif
 
 // MARK: - duplicate component ids
 
@@ -176,6 +191,7 @@ enum ArenaNode: Sendable {
 	/// 200,000 levels down resolves its declaration-site ids against — and the
 	/// scope is the reason two instances of one component ship two id pairs.
 	case idScope(salt: UInt64, firstChild: Int32, lastChild: Int32, next: Int32)
+#if !hasFeature(Embedded)
 	/// a capability island's mount point.
 	///
 	/// transparent in bytes too, but its children are the server-rendered
@@ -184,6 +200,7 @@ enum ArenaNode: Sendable {
 	/// descriptor, which is the typed replacement for scanning the body for
 	/// `data-webui-island="…"`.
 	case islandMount(IslandDescriptor, argsJSON: String, resize: Bool, firstChild: Int32, lastChild: Int32, next: Int32)
+#endif
 
 	/// the absent-link sentinel.
 	static let none: Int32 = -1
@@ -223,6 +240,7 @@ extension ArenaNode {
 			return .styleContext(context, firstChild: shift(firstChild), lastChild: shift(lastChild), next: shift(next))
 		case .idScope(let salt, let firstChild, let lastChild, let next):
 			return .idScope(salt: salt, firstChild: shift(firstChild), lastChild: shift(lastChild), next: shift(next))
+#if !hasFeature(Embedded)
 		case .islandMount(let island, let args, let resize, let firstChild, let lastChild, let next):
 			return .islandMount(
 				island,
@@ -232,6 +250,7 @@ extension ArenaNode {
 				lastChild: shift(lastChild),
 				next: shift(next)
 			)
+#endif
 		}
 	}
 
@@ -264,6 +283,7 @@ extension ArenaNode {
 			return .styleContext(context, firstChild: firstChild, lastChild: lastChild, next: next)
 		case .idScope(let salt, let firstChild, let lastChild, _):
 			return .idScope(salt: salt, firstChild: firstChild, lastChild: lastChild, next: next)
+#if !hasFeature(Embedded)
 		case .islandMount(let island, let args, let resize, let firstChild, let lastChild, _):
 			return .islandMount(
 				island,
@@ -273,6 +293,7 @@ extension ArenaNode {
 				lastChild: lastChild,
 				next: next
 			)
+#endif
 		}
 	}
 
@@ -289,8 +310,10 @@ extension ArenaNode {
 			return next
 		case .styleScope(_, _, _, let next), .styleContext(_, _, _, let next), .idScope(_, _, _, let next):
 			return next
+#if !hasFeature(Embedded)
 		case .islandMount(_, _, _, _, _, let next):
 			return next
+#endif
 		}
 	}
 }
@@ -460,14 +483,20 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// manifest: a site that renders arena content goes through
 	/// ``rawRender(marking:_:)``, whose closure is handed the walk's manifest.
 	package static func rawRender(_ render: @escaping @Sendable (inout HTMLBuffer) -> Void) -> ViewNode {
-		node(.rawRender(
+#if !hasFeature(Embedded)
+		let site = RawRenderSite(body: { buffer, _ in render(&buffer) }, harvests: false)
+#else
+		let site = RawRenderSite(body: render)
+#endif
+		return node(.rawRender(
 			attrs: [],
 			controls: [],
-			site: RawRenderSite(body: { buffer, _ in render(&buffer) }, harvests: false),
+			site: site,
 			next: ArenaNode.none
 		))
 	}
 
+#if !hasFeature(Embedded)
 	/// a view that renders through its own `render(into:)` and claims what its
 	/// bytes carry.
 	///
@@ -486,6 +515,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 			next: ArenaNode.none
 		))
 	}
+#endif
 
 	/// a value that renders nothing, carried for an ancestor to read.
 	///
@@ -619,6 +649,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 		idScope(ScopeSalt.fold(key))
 	}
 
+#if !hasFeature(Embedded)
 	/// a capability island's mount point, with its server-rendered fallback.
 	///
 	/// `children` is the markup the region shows before (or without) the
@@ -636,6 +667,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 			.islandMount(island, argsJSON: argsJSON, resize: resize, firstChild: first, lastChild: last, next: ArenaNode.none)
 		}
 	}
+#endif
 
 	/// one transparent container around `children`.
 	///
@@ -895,30 +927,58 @@ public struct ViewNode: ArenaBackedView, Identified {
 			case .subArena(let sub, _):
 				parents.append((current, index))
 				current = sub
-			case .text, .trustedMarkup, .payload, .styleScope, .styleContext, .islandMount, .idScope:
-				// no element can carry these: wrap the content in a settling
-				// node, which contributes the attributes and then lets the
-				// buffer fold them into the first tag it renders — or wrap the
-				// text in a span — exactly as `settlePendingAttributes` does.
-				// a transparent container settles the same way: the first
-				// element its children render is the one that takes the
-				// contribution.
-				let leaf = current
-				let wrapper = ArenaNode.rawRender(
-					attrs: attributes,
+			case .text, .trustedMarkup, .payload, .styleScope, .styleContext, .idScope:
+				return attachWrapper(
+					leaf: current,
+					attributes: attributes,
 					controls: controls,
-					site: RawRenderSite(body: { buffer, manifest in
-						ViewNode.renderChunk(leaf, into: &buffer, harvesting: &manifest)
-					}, harvests: true),
-					next: ArenaNode.none
+					parents: parents
 				)
-				var settled = ArenaChunk(ChunkPayload(nodes: [wrapper], rootFirst: 0, rootLast: 0))
-				for parent in parents.reversed() {
-					settled = relinking(parent.chunk, at: parent.index, to: settled)
-				}
-				return settled
+#if !hasFeature(Embedded)
+			case .islandMount:
+				return attachWrapper(
+					leaf: current,
+					attributes: attributes,
+					controls: controls,
+					parents: parents
+				)
+#endif
 			}
 		}
+	}
+
+	/// wrap a root with no element in a settling node: the wrapper contributes
+	/// the attributes and then lets the buffer fold them into the first tag it
+	/// renders — or wrap the text in a span — exactly as
+	/// `settlePendingAttributes` does. a transparent container settles the same
+	/// way: the first element its children render is the one that takes the
+	/// contribution.
+	private static func attachWrapper(
+		leaf: ArenaChunk,
+		attributes: [ElementAttribute],
+		controls: [ControlBinding],
+		parents: [(chunk: ArenaChunk, index: Int32)]
+	) -> ArenaChunk {
+#if !hasFeature(Embedded)
+		let site = RawRenderSite(body: { buffer, manifest in
+			ViewNode.renderChunk(leaf, into: &buffer, harvesting: &manifest)
+		}, harvests: true)
+#else
+		let site = RawRenderSite(body: { buffer in
+			ViewNode.renderChunk(leaf, into: &buffer)
+		})
+#endif
+		let wrapper = ArenaNode.rawRender(
+			attrs: attributes,
+			controls: controls,
+			site: site,
+			next: ArenaNode.none
+		)
+		var settled = ArenaChunk(ChunkPayload(nodes: [wrapper], rootFirst: 0, rootLast: 0))
+		for parent in parents.reversed() {
+			settled = relinking(parent.chunk, at: parent.index, to: settled)
+		}
+		return settled
 	}
 
 	/// a copy of `chunk` with one node rewritten — the copy is what makes a
@@ -959,10 +1019,15 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// bounded by memory rather than by the thread's stack.
 	public func render(into buffer: inout HTMLBuffer) {
 		guard let chunk else { return }
+#if !hasFeature(Embedded)
 		var manifest: DocumentManifest? = nil
 		Self.renderChunk(chunk, into: &buffer, harvesting: &manifest)
+#else
+		Self.renderChunk(chunk, into: &buffer)
+#endif
 	}
 
+#if !hasFeature(Embedded)
 	/// the walk, recording what it renders into `manifest`.
 	///
 	/// one pass writes the bytes and harvests the document facts
@@ -980,6 +1045,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 		guard let chunk else { return }
 		Self.renderChunk(chunk, into: &buffer, harvesting: &manifest)
 	}
+#endif
 
 	/// the walk, seeded at `seedScope`.
 	///
@@ -989,10 +1055,15 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// the scope the fragment's subtree sat at — `.root` is a whole page.
 	public func render(into buffer: inout HTMLBuffer, seedScope: IDToken) {
 		guard let chunk else { return }
+#if !hasFeature(Embedded)
 		var manifest: DocumentManifest? = nil
 		Self.renderChunk(chunk, into: &buffer, seedScope: seedScope, harvesting: &manifest)
+#else
+		Self.renderChunk(chunk, into: &buffer, seedScope: seedScope)
+#endif
 	}
 
+#if !hasFeature(Embedded)
 	/// the walk, seeded at `seedScope`, recording what it renders into `manifest`.
 	public func render(
 		into buffer: inout HTMLBuffer,
@@ -1033,10 +1104,12 @@ public struct ViewNode: ArenaBackedView, Identified {
 		// `.styleContext` entry, popped when its subtree closes. one array, so
 		// 2,000 nested contexts cost 2,000 values and no recursion.
 		var contexts: [InheritedStyleContext] = []
+#if !hasFeature(Embedded)
 		// styled-class tokens a non-harvesting raw-render site wrote that the
 		// manifest had not recorded yet when it rendered: a catalog may record the
 		// same style later in the pass, so the verdict waits for the walk's end.
 		var lostStyledTokens: [UInt64] = []
+#endif
 		while let frame = stack.popLast() {
 			switch frame {
 			case .close:
@@ -1058,6 +1131,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 					// a payload contributes no bytes; it is read by `payloads(_:)`.
 					push(&stack, nodes, next)
 				case .rawRender(let attrs, let controls, let site, let next):
+#if !hasFeature(Embedded)
 					// a raw-render node's bag carries the classes its closure
 					// will fold into the first tag it writes, so the walk
 					// harvests it exactly as it harvests an element's bag, and
@@ -1073,6 +1147,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 							manifest?.markUsesDesignSystem()
 						}
 					}
+#endif
 					renderRaw(
 						attrs,
 						controls,
@@ -1087,7 +1162,9 @@ public struct ViewNode: ArenaBackedView, Identified {
 					controlOrdinal += Self.unnamedControlCount(controls)
 					push(&stack, nodes, next)
 				case .element(let tag, let isVoid, let attrs, let controls, let firstChild, _, let next):
+#if !hasFeature(Embedded)
 					if manifest != nil { Self.harvestClasses(attrs, into: &manifest) }
+#endif
 					openElement(
 						tag: tag,
 						isVoid: isVoid,
@@ -1115,7 +1192,11 @@ public struct ViewNode: ArenaBackedView, Identified {
 					}
 				case .styleScope(let styles, let firstChild, _, let next):
 					// transparent: the catalog emits no bytes, its children do.
+#if !hasFeature(Embedded)
 					manifest?.record(styles: styles)
+#else
+					_ = styles
+#endif
 					push(&stack, nodes, next)
 					push(&stack, nodes, firstChild)
 				case .styleContext(let inherited, let firstChild, _, let next):
@@ -1137,19 +1218,21 @@ public struct ViewNode: ArenaBackedView, Identified {
 					scope = scope.child(salt)
 					controlOrdinal = 0
 					push(&stack, nodes, firstChild)
+#if !hasFeature(Embedded)
 				case .islandMount(let island, _, let resize, let firstChild, _, let next):
 					// transparent: the children are the server-rendered
 					// fallback the region paints before the artifact mounts.
 					manifest?.record(island: island, resizes: resize)
 					push(&stack, nodes, next)
 					push(&stack, nodes, firstChild)
+#endif
 				}
 			}
 		}
+#if !hasFeature(Embedded)
 		// one compile per walk, not one per scope: the sheet is built from every
 		// style the walk recorded, deduplicated by token.
 		manifest?.compileStyles()
-		#if !hasFeature(Embedded)
 		// the walk is over: a token a site left unrecorded reports only when the
 		// final manifest still declares no rule for it.
 		if !lostStyledTokens.isEmpty, let environment = RenderEnvironment.current {
@@ -1162,8 +1245,98 @@ public struct ViewNode: ArenaBackedView, Identified {
 			}
 			if lost { environment.lostStyledClassInRawRender("raw-render") }
 		}
-		#endif
+#endif
 	}
+#else
+	static func renderChunk(
+		_ chunk: ArenaChunk,
+		into buffer: inout HTMLBuffer,
+		seedScope: IDToken = .root
+	) {
+		let payload = chunk.snapshot()
+		guard payload.rootFirst >= 0 else { return }
+		var stack: [Frame] = []
+		stack.reserveCapacity(32)
+		stack.append(.chain(payload.nodes, payload.rootFirst))
+		var scope = seedScope
+		var controlOrdinal: UInt64 = 0
+		var seenComponentIDs = ComponentIDSightings()
+		var contexts: [InheritedStyleContext] = []
+		while let frame = stack.popLast() {
+			switch frame {
+			case .close:
+				buffer.endElement()
+			case .popStyleContext:
+				contexts.removeLast()
+			case .popScope(let previous, let ordinal):
+				scope = previous
+				controlOrdinal = ordinal
+			case .chain(let nodes, let index):
+				switch nodes[Int(index)] {
+				case .text(let text, let next):
+					buffer.appendEscaped(text)
+					push(&stack, nodes, next)
+				case .trustedMarkup(let markup, _, let next):
+					buffer.append(markup)
+					push(&stack, nodes, next)
+				case .payload(_, let next):
+					push(&stack, nodes, next)
+				case .rawRender(let attrs, let controls, let site, let next):
+					renderRaw(
+						attrs,
+						controls,
+						site,
+						scope: scope,
+						controlOrdinal: controlOrdinal,
+						into: &buffer,
+						sightings: &seenComponentIDs
+					)
+					controlOrdinal += Self.unnamedControlCount(controls)
+					push(&stack, nodes, next)
+				case .element(let tag, let isVoid, let attrs, let controls, let firstChild, _, let next):
+					openElement(
+						tag: tag,
+						isVoid: isVoid,
+						attributes: attrs,
+						controls: controls,
+						scope: scope,
+						controlOrdinal: controlOrdinal,
+						into: &buffer,
+						sightings: &seenComponentIDs
+					)
+					controlOrdinal += Self.unnamedControlCount(controls)
+					if isVoid {
+						push(&stack, nodes, next)
+					} else {
+						push(&stack, nodes, next)
+						stack.append(.close)
+						push(&stack, nodes, firstChild)
+					}
+				case .subArena(let sub, let next):
+					push(&stack, nodes, next)
+					let subPayload = sub.snapshot()
+					if subPayload.rootFirst >= 0 {
+						stack.append(.chain(subPayload.nodes, subPayload.rootFirst))
+					}
+				case .styleScope(_, let firstChild, _, let next):
+					push(&stack, nodes, next)
+					push(&stack, nodes, firstChild)
+				case .styleContext(let inherited, let firstChild, _, let next):
+					push(&stack, nodes, next)
+					stack.append(.popStyleContext)
+					contexts.append(inherited)
+					push(&stack, nodes, firstChild)
+				case .idScope(let salt, let firstChild, _, let next):
+					push(&stack, nodes, next)
+					stack.append(.popScope(scope, controlOrdinal))
+					scope = scope.child(salt)
+					controlOrdinal = 0
+					push(&stack, nodes, firstChild)
+				}
+			}
+		}
+	}
+#endif
 
 	/// record every component identity `attributes` wires into `seen`, reporting
 	/// a repeat through the environment's `duplicateControlID` (host-only: the
@@ -1181,6 +1354,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 	}
 	#endif
 
+#if !hasFeature(Embedded)
 	/// record the framework markup one element's attribute bag carries.
 	///
 	/// this is the typed replacement for scanning the rendered body for
@@ -1304,6 +1478,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 		}
 		return token == "icon"
 	}
+#endif
 
 	/// how many control bindings this element leaves to the scope to name.
 	///
@@ -1475,11 +1650,13 @@ public struct ViewNode: ArenaBackedView, Identified {
 					// the children are visited before the next sibling.
 					Self.push(&stack, nodes, next)
 					Self.push(&stack, nodes, firstChild)
+#if !hasFeature(Embedded)
 				case .islandMount(_, _, _, let firstChild, _, let next):
 					// the children are the server-rendered fallback, so a
 					// payload inside one is still in this subtree.
 					Self.push(&stack, nodes, next)
 					Self.push(&stack, nodes, firstChild)
+#endif
 				case .text(_, let next), .trustedMarkup(_, _, let next), .rawRender(_, _, _, let next):
 					Self.push(&stack, nodes, next)
 				}
@@ -1506,6 +1683,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// the manifest is threaded into the closure, not held back: a site that
 	/// renders arena content harvests into the pass already in flight, which is
 	/// what keeps a catalog behind the settle wrapper visible to the sheet.
+#if !hasFeature(Embedded)
 	private static func renderRaw(
 		_ attrs: [ElementAttribute],
 		_ controls: [ControlBinding],
@@ -1535,7 +1713,35 @@ public struct ViewNode: ArenaBackedView, Identified {
 		buffer.settlePendingAttributes(from: mark)
 		reportLostStyledClass(in: buffer, after: mark, attrs: attrs, manifest: manifest, site: site, lost: &lostStyled)
 	}
+#else
+	private static func renderRaw(
+		_ attrs: [ElementAttribute],
+		_ controls: [ControlBinding],
+		_ site: RawRenderSite,
+		scope: IDToken,
+		controlOrdinal: UInt64,
+		into buffer: inout HTMLBuffer,
+		sightings: inout ComponentIDSightings
+	) {
+		let mark = buffer.mark
+		guard !attrs.isEmpty || !controls.isEmpty else {
+			site.body(&buffer)
+			return
+		}
+		for parsed in parsedBag(attrs, scope: scope).reversed() {
+			buffer.addAttribute(String(serializeAttr(parsed).dropFirst()))
+		}
+		site.body(&buffer)
+		let wired = wireControls(controls, on: "a raw-render node", scope: scope, ordinal: controlOrdinal)
+		sightings.note(wired)
+		for wire in wired.reversed() {
+			buffer.addAttribute(routingAttributeText([wire]))
+		}
+		buffer.settlePendingAttributes(from: mark)
+	}
+#endif
 
+#if !hasFeature(Embedded)
 	/// the low 41 bits a ``StyleToken/cssClass`` spells in its eight base36 digits.
 	private static let styledTokenMask: UInt64 = 0x0000_01ff_ffff_ffff
 
@@ -1583,7 +1789,6 @@ public struct ViewNode: ArenaBackedView, Identified {
 		site: RawRenderSite,
 		lost: inout [UInt64]
 	) {
-		#if !hasFeature(Embedded)
 		guard !site.harvests, let environment = RenderEnvironment.current else { return }
 		let tokens = buffer.styledClassTokens(after: mark)
 		guard !tokens.isEmpty else { return }
@@ -1617,15 +1822,8 @@ public struct ViewNode: ArenaBackedView, Identified {
 			// verdict is deferred until the manifest is complete.
 			lost.append(hash)
 		}
-		#else
-		_ = buffer
-		_ = mark
-		_ = attrs
-		_ = manifest
-		_ = site
-		_ = lost
-		#endif
 	}
+#endif
 }
 
 // MARK: - style class emission

@@ -135,7 +135,8 @@ struct IslandPluginConsumerTests {
 		}
 		#expect(audit.contains("tier: .enforced"))
 		#expect(!audit.contains("tier: .deferred(owner: \"C2-A\")"))
-		#expect(audit.contains("tier: .deferred(owner: \"C2-B\")"))
+		#expect(!audit.contains("tier: .deferred(owner: \"C2-B\")"))
+		#expect(!audit.contains("tier: .deferred(owner:"))
 		#expect(Self.linesContaining("no symbol at 7e6f1fb", in: audit) >= 13)
 	}
 

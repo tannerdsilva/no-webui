@@ -350,6 +350,7 @@ public protocol WorkerCompute: Sendable {
 // engine's region key (so the identity is a property of the declaration rather
 // than of the moment the region mounted).
 
+#if !hasFeature(Embedded)
 extension IslandDescriptor {
 	/// the descriptor a handle names: the grant, the artifact url, the hostcall
 	/// capabilities and the resize flag, straight off the island's identity.
@@ -362,6 +363,7 @@ extension IslandDescriptor {
 		)
 	}
 }
+#endif
 
 extension IslandHandle {
 	/// the `island` domain salt: those six ascii bytes as a seed word.

@@ -8,12 +8,16 @@
 // a second pass over bytes the renderer had just written.
 //
 // the manifest is filled by the fused walk (`ViewNode.render(into:harvesting:)`)
-// instead: the walk that writes the bytes records what it wrote. a `nil`
-// manifest is the wasm path — no optional traffic beyond one branch per node,
-// no manifest, no harvest.
+// instead: the walk that writes the bytes records what it wrote.
+//
+// the whole manifest vocabulary is host-only: an embedded render walk renders
+// bytes with no manifest parameter, no harvest branches and no descriptor, so
+// the types compile only under `#if !hasFeature(Embedded)`.
 //
 // this file is Foundation-free on purpose: it is part of the wire leaf, and an
 // island artifact links the wire.
+
+#if !hasFeature(Embedded)
 
 // MARK: - IslandDescriptor
 
@@ -209,6 +213,8 @@ public struct DocumentManifest: Sendable {
 		#endif
 	}
 }
+
+#endif
 
 // MARK: - RenderedBody
 
