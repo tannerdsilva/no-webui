@@ -21,6 +21,7 @@
 // comment and reported; build the pattern from a string when that comes up.
 // false positives are otherwise structurally impossible, and every comment that
 // opens in code position is reported.
+#if !hasFeature(Embedded) // host-only: ProseGuard is the build's prose gate, never an island path
 package enum ProseGuard {
 
 	/// which comment syntax to read.
@@ -167,3 +168,4 @@ package enum ProseGuard {
 		}
 	}
 }
+#endif

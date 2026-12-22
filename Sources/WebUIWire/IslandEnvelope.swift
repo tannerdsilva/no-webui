@@ -104,24 +104,21 @@ public enum IslandEnvelope {
 	/// `argsJSON` is the `args` payload the engine unwraps from `{name, args}`
 	/// — `{"frame":"…"}` for a static region, `{"frame":"…","width":774}` once
 	/// the engine has measured a resizable one. a non-positive or absurd width
-	/// is not a measurement and decodes as `nil`. `schemaVersion` forwards to
+	/// is not a measurement and decodes as `nil`. the wrapper is read by the
+	/// ascii known-key scanner (`IslandEnvelopeScanner.typedMount`): the same
+	/// object shape and width rule without building a `JSONValue` tree, so the
+	/// island link keeps the general parser out of the typed doors too. the
+	/// binary frame decode below is unchanged. `schemaVersion` forwards to
 	/// ``decode(_:expecting:)``, so the artifact and the page agree about the
 	/// payload layout before either reads a field.
 	public static func decodeMount<T: IslandPayloadDecodable>(
 		_ argsJSON: String,
 		expecting schemaVersion: UInt16? = nil
 	) -> (payload: T, width: Int?)? {
-		guard let root = try? JSONValue.parse(argsJSON),
-		      case .object(let object) = root,
-		      case .string(let armored)? = object[argsKey],
-		      let payload: T = decode(armored, expecting: schemaVersion) else {
+		guard let wrapper = IslandEnvelopeScanner.typedMount(argsJSON),
+		      let payload: T = decode(wrapper.frame, expecting: schemaVersion) else {
 			return nil
 		}
-		var width: Int?
-		if case .number(let measured)? = object["width"],
-		   measured > 0, measured < 1_000_000 {
-			width = Int(measured)
-		}
-		return (payload, width)
+		return (payload, wrapper.width)
 	}
 }

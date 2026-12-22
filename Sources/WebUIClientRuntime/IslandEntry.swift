@@ -339,42 +339,25 @@ public enum IslandEntry {
 	///
 	/// malformed json falls back to an empty input, no width and the default
 	/// region — the same degrade the 4.x string products hand-rolled in their
-	/// render hooks (`WidthProbeIsland.render(argsJSON:)` is the reference). a
-	/// width that arrives as a quoted number is accepted too: the engine writes
-	/// a number, but a hand-rolled args attribute need not.
-	private static func islandStringMount(_ argsJSON: String) -> (input: String, width: Int?, region: String) {
-		guard let root = try? JSONValue.parse(argsJSON),
-		      case .object(let dict) = root else {
-			return ("", nil, "")
-		}
-		var input = ""
-		if case .string(let value)? = dict["input"] { input = value }
-		return (input, islandWidth(in: dict), islandRegion(in: dict))
-	}
-
-	/// the measured width out of an already-parsed mount object, or `nil` when
-	/// it is absent.
-	///
+	/// render hooks (`WidthProbeIsland.render(argsJSON:)` is the reference). the
+	/// fields come from the ascii known-key scanner, not a `JSONValue` tree: the
+	/// unicode-bearing general parser stays off the island mount path.
 	/// a width that arrives as a quoted number is accepted too: the engine
 	/// writes a number, but a hand-rolled args attribute need not.
-	private static func islandWidth(in object: [String: JSONValue]) -> Int? {
-		if case .number(let number)? = object["width"] {
-			return Int(number)
+	private static func islandStringMount(_ argsJSON: String) -> (input: String, width: Int?, region: String) {
+		guard let mount = IslandEnvelopeScanner.stringMount(argsJSON) else {
+			return ("", nil, "")
 		}
-		if case .string(let text)? = object["width"] {
-			return Int(text)
-		}
-		return nil
+		return (mount.input, mount.width, mount.region)
 	}
 
 	/// the measured width out of a mount args json, or `nil` when the payload
 	/// is not an object.
+	///
+	/// a width that arrives as a quoted number is accepted too: the engine
+	/// writes a number, but a hand-rolled args attribute need not.
 	private static func islandWidth(_ argsJSON: String) -> Int? {
-		guard let root = try? JSONValue.parse(argsJSON),
-		      case .object(let dict) = root else {
-			return nil
-		}
-		return islandWidth(in: dict)
+		IslandEnvelopeScanner.width(argsJSON)
 	}
 	#endif
 }
@@ -407,33 +390,20 @@ public struct IslandDispatchRequest: Sendable, Equatable {
 
 	/// decode the engine's json; `nil` when it is not a dispatch frame.
 	public init?(json: String) {
-		guard let root = try? JSONValue.parse(json),
-		      case .object(let object) = root,
-		      case .string(let action)? = object["action"],
-		      !action.isEmpty else {
-			return nil
-		}
-		var region = ""
-		if case .string(let id)? = object["region"] { region = id }
-		var value: String?
-		if let raw = object["value"] {
-			guard case .string(let text) = raw else { return nil }
-			value = text
-		}
-		self.init(region: region, action: action, value: value)
+		guard let frame = IslandEnvelopeScanner.dispatch(json) else { return nil }
+		self.init(region: frame.region, action: frame.action, value: frame.value)
 	}
 
 	/// the frame's json — the same object the engine writes, spelled
 	/// deterministically.
 	///
-	/// `JSONValue` sorts its object keys, so the output is stable across runs
-	/// and a test can pin it; an absent value omits the key entirely, which is
-	/// how a click and an empty-valued input stay distinguishable.
+	/// the scanner's writer sorts the keys (`action`, `region`, `value`), so
+	/// the output is stable across runs and a test can pin it; an absent value
+	/// omits the key entirely, which is how a click and an empty-valued input
+	/// stay distinguishable. the bytes are the same `JSONValue.serialize()`
+	/// produced for this object.
 	public var json: String {
-		var object: [String: JSONValue] = ["action": .string(action)]
-		if !region.isEmpty { object["region"] = .string(region) }
-		if let value { object["value"] = .string(value) }
-		return JSONValue.object(object).serialize()
+		IslandEnvelopeScanner.dispatchJSON(region: region, action: action, value: value)
 	}
 }
 
@@ -692,17 +662,7 @@ private func writeRegionFrame(_ html: String) -> Int32 {
 /// (`TypedIslandEntry`) seed their region identity from the same key, so the
 /// two spellings of "which region is this" cannot diverge.
 func islandRegion(_ argsJSON: String) -> String {
-	guard let root = try? JSONValue.parse(argsJSON),
-	      case .object(let dict) = root else {
-		return ""
-	}
-	return islandRegion(in: dict)
-}
-
-/// the region id out of an already-parsed mount object.
-private func islandRegion(in object: [String: JSONValue]) -> String {
-	if case .string(let id)? = object["region"] { return id }
-	return ""
+	IslandEnvelopeScanner.region(argsJSON)
 }
 
 private let frameCapacity = 1 << 18
@@ -738,22 +698,9 @@ func webuiRenderRegion(_ ptr: UnsafeRawPointer?, _ len: Int) -> Int {
 	// not inside it. folding it into the payload the renderer sees is what makes
 	// the first render seed the same key `webui_dispatch_event` later reduces. a
 	// static island never reads it, and gets the args object untouched — the
-	// typed frame's bytes do not move.
-	let argsJSON: String
-	if let root = try? JSONValue.parse(json),
-	   case .object(let dict) = root,
-	   let argsValue = dict["args"] {
-		if IslandEntry.dispatch != nil,
-		   case .object(var args) = argsValue,
-		   case .string(let region)? = dict["region"] {
-			args["region"] = .string(region)
-			argsJSON = JSONValue.object(args).serialize()
-		} else {
-			argsJSON = argsValue.serialize()
-		}
-	} else {
-		argsJSON = json
-	}
+	// typed frame's bytes do not move. the known-key scanner does the unwrap and
+	// the region splice without building a `JSONValue` tree.
+	let argsJSON = IslandEnvelopeScanner.renderArgs(json, interactive: IslandEntry.dispatch != nil)
 	return IslandEntry.writeFrame(render(argsJSON))
 }
 
