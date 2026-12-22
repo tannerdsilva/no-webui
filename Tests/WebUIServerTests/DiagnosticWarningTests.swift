@@ -60,19 +60,17 @@ struct DiagnosticWarningTests {
 	/// environment and return how many lost-styled-class reports it produced.
 	private func lostClassReports(forRaw html: String) -> Int {
 		let context = RenderContext(router: EventRouter(), session: RenderSessionID("diag-\(html.count)"))
-		let base = RenderEnvironment.current
 		let hits = Mutex(0)
-		RenderEnvironment.install(RenderEnvironment.countingLostClass {
+		let counting = RenderEnvironment.countingLostClass {
 			hits.withLock { $0 += 1 }
-		})
-		defer {
-			if let base { RenderEnvironment.install(base) }
 		}
-		let node = ViewNode.rawRender { buffer in
-			buffer.append(html)
+		return RenderEnvironment.$taskLocal.withValue(counting) {
+			let node = ViewNode.rawRender { buffer in
+				buffer.append(html)
+			}
+			_ = RenderContext.$current.withValue(context) { node.markup }
+			return hits.withLock { $0 }
 		}
-		_ = RenderContext.$current.withValue(context) { node.markup }
-		return hits.withLock { $0 }
 	}
 
 	@Test("a real sheet class on a raw render produces zero warnings")

@@ -34,23 +34,21 @@ struct LostStyledClassTests {
 	/// run `body` under a counting environment and return the report count.
 	private func reports(harvesting: Bool, _ body: (inout HTMLBuffer, inout DocumentManifest?) -> Void) -> Int {
 		let context = RenderContext(router: EventRouter(), session: RenderSessionID("lost-\(harvesting)"))
-		let base = RenderEnvironment.current
 		let hits = Mutex(0)
-		RenderEnvironment.install(RenderEnvironment.countingLostClass {
+		let counting = RenderEnvironment.countingLostClass {
 			hits.withLock { $0 += 1 }
-		})
-		defer {
-			if let base { RenderEnvironment.install(base) }
 		}
-		let buffer = HTMLBuffer()
-		let manifest: DocumentManifest? = harvesting ? DocumentManifest() : nil
-		_ = RenderContext.$current.withValue(context) {
-			var buffer = buffer
-			var manifest = manifest
-			body(&buffer, &manifest)
-			return buffer
+		return RenderEnvironment.$taskLocal.withValue(counting) {
+			let buffer = HTMLBuffer()
+			let manifest: DocumentManifest? = harvesting ? DocumentManifest() : nil
+			_ = RenderContext.$current.withValue(context) {
+				var buffer = buffer
+				var manifest = manifest
+				body(&buffer, &manifest)
+				return buffer
+			}
+			return hits.withLock { $0 }
 		}
-		return hits.withLock { $0 }
 	}
 
 	@Test("rendering the showcase emits zero lost-styled-class reports")

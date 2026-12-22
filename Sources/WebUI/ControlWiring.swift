@@ -65,9 +65,13 @@ private let hostEnvironment = RenderEnvironment(
 /// called from `EventRouter.init` — the first door every rendering process
 /// passes through, since a `RenderContext` cannot exist without a router — and
 /// again from `RenderContext.init` so a context built any other way still
-/// installs it. idempotent, so the second call costs one lock.
+/// installs it. idempotent, so the second call costs one read: an environment
+/// already in force is left untouched, which keeps a test's counting hook from
+/// being replaced by a sibling test constructing a router in parallel.
 func installRenderEnvironment() {
-	RenderEnvironment.install(hostEnvironment)
+	if RenderEnvironment.current == nil {
+		RenderEnvironment.install(hostEnvironment)
+	}
 }
 
 /// resolve `controls` against the render pass in force.

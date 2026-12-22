@@ -79,7 +79,18 @@ public struct RenderEnvironment: Sendable {
 	/// explicit id still ships (it is a property of the control, and a page
 	/// rendered with no pass still carries the ids its author named), an unnamed
 	/// binding contributes nothing, because there is no pass to mint it.
-	public static var current: RenderEnvironment? { installed.withLock { $0 } }
+	public static var current: RenderEnvironment? {
+		if let taskLocal { return taskLocal }
+		return installed.withLock { $0 }
+	}
+
+	/// a per-task environment that outranks the process-wide install.
+	///
+	/// tests swap a counting hook in through `$taskLocal.withValue(_:operation:)`
+	/// so the hook is visible only to the task that installed it: a test running
+	/// in parallel cannot clobber it, and its reports cannot leak into another
+	/// test's counter.
+	@TaskLocal package static var taskLocal: RenderEnvironment? = nil
 
 	/// install the host implementation. `WebUICore` calls this at its first
 	/// render door (`EventRouter.init`); installing twice is idempotent.

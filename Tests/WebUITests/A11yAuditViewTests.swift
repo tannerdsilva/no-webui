@@ -74,25 +74,23 @@ struct A11yAuditViewTests {
 	@Test("the audit pass emits no lost-styled-class report for styled content")
 	func noLostStyledClassReport() {
 		let context = RenderContext(router: EventRouter(), session: RenderSessionID("a11y-audit-view"))
-		let base = RenderEnvironment.current
 		let hits = Mutex(0)
-		RenderEnvironment.install(RenderEnvironment.countingLostClass {
+		let counting = RenderEnvironment.countingLostClass {
 			hits.withLock { $0 += 1 }
-		})
-		defer {
-			if let base { RenderEnvironment.install(base) }
 		}
-		let styled: ViewNode = Div { Text("styled") }.styled(Style([.padding(2)]))
-		let view = Div {
-			styled
-			VoidElement(.input, [.type("text")])
+		RenderEnvironment.$taskLocal.withValue(counting) {
+			let styled: ViewNode = Div { Text("styled") }.styled(Style([.padding(2)]))
+			let view = Div {
+				styled
+				VoidElement(.input, [.type("text")])
+			}
+			let findings = RenderContext.$current.withValue(context) {
+				A11yAudit.audit(view)
+			}
+			#expect(findings.contains { $0.rule == A11yAudit.controlNoLabel })
+			// the styled element's w- class is harvested from its attribute bag, not
+			// reported lost by a raw-render site.
+			#expect(hits.withLock { $0 } == 0)
 		}
-		let findings = RenderContext.$current.withValue(context) {
-			A11yAudit.audit(view)
-		}
-		#expect(findings.contains { $0.rule == A11yAudit.controlNoLabel })
-		// the styled element's w- class is harvested from its attribute bag, not
-		// reported lost by a raw-render site.
-		#expect(hits.withLock { $0 } == 0)
 	}
 }
