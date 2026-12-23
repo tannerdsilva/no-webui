@@ -95,6 +95,22 @@ window.WebUIEngine = (function () {
       try { return el.matches(':modal'); } catch (e) { return false; }
     }
 
+    var opened = [];
+
+    function dropOpened(el) {
+      var i = opened.indexOf(el);
+      if (i >= 0) { opened.splice(i, 1); }
+    }
+
+    function restoreOpener(el) {
+      var opener = el.__webuiDialogOpener;
+      el.__webuiDialogOpener = null;
+      if (!opener || !opener.isConnected || typeof opener.focus !== 'function') { return; }
+      var active = document.activeElement;
+      if (active && active !== document.body && active !== document.documentElement && active.isConnected) { return; }
+      try { opener.focus(); } catch (err) { }
+    }
+
     function bind(el) {
       if (el.__webuiDialog) { return; }
       el.__webuiDialog = true;
@@ -109,11 +125,8 @@ window.WebUIEngine = (function () {
           var closeId = el.getAttribute('data-dialog-close') || '';
           sendEvent(spec.component, spec.event, closeId ? { targetId: closeId } : {});
         }
-        var opener = el.__webuiDialogOpener;
-        el.__webuiDialogOpener = null;
-        if (opener && opener.isConnected && typeof opener.focus === 'function') {
-          try { opener.focus(); } catch (err) { }
-        }
+        dropOpened(el);
+        restoreOpener(el);
       });
     }
 
@@ -130,7 +143,10 @@ window.WebUIEngine = (function () {
       if (active && active !== el && active !== document.body && active !== document.documentElement) {
         el.__webuiDialogOpener = active;
       }
-      try { el.showModal(); } catch (e) { warn(el, e); }
+      try {
+        el.showModal();
+        if (opened.indexOf(el) < 0) { opened.push(el); }
+      } catch (e) { warn(el, e); }
     }
 
     function syncNode(el) {
@@ -141,6 +157,15 @@ window.WebUIEngine = (function () {
     }
 
     function sync(target) {
+      if (opened.length) {
+        for (var k = opened.length - 1; k >= 0; k--) {
+          if (!opened[k].isConnected) {
+            var gone = opened[k];
+            opened.splice(k, 1);
+            restoreOpener(gone);
+          }
+        }
+      }
       if (!target) { return; }
       if (typeof target.length === 'number' && !target.nodeType) {
         for (var i = 0; i < target.length; i++) { sync(target[i]); }

@@ -125,8 +125,9 @@ struct LightboxDialogTests {
 		let compact = css.filter { !$0.isWhitespace }
 		#expect(compact.contains(".lightbox__counter{position:static;margin-inline-start:auto;font-size:var(--font-size-xs);color:var(--color-neutral-400);font-variant-numeric:tabular-nums;}"), "the counter rule moved out of the flex toolbar")
 		#expect(!compact.contains(".lightbox__counter{position:absolute"), "the counter must not stay absolutely positioned")
-		#expect(compact.contains(".lightbox--modal[open]{width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:0;}"), "missing the open full-viewport reset")
+		#expect(compact.contains(".lightbox--modal[open],.lightbox--modal:modal{width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:0;}"), "missing the open full-viewport reset")
 		#expect(compact.contains(".lightbox--modal::backdrop{background:rgba(0,0,0,0.8);}"), "missing the backdrop rule")
+		#expect(compact.contains("body:has(dialog[open]){overflow:hidden;}"), "missing the open-dialog scroll lock")
 		#expect(!compact.contains(".lightbox__image"), "the dead legacy image rule must be gone")
 		#expect(!compact.contains(".lightbox__nav"), "the dead legacy nav rules must be gone")
 		#expect(!compact.contains(".lightbox__count{"), "the dead legacy count rule must be gone")

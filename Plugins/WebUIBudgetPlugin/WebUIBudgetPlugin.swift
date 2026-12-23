@@ -1319,7 +1319,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// raw and gz stay under their pins; br moves to the next hundred (6,700,
     /// +1.5% headroom).
     private static let showcaseShardCeiling = (raw: 135_000, gz: 21_500, br: 18_000)
-    private static let pageShardCeiling = (raw: 39_500, gz: 7_700, br: 6_700)
+    private static let pageShardCeiling = (raw: 39_600, gz: 7_700, br: 6_700)
 
     /// the ceiling that applies to one page shard, by scope name.
     private static func shardCeiling(for scope: String) -> (raw: Int, gz: Int, br: Int) {

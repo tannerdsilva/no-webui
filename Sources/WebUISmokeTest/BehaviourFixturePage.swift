@@ -637,18 +637,18 @@ func behaviourRovingBucketHTML(_ state: BehaviourFixtureState) -> String {
 	"""
 }
 
-/// the modal focus-return fixture: a real `.modal-overlay` opened from a
-/// button, whose close control DECLARES where focus goes. the close control
-/// carries no id on purpose — the opener memo is keyed by the control's own id,
-/// so with none it cannot be the mechanism, and only the pre-dialog memory and
-/// the declaration are in play. mode 2 declares an id nothing renders, which is
-/// the memory's turn as the fallback.
+/// the native dialog focus-return fixture: a `<dialog data-dialog open>` opened
+/// from a button. Escape closes natively (the bridge restores the opener); a
+/// wired close control whose click declares `FocusReturn` lets the declaration
+/// win (the 80 restore path), and the opener memory is the fallback when the
+/// declared id names nothing in the page.
 func behaviourModalSlotHTML(_ state: BehaviourFixtureState) -> String {
 	guard state.modal != 0 else { return "<div id=\"\(BehaviourRegion.fxModalSlot.idToken)\" data-testid=\"\(BehaviourRegion.fxModalSlot.testID)\"></div>" }
 	let declared: BehaviourRegion = state.modal == 2 ? .fxModalGone : .fxModalReturn
+	let closeID = ComponentID(seed: "fx-modal-close").value
 	return """
-	<div id="\(BehaviourRegion.fxModalSlot.idToken)" data-testid="\(BehaviourRegion.fxModalSlot.testID)"><div id="\(BehaviourRegion.fxModal.idToken)" data-testid="\(BehaviourRegion.fxModal.testID)" class="modal-overlay" role="dialog" aria-label="declared return dialog"><div class="modal"><div class="modal__header"><h2 class="modal__title">declared return</h2><button type="button" class="modal__close"\(foldedAttribute(DismissStack()))\(foldedAttribute(FocusReturn(id: declared))) data-component-id="\(ComponentID(seed: "fx-modal-close").value)" data-event="click">Close</button></div>
-	<div class="modal__body"><p class="fx-muted">the close control declares <code>#\(declared.testID)</code>; the engine's pre-dialog memory is the fallback.</p><input id="\(BehaviourRegion.fxModalField.idToken)" data-testid="\(BehaviourRegion.fxModalField.testID)" type="text" aria-label="modal field" value="park focus here"></div></div></div></div>
+	<div id="\(BehaviourRegion.fxModalSlot.idToken)" data-testid="\(BehaviourRegion.fxModalSlot.testID)"><dialog id="\(BehaviourRegion.fxModal.idToken)" data-testid="\(BehaviourRegion.fxModal.testID)" class="lightbox lightbox--modal" data-dialog open data-component-id="\(closeID)" data-event="click" data-dialog-close="\(closeID)" aria-label="declared return dialog"><div class="modal__header"><h2 class="modal__title">declared return</h2><button type="button" class="modal__close" data-testid="fx-modal-close"\(foldedAttribute(FocusReturn(id: declared))) data-component-id="\(closeID)" data-event="click">Close</button></div>
+	<div class="modal__body"><p class="fx-muted">the close control declares <code>#\(declared.testID)</code>; the bridge's opener memory is the fallback.</p><input id="\(BehaviourRegion.fxModalField.idToken)" data-testid="\(BehaviourRegion.fxModalField.testID)" type="text" aria-label="modal field" value="park focus here"></div></dialog></div>
 	"""
 }
 

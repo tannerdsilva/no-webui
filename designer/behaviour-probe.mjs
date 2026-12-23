@@ -1782,46 +1782,57 @@ if (!clipboardGranted) {
 }
 
 // ---------------------------------------------------------------------------
-// 18i. `restoreModalFocus` precedence — a `.modal-overlay` remembers the
-//      control that held focus before the dialog, and the close control may
-//      DECLARE where focus goes. the declaration wins while its target exists;
-//      the memory is the fallback. the close control has no id, so the opener
-//      memo (keyed by the control's own id) cannot be the mechanism here.
+// 18i. native dialog focus return — the bridge restores the opener on Escape
+//      (native cancel/close) and when a patch removes an open dialog; a wired
+//      close control that DECLARES `data-focus-return` wins while its target
+//      exists (the 80 restore path), and the opener memory is the fallback when
+//      the declared id names nothing in the page.
 // ---------------------------------------------------------------------------
 {
   const open = async (id) => {
     await page.focus(H(id));
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => !!byHook("fx-modal"), null, { timeout: 4000 }).catch(() => {});
+    await page.waitForFunction(() => { const d = byHook("fx-modal"); return !!d && d.open; }, null, { timeout: 4000 }).catch(() => {});
     await page.focus(H("fx-modal-field"));
     return page.evaluate(() => hookOf(document.activeElement));
   };
-  const close = async (expected) => {
-    await page.keyboard.press("Escape");
-    // the restore lands on the engine's own schedule after the slot patch;
-    // poll the settled focus to a deadline instead of sampling one frame.
-    return settled((want) => {
+  const settleFocus = async (want) => {
+    return settled((expected) => {
       const dialog = !!byHook("fx-modal");
       const focus = hookOf(document.activeElement);
-      return { ok: !dialog && focus === want, dialog, focus };
-    }, expected);
+      return { ok: !dialog && focus === expected, dialog, focus };
+    }, want);
   };
 
+  // Escape: the native cancel closes; the bridge restores the opener.
   const parkedA = await open("fx-modal-open");
-  const afterA = await close("fx-modal-return");
-  if (parkedA === "fx-modal-field" && !afterA.dialog && afterA.focus === "fx-modal-return") {
-    ok("modal focus return: the declaration on the close control wins over the pre-dialog memory (#fx-modal-return, not #fx-modal-open)");
+  await page.keyboard.press("Escape");
+  const afterEsc = await settleFocus("fx-modal-open");
+  if (parkedA === "fx-modal-field" && afterEsc.ok) {
+    ok("native dialog: Escape closes and the opener memory holds (#fx-modal-open)");
   } else {
-    bad(`modal focus return: parked ${JSON.stringify(parkedA)}, after Escape ${JSON.stringify(afterA)} — expected the declared #fx-modal-return`);
+    bad(`native dialog: parked ${JSON.stringify(parkedA)}, after Escape ${JSON.stringify(afterEsc)} — expected the opener #fx-modal-open`);
   }
 
-  // the declaration names an id nothing renders: the memory is the fallback.
-  const parkedB = await open("fx-modal-open-gone");
-  const afterB = await close("fx-modal-open-gone");
-  if (parkedB === "fx-modal-field" && !afterB.dialog && afterB.focus === "fx-modal-open-gone") {
-    ok("modal focus return: a declaration whose target is gone falls back to the pre-dialog memory (#fx-modal-open-gone)");
+  // a wired close control declaring a live target: the declaration wins.
+  const parkedB = await open("fx-modal-open");
+  await page.click(H("fx-modal-close"));
+  const afterDecl = await settleFocus("fx-modal-return");
+  if (parkedB === "fx-modal-field" && afterDecl.ok) {
+    ok("native dialog: a close control's FocusReturn declaration wins over the opener memory (#fx-modal-return)");
   } else {
-    bad(`modal focus return: parked ${JSON.stringify(parkedB)}, after Escape with a dead declaration ${JSON.stringify(afterB)} — expected the memory #fx-modal-open-gone`);
+    bad(`native dialog: parked ${JSON.stringify(parkedB)}, after close ${JSON.stringify(afterDecl)} — expected the declared #fx-modal-return`);
+  }
+
+  // the declaration names an id nothing renders: the opener memory is the fallback.
+  const parkedC = await open("fx-modal-open-gone");
+  await page.click(H("fx-modal-close"));
+  const afterGone = await settleFocus("fx-modal-open-gone");
+  if (parkedC === "fx-modal-field" && afterGone.ok) {
+    ok("native dialog: a dead declaration falls back to the opener memory (#fx-modal-open-gone)");
+  } else {
+    bad(`native dialog: parked ${JSON.stringify(parkedC)}, after close with a dead declaration ${JSON.stringify(afterGone)} — expected the memory #fx-modal-open-gone`);
   }
 }
 

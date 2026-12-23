@@ -5992,8 +5992,9 @@ code {
 .lightbox__tool:hover { background: var(--color-bg-inset); color: var(--color-text); }
 .lightbox__close { width: 2rem; height: 2rem; display: grid; place-items: center; border: none; background: transparent; border-radius: var(--radius-full); color: var(--color-text-muted); cursor: pointer; }
 .lightbox__close:hover { background: var(--color-bg-inset); color: var(--color-text); }
-.lightbox--modal[open] { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; }
+.lightbox--modal[open], .lightbox--modal:modal { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; }
 .lightbox--modal::backdrop { background: rgba(0,0,0,0.8); }
+body:has(dialog[open]) { overflow: hidden; }
 
 .list--dense .list__item { padding: var(--space-1) 0.5rem; }
 .list--media { display: grid; grid-template-columns: auto 1fr; gap: 0 0.75rem; }

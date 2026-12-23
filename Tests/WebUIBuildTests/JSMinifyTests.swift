@@ -497,7 +497,7 @@ struct JSMinifyTests {
 		// dialog bridge moved into 00-boot-config.js). the totals
 		// only prove the assembled bytes are the live set; individual
 		// invariants above are the contract.
-		#expect(rawTotal == 403_809, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 309_856, "assembled minified payload bytes: \(minifiedTotal)")
+		#expect(rawTotal == 404_513, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 310_340, "assembled minified payload bytes: \(minifiedTotal)")
 	}
 }
