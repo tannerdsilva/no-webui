@@ -159,6 +159,101 @@ struct IslandPluginConsumerTests {
 		#expect(Self.linesContaining("no symbol at 7e6f1fb", in: audit) >= 13)
 	}
 
+	// MARK: - the per-island name check (C5-A)
+
+	@Test("the plugin checks a non-bundle product's manifest name against the closure's Island.name")
+	func pluginChecksPerIslandNameAgreement() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		// the check function + its one production call (the build path), no other call
+		#expect(plugin.contains("private func auditIslandManifestName("))
+		#expect(Self.occurrences(of: "private func auditIslandManifestName(", in: plugin) == 1)
+		#expect(Self.occurrences(of: "auditIslandManifestName(", in: plugin) == 2)
+		#expect(plugin.contains("try auditIslandManifestName("))
+		#expect(plugin.contains("product: product,"))
+		#expect(plugin.contains("manifestName: name,"))
+		#expect(plugin.contains("nameOverride: nameOverride,"))
+		// the effective manifest name: the --product X=<name> override, else derived
+		#expect(plugin.contains("package: Package"))
+		#expect(plugin.contains("let nameSource = nameOverride == nil"))
+		#expect(plugin.contains("? \"derived from the product name\""))
+		#expect(plugin.contains("\"--product \\(product)=\\(manifestName) override\""))
+		#expect(plugin.contains("nameOverride: overrides[product],"))
+		#expect(plugin.contains("nameOverride: String?,"))
+		#expect(plugin.contains("?? (isBundle ? Self.bundleName(for: product) : Self.capabilityName(for: product))"))
+		// the comparison: some Island/InteractiveIsland conformer in the closure declares it
+		#expect(plugin.contains("if let match = declared.first(where: { $0.value == manifestName }) {"))
+		#expect(plugin.contains("var declared: [(value: String, description: String)] = []"))
+		#expect(plugin.contains("unreadable.append("))
+		// the scan runs over the product closure, source-only (before the cross-build)
+		#expect(plugin.contains("for module in Self.moduleClosure(of: target).sorted() {"))
+		#expect(plugin.contains(".filter { $0.isIslandDeclaration }"))
+		#expect(plugin.contains("protocols.contains(\"Island\") || protocols.contains(\"InteractiveIsland\")"))
+		#expect(plugin.contains("Self.mergeNameScopes(Self.nameScopes(in: text, path: file.url.path), into: &scopes)"))
+		// the failure names the product, the effective name + source, the declared literals
+		// with type (path:line) and the remedy
+		#expect(plugin.contains("does not equal any declared Island.name in the product's closure"))
+		#expect(plugin.contains("— declared: \\(listed) — rename the product, rename the island's `static let name`, or pass --product \\(product)=<declared name> — the manifest route name and the page's granted capability name must agree"))
+		#expect(plugin.contains("no readable `static let name = \\\"…\\\"` literal in the closure"))
+		#expect(plugin.contains("cannot be checked"))
+		#expect(plugin.contains("declare `static let name = \\\"\\(manifestName)\\\"` on the island type, rename the product, or pass --product \\(product)=<declared name>"))
+		#expect(plugin.contains("\"\\(conformer.typeName) = \\\"\\(name)\\\" (\\(conformer.path):\\(conformer.line))\""))
+		#expect(plugin.contains("conformer.typeName) (\\(conformer.path):\\(conformer.line))"))
+		#expect(plugin.contains("print(\"  name check: \\(product): manifest name '\\(manifestName)' (\\(nameSource))"))
+		#expect(plugin.contains("print(\"WebUIIsland: name check: \\(product) manifest name '\\(manifestName)' == \\(match.description)\")"))
+		// the check is guarded to non-bundle products only (bundles keep NO agreement rule)
+		#expect(Self.occurrences(of: "if !isBundle {", in: plugin) == 1)
+		let nonBundleGuard = try #require(plugin.range(of: "if !isBundle {"))
+		let guardBody = plugin[nonBundleGuard.upperBound...].prefix(400)
+		#expect(guardBody.contains("try auditIslandManifestName("))
+		#expect(guardBody.contains("if !isBundle {") == false)
+		// a computed/missing name is refused, except the readable IslandHandle indirection:
+		// static var name: String { X.handle.name } -> X.handle = IslandHandle(name: islandName, …)
+		// -> static let islandName = "…"
+		#expect(plugin.contains("resolveComputedIslandName("))
+		#expect(Self.occurrences(of: "static func resolveComputedIslandName(", in: plugin) == 1)
+		#expect(plugin.contains("guard let expression = conformer.computedName, expression.count >= 5 else { return nil }"))
+		#expect(plugin.contains("expression[count - 3] == \"handle\","))
+		#expect(plugin.contains("expression[count - 1] == \"name\""))
+		#expect(plugin.contains("value.text == \"IslandHandle\","))
+		#expect(plugin.contains("tokens[j + 6].text == \"name\","))
+		#expect(plugin.contains("static var name: String { X.handle.name }"))
+		#expect(plugin.contains("let computedName: [String]?"))
+	}
+
+	@Test("every repo island's derived capability name equals its declared Island.name")
+	func repoIslandsAgreeOnDerivedAndDeclaredNames() throws {
+		// the measured table (each declared name agrees with derivedName(product, "Island")).
+		// literal form: static let name = "…" on the conformer.
+		let literals: [(product: String, derived: String, file: String, declaration: String)] = [
+			("WebUICounterIsland", "counter", "Sources/WebUIIslandFixtures/CounterIsland.swift", "public static let name = \"counter\""),
+			("WebUIValidateIsland", "validate", "Sources/WebUIIslandFixtures/ValidateIsland.swift", "public static let name = \"validate\""),
+			("WebUIWidthProbeIsland", "width-probe", "Sources/WebUIIslandFixtures/WidthProbeIsland.swift", "public static let name = \"width-probe\""),
+			("WebUIChartIsland", "chart", "Sources/WebUIChartSpec/ChartIsland.swift", "public static let name = \"chart\""),
+		]
+		for entry in literals {
+			let source = try Self.source(entry.file)
+			#expect(source.contains(entry.declaration), "\(entry.file) no longer declares \(entry.declaration)")
+			#expect(source.contains("public static let name = \"\(entry.derived)\""))
+		}
+		// the four interactive islands use the IslandHandle single-declaration shape:
+		// static var name: String { X.handle.name }, X.handle = IslandHandle(name: islandName, …),
+		// static let islandName = "…" (the literal the name resolves to).
+		let handles: [(product: String, derived: String, conformance: String, computed: String, capability: String, literal: String)] = [
+			("WebUICanvaWorkspaceIsland", "canva-workspace", "Sources/WebUICanvaWorkspaceIsland/CanvaIsland.swift", "public static var name: String { CanvaWorkspace.handle.name }", "Sources/WebUICanvaWorkspace/CanvaWorkspace.swift", "public static let islandName = \"canva-workspace\""),
+			("WebUISignatureIsland", "signature", "Sources/WebUISignatureIsland/SignatureIsland.swift", "public static var name: String { SignaturePad.handle.name }", "Sources/WebUISignaturePad/SignaturePad.swift", "public static let islandName = \"signature\""),
+			("WebUIEditorIsland", "editor", "Sources/WebUIEditorIsland/Main.swift", "public static var name: String { DocsLite.handle.name }", "Sources/WebUIWorkspaces/Document/DocsLite.swift", "public static let islandName = \"editor\""),
+			("WebUIWorkspacesIsland", "workspaces", "Sources/WebUIWorkspacesIsland/SheetsIsland.swift", "public static var name: String { SheetsLite.handle.name }", "Sources/WebUIWorkspaces/Grid/SheetsLite.swift", "public static let islandName = \"workspaces\""),
+		]
+		for entry in handles {
+			let conformance = try Self.source(entry.conformance)
+			#expect(conformance.contains(entry.computed), "\(entry.conformance) no longer declares \(entry.computed)")
+			let capability = try Self.source(entry.capability)
+			#expect(capability.contains(entry.literal), "\(entry.capability) no longer declares \(entry.literal)")
+			#expect(capability.contains("name: islandName"))
+			#expect(entry.product.hasSuffix("Island"))
+		}
+	}
+
 	// MARK: - source access
 
 	private static func source(_ path: String) throws -> String {

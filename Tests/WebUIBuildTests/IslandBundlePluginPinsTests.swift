@@ -114,6 +114,38 @@ struct IslandBundlePluginPinsTests {
 		#expect(plugin.contains("? try auditIslandNames(product: product, package: context.package)"))
 	}
 
+	// MARK: - no bundle name-agreement rule (C5-A)
+
+	@Test("a bundle has NO name-agreement rule: the per-island check never runs on a bundle")
+	func bundleHasNoNameAgreementRule() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		// the per-island manifest-name check is called only under the non-bundle
+		// guard; the bundle path keeps the literal + uniqueness name audit
+		#expect(Self.occurrences(of: "if !isBundle {", in: plugin) == 1)
+		let nonBundleGuard = try #require(plugin.range(of: "if !isBundle {"))
+		#expect(plugin[nonBundleGuard.upperBound...].prefix(400).contains("try auditIslandManifestName("))
+		#expect(Self.occurrences(of: "try auditIslandManifestName(", in: plugin) == 1)
+		#expect(!plugin.contains("auditIslandManifestName(product: product, package: context.package)"))
+		#expect(plugin.contains("let members = isBundle"))
+		#expect(plugin.contains("? try auditIslandNames(product: product, package: context.package)"))
+		#expect(plugin.contains("private func auditIslandNames(product: String, package: Package) throws -> [String]"))
+		// the bundle manifest name is the product-derived route name: no comparison
+		// against any member's Island.name exists in the plugin
+		#expect(plugin.contains("private static func bundleName(for product: String) -> String"))
+		#expect(plugin.contains("derivedName(for: product, suffix: \"Bundle\")"))
+		#expect(plugin.contains("let name = overrides[product]"))
+		#expect(plugin.contains("?? (isBundle ? Self.bundleName(for: product) : Self.capabilityName(for: product))"))
+		#expect(!plugin.contains("bundle manifest name must"))
+		#expect(!plugin.contains("bundle name must equal"))
+		#expect(!plugin.contains("members.contains(name)"))
+		// the bundle name audit stays literal + uniqueness only
+		#expect(plugin.contains("does not declare a readable `static let name = \\\"…\\\"` literal"))
+		#expect(plugin.contains("duplicate Island.name among the closure's island declarations"))
+		// the usage header states both rules
+		#expect(plugin.contains("a **bundle** product (`*Bundle`) has **no** agreement rule"))
+		#expect(plugin.contains("must agree with **no** `Island.name`"))
+	}
+
 	// MARK: - manifest schema 2
 
 	@Test("the plugin writes manifest schema 2 with a bundles array and bundle entries")
@@ -183,6 +215,11 @@ struct IslandBundlePluginPinsTests {
 
 	private static func source(_ path: String) throws -> String {
 		try String(contentsOf: packageRoot.appendingPathComponent(path), encoding: .utf8)
+	}
+
+	private static func occurrences(of needle: String, in text: String) -> Int {
+		guard !needle.isEmpty else { return 0 }
+		return text.components(separatedBy: needle).count - 1
 	}
 
 	private static var packageRoot: URL {

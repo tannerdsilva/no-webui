@@ -113,6 +113,8 @@ struct IslandSmokeBundlePinsTests {
 		#expect(bundle.name == "smoke")
 		#expect(bundle.product == "WebUISmokeBundle")
 		#expect(bundle.members == ["counter", "smoke-dom-action", "validate", "width-probe"])
+		// no agreement rule: the bundle's route name matches no member name
+		#expect(!bundle.members.contains(bundle.name))
 		let owners = manifest.islands.map(\.name) + bundle.members
 		#expect(owners.count == 9)
 		#expect(Set(owners).count == 9)
@@ -127,6 +129,29 @@ struct IslandSmokeBundlePinsTests {
 				"\(product).wasm must stay on disk as the per-island regression artifact"
 			)
 		}
+	}
+
+	@Test("no member of the smoke bundle declares the bundle's route name (no agreement rule)")
+	func bundleRouteNameMatchesNoMemberName() throws {
+		// the bundle's manifest name is the product-derived route name (`smoke`); the
+		// members are their own `static let name` literals. no agreement is required
+		// between the two, and `smoke` is not any member's name.
+		let memberFiles = [
+			"Sources/WebUIIslandFixtures/CounterIsland.swift",
+			"Sources/WebUIIslandFixtures/ValidateIsland.swift",
+			"Sources/WebUIIslandFixtures/WidthProbeIsland.swift",
+			"Sources/WebUISmokeFeatures/SmokeDomActionFeature.swift",
+		]
+		for file in memberFiles {
+			let text = try Self.source(file)
+			#expect(
+				!text.contains("static let name = \"smoke\""),
+				"\(file) declares the bundle's route name; the bundle name is not an Island.name"
+			)
+		}
+		let bundleSource = try Self.source(Self.sourcePath)
+		#expect(!bundleSource.contains("static let name"))
+		#expect(bundleSource.contains("struct WebUISmokeBundle: IslandBundle {"))
 	}
 
 	// MARK: - helpers

@@ -793,14 +793,17 @@ swift package --disable-sandbox plugin wasm-island --product WebUIWidthProbeIsla
 is discovered and built in sorted order, into one `.build/wasm-islands/IslandsManifest.json`.
 a `*Bundle` executable target is an app bundle (§12) and is built with `-DWEBUI_BUNDLE`;
 `--bundle` / `--no-bundles` filter the run to one kind, and `--product <Product>` accepts
-an island or a bundle. `--no-strip` keeps the name table and DWARF for readable devtools stack traces (custom
+an island or a bundle. `--product <Product>=<name>` sets the effective manifest name for
+that product (see "the derived capability name" below). `--no-strip` keeps the name table and DWARF for readable devtools stack traces (custom
 sections are stripped by default). `--sdk` overrides sdk detection; otherwise the highest
 `*_wasm-embedded` id in `swift sdk list` wins. `--output` names a single artifact (refused with several
 products). `--shared-module <Module>` adds to the shared layer for this run; the
 committed form is `<packageRoot>/webui-islands.json` (§3).
 
-before it spends a cross-build the verb audits the dependency graph; after it audits
-symbols, imports and exports. every violation fails the build that produced it:
+before it spends a cross-build the verb audits the dependency graph **and**, for a
+non-bundle product, the per-island name agreement (`Island.name` against the effective
+manifest name — see "the derived capability name"); after it audits symbols, imports and
+exports. every violation fails the build that produced it:
 
 - **graph shape.** three rules over the package's own targets, with `shared` = the
   built-in layer ∪ `webui-islands.json` ∪ `--shared-module` flags, and `capability` =
@@ -1039,9 +1042,33 @@ prefix and an `Island` suffix, then camelCase → kebab-case:
 | `WebUIWorkspacesIsland` | `workspaces` |
 | `WebUIEditorIsland` | `editor` |
 
-**the two must agree**: `Island.name` and the derived capability are the same string, or
-the region names a grant nobody fetches and stays `unmapped`. when the derivation is not
-what you want, either rename the product or pass `--product <Product>=<name>`.
+**the two must agree, and the plugin checks it early.** for a non-bundle product the
+*effective manifest name* — the `--product <Product>=<name>` override when given, else
+the derived capability name — must equal an `Island.name` declared in the product's
+dependency closure; a mismatch is the same failure as a wrong capability: the region
+names a grant nobody fetches and stays `unmapped`. the check runs **before** the
+cross-build (the conformer scan is source-only) and fails the product with a message
+naming the product, the effective manifest name and whether it came from the derivation
+or the `--product` override, the declared `Island.name` literal(s) with `type (path:line)`,
+and the remedy: rename the product, rename the island's `static let name`, or pass
+`--product <Product>=<declared name>`. the closure may declare several conformers (the
+counter/validate/width-probe products share `WebUIIslandFixtures`), so the rule is "some
+`Island`/`InteractiveIsland` conformer in the closure declares the effective name".
+
+the declared name is read from a `static let name = "…"` literal, or — for the
+`IslandHandle` single-declaration shape the four interactive islands use — from
+`static var name: String { X.handle.name }` through `static let handle =
+IslandHandle(name: islandName, …)` to `static let islandName = "…"` (e.g. `CanvaWorkspace`
+→ `"canva-workspace"`). any other computed or missing `name` is refused the same way
+(naming `type (path:line)`) rather than guessed. an override must agree too:
+`--product WebUIAlphaIsland=beta` passes only when the island declares `beta`, and an
+override matching no declared name fails like a mismatch (the agreement is about the
+effective manifest name, not the derivation).
+
+a **bundle** product (`*Bundle`, §12) has **no** agreement rule: its members are each
+member's own `static let name` literal (`WebUISmokeBundle` → `counter`,
+`smoke-dom-action`, `validate`, `width-probe`) and the bundle's manifest name is the
+product-derived route name (`smoke`), which matches no member name.
 
 ### the release gate
 

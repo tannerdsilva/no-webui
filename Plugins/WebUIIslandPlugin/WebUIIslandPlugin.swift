@@ -17,6 +17,33 @@ import PackagePlugin
 /// name — `WebUI` prefix and `Island`/`Bundle` suffix stripped, camelCase → kebab-case
 /// (`WebUIWidthProbeIsland` → `width-probe`, `WebUISmokeBundle` → `smoke`).
 ///
+/// ## the per-island name check (C5-A)
+///
+/// a non-bundle product's **effective manifest name** — the `--product X=<name>`
+/// override when given, else `derivedName(product, "Island")` — must equal an
+/// `Island.name` declared in the product's dependency closure: the manifest route name
+/// and the page's granted capability name must agree, or the region names a capability
+/// nobody fetches. the scan is source-only (the bundle name audit's conformer scan), so
+/// it runs **before** the cross-build. a closure may declare several conformers (the
+/// counter/validate/width-probe products share `WebUIIslandFixtures`), so the rule is
+/// "some `Island`/`InteractiveIsland` conformer in the closure declares the effective
+/// name". a mismatch fails naming the product, the effective name and its source
+/// (derived, or the `--product` override), the declared `Island.name` literal(s) with
+/// `type (path:line)`, and the remedy (rename the product, rename the island's
+/// `static let name`, or pass `--product <Product>=<declared name>`).
+///
+/// the declared name is read from a `static let name = "…"` literal, or — for the
+/// `IslandHandle` single-declaration shape the four interactive islands use — from
+/// `static var name: String { X.handle.name }` through `static let handle =
+/// IslandHandle(name: islandName, …)` to `static let islandName = "…"`; any other
+/// computed or missing name is refused the same way as the bundle name audit (naming
+/// `type (path:line)`), never guessed.
+///
+/// a **bundle** product (`*Bundle`) has **no** agreement rule: its members are the
+/// closure's literal `static let name` names (`auditIslandNames`, literal + uniqueness
+/// only) and the bundle's own manifest name is the product-derived route name
+/// (`WebUISmokeBundle` → `smoke`, which matches no member name).
+///
 /// the sdk is auto-detected from `swift sdk list` (the highest `*_wasm-embedded` id), and
 /// every sdk builds in its own scratch root, `.build/wasm-island-scratch/<sdk>`, so two
 /// sdks never share an incremental build. `--sdk` overrides the detection; when no
@@ -144,7 +171,9 @@ import PackagePlugin
 /// - import audit: every `webui_*` import covered by the union grant;
 /// - name audit: every `Island`/`InteractiveIsland`/`ClientFeature` conformer in the
 ///   closure must carry a unique `static let name = "…"` literal; the manifest records
-///   those names as `members` (the runtime `webui_bundle_info` must equal them).
+///   those names as `members` (the runtime `webui_bundle_info` must equal them). the
+///   audit is literal + uniqueness only — the bundle's own manifest name is the
+///   product-derived route name and must agree with **no** `Island.name`.
 ///
 /// ## the capability grant and its audit (D5)
 ///
@@ -363,6 +392,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 				let entry = try buildOne(
 					product: product,
 					name: name,
+					nameOverride: overrides[product],
 					isBundle: isBundle,
 					sdk: sdk,
 					swiftBin: swiftBin,
@@ -424,6 +454,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 	private func buildOne(
 		product: String,
 		name: String,
+		nameOverride: String?,
 		isBundle: Bool,
 		sdk: String,
 		swiftBin: String,
@@ -451,6 +482,20 @@ struct WebUIIslandPlugin: CommandPlugin {
 		let members = isBundle
 			? try auditIslandNames(product: product, package: context.package)
 			: []
+		// the per-island name check (C5-A) runs beside the bundle name audit and
+		// before the cross-build: the effective manifest name — the
+		// `--product X=<name>` override when given, else the derived capability
+		// name — must equal an `Island.name` declared in the product's closure. a
+		// bundle keeps NO agreement rule: its members are auditIslandNames'
+		// literals and its manifest name is the product-derived route name.
+		if !isBundle {
+			try auditIslandManifestName(
+				product: product,
+				manifestName: name,
+				nameOverride: nameOverride,
+				package: context.package
+			)
+		}
 		// a capability product compiles the client ABI, so it builds in its own
 		// scratch root — a `-D` flag that flips per product would otherwise
 		// invalidate every other island's incremental state on each run. a
@@ -1455,6 +1500,21 @@ struct WebUIIslandPlugin: CommandPlugin {
 		let path: String
 		let line: Int
 		let name: String?
+		/// the tokens of a computed `static var name { … }` expression (e.g.
+		/// `CanvaWorkspace.handle.name`); nil for a literal or a missing name. the
+		/// per-island name check resolves only the `IslandHandle` indirection.
+		let computedName: [String]?
+		/// every protocol the declaration's conformance list names. the bundle
+		/// name audit spans all three protocols; the per-island name check reads
+		/// only `Island`/`InteractiveIsland` (a `ClientFeature` member has no
+		/// manifest route).
+		let protocols: Set<String>
+
+		/// whether this conformer is an island declaration — the shape the
+		/// per-island name check compares against the manifest name.
+		var isIslandDeclaration: Bool {
+			protocols.contains("Island") || protocols.contains("InteractiveIsland")
+		}
 	}
 
 	/// one lexical token of a masked source file.
@@ -1652,6 +1712,10 @@ struct WebUIIslandPlugin: CommandPlugin {
 
 	private struct ParsedDeclaration {
 		let conformer: IslandConformer?
+		/// the declared type's identifier and its body's token bounds — the
+		/// per-island name-source scan reads the body's `static let` declarations.
+		let typeName: String
+		let bodyOpenIndex: Int
 		let bodyCloseIndex: Int
 	}
 
@@ -1748,8 +1812,10 @@ struct WebUIIslandPlugin: CommandPlugin {
 			closeToken += 1
 		}
 		guard closeToken < tokens.count else { return nil }
-		// the first top-level `static let name = "…"` in the body.
+		// the first top-level `static let name = "…"` in the body, or the
+		// expression of a computed `static var name: String { … }`.
 		var name: String? = nil
+		var computedName: [String]? = nil
 		var j = openToken + 1
 		while j < closeToken {
 			let t = tokens[j]
@@ -1780,6 +1846,27 @@ struct WebUIIslandPlugin: CommandPlugin {
 						}
 					}
 				}
+			} else {
+				// `static var name: String { X.handle.name }` — capture the
+				// expression tokens so the per-island name check can resolve the
+				// `IslandHandle` indirection; any other computed expression is
+				// refused (nil).
+				var k = j + 3
+				if k < closeToken, tokens[k].text == ":" {
+					k += 1
+					if k < closeToken, tokens[k].text == "String" { k += 1 }
+				}
+				if k < closeToken, tokens[k].text == "{" {
+					let propertyDepth = tokens[k].depth
+					var m = k + 1
+					var parts: [String] = []
+					while m < closeToken {
+						if tokens[m].text == "}", tokens[m].depth == propertyDepth { break }
+						if tokens[m].depth == propertyDepth + 1 { parts.append(tokens[m].text) }
+						m += 1
+					}
+					if !parts.isEmpty { computedName = parts }
+				}
 			}
 			break
 		}
@@ -1789,10 +1876,17 @@ struct WebUIIslandPlugin: CommandPlugin {
 				typeName: typeName,
 				path: path,
 				line: tokens[keywordIndex].line,
-				name: name
+				name: name,
+				computedName: computedName,
+				protocols: Set(conformances)
 			)
 			: nil
-		return ParsedDeclaration(conformer: conformer, bodyCloseIndex: closeToken)
+		return ParsedDeclaration(
+			conformer: conformer,
+			typeName: typeName,
+			bodyOpenIndex: openToken,
+			bodyCloseIndex: closeToken
+		)
 	}
 
 	/// the protocol names in one conformance clause (`A, B<T>, @unchecked Sendable`).
@@ -1891,6 +1985,227 @@ struct WebUIIslandPlugin: CommandPlugin {
 		let members = byName.keys.sorted()
 		print("WebUIIsland: name audit: \(members.count) member(s) [\(members.joined(separator: ", "))]")
 		return members
+	}
+
+	// MARK: - the per-island name check (C5-A)
+
+	/// one top-level type body's name-bearing `static let` declarations. the four
+	/// interactive islands declare `static var name: String { X.handle.name }`; the
+	/// `X` type declares `static let handle = IslandHandle(name: islandName, …)`
+	/// and `static let islandName = "…"`. this table lets the per-island name check
+	/// read the declared literal through that one indirection instead of guessing
+	/// at a computed property.
+	private struct IslandNameScope {
+		/// `static let <ident> = "…"` — the literal and where it is spelled.
+		var constants: [String: (value: String, path: String, line: Int)] = [:]
+		/// `static let handle = IslandHandle(name: <arg>` — the `name:` argument
+		/// token (a string literal or an identifier naming a constant above).
+		var handle: (argument: String, path: String, line: Int)? = nil
+	}
+
+	/// the resolved literal behind a computed `static var name`.
+	private struct ComputedIslandName {
+		let value: String
+		let expression: String
+		let owner: String
+		let constant: String
+		let path: String
+		let line: Int
+	}
+
+	/// the interior of a simple `"…"` literal (no escapes), or nil for a string
+	/// the scan cannot read verbatim.
+	private static func unquotedName(_ literal: String) -> String? {
+		guard literal.count >= 2, literal.hasPrefix("\""), literal.hasSuffix("\"") else { return nil }
+		let interior = String(literal.dropFirst().dropLast())
+		guard !interior.contains("\\") else { return nil }
+		return interior
+	}
+
+	/// every top-level type body's `static let` string constants and
+	/// `IslandHandle(name: …)` argument in one file, keyed by type name. reuses the
+	/// conformer scan's declaration walker (masked comments/strings, brace depth),
+	/// so a nested, commented or string-embedded declaration is never read.
+	private static func nameScopes(in text: String, path: String) -> [String: IslandNameScope] {
+		let characters = Array(text)
+		let structure = maskedStructure(characters)
+		let tokens = sourceTokens(characters, structure: structure)
+		let keywords: Set<String> = ["struct", "enum", "class", "extension", "actor"]
+		let modifiers: Set<String> = [
+			"public", "internal", "fileprivate", "private", "package", "open",
+			"final", "indirect", "nonisolated", "distributed",
+		]
+		var scopes: [String: IslandNameScope] = [:]
+		var index = 0
+		while index < tokens.count {
+			let token = tokens[index]
+			guard token.depth == 0, !token.isString, keywords.contains(token.text),
+			      isDeclarationHead(tokens, at: index, modifiers: modifiers),
+			      let parsed = parseDeclaration(
+					tokens: tokens,
+					keywordIndex: index,
+					characters: characters,
+					structure: structure,
+					path: path
+			      )
+			else {
+				index += 1
+				continue
+			}
+			var scope = scopes[parsed.typeName] ?? IslandNameScope()
+			let bodyDepth = tokens[parsed.bodyOpenIndex].depth + 1
+			var j = parsed.bodyOpenIndex + 1
+			while j < parsed.bodyCloseIndex {
+				let t = tokens[j]
+				guard t.depth == bodyDepth, !t.isString, t.text == "static",
+				      j + 4 < parsed.bodyCloseIndex,
+				      !tokens[j + 1].isString, tokens[j + 1].text == "let",
+				      !tokens[j + 2].isString,
+				      !tokens[j + 3].isString, tokens[j + 3].text == "="
+				else {
+					j += 1
+					continue
+				}
+				let identifier = tokens[j + 2].text
+				let value = tokens[j + 4]
+				if value.isString {
+					if let literal = unquotedName(value.text) {
+						scope.constants[identifier] = (literal, path, value.line)
+					}
+				} else if value.text == "IslandHandle",
+				          j + 8 < parsed.bodyCloseIndex,
+				          tokens[j + 5].text == "(",
+				          tokens[j + 6].text == "name",
+				          tokens[j + 7].text == ":"
+				{
+					let argument = tokens[j + 8]
+					scope.handle = (argument.text, path, argument.line)
+				}
+				j += 1
+			}
+			scopes[parsed.typeName] = scope
+			index = parsed.bodyCloseIndex + 1
+		}
+		return scopes
+	}
+
+	private static func mergeNameScopes(
+		_ scopes: [String: IslandNameScope],
+		into merged: inout [String: IslandNameScope]
+	) {
+		for type in scopes.keys.sorted() {
+			guard let scope = scopes[type] else { continue }
+			var existing = merged[type] ?? IslandNameScope()
+			for constant in scope.constants.keys.sorted() where existing.constants[constant] == nil {
+				existing.constants[constant] = scope.constants[constant]
+			}
+			if existing.handle == nil { existing.handle = scope.handle }
+			merged[type] = existing
+		}
+	}
+
+	/// the declared name of a conformer whose `static var name` is the documented
+	/// `IslandHandle` indirection: `static var name: String { X.handle.name }`
+	/// resolves through `X.handle = IslandHandle(name: <constant or literal>)` to
+	/// the `static let` literal in the same type's body. nil for any other
+	/// computed expression (refused, never guessed).
+	private static func resolveComputedIslandName(
+		_ conformer: IslandConformer,
+		scopes: [String: IslandNameScope]
+	) -> ComputedIslandName? {
+		guard let expression = conformer.computedName, expression.count >= 5 else { return nil }
+		let count = expression.count
+		guard expression[count - 4] == ".", expression[count - 3] == "handle",
+		      expression[count - 2] == ".", expression[count - 1] == "name"
+		else { return nil }
+		let owner = expression[count - 5]
+		guard !owner.isEmpty, owner.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }),
+		      let scope = scopes[owner], let handle = scope.handle
+		else { return nil }
+		if handle.argument.hasPrefix("\"") {
+			guard let literal = unquotedName(handle.argument) else { return nil }
+			return ComputedIslandName(
+				value: literal,
+				expression: expression.joined(),
+				owner: owner,
+				constant: "handle.name",
+				path: handle.path,
+				line: handle.line
+			)
+		}
+		guard let constant = scope.constants[handle.argument] else { return nil }
+		return ComputedIslandName(
+			value: constant.value,
+			expression: expression.joined(),
+			owner: owner,
+			constant: handle.argument,
+			path: constant.path,
+			line: constant.line
+		)
+	}
+
+	/// the per-island name check (C5-A): a non-bundle product's effective manifest
+	/// name — the `--product X=<name>` override when given, else the name derived
+	/// from the product — must equal an `Island.name` declared in the product's
+	/// dependency closure. source-only, so it runs before the cross-build. the
+	/// closure may declare several conformers (counter/validate/width-probe share
+	/// `WebUIIslandFixtures`), so the rule is "some `Island`/`InteractiveIsland`
+	/// conformer in the closure declares the effective name". a computed or missing
+	/// name is refused the same way the bundle name audit refuses it, except the
+	/// readable `IslandHandle` indirection (``resolveComputedIslandName``). a bundle
+	/// product is never passed here: a bundle has no agreement rule.
+	private func auditIslandManifestName(
+		product: String,
+		manifestName: String,
+		nameOverride: String?,
+		package: Package
+	) throws {
+		let nameSource = nameOverride == nil
+			? "derived from the product name"
+			: "--product \(product)=\(manifestName) override"
+		guard let target = Self.rootTarget(named: product, in: package) else { return }
+		var conformers: [IslandConformer] = []
+		var scopes: [String: IslandNameScope] = [:]
+		for module in Self.moduleClosure(of: target).sorted() {
+			guard let moduleTarget = Self.sourceTarget(named: module, in: package) else { continue }
+			for file in moduleTarget.sourceFiles where file.url.path.hasSuffix(".swift") {
+				guard let text = try? String(contentsOfFile: file.url.path, encoding: .utf8) else { continue }
+				conformers.append(contentsOf: Self.conformers(in: text, path: file.url.path).filter { $0.isIslandDeclaration })
+				Self.mergeNameScopes(Self.nameScopes(in: text, path: file.url.path), into: &scopes)
+			}
+		}
+		var declared: [(value: String, description: String)] = []
+		var unreadable: [String] = []
+		for conformer in conformers {
+			if let name = conformer.name, !name.isEmpty {
+				declared.append((name, "\(conformer.typeName) = \"\(name)\" (\(conformer.path):\(conformer.line))"))
+				continue
+			}
+			if let computed = Self.resolveComputedIslandName(conformer, scopes: scopes) {
+				let description = "\(conformer.typeName) = \"\(computed.value)\" (\(conformer.path):\(conformer.line); computed name \(computed.expression) → \(computed.owner).\(computed.constant) = \"\(computed.value)\" (\(computed.path):\(computed.line)))"
+				declared.append((computed.value, description))
+				continue
+			}
+			unreadable.append("\(conformer.typeName) (\(conformer.path):\(conformer.line))")
+		}
+		let listed = declared.map { $0.description }.joined(separator: ", ")
+		if !unreadable.isEmpty || declared.isEmpty {
+			let found = unreadable.isEmpty
+				? "no readable `static let name = \"…\"` literal in the closure"
+				: "no readable `static let name = \"…\"` literal in the closure: \(unreadable.joined(separator: ", "))\(declared.isEmpty ? "" : " (declared: \(listed))")"
+			print("  name check: \(product): manifest name '\(manifestName)' (\(nameSource)) does not match a readable Island.name in the closure")
+			throw WebUIIslandError.artifactViolation(
+				"\(product): the manifest name '\(manifestName)' (\(nameSource)) cannot be checked — \(found) — declare `static let name = \"\(manifestName)\"` on the island type, rename the product, or pass --product \(product)=<declared name> — the manifest route name and the page's granted capability name must agree"
+			)
+		}
+		if let match = declared.first(where: { $0.value == manifestName }) {
+			print("WebUIIsland: name check: \(product) manifest name '\(manifestName)' == \(match.description)")
+			return
+		}
+		print("  name check: \(product): manifest name '\(manifestName)' (\(nameSource)) does not equal a declared Island.name: \(listed)")
+		throw WebUIIslandError.artifactViolation(
+			"\(product): the manifest name '\(manifestName)' (\(nameSource)) does not equal any declared Island.name in the product's closure — declared: \(listed) — rename the product, rename the island's `static let name`, or pass --product \(product)=<declared name> — the manifest route name and the page's granted capability name must agree"
+		)
 	}
 
 	// MARK: - the capability grant (D5)
