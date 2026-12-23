@@ -1,0 +1,236 @@
+import Foundation
+import Testing
+import WebUIBuild
+
+// tests for the unicode-free opt-in (C1-C): the pure `IslandUnicodeAudit`
+// matcher over `llvm-nm` symbol names, its prefix/substring families, the
+// GOT stub wrapper, and the plugin source pins for the two opt-in doors
+// (`webui-islands.json` `unicodeFree`, `--unicode-free`/`--no-unicode-free`),
+// the `-DWEBUI_UNICODE_FREE` define, the scratch shape, the fail-closed audit
+// and the mirrored symbol table.
+@Suite("unicode-free opt-in")
+struct IslandUnicodeOptInTests {
+
+	// MARK: - fixtures: the C1-A baseline symbol names
+
+	/// the `swift_stdlib_symbols` names the C1-A spike measured on the
+	/// unstripped `WebUIWidthProbeIsland` artifact (12 accessors, the nfd data
+	/// symbol, and the hashing-parameters seed).
+	static let c1aSwiftStdlibSymbols: [String] = [
+		"_swift_stdlib_getBinaryProperties",
+		"_swift_stdlib_getComposition",
+		"_swift_stdlib_getDecompositionEntry",
+		"_swift_stdlib_getGraphemeBreakProperty",
+		"_swift_stdlib_getMapping",
+		"_swift_stdlib_getMphIdx",
+		"_swift_stdlib_getNormData",
+		"_swift_stdlib_getNumericType",
+		"_swift_stdlib_getScalarBitArrayIdx",
+		"_swift_stdlib_getSpecialMapping",
+		"_swift_stdlib_isExtendedPictographic",
+		"_swift_stdlib_isInCB_Consonant",
+		"_swift_stdlib_nfd_decompositions",
+		"$es32_swift_stdlib_Hashing_parameters_WZ",
+	]
+
+	/// the unicode entries of `key_stdlib_symbols_present` (the normalization
+	/// compare/hash path).
+	static let c1aKeyUnicodeSymbols: [String] = [
+		"$es18_stringCompareSlow",
+		"$es16_StringGutsSliceV15_normalizedHash4intoys6HasherVz_tF",
+		"$eSRss5UInt8VRszlE24hasNormalizationBoundary6beforeSbSi_tF",
+	]
+
+	/// the non-unicode `key_stdlib_symbols_present` entries: String-keyed
+	/// dictionaries and the JSON parser are the *cause* of the table link, not
+	/// unicode-table symbols themselves, so the audit must not flag them.
+	static let c1aNonUnicodeSymbols: [String] = [
+		"$es17_NativeDictionaryVSS_9WebUIWire9JSONValueO",
+		"$es11_SetStorageCSS_Tg5",
+		"$e9WebUIWire10JSONParser",
+	]
+
+	// MARK: - the matcher
+
+	@Test("the C1-A baseline symbol names produce the 17 unicode-table violations")
+	func violationsFromC1ABaseline() {
+		let symbols = Self.c1aSwiftStdlibSymbols + Self.c1aKeyUnicodeSymbols + Self.c1aNonUnicodeSymbols
+		let violations = IslandUnicodeAudit.violations(in: symbols)
+		let expected = (Self.c1aSwiftStdlibSymbols + Self.c1aKeyUnicodeSymbols).sorted()
+		#expect(violations == expected)
+		#expect(violations.count == 17)
+		for symbol in Self.c1aNonUnicodeSymbols {
+			#expect(!violations.contains(symbol), "non-unicode symbol \(symbol) was flagged")
+		}
+	}
+
+	@Test("a clean symbol list yields no violations")
+	func cleanListIsEmpty() {
+		let clean = [
+			"$e9WebUIWire8ViewNodeV5groupyACSayACGFZ",
+			"$e9WebUIWire3TagV3divACvpZ",
+			"$es23_ContiguousArrayStorageCfD9WebUIWire3TagV",
+			"memcmp",
+			"_start",
+			"__stdio_write",
+		]
+		#expect(IslandUnicodeAudit.violations(in: clean).isEmpty)
+		#expect(IslandUnicodeAudit.violations(in: []).isEmpty)
+	}
+
+	@Test("prefix entries match the start of a symbol and nothing looser")
+	func prefixMatching() {
+		#expect(IslandUnicodeAudit.isViolation("_swift_stdlib_getNormData"))
+		#expect(IslandUnicodeAudit.isViolation("_swift_stdlib_nfd_decompositions"))
+		#expect(IslandUnicodeAudit.isViolation("$es32_swift_stdlib_Hashing_parameters_WZ"))
+		// the trailing underscore is part of the prefix: `_swift_stdlibX` is not a table symbol.
+		#expect(!IslandUnicodeAudit.isViolation("_swift_stdlibX"))
+		// a mid-symbol match is not a prefix hit.
+		#expect(!IslandUnicodeAudit.isViolation("prefix_swift_stdlib_getNormData"))
+		// the mangling length is part of the prefix: another module length is not the seed.
+		#expect(!IslandUnicodeAudit.isViolation("$es30_swift_stdlib_Hashing_parameters_WZ"))
+	}
+
+	@Test("substring entries match anywhere in a symbol")
+	func substringMatching() {
+		#expect(IslandUnicodeAudit.isViolation("$es18_stringCompareSlow33_835F230159459CFFE280B5F8E69D8077LL__9expectingSbSRys5UInt8VG_AFs23_StringComparisonResultOtF"))
+		#expect(IslandUnicodeAudit.isViolation("wrapper_stringCompareSlow_suffix"))
+		#expect(IslandUnicodeAudit.isViolation("prefixnormalizedHashSuffix"))
+		#expect(IslandUnicodeAudit.isViolation("prefixhasNormalizationBoundarySuffix"))
+		// partial words are not the family.
+		#expect(!IslandUnicodeAudit.isViolation("stringCompare"))
+		#expect(!IslandUnicodeAudit.isViolation("normalizationBoundary"))
+	}
+
+	@Test("the GOT stub wrapper is stripped before matching")
+	func gotStubWrapperMatchesLikeItsSymbol() {
+		#expect(IslandUnicodeAudit.isViolation("GOT.data.internal._swift_stdlib_nfd_decompositions"))
+		#expect(IslandUnicodeAudit.isViolation("GOT.data.internal.$es32_swift_stdlib_Hashing_parameters_Wz"))
+		#expect(!IslandUnicodeAudit.isViolation("GOT.data.internal.$e18WebUIClientRuntime11FrameBuffer33_F4D96C326655BBEEBD81DBA710822C54LLO6bufferSvvpZ"))
+	}
+
+	@Test("violations are deduplicated and sorted independent of nm order")
+	func dedupAndDeterministicOrder() {
+		let first = [
+			"_swift_stdlib_getNormData",
+			"_swift_stdlib_getNormData",
+			"$es18_stringCompareSlow",
+			"$eSRss5UInt8VRszlE24hasNormalizationBoundary6beforeSbSi_tF",
+		]
+		let second = Array(first.reversed())
+		let a = IslandUnicodeAudit.violations(in: first)
+		let b = IslandUnicodeAudit.violations(in: second)
+		#expect(a == b)
+		#expect(a == a.sorted())
+		#expect(a.count == 3)
+	}
+
+	@Test("the helper exposes the canonical prefix and substring tables")
+	func helperTables() {
+		#expect(IslandUnicodeAudit.forbiddenPrefixes == ["_swift_stdlib_", "$es32_swift_stdlib_"])
+		#expect(IslandUnicodeAudit.forbiddenSubstrings == [
+			"stringCompareSlow",
+			"normalizedHash",
+			"hasNormalizationBoundary",
+		])
+	}
+
+	// MARK: - plugin pins
+
+	@Test("the plugin declares both unicode-free verb flags and the json key")
+	func pluginDeclaresOptInDoors() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		#expect(plugin.contains("case \"--unicode-free\":"))
+		#expect(plugin.contains("unicodeFreeFlags.append(next)"))
+		#expect(plugin.contains("--unicode-free needs a product name"))
+		#expect(plugin.contains("case \"--no-unicode-free\":"))
+		#expect(plugin.contains("noUnicodeFree = true"))
+		#expect(plugin.contains("unicodeFreeSelected = true"))
+		#expect(plugin.contains("pushedBackFlag = next"))
+		#expect(plugin.contains("unicodeFreeProducts.formUnion(products)"))
+		#expect(plugin.contains("[--unicode-free <Product>]... [--no-unicode-free]"))
+		#expect(plugin.contains("## the unicode-free opt-in (C1-C)"))
+		// webui-islands.json reader: absent key = none, wrong shape names the key/entry
+		#expect(plugin.contains("let declaredUnicodeFree = try Self.readUnicodeFreeDeclaration(packageRoot: context.package.directoryURL.path)"))
+		#expect(plugin.contains("private static func readUnicodeFreeDeclaration(packageRoot: String) throws -> [String]"))
+		#expect(plugin.contains("root[\"unicodeFree\"]"))
+		#expect(plugin.contains("key \\\"unicodeFree\\\" must be an array of product names"))
+		#expect(plugin.contains("key \\\"unicodeFree\\\" entry \\(index) must be a non-empty product name"))
+		// effective set: json entries unless --no-unicode-free, unioned with every flag
+		#expect(plugin.contains("private static func effectiveUnicodeFreeProducts("))
+		#expect(plugin.contains("if !noUnicodeFree {"))
+		#expect(plugin.contains("effective.formUnion(declared)"))
+		#expect(plugin.contains("is not an island or bundle product"))
+		#expect(plugin.contains("--unicode-free names '\\(name)', which is not an island or bundle product"))
+		#expect(plugin.contains("unicodeFree: unicodeFreeProducts.contains(product)"))
+		#expect(plugin.contains("let unicodeFreeNominated = try Self.effectiveUnicodeFreeProducts("))
+	}
+
+	@Test("an opted-in product builds with -DWEBUI_UNICODE_FREE in its own scratch shape")
+	func pluginDefinesAndScratchShape() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		#expect(plugin.contains("if unicodeFree {"))
+		#expect(plugin.contains("buildArguments += [\"-Xswiftc\", \"-DWEBUI_UNICODE_FREE\"]"))
+		#expect(plugin.contains("let scratch = scratchBase + \"/\" + shape + (unicodeFree ? \"-unicode-free\" : \"\")"))
+		#expect(plugin.contains("unicodeFree ? \" [unicode-free]\" : \"\""))
+		#expect(plugin.contains("unicodeFree: Bool"))
+	}
+
+	@Test("the unicode-free audit runs before stripping and fails closed")
+	func pluginAuditPlacementAndMessage() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		#expect(plugin.contains("private func auditUnicodeSymbols("))
+		#expect(plugin.contains("try auditUnicodeSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin)"))
+		let auditCall = try #require(plugin.range(of: "try auditUnicodeSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin)"))
+		let stripCall = try #require(plugin.range(of: "\"wasm\", \"--strip-input\", builtArtifact, \"--strip-output\", stripped"))
+		#expect(auditCall.lowerBound < stripCall.lowerBound)
+		// the fail line, the offending names, the remedy
+		#expect(plugin.contains("unicode-free audit FAILED for \\(product): \\(violations.count) unicode-table symbol(s)"))
+		#expect(plugin.contains("unicode-table: \\(symbol)"))
+		#expect(plugin.contains("make the graph byte-clean per ISLANDS §9"))
+		#expect(plugin.contains("violations.prefix(8)"))
+		// fail-closed: a missing llvm-nm or an empty listing fails the build
+		#expect(plugin.contains("unicode-free audit FAILED for \\(product): no llvm-nm to read the name section"))
+		#expect(plugin.contains("unicode-free audit FAILED for \\(product): llvm-nm reported no symbols"))
+		#expect(plugin.contains("unicode-free audit: \\(product) — \\(symbols.count) defined, 0 unicode-table symbols"))
+		#expect(plugin.contains("Self.run(nm, [\"--defined-only\", artifact])"))
+	}
+
+	@Test("the plugin mirrors the helper's forbidden tables and predicate")
+	func pluginMirrorsHelperTables() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		// exact array blocks built from the helper's canonical constants, so a
+		// change to one side fails here until the mirror is updated.
+		let prefixesBlock = "private static let unicodeFreeForbiddenPrefixes: [String] = [\n"
+			+ IslandUnicodeAudit.forbiddenPrefixes.map { "\t\t\"\($0)\"," }.joined(separator: "\n")
+			+ "\n\t]"
+		let substringsBlock = "private static let unicodeFreeForbiddenSubstrings: [String] = [\n"
+			+ IslandUnicodeAudit.forbiddenSubstrings.map { "\t\t\"\($0)\"," }.joined(separator: "\n")
+			+ "\n\t]"
+		#expect(plugin.contains(prefixesBlock))
+		#expect(plugin.contains(substringsBlock))
+		#expect(plugin.contains("private static func isUnicodeTableSymbol(_ symbol: String) -> Bool"))
+		#expect(plugin.contains("if name.hasPrefix(wrapper) { name.removeFirst(wrapper.count) }"))
+		#expect(plugin.contains("if unicodeFreeForbiddenPrefixes.contains(where: { name.hasPrefix($0) }) { return true }"))
+		#expect(plugin.contains("return unicodeFreeForbiddenSubstrings.contains(where: { name.contains($0) })"))
+	}
+
+	// MARK: - source access
+
+	private static let pluginPath = "Plugins/WebUIIslandPlugin/WebUIIslandPlugin.swift"
+
+	private static func source(_ path: String) throws -> String {
+		try String(contentsOf: packageRoot.appendingPathComponent(path), encoding: .utf8)
+	}
+
+	private static var packageRoot: URL {
+		var url = URL(fileURLWithPath: #filePath)
+		while url.path != "/" {
+			url = url.deletingLastPathComponent()
+			if FileManager.default.fileExists(atPath: url.appendingPathComponent("Package.swift").path) {
+				return url
+			}
+		}
+		return URL(fileURLWithPath: "/")
+	}
+}

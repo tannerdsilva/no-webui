@@ -771,6 +771,7 @@ an uncovered import fails the build that produced it.
 ```bash
 swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]]
   [--bundle | --no-bundles] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...
+  [--unicode-free <Product>]... [--no-unicode-free]
 ```
 
 ```bash
@@ -784,6 +785,8 @@ swift package --disable-sandbox plugin wasm-island --all --shared-module MyShare
 # bundles only, or islands only (§12.3):
 swift package --disable-sandbox plugin wasm-island --bundle
 swift package --disable-sandbox plugin wasm-island --no-bundles
+# opt one product into the unicode-free contract for this run (§6, unicode-free opt-in):
+swift package --disable-sandbox plugin wasm-island --product WebUIWidthProbeIsland --unicode-free
 ```
 
 `--all` is the default: every executable target whose name ends in `Island` or `Bundle`
@@ -836,6 +839,59 @@ client-ABI and `.worker` defines flip per product), because the plugin invocatio
 the package `.build` lock and building into it would deadlock; and the cross-build goes
 through the swiftly shim, because the Xcode frontend cannot read the wasm sdk's prebuilt
 modules and lacks `swift-autolink-extract`.
+
+### the unicode-free opt-in
+
+a product can opt into the **unicode-free contract**: it compiles with
+`-Xswiftc -DWEBUI_UNICODE_FREE` and its artifact must link zero unicode-data-table
+symbols. the opt-in is build config only — there is no declaration to add to an island
+(the authoring surface does not change). two doors, both package-level:
+
+- **`webui-islands.json`** (package root, §3): `"unicodeFree": ["<Product>", …]` — an
+  array of product names that opt in (schema 1 additive). an absent key opts none in; a
+  wrong shape (not an array of non-empty strings) or a name that is not an island or
+  bundle product fails the verb with an error naming the key and the entry.
+- **verb flags**: `--unicode-free <Product>` (repeatable) opts a named product in for
+  this run; a bare `--unicode-free` (no value, or followed by another flag) opts in the
+  products the invocation selects (`--product` selections, or every discovered product
+  on `--all`); `--no-unicode-free` ignores the `webui-islands.json` entries for this
+  run. precedence: effective = `(json entries unless --no-unicode-free) ∪ every
+  --unicode-free flag/selection`; an explicit flag still opts its product in beside
+  `--no-unicode-free`.
+
+an opted-in product builds in its own scratch shape (`plain-unicode-free`,
+`abi-unicode-free`, `abi-worker-unicode-free`, `bundle-unicode-free`) because a `-D`
+define that flips per product would invalidate every other product's incremental state.
+the `swiftUnicodeDataTables` linked-library setting stays on `WebUIWire`: the linker
+extracts only the archive members the closure references, so the setting is inert when
+nothing reachable names a table. no source keys on `WEBUI_UNICODE_FREE` today — it is a
+hook for future `#if` fences.
+
+before stripping, the verb audits the artifact's unstripped name section
+(`llvm-nm --defined-only`) against the unicode-table symbol families — `IslandUnicodeAudit`
+in `Sources/WebUIBuild` is the pure oracle, mirrored in the plugin and pinned in sync by
+`IslandUnicodeOptInTests`. **zero** matching symbols are allowed:
+
+- prefixes: `_swift_stdlib_` (the normalization, scalar-props, grapheme and emoji table
+  accessors — e.g. `_swift_stdlib_getNormData`,
+  `_swift_stdlib_getScalarBitArrayIdx`, `_swift_stdlib_nfd_decompositions`) and
+  `$es32_swift_stdlib_` (the stdlib hashing parameters compiled beside them);
+- substrings: `stringCompareSlow`, `normalizedHash`, `hasNormalizationBoundary` (the
+  normalization-aware String compare/hash path).
+
+any match fails the build: `unicode-free audit FAILED for <Product>: <N>
+unicode-table symbol(s)`, up to eight offending symbol names, and a remedy line
+(`unicode-free audit FAILED for …`). a missing `llvm-nm` or an empty listing fails closed
+too. the audit is symbol-based, not block-sha: a partial-table artifact (only `String ==`
+/ hash, or only `String.count`) references one table family and the full four-family
+data-block digest does not match it.
+
+**the current state:** no shipped product is eligible yet — all eight islands and
+`WebUISmokeBundle` still link the tables because the island-reachable closure references
+String comparison/hashing/`Dictionary<String, _>` (the envelope JSON and the wire
+attribute/style tables), `switch` on String, `Character`/scalar properties, or
+`String.count`. making a product eligible is wire-leaf work (byte-keyed tables, the ascii
+envelope scanner, §9), not a flag.
 
 ### the manifest
 
@@ -1090,6 +1146,24 @@ host build of the island target but fails the wasm32 cross-build. the fix is to 
 one of the 31, or `StyleDecl.raw(.custom(…))` / `rawIfValid` (whose value the island
 already ships) — never to add a declaration to author an island. a typed style
 catalog built from `Style([...])` therefore stays inside the embedded vocabulary.
+
+### the unicode-free opt-in
+
+the embedded stdlib's normalization-aware String machinery is the one library
+dependency an island cannot drop with a language fence: `String ==`/`hashValue`,
+`switch` on a String, `Dictionary<String, _>`, `Character`/scalar properties and
+`String.count` each pull one of the four unicode-data-table families (normalization,
+scalar-props, grapheme, emoji — 74,628 B of `.rodata` in a grant-less island), so the
+table block rides every island and bundle artifact. an island whose reachable closure
+avoids all of them can opt into the **unicode-free contract** per product —
+`webui-islands.json` `unicodeFree` or `--unicode-free <Product>` (§6, "the unicode-free
+opt-in"): the verb defines `WEBUI_UNICODE_FREE` and fails the build when the unstripped
+name section still carries a unicode-table symbol (`_swift_stdlib_*`,
+`$es32_swift_stdlib_*`, `stringCompareSlow`, `normalizedHash`, `hasNormalizationBoundary`).
+**no shipped product is eligible today** — the envelope `JSONValue` parse, the wire
+attribute/style tables and the enum switches are still String-keyed on the island path.
+allowed and table-free are String literals, `String.utf8` iteration, `utf8.count` and
+byte spans.
 
 ## 10. gotchas
 

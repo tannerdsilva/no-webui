@@ -1,7 +1,7 @@
 import Foundation
 import PackagePlugin
 
-/// `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--bundle | --no-bundles] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...`
+/// `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--bundle | --no-bundles] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]... [--unicode-free <Product>]... [--no-unicode-free]`
 ///
 /// cross-builds capability island and bundle products with the official wasm sdk's
 /// **embedded** variant, strips custom sections, pre-gzips each artifact, audits symbols
@@ -86,6 +86,37 @@ import PackagePlugin
 /// `smoke-dom-action` feature member (which owns no standalone route), so this repo's
 /// manifest is 5 islands + 1 bundle.
 ///
+/// ## the unicode-free opt-in (C1-C)
+///
+/// a product may opt into the **unicode-free contract**: it compiles with
+/// `-Xswiftc -DWEBUI_UNICODE_FREE` and its artifact must link zero unicode-data-table
+/// symbols. the opt-in is build config only — no island declaration is added:
+///
+/// - `webui-islands.json` (package root, schema 1 additive): `"unicodeFree":
+///   ["<Product>", …]` names products that opt in; an absent key opts none in, and a
+///   wrong shape (not an array of non-empty strings) or a name that is not an island
+///   or bundle product is a usage error naming the key/entry;
+/// - `--unicode-free <Product>` (repeatable) opts a named product in for this run; a
+///   bare `--unicode-free` (no value, or followed by another flag) opts in the products
+///   the invocation selects (`--product` selections, or every discovered product on
+///   `--all`); `--no-unicode-free` drops the `webui-islands.json` entries for this run.
+///   precedence: effective = (json entries unless `--no-unicode-free`) ∪ every
+///   `--unicode-free` flag/selection; an explicit flag still opts its product in beside
+///   `--no-unicode-free`.
+///
+/// the artifact is audited on its unstripped name section (`llvm-nm`, beside the
+/// foreign and lean-symbol audits, before stripping): every `_swift_stdlib_*` symbol,
+/// `$es32_swift_stdlib_*`, `stringCompareSlow`, `normalizedHash` and
+/// `hasNormalizationBoundary` is forbidden (`IslandUnicodeAudit` in `WebUIBuild` is the
+/// canonical table; this plugin mirrors it and the tests pin the two in sync). any
+/// match fails the build: `unicode-free audit FAILED for <Product>: <N>
+/// unicode-table symbol(s)` plus the offending names and a remedy; a missing
+/// `llvm-nm` or an empty listing fails closed too. a non-opted-in product is untouched.
+/// the `swiftUnicodeDataTables` linked-library setting stays on `WebUIWire` (the linker
+/// only extracts referenced archive members, so it is inert when unreferenced), and an
+/// opted-in product builds in its own scratch shape (`plain-unicode-free`,
+/// `abi-unicode-free`, `abi-worker-unicode-free`, `bundle-unicode-free`).
+///
 /// ## the bundle product
 ///
 /// a `*Bundle` executable target hosts one artifact for several capability members
@@ -152,10 +183,23 @@ struct WebUIIslandPlugin: CommandPlugin {
 		var outputOverride: String?
 		var noStrip = false
 		var sharedModuleFlags: [String] = []
+		var unicodeFreeFlags: [String] = []
+		var unicodeFreeSelected = false
+		var noUnicodeFree = false
 		var onlyBundles = false
 		var skipBundles = false
 		var iterator = arguments.makeIterator()
-		while let flag = iterator.next() {
+		var pushedBackFlag: String? = nil
+		while true {
+			let flag: String
+			if let pushed = pushedBackFlag {
+				pushedBackFlag = nil
+				flag = pushed
+			} else if let next = iterator.next() {
+				flag = next
+			} else {
+				break
+			}
 			switch flag {
 			case "--all":
 				explicitAll = true
@@ -183,6 +227,26 @@ struct WebUIIslandPlugin: CommandPlugin {
 					throw WebUIIslandError.usage("--shared-module needs a module name")
 				}
 				sharedModuleFlags.append(value)
+			case "--unicode-free":
+				// `--unicode-free <Product>` opts one product in (repeatable); a
+				// bare `--unicode-free` (no next token, or the next token is another
+				// flag) opts in the products this invocation selects — the
+				// `--product` selection, or every discovered product on `--all`.
+				if let next = iterator.next() {
+					if next.isEmpty {
+						throw WebUIIslandError.usage("--unicode-free needs a product name")
+					}
+					if next.hasPrefix("-") {
+						pushedBackFlag = next
+						unicodeFreeSelected = true
+					} else {
+						unicodeFreeFlags.append(next)
+					}
+				} else {
+					unicodeFreeSelected = true
+				}
+			case "--no-unicode-free":
+				noUnicodeFree = true
 			default:
 				break
 			}
@@ -197,6 +261,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// modules depend only on each other, capability modules are leaves, and a
 		// product owns at most one capability. fail before spending a cross-build.
 		let declaredShared = try Self.readSharedModuleDeclaration(packageRoot: context.package.directoryURL.path)
+		let declaredUnicodeFree = try Self.readUnicodeFreeDeclaration(packageRoot: context.package.directoryURL.path)
 		let shared = try Self.effectiveSharedModules(
 			package: context.package, declared: declaredShared, flags: sharedModuleFlags
 		)
@@ -223,6 +288,14 @@ struct WebUIIslandPlugin: CommandPlugin {
 		}
 		// the same selection path for both kinds: `--product` names an island or a bundle.
 		let known = islands + bundles
+		// the unicode-free opt-in is validated against the product set before any
+		// build: a json entry or flag naming a non-product is a typo, not a no-op.
+		let unicodeFreeNominated = try Self.effectiveUnicodeFreeProducts(
+			declared: declaredUnicodeFree,
+			flags: unicodeFreeFlags,
+			noUnicodeFree: noUnicodeFree,
+			known: known
+		)
 		let runAll = explicitAll || selections.isEmpty
 		let products: [String]
 		var overrides: [String: String] = [:]
@@ -267,6 +340,14 @@ struct WebUIIslandPlugin: CommandPlugin {
 		}
 
 		let bundleProducts = Set(bundles)
+		// a bare `--unicode-free` opts in whatever this invocation selected.
+		var unicodeFreeProducts = unicodeFreeNominated
+		if unicodeFreeSelected {
+			unicodeFreeProducts.formUnion(products)
+		}
+		if !unicodeFreeProducts.isEmpty {
+			print("WebUIIsland: unicode-free opt-in: \(unicodeFreeProducts.sorted().joined(separator: ", "))\(noUnicodeFree ? " (--no-unicode-free: package entries ignored)" : "")")
+		}
 		var builtIslands: [ManifestEntry] = []
 		var builtBundles: [BundleEntry] = []
 		var failed: [String] = []
@@ -287,7 +368,8 @@ struct WebUIIslandPlugin: CommandPlugin {
 					context: context,
 					noStrip: noStrip,
 					destinationOverride: outputOverride,
-					shared: shared
+					shared: shared,
+					unicodeFree: unicodeFreeProducts.contains(product)
 				)
 				switch entry {
 				case .island(let island): builtIslands.append(island)
@@ -347,7 +429,8 @@ struct WebUIIslandPlugin: CommandPlugin {
 		context: PluginContext,
 		noStrip: Bool,
 		destinationOverride: String?,
-		shared: Set<String>
+		shared: Set<String>,
+		unicodeFree: Bool
 	) throws -> BuiltEntry {
 		let env = ProcessInfo.processInfo.environment
 
@@ -376,7 +459,11 @@ struct WebUIIslandPlugin: CommandPlugin {
 		} else {
 			shape = capabilities.isEmpty ? "plain" : (capabilities.contains("worker") ? "abi-worker" : "abi")
 		}
-		let scratch = scratchBase + "/" + shape
+		// an opted-in product compiles `-DWEBUI_UNICODE_FREE`, so it builds in a
+		// shape of its own (`plain-unicode-free`, `bundle-unicode-free`, …): a `-D`
+		// define that flips per product would otherwise invalidate every other
+		// product's incremental state on each alternating run.
+		let scratch = scratchBase + "/" + shape + (unicodeFree ? "-unicode-free" : "")
 
 		// the embedded unicode tables are declared as a wasi-scoped linker
 		// setting on `WebUIClientRuntime` (see Package.swift), not passed here:
@@ -387,7 +474,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// settings rather than flags here.
 
 		let grantLabel = capabilities.isEmpty ? "" : " [capabilities: \(capabilities.sorted().joined(separator: ","))]"
-		print("WebUIIsland: cross-building '\(product)' with \(sdk) (via \(swiftBin))\(isBundle ? " [bundle]" : "")\(grantLabel)")
+		print("WebUIIsland: cross-building '\(product)' with \(sdk) (via \(swiftBin))\(isBundle ? " [bundle]" : "")\(unicodeFree ? " [unicode-free]" : "")\(grantLabel)")
 		let build = Process()
 		build.executableURL = URL(fileURLWithPath: swiftBin)
 		// the codegen flags ride on `-Xswiftc` so they reach every swiftc job of
@@ -432,6 +519,11 @@ struct WebUIIslandPlugin: CommandPlugin {
 		if capabilities.contains("worker") {
 			buildArguments += ["-Xswiftc", "-DWEBUI_CLIENT_WORKER"]
 		}
+		// the unicode-free contract's define (C1-C): a hook for future `#if`
+		// fences; no source keys on it today. the audit below is the enforcement.
+		if unicodeFree {
+			buildArguments += ["-Xswiftc", "-DWEBUI_UNICODE_FREE"]
+		}
 		build.arguments = buildArguments
 		let pipe = Pipe()
 		build.standardOutput = pipe
@@ -465,6 +557,12 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// island. also reads the unstripped artifact's name section: an enforced
 		// prefix hit fails this product, a deferred hit prints pending.
 		try auditLeanSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin, context: context)
+		// artifact contract, part 1c — an opted-in product (C1-C) must link zero
+		// unicode-table symbols. the name section is the oracle, so the audit runs
+		// before stripping, beside the foreign and lean-symbol audits.
+		if unicodeFree {
+			try auditUnicodeSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin)
+		}
 
 		let destination = destinationOverride
 			?? packageDir + "/.build/out/Products/Release-webassembly-wasm32/" + product + ".wasm"
@@ -1078,6 +1176,72 @@ struct WebUIIslandPlugin: CommandPlugin {
 			print("WebUIIsland: lean-symbol audit FAILED — '\(product)' carries host-only symbols (see violations above)")
 			throw WebUIIslandError.artifactViolation("\(product) carries host-only lean symbols")
 		}
+	}
+
+	/// the unicode-table symbol families (C1-C). a command plugin cannot import
+	/// the `WebUIBuild` library, so the table is mirrored from
+	/// `IslandUnicodeAudit` and pinned in sync by `IslandUnicodeOptInTests`.
+	private static let unicodeFreeForbiddenPrefixes: [String] = [
+		"_swift_stdlib_",
+		"$es32_swift_stdlib_",
+	]
+
+	private static let unicodeFreeForbiddenSubstrings: [String] = [
+		"stringCompareSlow",
+		"normalizedHash",
+		"hasNormalizationBoundary",
+	]
+
+	/// whether one `llvm-nm` symbol names a unicode table: the same predicate as
+	/// `IslandUnicodeAudit.isViolation`. a defined GOT stub is printed as
+	/// `GOT.data.internal.<symbol>`; the wrapper is stripped before matching.
+	private static func isUnicodeTableSymbol(_ symbol: String) -> Bool {
+		var name = symbol
+		let wrapper = "GOT.data.internal."
+		if name.hasPrefix(wrapper) { name.removeFirst(wrapper.count) }
+		if unicodeFreeForbiddenPrefixes.contains(where: { name.hasPrefix($0) }) { return true }
+		return unicodeFreeForbiddenSubstrings.contains(where: { name.contains($0) })
+	}
+
+	/// the unicode-free audit (C1-C): an opted-in product must link zero
+	/// unicode-table symbols. runs on the unstripped artifact in the same window
+	/// as the foreign and lean-symbol audits because only the name section
+	/// carries symbol names. fail-closed: a missing `llvm-nm` or an empty symbol
+	/// listing fails the product rather than skipping the audit.
+	private func auditUnicodeSymbols(
+		artifact: String,
+		product: String,
+		swiftBin: String
+	) throws {
+		guard let nm = Self.llvmNM(swiftBin: swiftBin) else {
+			print("WebUIIsland: unicode-free audit FAILED for \(product): no llvm-nm to read the name section (set WEBUI_LLVM_NM)")
+			throw WebUIIslandError.artifactViolation("unicode-free audit FAILED for \(product): no llvm-nm (set WEBUI_LLVM_NM)")
+		}
+		let listing = try Self.run(nm, ["--defined-only", artifact])
+		var symbols: [String] = []
+		for line in listing.split(separator: "\n") {
+			let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+			guard parts.count == 3 else { continue }
+			symbols.append(String(parts[2]))
+		}
+		guard !symbols.isEmpty else {
+			print("WebUIIsland: unicode-free audit FAILED for \(product): llvm-nm reported no symbols")
+			throw WebUIIslandError.artifactViolation("unicode-free audit FAILED for \(product): llvm-nm reported no symbols")
+		}
+		var violations: [String] = []
+		var seen: Set<String> = []
+		for symbol in symbols.filter(Self.isUnicodeTableSymbol).sorted() where seen.insert(symbol).inserted {
+			violations.append(symbol)
+		}
+		guard violations.isEmpty else {
+			print("WebUIIsland: unicode-free audit FAILED for \(product): \(violations.count) unicode-table symbol(s)")
+			for symbol in violations.prefix(8) {
+				print("  unicode-table: \(symbol)")
+			}
+			print("WebUIIsland: remedy — the island-reachable closure still references String ==/hash/switch, Dictionary<String, _>, Character/scalar properties, or String.count; make the graph byte-clean per ISLANDS §9 (the unicode-free opt-in subsection).")
+			throw WebUIIslandError.artifactViolation("unicode-free audit FAILED for \(product): \(violations.count) unicode-table symbol(s)")
+		}
+		print("WebUIIsland: unicode-free audit: \(product) — \(symbols.count) defined, 0 unicode-table symbols")
 	}
 
 	/// the wire's canonical entry points. the gate ships with the framework, so it
@@ -2030,6 +2194,68 @@ struct WebUIIslandPlugin: CommandPlugin {
 			throw WebUIIslandError.usage("\(sharedModuleDeclarationFile) schema \(declaration.schema) is not supported (this plugin reads schema 1)")
 		}
 		return declaration.sharedModules ?? []
+	}
+
+	/// read the `unicodeFree` array from `<packageRoot>/webui-islands.json`. an
+	/// absent file or an absent key yields `[]`; a wrong shape (not an array of
+	/// non-empty strings) is a usage error naming the key and the entry.
+	private static func readUnicodeFreeDeclaration(packageRoot: String) throws -> [String] {
+		let url = URL(fileURLWithPath: packageRoot).appendingPathComponent(sharedModuleDeclarationFile)
+		guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+		guard let data = try? Data(contentsOf: url) else {
+			throw WebUIIslandError.usage("cannot read \(sharedModuleDeclarationFile) at \(url.path)")
+		}
+		guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+			throw WebUIIslandError.usage("\(sharedModuleDeclarationFile) is not a valid declaration (expected {\"schema\": 1, \"sharedModules\": [\"Module\"], \"unicodeFree\": [\"Product\"]})")
+		}
+		guard let raw = root["unicodeFree"] else { return [] }
+		guard let entries = raw as? [Any] else {
+			throw WebUIIslandError.usage("\(sharedModuleDeclarationFile) key \"unicodeFree\" must be an array of product names")
+		}
+		var names: [String] = []
+		for (index, entry) in entries.enumerated() {
+			guard let name = entry as? String, !name.isEmpty else {
+				throw WebUIIslandError.usage("\(sharedModuleDeclarationFile) key \"unicodeFree\" entry \(index) must be a non-empty product name")
+			}
+			names.append(name)
+		}
+		return names
+	}
+
+	/// the effective unicode-free opt-in set (C1-C): the `webui-islands.json`
+	/// `unicodeFree` entries unless `--no-unicode-free` drops them, unioned with
+	/// every `--unicode-free <Product>` flag (repeatable). CLI overrides the json:
+	/// `--no-unicode-free` ignores the package entries, and an explicit
+	/// `--unicode-free` still opts its product in beside it. every declared and
+	/// flagged name must be an island or bundle product of this package.
+	private static func effectiveUnicodeFreeProducts(
+		declared: [String],
+		flags: [String],
+		noUnicodeFree: Bool,
+		known: [String]
+	) throws -> Set<String> {
+		let knownSet = Set(known)
+		let catalog = known.sorted().joined(separator: ", ")
+		for (index, name) in declared.enumerated() {
+			guard knownSet.contains(name) else {
+				throw WebUIIslandError.usage(
+					"\(sharedModuleDeclarationFile) key \"unicodeFree\" entry '\(name)' (index \(index)) is not an island or bundle product (products: \(catalog))"
+				)
+			}
+		}
+		var effective: Set<String> = []
+		if !noUnicodeFree {
+			effective.formUnion(declared)
+		}
+		for name in flags {
+			guard knownSet.contains(name) else {
+				throw WebUIIslandError.usage(
+					"--unicode-free names '\(name)', which is not an island or bundle product (products: \(catalog))"
+				)
+			}
+			effective.insert(name)
+		}
+		return effective
 	}
 
 	/// the effective shared set: the built-in layer ∪ the declaration file ∪
