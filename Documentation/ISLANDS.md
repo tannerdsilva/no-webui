@@ -1436,6 +1436,7 @@ false`. the protocol lives in `Sources/WebUIClientRuntime/ClientFeature.swift`:
 
 ```swift,illustrative="the ClientFeature contract lives in WebUIClientRuntime; not host library-compilable"
 import WebUIClientRuntime
+import WebUIWire
 
 struct TableSortFeature: ClientFeature {
 	static let name = "table-sort"
