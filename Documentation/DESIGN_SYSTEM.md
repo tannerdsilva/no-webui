@@ -1065,6 +1065,15 @@ CSS classes: `modal-overlay`, `modal`, `modal__header`, `modal__title`,
 `role="dialog"` + `aria-modal="true"` + `aria-labelledby`. the retired
 `WebUIModal` twin's footer slot is the caller's `modal__footer` div now.
 
+**markup-only — use a native dialog for a modal.** the shell renders the same
+overlay + card bytes it always did, but the hand-rolled `.modal-overlay` trap
+(escape, Tab containment, focus return) retired with the a11y core block, so
+this shell gets none of them: an `overlayClass` naming `modal-overlay` logs one
+unconditional warning from `Dialog.init`. for a real modal use `WebUILightbox(…,
+modal: true)` or your own `<dialog data-dialog>` (the bridge promotes it with
+`showModal()`, so the browser owns escape, the backdrop, the inert background
+and the focus return). render the dialog only while your state says open.
+
 ### WebUITable
 
 ```swift,illustrative="abridged-example"
@@ -1302,12 +1311,13 @@ the tooltip text is the first, unlabeled parameter; **position** is
 CSS classes: `tooltip-container`, `tooltip tooltip--{position}`, children
 `tooltip__arrow`, `tooltip__text`; `role="tooltip"`.
 
-the bubble is an engine overlay, not a css-only sibling: the container carries
-`data-overlay-hover` naming the bubble's id, and the bubble carries
-`data-anchor="<side> center"`, so the engine's hover group opens/closes it on
-hover and focus (one grace window covers travel between the two halves). the id
-derives from the text + position unless you pass `id:` — two identical tooltips
-share one panel, and a page that needs two distinct panels names them.
+the bubble is the sheet's css hover door: the container is the hover and focus
+surface and `.tooltip-container:hover .tooltip` /
+`.tooltip-container:focus-within .tooltip` reveal the bubble. the component
+emits no `data-anchor` and no engine marker (the anchor shard's hover group is
+retired), so nothing hides the bubble and no script is needed. the id derives
+from the text + position unless you pass `id:` — two identical tooltips share
+one panel, and a page that needs two distinct panels names them.
 
 ### Workspace shell: WebUISplitView, WebUIDockLayout, TabView.windowStrip, WebUIStatusBar
 
@@ -1649,12 +1659,37 @@ WebUIDropdown(trigger: {
   `onSelect:` on this initializer register the handler and emit nothing.
 - **`isOpen` is server state** — `true` adds `dropdown--open` to the wrapper and
   `aria-expanded="true"` to a component-rendered trigger; `false` emits neither.
-  nothing in the client runtime toggles a dropdown, so opening and closing is a
-  re-render, not client state.
+  the plain door opens and closes by re-rendering, not client state.
 - **the panel is styled** — `.dropdown__panel` is absolutely positioned under the
   trigger, right-aligned, `min-width: 11rem`, raised surface + `--shadow-lg` +
-  `--z-dropdown`, and `display: none` until `.dropdown--open .dropdown__panel`
-  shows it. before this rule it rendered inline, unstyled, and always visible.
+  `--z-dropdown`, and `display: none` until `.dropdown--open .dropdown__panel` or
+  `:popover-open` shows it. before this rule it rendered inline, unstyled, and
+  always visible.
+- **`placement:` is a native anchored popover** — the panel carries `popover`,
+  the id the trigger's `popovertarget` names (`<id>-panel`, or
+  `webui-dropdown-panel` for an id-less door), the declared `AnchorPlacement` as
+  `data-anchor`, and — while `isOpen` — the bare `data-popover` server-open
+  marker; the trigger is the panel's invoker (`popovertarget`,
+  `aria-haspopup="menu"`, `aria-controls`, `aria-expanded`). the browser owns
+  the top layer, light dismiss and Escape, the anchor bridge places the panel
+  against the trigger, and `onSelect` is not registered for the trigger (no
+  round trip). a caller-rendered trigger is emitted verbatim, so give it
+  `NativePrimitiveAttributes.popoverTarget(panelID)` yourself. the retired
+  `data-overlay-trigger` / `data-overlay-open-class` markers and their local
+  toggle are gone.
+
+### Menu submenus — fail-closed until the wasm door
+
+`MenuItem(submenuItems:)` declares nested rows, but the cascade that opened them
+lived in the deleted anchor shard and the submenu door belongs to the wasm
+client (WA-17/WA-18). `Menu` therefore renders **no nested panel**: the row is a
+plain row (no `menu__item--has-sub` chevron and no `aria-haspopup` pair unless it
+also passes the chevron-only `submenu: true` flag), the nested rows stay out of
+the tree and the routing table, and `Menu` logs one unconditional warning naming
+the root. `data-submenu-for` and the cascade's `data-anchor="right start 0 flip
+8"` are retired; `.menu--submenu` stays in the sheet for the wasm door.
+`cursor: true` emits nothing too — the `data-anchor-cursor` marker had no
+reader and no sheet rule.
 
 ### Native popover panels (`.popover`, open `Menu`, `WebUICommandPalette`)
 
@@ -1693,10 +1728,12 @@ branch records `data-webui-anchor-mode="js"`):
   `position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline`;
   `[data-anchor*=" none "]` sets `position-try-fallbacks: none` for the `none`
   flip token.
-- **naming** — `[popovertarget]` and `[data-overlay-trigger]` carry
-  `anchor-name: --webui-anchor` (under `html[data-webui-anchor-mode="css"]`),
-  and `:has(> [data-anchor])` sets `anchor-scope: --webui-anchor` so a sibling
-  layer resolves the trigger that invoked it without a per-panel id.
+- **naming** — `[popovertarget]` carries `anchor-name: --webui-anchor` (under
+  `html[data-webui-anchor-mode="css"]`), and `:has(> [data-anchor])` sets
+  `anchor-scope: --webui-anchor` so a sibling layer resolves the trigger that
+  invoked it without a per-panel id. the retired `[data-overlay-trigger]`
+  selector is gone (no component emits it; the trigger's `popovertarget` is the
+  invoker).
 - **`position-area` per placement** — one rule per side and align:
   `bottom start` → `bottom span-right`, `bottom center` → `bottom`,
   `bottom end` → `bottom span-left`; `top` the same pair on the top;

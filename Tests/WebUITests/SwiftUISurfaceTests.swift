@@ -809,6 +809,30 @@ extension WebUITestRoot {
 			#expect(!html.contains("data-open"), "the retired open marker shipped: \(html)")
 		}
 
+		@Test("popover placement adds the anchor attribute; nil keeps the unanchored bytes")
+		func popoverPlacementMarkup() {
+			let open = Box(true)
+			let anchored = Div { Text("x") }
+				.popover(isPresented: open.binding, placement: AnchorPlacement()) { Text("panel") }
+				.markup.html
+			// the panel carries the declared placement after the popover marker;
+			// the trigger is still the popovertarget invoker the anchor resolves.
+			let marker = " popovertarget=\""
+			guard let found = anchored.range(of: marker) else {
+				Issue.record("the trigger carries no popovertarget: \(anchored)")
+				return
+			}
+			let id = String(anchored[found.upperBound...].prefix { $0 != "\"" })
+			#expect(
+				anchored == "<div popovertarget=\"\(id)\">x</div><div class=\"popover\" id=\"\(id)\" popover data-popover data-anchor=\"bottom start 4 flip 8\">panel</div>",
+				"the anchored popover bytes moved: \(anchored)"
+			)
+			let unanchored = Div { Text("x") }
+				.popover(isPresented: open.binding, placement: nil) { Text("panel") }
+				.markup.html
+			#expect(!unanchored.contains("data-anchor"), "a nil placement emitted data-anchor: \(unanchored)")
+		}
+
 		@Test("contextMenu contributes the menu panel after the wrapped view")
 		func contextMenuMarkup() {
 			#expect(

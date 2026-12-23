@@ -141,11 +141,13 @@ struct DesignSystemCoreFaceliftTests {
         #expect(action.contains("<button class=\"button button--primary\" id=\"new\">Create</button>"))
     }
 
-    @Test("tooltip: container, bubble id and anchor side")
+    @Test("tooltip: container, bubble id and no anchor marker")
     func tooltip() {
         let tooltip = renderIn { WebUITooltip("hint", position: .left, id: "tip1") { Text("label") } }
-        #expect(tooltip.contains("class=\"tooltip-container\" data-overlay-hover=\"tip1\" aria-describedby=\"tip1\""))
-        #expect(tooltip.contains("class=\"tooltip tooltip--left\" id=\"tip1\" data-anchor=\"leading center\" role=\"tooltip\""))
+        #expect(tooltip.contains("class=\"tooltip-container\" aria-describedby=\"tip1\""))
+        #expect(tooltip.contains("class=\"tooltip tooltip--left\" id=\"tip1\" role=\"tooltip\""))
+        #expect(!tooltip.contains("data-overlay-hover"))
+        #expect(!tooltip.contains("data-anchor"))
         #expect(tooltip.contains("tooltip__arrow"))
         #expect(tooltip.contains("tooltip__text"))
     }

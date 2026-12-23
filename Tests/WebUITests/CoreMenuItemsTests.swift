@@ -527,12 +527,13 @@ struct CoreMenuItemsTests {
 		).markup.html
 		#expect(
 			cursor.hasPrefix("<div class=\"context-menu\" id=\"ctx\" role=\"menu\""
-				+ " data-anchor=\"bottom start 2 flip 8\" data-anchor-cursor=\"\">"),
-			"the cursor marker moved: \(cursor)"
+				+ " data-anchor=\"bottom start 2 flip 8\">"),
+			"the retired cursor marker still moves the bytes: \(cursor)"
 		)
+		#expect(!cursor.contains("data-anchor-cursor"), "the retired cursor marker is back")
 	}
 
-	@Test("a nested row opens a panel that names it and anchors right")
+	@Test("a nested row renders no panel: the row is plain and the tree stays out")
 	func nestedRowsRenderTheirPanel() {
 		let html = Menu(
 			items: [
@@ -546,17 +547,15 @@ struct CoreMenuItemsTests {
 
 		#expect(
 			html == "<div class=\"menu\" id=\"m\" role=\"menu\">"
-				+ "<button class=\"menu__item menu__item--has-sub\" type=\"button\" id=\"m-item-0\" role=\"menuitem\""
-				+ " aria-haspopup=\"menu\" aria-expanded=\"false\"><span class=\"menu__label\">File</span></button>"
-				+ "<div class=\"menu menu__panel menu--submenu\" id=\"m-sub-0\" role=\"menu\""
-				+ " data-submenu-for=\"m-item-0\" data-anchor=\"right start 0 flip 8\">"
-				+ "<button class=\"menu__item\" type=\"button\" id=\"m-sub-0-item-0\" role=\"menuitem\">"
-				+ "<span class=\"menu__label\">New</span></button></div></div>",
-			"the nested panel moved: \(html)"
+				+ "<button class=\"menu__item menu__item--has-sub\" type=\"button\" id=\"m-item-0\" role=\"menuitem\">"
+				+ "<span class=\"menu__label\">File</span></button></div>",
+			"the fail-closed nested panel moved: \(html)"
 		)
+		#expect(!html.contains("menu--submenu"), "the nested panel is still in the tree")
+		#expect(!html.contains("aria-haspopup"), "the row still declares a popup it cannot open")
 	}
 
-	@Test("a click inside a nested panel delivers that row's declaration")
+	@Test("a nested row is not in the tree and does not route")
 	func nestedRowRoutes() async {
 		let router = EventRouter()
 		let delivery = MenuDelivery<Column>()
@@ -568,14 +567,15 @@ struct CoreMenuItemsTests {
 				return []
 			}
 		)
-		_ = RenderContext.$current.withValue(RenderContext(router: router)) { menu.markup.html }
+		let html = RenderContext.$current.withValue(RenderContext(router: router)) { menu.markup.html }
+		#expect(!html.contains("m-sub-0"), "a nested row shipped: \(html)")
+		#expect(!html.contains("New"), "a nested row shipped: \(html)")
 
 		let outcome = await router.dispatch(
 			EventData(component: ComponentID(seed: "m"), event: .click, data: ["targetId": .string("m-sub-0-item-0")])
 		)
-		#expect(await delivery.actions == [.region], "a nested row did not deliver its declaration")
-		#expect(await delivery.refs == [ElementRef.stable("m")], "a nested row delivered another ref")
-		#expect(fragmentCount(outcome) == 0, "a nested row answered with fragments")
+		#expect(await delivery.actions.isEmpty, "a dropped nested row still delivered its declaration")
+		#expect(fragmentCount(outcome) == 0, "a dropped nested row answered with fragments")
 	}
 
 	@Test("a row that declares no action renders but never routes")

@@ -48,13 +48,14 @@ private final class WarningRecorder: LogHandler, Sendable {
 }
 
 /// the process-wide render-diagnostics capture: swift-log bootstraps once per
-/// process, and only the `webui.render` label is captured — every other label
-/// keeps the default stderr handler.
+/// process, and only the fail-closed warning labels (`webui.render`, and the
+/// `webui.menu` / `webui.dialog` shell warnings) are captured — every other
+/// label keeps the default stderr handler.
 private enum RenderWarningCapture {
 	static let recorder = WarningRecorder()
 	static let bootstrapped: Void = {
 		LoggingSystem.bootstrap { label -> any LogHandler in
-			if label == "webui.render" { return recorder }
+			if label == "webui.render" || label == "webui.menu" || label == "webui.dialog" { return recorder }
 			return StreamLogHandler.standardError(label: label)
 		}
 	}()
@@ -173,5 +174,45 @@ struct ControlAuditTests {
 		#expect(recorder.saw("\(fragmentID.value)\" with no registered handler"))
 		#expect(recorder.saw("\(fallbackID.value)\" with no registered handler"))
 		#expect(!recorder.saw("\(hostID.value)\" with no registered handler"))
+	}
+
+	// MARK: - the fail-closed overlay warnings
+
+	@Test("Menu warns unconditionally when an item tree declares nested submenu rows")
+	func menuWarnsOnNestedSubmenuRows() {
+		RenderWarningCapture.activate()
+		let recorder = RenderWarningCapture.recorder
+		let id = "wa-g1fix-nested-menu"
+		let before = recorder.lines.count
+		let html = Menu(
+			items: [MenuItem<String>("File", submenuItems: [MenuItem<String>("New")])],
+			id: id
+		).markup.html
+		#expect(!html.contains("submenu"), "the nested panel shipped: \(html)")
+		let lines = recorder.lines.dropFirst(before).filter { $0.contains(id) }
+		#expect(
+			lines.contains { $0.contains("submenuItems") },
+			"no submenu warning named the root: \(recorder.lines.dropFirst(before))"
+		)
+	}
+
+	@Test("Dialog warns unconditionally when its overlay class names modal-overlay")
+	func dialogWarnsOnModalOverlay() {
+		RenderWarningCapture.activate()
+		let recorder = RenderWarningCapture.recorder
+		let id = "wa-g1fix-modal-overlay"
+		let before = recorder.lines.count
+		let html = Dialog(id: id, titleID: "t1", overlayClass: ClassName("modal-overlay")) { Text("body") }.markup.html
+		#expect(html.contains("class=\"modal-overlay\" id=\"\(id)\""), "the shell bytes moved: \(html)")
+		let lines = recorder.lines.dropFirst(before).filter { $0.contains(id) }
+		#expect(
+			lines.contains { $0.contains("WebUILightbox(modal: true)") },
+			"no migration warning named the dialog: \(recorder.lines.dropFirst(before))"
+		)
+		// a class-free dialog is not the retired trap shape: no warning.
+		let quiet = Dialog(id: "wa-g1fix-plain-dialog", titleID: "t2") { Text("body") }.markup.html
+		#expect(quiet.contains("id=\"wa-g1fix-plain-dialog\""), "the plain door's bytes moved: \(quiet)")
+		let quietLines = recorder.lines.dropFirst(before).filter { $0.contains("wa-g1fix-plain-dialog") }
+		#expect(quietLines.isEmpty, "a class-free dialog warned: \(quietLines)")
 	}
 }

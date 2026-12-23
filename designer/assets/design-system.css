@@ -334,8 +334,7 @@ a:hover { color: var(--color-primary-800); }
    fight the fallback's inline geometry. */
 @supports (anchor-name: --webui-anchor) {
   html[data-webui-anchor-mode="css"] :has(> [data-anchor]) { anchor-scope: --webui-anchor; }
-  html[data-webui-anchor-mode="css"] [popovertarget],
-  html[data-webui-anchor-mode="css"] [data-overlay-trigger] { anchor-name: --webui-anchor; }
+  html[data-webui-anchor-mode="css"] [popovertarget] { anchor-name: --webui-anchor; }
   [data-webui-anchor-mode="css"][data-anchor] {
     position: fixed;
     inset: auto;
@@ -951,9 +950,11 @@ code {
    inline and permanently — visible, unstyled, and never "closed". it is the
    same floating surface as .menu--context (same tokens, same job), anchored
    under the trigger and right-aligned so a right-edge trigger doesn't push its
-   menu off-canvas. closed by default: only the server's `isOpen` (which emits
-   `dropdown--open` on the wrapper) may paint it. nothing in the engine toggles
-   a dropdown, so this must never be visible without that class. */
+   menu off-canvas. closed by default: the server's `isOpen` (which emits
+   `dropdown--open` on the wrapper) paints it for the server-driven door, and a
+   placed dropdown is a native popover (`:popover-open`) placed by the anchor
+   bridge against its `popovertarget` trigger. nothing in the engine toggles a
+   dropdown, so this must never be visible without one of those states. */
 .dropdown__panel {
   position: absolute;
   top: calc(100% + var(--space-1));
@@ -968,6 +969,7 @@ code {
   z-index: var(--z-dropdown);
 }
 .dropdown--open .dropdown__panel { display: block; }
+.dropdown__panel:popover-open { display: block; }
 
 .checkbox {
   --cb-size: 1.125rem;
@@ -6621,17 +6623,17 @@ section,
   position: absolute;
   z-index: var(--z-dropdown);
 }
-/* a wired tooltip is an engine overlay: `data-anchor` panels start hidden and
-   openLayer() promotes + places them on hover/focus. the opacity path stays
-   for hand-written tooltips that carry no anchor. */
-.tooltip-container .tooltip[data-anchor] { display: none; }
-.tooltip-container .tooltip:not([data-anchor]) {
+/* the tooltip bubble is the css hover door: the container is the hover and
+   focus surface and the bubble reveals on either. no anchor attribute, no
+   engine marker — the anchor shard's hover group is retired and a `[data-anchor]`
+   bubble has nothing placing it. */
+.tooltip-container .tooltip {
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--transition-fast);
 }
-.tooltip-container:hover .tooltip:not([data-anchor]),
-.tooltip-container:focus-within .tooltip:not([data-anchor]) { opacity: 1; }
+.tooltip-container:hover .tooltip,
+.tooltip-container:focus-within .tooltip { opacity: 1; }
 .tooltip-container .tooltip--top { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
 .tooltip-container .tooltip--bottom { top: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
 .tooltip-container .tooltip--left { right: calc(100% + 6px); top: 50%; transform: translateY(-50%); }
@@ -6745,7 +6747,9 @@ section,
 
 /* ── menu — a submenu panel is the item's next sibling and
    nests inside the parent panel; it keeps that surface and
-   only tightens the inset (.menu--context's shape) ─────── */
+   only tightens the inset (.menu--context's shape). the
+   panel is not rendered by `Menu` until the wasm submenu door
+   lands (WA-17/WA-18): the class stays for that door. ─── */
 .menu--submenu { margin: var(--space-1) 0 0; padding: var(--space-1); min-width: 12rem; z-index: var(--z-dropdown); }
 
 /* ── tab-bar — the tab's title span ─────────────────────── */

@@ -1,10 +1,20 @@
+import Logging
+
 // the headless modal shell.
 //
 // `Dialog` composes the two elements every modal needs and nothing else: an
 // overlay that owns the placement id, and a card that owns the dialog role,
-// the aria contract and the engine's focus marker. zero css opinion — the
+// the aria contract and the focus marker. zero css opinion — the
 // caller names the overlay and card classes (or none), and renders its own
 // title and body inside `content`.
+//
+// it is a markup-only shell: the native modal driver (escape, backdrop, focus
+// containment, focus return, the inert background) belongs to a native
+// `<dialog data-dialog>`, and the hand-rolled `.modal-overlay` trap it once
+// leaned on retired with the a11y core block. the shell renders the same
+// bytes it always did; a dialog whose overlay class names `modal-overlay` logs
+// one unconditional warning pointing at the native doors (``WebUILightbox``
+// with `modal: true`, or a `<dialog data-dialog>` of the caller's own).
 //
 // the emit order is fixed because a class-based modal reads it: the overlay is
 // `class` then `id`; the card is `class`, `role`, the aria bag, then
@@ -21,7 +31,7 @@
 // its title pair with an internal `ElementID()` for a styled modal that ships no
 // placement id at all.
 
-/// the headless modal shell: an overlay that owns the placement id and a card that owns the dialog role, the aria contract and the focus marker.
+/// the headless modal shell: an overlay that owns the placement id and a card that owns the dialog role, the aria contract and the focus marker. markup-only — a `modal-overlay` dialog logs a warning; use ``WebUILightbox`` with `modal: true` or a native `<dialog data-dialog>` for escape, focus containment and focus return.
 public struct Dialog: ArenaBackedView {
 	/// the title identity a typed dialog derives from its overlay's symbol.
 	///
@@ -68,6 +78,7 @@ public struct Dialog: ArenaBackedView {
 		self.cardClass = cardClass
 		self.initialFocusID = initialFocusID
 		self.content = content()
+		Self.warnIfModalOverlay(overlayClass, id: id)
 	}
 
 	/// the typed door: a dom target names the overlay, and the title identity is
@@ -82,6 +93,7 @@ public struct Dialog: ArenaBackedView {
 		self.init(
 			title: Title(root: id),
 			id: ElementAttribute.id(id),
+			diagnosticID: id.idToken,
 			overlayClass: overlayClass,
 			cardClass: cardClass,
 			initialFocusID: initialFocusID,
@@ -102,6 +114,7 @@ public struct Dialog: ArenaBackedView {
 		self.init(
 			title: Title(root: id),
 			id: ElementAttribute.id(id),
+			diagnosticID: id.domID,
 			overlayClass: overlayClass,
 			cardClass: cardClass,
 			initialFocusID: initialFocusID,
@@ -123,6 +136,7 @@ public struct Dialog: ArenaBackedView {
 		self.init(
 			title: Title(root: ElementID()),
 			id: nil,
+			diagnosticID: nil,
 			overlayClass: overlayClass,
 			cardClass: cardClass,
 			initialFocusID: initialFocusID,
@@ -135,6 +149,7 @@ public struct Dialog: ArenaBackedView {
 	private init(
 		title: Title,
 		id: ElementAttribute?,
+		diagnosticID: String?,
 		overlayClass: ClassName?,
 		cardClass: ClassName?,
 		initialFocusID: String?,
@@ -146,6 +161,18 @@ public struct Dialog: ArenaBackedView {
 		self.cardClass = cardClass
 		self.initialFocusID = initialFocusID
 		self.content = content(title)
+		Self.warnIfModalOverlay(overlayClass, id: diagnosticID)
+	}
+
+	/// the unconditional warning a `modal-overlay` shell emits: the hand-rolled
+	/// modal trap retired with the a11y core block, so the shell is markup-only
+	/// and nothing supplies escape, focus containment or focus return for it.
+	private static func warnIfModalOverlay(_ overlayClass: ClassName?, id: String?) {
+		guard let overlayClass,
+			overlayClass.value.split(separator: " ").contains("modal-overlay") else { return }
+		Logger(label: "webui.dialog").warning(
+			"Dialog(id: \(id ?? "none")) renders the markup-only `.modal-overlay` shell: escape, focus containment and focus return retired with the a11y core block. use WebUILightbox(modal: true) or a native <dialog data-dialog>, which the dialog bridge promotes with showModal()"
+		)
 	}
 
 	public var viewNode: ViewNode {

@@ -1124,10 +1124,11 @@ public struct WebUIEmptyState: View {
 // MARK: - WebUI Tooltip
 /// a short label revealed around the content it describes.
 ///
-/// the bubble is an engine overlay, not a css-hover sibling: the container
-/// carries `data-overlay-hover` naming the panel's id, the panel carries
-/// `data-anchor`, and the engine's hover group opens/closes it with one grace
-/// window for travel between the two halves. no tooltip-specific script ships.
+/// the bubble is the sheet's css hover door: the container is the hover and
+/// focus surface, and `.tooltip-container:hover .tooltip` /
+/// `.tooltip-container:focus-within .tooltip` reveal the bubble. the component
+/// emits no anchor attribute and no engine marker — no tooltip-specific script
+/// ships and the engine's deleted hover group is not depended on.
 public struct WebUITooltip: View {
     public enum Position: String, Sendable {
         case top    = "tooltip--top"
@@ -1167,17 +1168,6 @@ public struct WebUITooltip: View {
         }
     }
 
-    /// the side the engine's anchor placement resolves against (`leading` /
-    /// `trailing` are the direction-aware spellings the engine understands).
-    private var anchorSide: String {
-        switch position {
-            case .top: return "top"
-            case .bottom: return "bottom"
-            case .left: return "leading"
-            case .right: return "trailing"
-        }
-    }
-
     /// fnv-1a over the bubble's own content: stable across renders and
     /// processes, so the server-rendered id and a later re-render agree.
     private var panelID: String {
@@ -1194,14 +1184,12 @@ public struct WebUITooltip: View {
         let panel = panelID
         return Element(.div, [
             .sheetClass(SheetClass.tooltipContainer),
-            .data(name: "overlay-hover", value: panel),
             .aria([.describedby(panel)]),
         ]) {
             children
             Element(.div, [
                 .class(ClassName(SheetClass.tooltip.css + " " + sideToken.css)),
                 .id(panel),
-                .data(name: "anchor", value: "\(anchorSide) center"),
                 .role(.tooltip),
             ]) {
                 Element(.span, [.sheetClass(SheetClass.tooltipArrow)]) { EmptyView() }

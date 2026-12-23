@@ -1,3 +1,5 @@
+import Logging
+
 // the headless menu root.
 //
 // `Menu` is the container a menu's items live in: the `menu` role, the native
@@ -5,6 +7,13 @@
 // tab stop that keeps a forty-item list from becoming forty tab stops. zero css
 // opinion: the caller renders its own trigger outside the root, names a class
 // (or none), and puts the items inside.
+//
+// nested `MenuItem.submenuItems` rows are not rendered: the cascade that opened
+// them lived in the deleted anchor shard, and the submenu door belongs to the
+// wasm client (WA-17/WA-18). a row that declares nested items renders as a
+// plain row, its nested panels stay out of the tree, and `Menu` logs one
+// unconditional warning naming the root — fail closed rather than a panel that
+// is permanently expanded inline.
 //
 // `openSerial` follows `Popover`: `nil` is the static container (the menu a
 // page renders in place), a serial is an open floating menu. an open menu is a
@@ -24,7 +33,7 @@
 // the emit order is fixed because a class-based menu reads it: `class`, `id`,
 // `popover` + `data-popover` (only when a serial is passed), the routing pair
 // (when the root carries a control), the role, `data-roving`, then the anchor
-// pair a door declaring a floating layer appends.
+// placement a door declaring a floating layer appends.
 //
 // the typed doors take the root's identity as a `DOMTarget` or a
 // declaration-site `ElementID`. the routing pair is the same identity: a control
@@ -48,8 +57,9 @@ public struct Menu: ArenaBackedView {
 	private let roving: Bool
 	private let control: ControlBinding?
 	/// attributes a door settles after the root's own bag: the anchor placement
-	/// and cursor marker a floating menu declares. empty on every `Menu { ... }`
-	/// door, so their bytes do not move.
+	/// a floating menu declares. empty on every `Menu { ... }` door, so their
+	/// bytes do not move. the cursor marker retired — no reader and no sheet
+	/// rule, so the `cursor:` door emits nothing.
 	private let trailing: [ElementAttribute]
 	private let content: ViewNode
 
@@ -176,10 +186,11 @@ public struct Menu: ArenaBackedView {
 //
 // chrome: the door carries every menu-level and per-row slot the retired
 // `WebUIMenu<ActionID>` carried — a header, a search row, the panel treatment, a
-// declared anchor placement, the cursor marker and one extra class token at the
-// menu level; an avatar, a hint, the active treatment, a section label, a
-// chevron flag and nested rows per item. folding a `WebUIMenu` call site onto
-// this door is therefore lossless: no header, panel or item word disappears.
+// declared anchor placement and one extra class token at the menu level; an
+// avatar, a hint, the active treatment, a section label and a chevron flag per
+// item. two slots retired because nothing drives them: the cursor marker emits
+// nothing, and a nested `submenuItems` tree renders no panel (the wasm submenu
+// door owns it; `Menu` warns and the row renders plain).
 //
 // the class vocabulary those slots carry is the caller's, named by ``MenuStyle``.
 // core is structure and markers; `nil` in every slot (``MenuStyle/plain``, the
@@ -196,12 +207,12 @@ public struct Menu: ArenaBackedView {
 ///
 /// two spellings, one derivation: a typed root folds `token.child("menu.item")`
 /// down each level, and a caller-spelled root keeps the legacy
-/// `<base>-item-<index>` / `<base>-sub-<index>` spelling a folded `WebUIMenu`
-/// call site routes by. a root with no identity ships no row ids at all.
+/// `<base>-item-<index>` spelling a folded `WebUIMenu` call site routes by. a
+/// root with no identity ships no row ids at all.
 enum MenuRows: Sendable {
 	/// a typed root: ids fold out of its token.
 	case token(IDToken)
-	/// a caller-spelled root: ids spell `<base>-<slot>-<index>`.
+	/// a caller-spelled root: ids spell `<base>-item-<index>`.
 	case legacy(String)
 
 	/// one row's rendered id.
@@ -209,14 +220,6 @@ enum MenuRows: Sendable {
 		switch self {
 			case .token(let token): return token.child("menu.item").child(index).domID
 			case .legacy(let base): return base + "-item-" + String(index)
-		}
-	}
-
-	/// the identity a row's nested panel derives from.
-	func sub(_ index: Int) -> MenuRows {
-		switch self {
-			case .token(let token): return .token(token.child("menu.item").child(index).child("sub"))
-			case .legacy(let base): return .legacy(base + "-sub-" + String(index))
 		}
 	}
 
@@ -255,6 +258,7 @@ extension Menu {
 		self.init(
 			items: items,
 			id: ElementAttribute.id(target),
+			diagnosticID: target.token.domID,
 			component: ComponentID(target.token),
 			ref: ElementRef.target(target),
 			rows: .token(root),
@@ -292,6 +296,7 @@ extension Menu {
 		self.init(
 			items: items,
 			id: ElementAttribute.id(target),
+			diagnosticID: target.token.domID,
 			component: ComponentID(target.token),
 			ref: ElementRef(token: target.token),
 			rows: .token(root),
@@ -333,6 +338,7 @@ extension Menu {
 		self.init(
 			items: items,
 			id: id.map { ElementAttribute.id($0) },
+			diagnosticID: id,
 			component: id.map { ComponentID(seed: $0) },
 			ref: id.map { ElementRef.stable($0) },
 			rows: id.map(MenuRows.legacy),
@@ -352,10 +358,15 @@ extension Menu {
 
 	/// the one funnel: every door settles its identity into the root's attribute,
 	/// component and ref plus a row-id spelling, and this initializer builds the
-	/// root's whole node — header, search row, rows and nested panels — once.
+	/// root's whole node — header, search row and rows — once.
+	///
+	/// a nested `submenuItems` tree is not rendered (the wasm submenu door owns
+	/// it, WA-17/WA-18): the row stays a plain row, the nested panels never
+	/// enter the tree, and one unconditional warning names the root.
 	private init<ActionID: Hashable & Sendable>(
 		items: [MenuItem<ActionID>],
 		id: ElementAttribute?,
+		diagnosticID: String?,
 		component: ComponentID?,
 		ref: ElementRef?,
 		rows: MenuRows?,
@@ -371,6 +382,11 @@ extension Menu {
 		style: MenuStyle,
 		onSelect: (@Sendable (ElementRef, ActionID) async -> [FragmentUpdate])?
 	) {
+		if items.contains(where: { !$0.submenuItems.isEmpty }) {
+			Logger(label: "webui.menu").warning(
+				"Menu(id: \(diagnosticID ?? "none")) declares MenuItem.submenuItems: nested submenu rows are not rendered — the anchor cascade is retired and the submenu door is the wasm client's (WA-17/WA-18). the row renders as a plain row with no nested panel"
+			)
+		}
 		// an unidentified root renders rows with no ids and routes nothing: a row
 		// id is only worth shipping when the root has a symbol to derive it from
 		// and a handler to read it back.
@@ -391,14 +407,14 @@ extension Menu {
 		if let search { children.append(Self.searchNode(search, style: style)) }
 		children.append(contentsOf: body)
 
-		// the anchor pair rides after the root's own bag: the engine reads
-		// `data-anchor` wherever it sits, and the cursor marker only means
-		// anything beside a placement.
+		// the declared placement rides after the root's own bag. the cursor
+		// marker retired (no reader, no sheet rule): `cursor:` is kept for
+		// source compatibility and emits nothing.
 		var trailing: [ElementAttribute] = []
 		if let placement {
 			trailing.append(.behavior(placement))
-			if cursor { trailing.append(.data(name: "anchor-cursor", value: "")) }
 		}
+		_ = cursor
 
 		// one bag for the root: the caller's own class first, then the style's
 		// root token, the panel treatment and the one extra token — the order
@@ -470,8 +486,12 @@ extension Menu {
 	}
 
 	/// the rows, one per declaration, with a section label above a row that
-	/// names one, the divider a row that opens a section carries, and one nested
-	/// panel after every row that has nested items.
+	/// names one and the divider a row that opens a section carries.
+	///
+	/// a row that declares nested `submenuItems` renders as a plain row: the
+	/// nested panels stay out of the tree (no inline expansion) until the wasm
+	/// submenu door lands, and `Menu` warns once for the tree. neither the row
+	/// nor its nested rows enter `table`.
 	///
 	/// `table` collects the row-id → declaration mapping in the same walk, so the
 	/// id a row renders and the action its click fires are one declaration. a
@@ -492,41 +512,29 @@ extension Menu {
 			let rowID = rows?.itemID(index)
 			if let rowID, !item.disabled, let action = item.action { table[rowID] = action }
 			nodes.append(rowNode(item, id: rowID, style: style))
-			guard !item.submenuItems.isEmpty else { continue }
-			let sub = rows?.sub(index)
-			nodes.append(
-				submenuNode(
-					item.submenuItems,
-					id: sub?.domID,
-					attachedTo: rowID,
-					rows: sub,
-					style: style,
-					table: &table
-				)
-			)
 		}
 		return nodes
 	}
 
-	/// one row: the class vocabulary, `type`, `id`, the menuitem role, the popup
-	/// pair a real submenu declares, the danger marker and the disabled flag, then
-	/// the avatar, glyph, label, hint and key hint it carries, in that order.
+	/// one row: the class vocabulary, `type`, `id`, the menuitem role, the danger
+	/// marker and the disabled flag, then the avatar, glyph, label, hint and key
+	/// hint it carries, in that order.
 	///
 	/// `type="button"` is deliberate: a menu item inside a form must not submit
 	/// it. `data-destructive` stays beside the danger class — the class is the
 	/// sheet's treatment, the marker is what a page's own stylesheet keys on.
+	/// a nested `submenuItems` tree declares nothing here: no chevron class and
+	/// no popup pair, because the row opens nothing until the wasm submenu door
+	/// lands. the chevron-only `submenu` flag keeps the bytes it always shipped.
 	private static func rowNode<ActionID>(_ item: MenuItem<ActionID>, id: String?, style: MenuStyle) -> ViewNode {
 		var attributes: [ElementAttribute] = []
 		appendSheetClass(style.item, to: &attributes)
 		if item.destructive { appendSheetClass(style.itemDanger, to: &attributes) }
 		if item.active { appendSheetClass(style.itemActive, to: &attributes) }
-		if item.hasSubmenu { appendSheetClass(style.itemHasSub, to: &attributes) }
+		if item.submenu { appendSheetClass(style.itemHasSub, to: &attributes) }
 		attributes.append(.type("button"))
 		if let id { attributes.append(.id(id)) }
 		attributes.append(.role(.menuitem))
-		// only a real submenu (nested items) declares the popup pair: the
-		// chevron-only flag keeps the bytes it always shipped.
-		if !item.submenuItems.isEmpty { attributes.append(.aria([.hasPopup(.menu), .expanded(.no)])) }
 		if item.destructive { attributes.append(.data(name: "destructive", value: "true")) }
 		if item.disabled { attributes.append(.flag(.disabled)) }
 
@@ -562,32 +570,6 @@ extension Menu {
 		}
 		return .element(tag: .button, attributes: attributes, children: .group(parts))
 	}
-
-	/// one nested panel: the root and panel treatments plus the submenu class,
-	/// the id its own rows fold out of, and the pair the engine reads — which row
-	/// it belongs to and where it opens.
-	private static func submenuNode<ActionID>(
-		_ items: [MenuItem<ActionID>],
-		id: String?,
-		attachedTo rowID: String?,
-		rows: MenuRows?,
-		style: MenuStyle,
-		table: inout [String: ActionID]
-	) -> ViewNode {
-		var attributes: [ElementAttribute] = []
-		appendSheetClass(style.root, to: &attributes)
-		appendSheetClass(style.panel, to: &attributes)
-		appendSheetClass(style.submenu, to: &attributes)
-		if let id { attributes.append(.id(id)) }
-		attributes.append(.role(.menu))
-		attributes.append(.data(name: "submenu-for", value: rowID ?? ""))
-		attributes.append(.data(name: "anchor", value: "right start 0 flip 8"))
-		return .element(
-			tag: .div,
-			attributes: attributes,
-			children: .group(rowNodes(items, rows: rows, style: style, table: &table))
-		)
-	}
 }
 
 // MARK: - MenuItem
@@ -602,7 +584,8 @@ extension Menu {
 ///
 /// the fields are the ones a folding `WebUIMenu` call site carries: a label, an
 /// optional leading glyph or initials chip, an optional key hint and second
-/// line, the treatments a row can wear, and the rows nested beneath it.
+/// line, the treatments a row can wear, and the nested rows beneath it (see
+/// ``submenuItems``: not rendered until the wasm submenu door lands).
 /// `separator` is the rule above a row; `destructive` is the danger treatment,
 /// marked `data-destructive="true"` because core ships no class vocabulary for a
 /// sheet to key on — the vocabulary is ``MenuStyle``'s.
@@ -631,10 +614,13 @@ public struct MenuItem<ActionID: Hashable & Sendable>: Sendable {
 	public let submenu: Bool
 	/// a section label above this row.
 	public let section: String?
-	/// nested rows: when non-empty this row opens a cascading submenu.
+	/// nested rows. `Menu` renders no nested panel for them until the wasm
+	/// submenu door lands (WA-17/WA-18): the row renders plain, the nested rows
+	/// stay out of the tree, and `Menu` logs one unconditional warning.
 	public let submenuItems: [MenuItem<ActionID>]
 
-	/// whether this row opens a submenu — the chevron flag or nested rows.
+	/// whether this row declares a submenu — the chevron flag or nested rows.
+	/// the flag alone keeps the chevron class; nested rows render nothing today.
 	public var hasSubmenu: Bool { submenu || !submenuItems.isEmpty }
 
 	/// a row: its label, the action it fires (if any), and the chrome around them.
@@ -721,7 +707,8 @@ public struct MenuStyle: Sendable {
 	public let section: ClassName?
 	/// the rule above a row (`menu__divider`).
 	public let divider: ClassName?
-	/// the nested panel's own treatment (`menu--submenu`).
+	/// the nested panel's own treatment (`menu--submenu`) — reserved for the
+	/// wasm submenu door (WA-17/WA-18); `Menu` renders no nested panel today.
 	public let submenu: ClassName?
 
 	/// the vocabulary-free style: no slot named, no class attribute emitted.

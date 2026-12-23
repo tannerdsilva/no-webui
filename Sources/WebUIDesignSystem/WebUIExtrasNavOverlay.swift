@@ -743,24 +743,26 @@ public struct WebUILightbox: View {
 ///   in the component's `<button>` would also be invalid html.)
 ///
 /// the panel is open only when ``isOpen`` says so: this framework is
-/// server-driven, nothing in the client runtime toggles a dropdown, so opening
-/// and closing is a render that flips one bool — not client state, not an
-/// animation.
+/// server-driven, so the plain door opens and closes by rendering a flipped
+/// bool — not client state.
 ///
-/// `placement` opts the dropdown into the client-side anchor engine: the
-/// component-rendered trigger carries `data-overlay-trigger`, `aria-haspopup`,
-/// `aria-controls` and `aria-expanded`, the panel carries the declared
-/// ``AnchorPlacement`` and `data-overlay-open-class="dropdown--open"`, and a
-/// click toggles the layer locally — no WebSocket frame is dispatched for the
-/// toggle. `isOpen` still seeds the initial state, so a server render can open
-/// the dropdown once and the client owns it from there. `nil` keeps the
-/// pre-anchor bytes and the server-wired trigger.
+/// `placement` makes the dropdown an anchored native popover (the contract
+/// ``WebUIComboBox`` uses): the panel carries `popover`, the id the trigger's
+/// `popovertarget` names, the declared ``AnchorPlacement`` as `data-anchor`,
+/// and — while `isOpen` — the bare `data-popover` server-open marker the boot
+/// bridge maps onto `showPopover()`; the component-rendered trigger carries
+/// `popovertarget`, `aria-haspopup`, `aria-controls` and `aria-expanded`. the
+/// browser owns the top layer, light dismiss and Escape, the anchor bridge
+/// places the panel against its invoker (the trigger), and no WebSocket frame
+/// is dispatched for the toggle. `isOpen` is the server-open state. `nil`
+/// keeps the pre-anchor bytes and the server-wired trigger.
 ///
-/// in placement mode the trigger's click is the toggle boundary, so `onSelect`
-/// is not registered for it: a toggle that round-trips would contradict the
-/// zero-frame contract. items inside the panel route as they always did. the
-/// caller-trigger form emits its trigger verbatim, so it cannot carry the
-/// toggle wiring — apply ``OverlayTrigger`` to that trigger yourself.
+/// in placement mode the trigger is the popover's invoker and `onSelect` is not
+/// registered for it: a wired click would round-trip what the browser owns.
+/// items inside the panel route as they always did. the caller-trigger form
+/// emits its trigger verbatim, so it injects nothing into it — give that
+/// trigger `NativePrimitiveAttributes.popoverTarget(panelID)` yourself (the
+/// panel id is `<id>-panel`, or `webui-dropdown-panel` when no id is named).
 public struct WebUIDropdown: View {
     /// the component-rendered trigger's label; `nil` when the caller supplies
     /// ``triggerViews`` instead.
@@ -774,7 +776,8 @@ public struct WebUIDropdown: View {
     public let hasTriggerViews: Bool
     /// server state: `true` adds `dropdown--open` to the wrapper and
     /// `aria-expanded="true"` to a component-rendered trigger — the pair that
-    /// makes `.dropdown--open .dropdown__panel` paint.
+    /// makes `.dropdown--open .dropdown__panel` paint — and, in placement mode,
+    /// the `data-popover` marker that opens the native panel at boot.
     public let isOpen: Bool
     public let children: ViewNode
     /// stable component id; when set with `onSelect` the trigger carries both
@@ -823,7 +826,10 @@ public struct WebUIDropdown: View {
 
     public var body: some View {
         let identity = id.map(NavChildIdentity.legacy)
-        let panelID = placement.flatMap { _ in identity?.childID("panel") }
+        // the panel id a placed dropdown's trigger names with popovertarget: the
+        // derived `<id>-panel` pair, or the fixed fallback for an id-less door
+        // (the same convention WebUIComboBox's `webui-combo-panel` takes).
+        let panelID: String? = placement.map { _ in identity?.childID("panel") ?? "webui-dropdown-panel" }
         let root: [ElementAttribute] = [.class(ClassName(SheetClass.dropdown.css + (isOpen ? " " + SheetClass.dropdownOpen.css : "")))]
 
         var triggerAttrs: [ElementAttribute] = []
@@ -835,20 +841,18 @@ public struct WebUIDropdown: View {
                     triggerAttrs.append(contentsOf: wiredControlAttributeList(id: id, event: .click, outcome: onSelect))
                 }
             }
-            if placement != nil {
-                if let panelID {
-                    triggerAttrs.append(.data(name: "overlay-trigger", value: panelID))
-                    triggerAttrs.append(.aria([.hasPopup(.menu)]))
-                    triggerAttrs.append(.aria([.controls(panelID)]))
-                } else {
-                    triggerAttrs.append(.data(name: "overlay-trigger", value: ""))
-                    triggerAttrs.append(.aria([.hasPopup(.menu)]))
-                }
+            if let panelID {
+                // the placement door is the native popover contract: the trigger
+                // is the panel's invoker and the anchor bridge places the panel
+                // against it from `data-anchor`.
+                triggerAttrs.append(NativePrimitiveAttributes.popoverTarget(panelID).elementAttribute)
+                triggerAttrs.append(.aria([.hasPopup(.menu)]))
+                triggerAttrs.append(.aria([.controls(panelID)]))
             }
             // expanded only while open: a closed dropdown keeps the bytes it
             // shipped before this state existed, and its panel is out of the
             // accessibility tree either way (display: none). a placement
-            // declares the toggle contract, so its closed state spells `false`.
+            // declares the open pair, so its closed state spells `false`.
             if isOpen {
                 triggerAttrs.append(.aria([.expanded(.yes)]))
             } else if placement != nil {
@@ -856,13 +860,17 @@ public struct WebUIDropdown: View {
             }
         }
 
-        // the panel's open tag: the declared placement and the wrapper class the
-        // engine toggles, only when a placement was declared.
+        // the panel's open tag: a placed panel is a native popover — `popover`,
+        // the id the trigger's `popovertarget` names, the `data-popover`
+        // server-open marker while `isOpen`, then the declared placement.
         var panelAttrs: [ElementAttribute] = [.sheetClass(SheetClass.dropdownPanel)]
+        if let panelID {
+            panelAttrs.append(.id(panelID))
+            panelAttrs.append(NativePrimitiveAttributes.popover().elementAttribute)
+            if isOpen { panelAttrs.append(NativePrimitiveAttributes.popoverSync().elementAttribute) }
+        }
         if let placement {
-            if let panelID { panelAttrs.append(.id(panelID)) }
             panelAttrs.append(.behavior(placement))
-            panelAttrs.append(.data(name: "overlay-open-class", value: "dropdown--open"))
         }
 
         return Element(.div, root) {

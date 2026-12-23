@@ -255,10 +255,14 @@ struct DesignSystemNavIdentityTests {
 
 	// MARK: - the retired class literal
 
-	@Test("menu: the submenu panel carries its sheet class")
+	@Test("menu: a nested submenu renders no panel; the chevron flag keeps its class")
 	func menuSubmenuSheetClass() {
-		let html = markup(Menu(items: [MenuItem<String>("Sub", submenuItems: [MenuItem<String>("Inner")])], id: "m", style: .menu))
-		#expect(html.contains("class=\"menu menu__panel menu--submenu\""), "got: \(html)")
+		let nested = markup(Menu(items: [MenuItem<String>("Sub", submenuItems: [MenuItem<String>("Inner")])], id: "m", style: .menu))
+		#expect(!nested.contains("menu--submenu"), "a nested panel shipped: \(nested)")
+		#expect(!nested.contains("menu__item--has-sub"), "a nested-only row drew the submenu chevron: \(nested)")
+		#expect(!nested.contains("Inner"), "a nested row shipped: \(nested)")
+		let flagged = markup(Menu(items: [MenuItem<String>("Sub", submenu: true)], id: "m", style: .menu))
+		#expect(flagged.contains("class=\"menu__item menu__item--has-sub\""), "the chevron flag lost its class: \(flagged)")
 	}
 
 	@Test("nav overlay: no ClassName string literal is left")

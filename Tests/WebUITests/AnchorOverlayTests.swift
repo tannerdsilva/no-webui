@@ -91,26 +91,28 @@ struct AnchorOverlayTests {
 
     // MARK: - dropdown
 
-    @Test("a placed dropdown is a client toggle: trigger aria + panel anchor")
+    @Test("a placed dropdown is a native popover: trigger invokes, panel carries the placement")
     func dropdownPlacement() {
         let html = WebUIDropdown("Options", id: "dd", placement: AnchorPlacement()) { Text("x") }.markup.html
-        #expect(html == "<div class=\"dropdown\"><button class=\"dropdown__trigger\" id=\"dd\" data-overlay-trigger=\"dd-panel\" aria-haspopup=\"menu\" aria-controls=\"dd-panel\" aria-expanded=\"false\">Options<span class=\"dropdown__chevron\">▾</span></button><div class=\"dropdown__panel\" id=\"dd-panel\" data-anchor=\"bottom start 4 flip 8\" data-overlay-open-class=\"dropdown--open\">x</div></div>",
+        #expect(html == "<div class=\"dropdown\"><button class=\"dropdown__trigger\" id=\"dd\" popovertarget=\"dd-panel\" aria-haspopup=\"menu\" aria-controls=\"dd-panel\" aria-expanded=\"false\">Options<span class=\"dropdown__chevron\">▾</span></button><div class=\"dropdown__panel\" id=\"dd-panel\" popover data-anchor=\"bottom start 4 flip 8\">x</div></div>",
                 "the placed dropdown bytes moved: \(html)")
     }
 
-    @Test("a placed dropdown without an id resolves its panel by adjacency")
+    @Test("a placed dropdown without an id falls back to the shared panel id")
     func dropdownPlacementWithoutID() {
         let html = WebUIDropdown("Options", placement: AnchorPlacement()) { Text("x") }.markup.html
-        #expect(html == "<div class=\"dropdown\"><button class=\"dropdown__trigger\" data-overlay-trigger=\"\" aria-haspopup=\"menu\" aria-expanded=\"false\">Options<span class=\"dropdown__chevron\">▾</span></button><div class=\"dropdown__panel\" data-anchor=\"bottom start 4 flip 8\" data-overlay-open-class=\"dropdown--open\">x</div></div>",
+        #expect(html == "<div class=\"dropdown\"><button class=\"dropdown__trigger\" popovertarget=\"webui-dropdown-panel\" aria-haspopup=\"menu\" aria-controls=\"webui-dropdown-panel\" aria-expanded=\"false\">Options<span class=\"dropdown__chevron\">▾</span></button><div class=\"dropdown__panel\" id=\"webui-dropdown-panel\" popover data-anchor=\"bottom start 4 flip 8\">x</div></div>",
                 "the id-less placement bytes moved: \(html)")
     }
 
-    @Test("a placed dropdown keeps the server render's open state")
+    @Test("a placed dropdown keeps the server render's open state as the popover marker")
     func dropdownPlacementOpen() {
         let html = WebUIDropdown("Options", id: "dd", isOpen: true, placement: AnchorPlacement()) { Text("x") }.markup.html
         #expect(html.hasPrefix("<div class=\"dropdown dropdown--open\">"))
+        #expect(html.contains("popovertarget=\"dd-panel\""))
         #expect(html.contains("aria-expanded=\"true\""))
-        #expect(html.contains("id=\"dd-panel\" data-anchor=\"bottom start 4 flip 8\""))
+        #expect(html.contains("id=\"dd-panel\" popover data-popover data-anchor=\"bottom start 4 flip 8\""),
+                "the server-open placed panel lost its popover marker: \(html)")
     }
 
     @Test("a placed caller trigger is still emitted verbatim; the panel carries the anchor")
@@ -120,9 +122,10 @@ struct AnchorOverlayTests {
                                  trigger: { CallerTrigger(html: caller) },
                                  panel: { Text("Sign out") }).markup.html
         #expect(html.contains(caller), "the caller's trigger must survive byte for byte: \(html)")
-        #expect(html.contains("<div class=\"dropdown__panel\" id=\"acct-panel\" data-anchor=\"bottom start 4 flip 8\" data-overlay-open-class=\"dropdown--open\">"))
+        #expect(html.contains("<div class=\"dropdown__panel\" id=\"acct-panel\" popover data-anchor=\"bottom start 4 flip 8\">"))
         #expect(html.components(separatedBy: "<button").count - 1 == 1, "no wrapper button may appear")
         #expect(!html.contains("data-overlay-trigger"), "this form injects nothing into the trigger")
+        #expect(!html.contains("data-overlay-open-class"))
     }
 
     @Test("a nil placement keeps the server-wired dropdown bytes")
@@ -131,9 +134,9 @@ struct AnchorOverlayTests {
         #expect(html == "<div class=\"dropdown\"><button class=\"dropdown__trigger\" id=\"dd\">Options<span class=\"dropdown__chevron\">▾</span></button><div class=\"dropdown__panel\">x</div></div>")
     }
 
-    // MARK: - cascading menu
+    // MARK: - cascading menu (retired: the wasm submenu door owns it, WA-17/WA-18)
 
-    @Test("a submenu item renders its nested panel as the next sibling")
+    @Test("a nested submenu item renders no panel: the row is plain and the tree stays out")
     func menuCascade() {
         let html = Menu(items: [
             MenuItem<String>("File", submenuItems: [
@@ -141,21 +144,24 @@ struct AnchorOverlayTests {
                 MenuItem<String>("Open"),
             ]),
         ], id: "m", panel: true, style: .menu).markup.html
-        #expect(html == "<div class=\"menu menu__panel\" id=\"m\" role=\"menu\"><button class=\"menu__item menu__item--has-sub\" type=\"button\" id=\"m-item-0\" role=\"menuitem\" aria-haspopup=\"menu\" aria-expanded=\"false\"><span class=\"menu__label\">File</span></button><div class=\"menu menu__panel menu--submenu\" id=\"m-sub-0\" role=\"menu\" data-submenu-for=\"m-item-0\" data-anchor=\"right start 0 flip 8\"><button class=\"menu__item\" type=\"button\" id=\"m-sub-0-item-0\" role=\"menuitem\"><span class=\"menu__label\">New</span></button><button class=\"menu__item\" type=\"button\" id=\"m-sub-0-item-1\" role=\"menuitem\"><span class=\"menu__label\">Open</span></button></div></div>",
-                "the cascade bytes moved: \(html)")
+        #expect(html == "<div class=\"menu menu__panel\" id=\"m\" role=\"menu\"><button class=\"menu__item\" type=\"button\" id=\"m-item-0\" role=\"menuitem\"><span class=\"menu__label\">File</span></button></div>",
+                "the fail-closed submenu bytes moved: \(html)")
+        #expect(!html.contains("menu--submenu"), "the nested panel is still in the tree")
+        #expect(!html.contains("data-anchor"), "the retired cascade anchor is back")
+        #expect(!html.contains("aria-haspopup"), "the row still declares a popup it cannot open")
     }
 
-    @Test("a nested submenu recurses with its own prefix")
+    @Test("a nested submenu drops its whole tree: no nested ids, no nested rows")
     func menuNestedCascade() {
         let html = Menu(items: [
             MenuItem<String>("More", submenuItems: [
                 MenuItem<String>("Deep", submenuItems: [MenuItem<String>("Leaf")]),
             ]),
         ], id: "m", style: .menu).markup.html
-        #expect(html.contains("id=\"m-sub-0\""))
-        #expect(html.contains("id=\"m-sub-0-item-0\" role=\"menuitem\" aria-haspopup=\"menu\" aria-expanded=\"false\""))
-        #expect(html.contains("id=\"m-sub-0-sub-0\" role=\"menu\" data-submenu-for=\"m-sub-0-item-0\""))
-        #expect(html.contains("id=\"m-sub-0-sub-0-item-0\" role=\"menuitem\""))
+        #expect(html == "<div class=\"menu\" id=\"m\" role=\"menu\"><button class=\"menu__item\" type=\"button\" id=\"m-item-0\" role=\"menuitem\"><span class=\"menu__label\">More</span></button></div>",
+                "the nested tree leaked into the markup: \(html)")
+        #expect(!html.contains("m-sub-0"), "a nested id shipped")
+        #expect(!html.contains("Leaf"), "a nested row shipped")
     }
 
     @Test("a chevron-only submenu flag keeps the pre-cascade bytes")
@@ -177,13 +183,14 @@ struct AnchorOverlayTests {
 
     // MARK: - context menu
 
-    @Test("a placed context menu is one cursor-anchored element")
+    @Test("a placed context menu is one cursor-anchored element; the cursor marker retired")
     func contextMenuCursor() {
         let html = Menu(items: [MenuItem<String>("Copy")], id: "ctx",
                         placement: AnchorPlacement(offset: 2), cursor: true,
                         extraClass: ClassName("context-menu"), style: .menu).markup.html
-        #expect(html == "<div class=\"menu context-menu\" id=\"ctx\" role=\"menu\" data-anchor=\"bottom start 2 flip 8\" data-anchor-cursor=\"\"><button class=\"menu__item\" type=\"button\" id=\"ctx-item-0\" role=\"menuitem\"><span class=\"menu__label\">Copy</span></button></div>",
+        #expect(html == "<div class=\"menu context-menu\" id=\"ctx\" role=\"menu\" data-anchor=\"bottom start 2 flip 8\"><button class=\"menu__item\" type=\"button\" id=\"ctx-item-0\" role=\"menuitem\"><span class=\"menu__label\">Copy</span></button></div>",
                 "the cursor bytes moved: \(html)")
+        #expect(!html.contains("data-anchor-cursor"), "the retired cursor marker is back")
     }
 
     @Test("a nil placement keeps the static context-menu bytes")
@@ -220,9 +227,12 @@ struct AnchorOverlayTests {
         #expect(sheet.contains("[data-webui-anchor-mode=\"css\"][data-anchor*=\" none \"] { position-try-fallbacks: none; }"),
                 "the flip:none try-fallbacks rule is missing")
         // declarative naming for a layer whose anchor is its invoking trigger,
-        // scoped to the layer's parent.
-        #expect(sheet.contains("html[data-webui-anchor-mode=\"css\"] [popovertarget], html[data-webui-anchor-mode=\"css\"] [data-overlay-trigger] { anchor-name: --webui-anchor; }"),
+        // scoped to the layer's parent. the retired data-overlay-trigger selector
+        // is gone: the native `popovertarget` invoker is the one anchor carrier.
+        #expect(sheet.contains("html[data-webui-anchor-mode=\"css\"] [popovertarget] { anchor-name: --webui-anchor; }"),
                 "the declarative anchor-name rule is missing")
+        #expect(!sheet.contains("[data-overlay-trigger]"),
+                "the retired overlay-trigger selector is still in the sheet")
         #expect(sheet.contains("html[data-webui-anchor-mode=\"css\"] :has(> [data-anchor]) { anchor-scope: --webui-anchor; }"),
                 "the anchor-scope rule is missing")
     }

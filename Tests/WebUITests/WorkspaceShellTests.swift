@@ -247,30 +247,32 @@ struct WorkspaceShellTests {
 	}
 
 
-	@Test("tooltip is an engine hover group: container names the panel, panel anchors")
+	@Test("tooltip is the css hover door: container names the bubble, no anchor marker")
 	func tooltipWiring() {
 		let html = WebUITooltip("Info", position: .right) { Text("Hover") }.markup.html
-		#expect(html.contains("class=\"tooltip-container\" data-overlay-hover=\"tooltip-"))
-		#expect(html.contains("aria-describedby=\"tooltip-"))
+		#expect(html.contains("class=\"tooltip-container\" aria-describedby=\"tooltip-"))
 		#expect(html.contains("class=\"tooltip tooltip--right\" id=\"tooltip-"))
-		#expect(html.contains("data-anchor=\"trailing center\""))
 		#expect(html.contains("role=\"tooltip\""))
-		// one panel id appears twice: the hover grant and the panel itself
-		guard let idRange = html.range(of: #"data-overlay-hover="(tooltip-[0-9a-f]+)""#, options: .regularExpression) else {
-			Issue.record("no hover grant emitted")
+		// the retired hover group's markers are gone: the sheet reveals the
+		// bubble on hover/focus and nothing places or hides it by anchor.
+		#expect(!html.contains("data-overlay-hover"), "the retired hover marker came back: \(html)")
+		#expect(!html.contains("data-anchor"), "an anchor attribute came back on the tooltip: \(html)")
+		// one panel id appears twice: the describedby grant and the bubble itself
+		guard let idRange = html.range(of: #"aria-describedby="(tooltip-[0-9a-f]+)""#, options: .regularExpression) else {
+			Issue.record("no aria-describedby emitted")
 			return
 		}
 		let grant = String(html[idRange])
 		let panelID = grant.split(separator: "\"").last.map(String.init) ?? ""
 		#expect(html.contains("id=\"\(panelID)\""))
-		#expect(html.contains("aria-describedby=\"\(panelID)\""))
+		#expect(html.contains("class=\"tooltip-container\" aria-describedby=\"\(panelID)\""))
 	}
 
 	@Test("tooltip ids are stable per content and distinct across content")
 	func tooltipIDs() {
 		func panelID(_ html: String) -> String {
 			guard let range = html.range(
-				of: #"data-overlay-hover="(tooltip-[0-9a-f]+)""#,
+				of: #"aria-describedby="(tooltip-[0-9a-f]+)""#,
 				options: .regularExpression
 			) else { return "" }
 			return String(html[range].split(separator: "\"").last ?? "")
@@ -286,7 +288,7 @@ struct WorkspaceShellTests {
 		#expect(a != c)
 
 		let named = WebUITooltip("Hint", id: "my-tip") { Text("a") }.markup.html
-		#expect(named.contains("data-overlay-hover=\"my-tip\""))
+		#expect(named.contains("aria-describedby=\"my-tip\""))
 		#expect(named.contains("id=\"my-tip\""))
 	}
 }

@@ -1524,8 +1524,20 @@ extension View {
 	/// element carries `popovertarget="<panel-id>"` — the panel id is minted at
 	/// this declaration site, so two popovers on one page are two ids. the
 	/// wrapped view always renders; `isPresented` false ships no panel at all.
+	///
+	/// `placement` is the declared anchor placement (``AnchorPlacement``): the
+	/// panel carries `data-anchor` and the anchor bridge places it against the
+	/// wrapped view (its `popovertarget` invoker), the same door
+	/// `Popover(placement:)` takes. `nil` keeps the unanchored bytes — no
+	/// placement attribute at all.
+	///
+	/// the panel keeps `data-popover` for as long as `isPresented` is true, so a
+	/// native `popovertarget` click that hides the panel is re-shown by the next
+	/// boot-sync pass; dismissing for good is a state write that renders
+	/// `isPresented` false.
 	public func popover(
 		isPresented: Binding<Bool>,
+		placement: AnchorPlacement? = nil,
 		@ViewBuilder content: () -> ViewNode
 	) -> ViewNode {
 		guard isPresented.wrappedValue else { return viewNode }
@@ -1533,12 +1545,14 @@ extension View {
 		let trigger = viewNode.adding(attributes: [
 			.scopedBehavior(name: NativePrimitiveHook.popoverTarget.rawValue, local: panelID),
 		])
-		let panel = Element(.div, [
+		var panelAttrs: [ElementAttribute] = [
 			.class(ClassName("popover")),
 			.scopedID(panelID),
 			NativePrimitiveAttributes.popover().elementAttribute,
 			NativePrimitiveAttributes.popoverSync().elementAttribute,
-		]) { content() }
+		]
+		if let placement { panelAttrs.append(.behavior(placement)) }
+		let panel = Element(.div, panelAttrs) { content() }
 		return Group {
 			trigger
 			panel

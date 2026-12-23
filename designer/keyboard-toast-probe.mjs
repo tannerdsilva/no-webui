@@ -25,6 +25,9 @@
 //       stack and auto on its child, the stack is fixed; a click in the gap
 //       between two toasts reaches a button underneath, a click on a toast
 //       does not.
+//   (e) the overlay doors (WA-G1-fix): the css tooltip hover door, the placed
+//       dropdown's native popover, the fail-closed menu submenu (no nested
+//       panel) and the fail-closed Dialog shell (no promotion).
 //
 // Usage: node designer/keyboard-toast-probe.mjs
 //        (runs chromium + webkit; exit 1 on failure)
@@ -475,6 +478,192 @@ async function pointerChecks(browser) {
   await run.context.close();
 }
 
+// (e) the WA-G1-fix overlay doors: the component markup each swift door emits
+//     is mounted verbatim and measured in the real DOM with the shipped sheet
+//     and kernel.
+//     - WebUITooltip (V1): the css hover door — the bubble has no anchor
+//       attribute and reveals on hover and on keyboard focus inside the
+//       container (opacity 0 -> 1).
+//     - WebUIDropdown(placement:) (V2): the panel is a native popover the
+//       trigger's `popovertarget` opens (`:popover-open`, painted), Escape
+//       closes it, and the server-open `data-popover` state is shown at boot.
+//     - Menu(items: submenuItems:) (V3): the nested panel is not in the tree —
+//       one row child, no haspopup, no nested panel, no inline expansion.
+//     - Dialog(overlayClass: "modal-overlay") (V5): the markup-only shell is
+//       not promoted — no `<dialog data-dialog>`, no `:modal`.
+const OVERLAY_DOOR_BODY = `
+<div class="tooltip-container" id="tt" aria-describedby="tt-tip">
+  <button id="tt-btn" type="button">Hover</button>
+  <div class="tooltip tooltip--top" id="tt-tip" role="tooltip"><span class="tooltip__arrow"></span><span class="tooltip__text">Tip</span></div>
+</div>
+<div class="dropdown" id="dd-root">
+  <button class="dropdown__trigger" id="dd" popovertarget="dd-panel" aria-haspopup="menu" aria-controls="dd-panel" aria-expanded="false">Options<span class="dropdown__chevron">\u25be</span></button>
+  <div class="dropdown__panel" id="dd-panel" popover data-anchor="bottom start 4 flip 8"><button type="button">One</button></div>
+</div>
+<div class="dropdown dropdown--open" id="dd2-root">
+  <button class="dropdown__trigger" id="dd2" popovertarget="dd2-panel" aria-haspopup="menu" aria-controls="dd2-panel" aria-expanded="true">Options<span class="dropdown__chevron">\u25be</span></button>
+  <div class="dropdown__panel" id="dd2-panel" popover data-popover data-anchor="bottom start 4 flip 8"><button type="button">Two</button></div>
+</div>
+<div class="menu" id="mm" role="menu"><button class="menu__item" type="button" id="mm-item-0" role="menuitem"><span class="menu__label">File</span></button></div>
+`;
+
+const FAIL_CLOSED_DIALOG_BODY = `
+<div class="modal-overlay" id="dlg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="dlg-title" data-focus-into="dlg-field"><h2 id="dlg-title">Confirm</h2><input id="dlg-field" type="text"></div></div>
+`;
+
+async function overlayDoorChecks(browser) {
+  const run = await openPage(browser, OVERLAY_DOOR_BODY);
+  const page = run.page;
+
+  const readTooltip = () =>
+    page.evaluate(() => {
+      const el = document.getElementById("tt-tip");
+      const style = getComputedStyle(el);
+      return {
+        opacity: Number(style.opacity),
+        display: style.display,
+        anchor: el.hasAttribute("data-anchor"),
+        hoverMark: !!document.querySelector("[data-overlay-hover]"),
+      };
+    });
+  const pollTooltipOpacity = async (want) => {
+    let last = null;
+    for (let i = 0; i < 40; i++) {
+      last = await readTooltip();
+      if (last.opacity === want) return { ok: true, ...last };
+      await page.waitForTimeout(25);
+    }
+    return { ok: false, ...(last || {}) };
+  };
+
+  const atRest = await readTooltip();
+  check(
+    "tooltip css door: at rest the bubble is laid out, transparent and carries no anchor attribute",
+    atRest.display !== "none" && atRest.opacity === 0 && atRest.anchor === false && atRest.hoverMark === false,
+    JSON.stringify(atRest)
+  );
+
+  await page.hover("#tt-btn");
+  const hovered = await pollTooltipOpacity(1);
+  check("tooltip css door: hovering the content reveals the bubble (opacity 1)", hovered.ok === true, JSON.stringify(hovered));
+
+  await page.mouse.move(950, 650);
+  const away = await pollTooltipOpacity(0);
+  check("tooltip css door: moving away hides the bubble again (opacity 0)", away.ok === true, JSON.stringify(away));
+
+  await page.focus("#tt-btn");
+  const focused = await pollTooltipOpacity(1);
+  check("tooltip css door: keyboard focus inside the container reveals the bubble", focused.ok === true, JSON.stringify(focused));
+  await page.evaluate(() => { document.activeElement && document.activeElement.blur(); });
+  await pollTooltipOpacity(0);
+
+  const serverOpen = await page.evaluate(() => {
+    const panel = document.getElementById("dd2-panel");
+    return {
+      open: panel.matches(":popover-open"),
+      display: getComputedStyle(panel).display,
+      marker: panel.hasAttribute("data-popover"),
+    };
+  });
+  check(
+    "dropdown placement: the server-open panel is a native popover shown at boot (data-popover -> showPopover)",
+    serverOpen.open === true && serverOpen.display === "block" && serverOpen.marker === true,
+    JSON.stringify(serverOpen)
+  );
+
+  const beforeClick = await page.evaluate(() => {
+    const panel = document.getElementById("dd-panel");
+    const trigger = document.getElementById("dd");
+    return {
+      open: panel.matches(":popover-open"),
+      display: getComputedStyle(panel).display,
+      target: trigger.getAttribute("popovertarget"),
+      popover: panel.hasAttribute("popover"),
+    };
+  });
+  check(
+    "dropdown placement: the closed panel is a native popover named by the trigger's popovertarget",
+    beforeClick.open === false && beforeClick.display === "none" && beforeClick.target === "dd-panel" && beforeClick.popover === true,
+    JSON.stringify(beforeClick)
+  );
+
+  await page.click("#dd");
+  await page.waitForTimeout(150);
+  const opened = await page.evaluate(() => {
+    const panel = document.getElementById("dd-panel");
+    const rect = panel.getBoundingClientRect();
+    return {
+      open: panel.matches(":popover-open"),
+      display: getComputedStyle(panel).display,
+      width: rect.width,
+      height: rect.height,
+      anchorMode: panel.getAttribute("data-webui-anchor-mode"),
+    };
+  });
+  check(
+    "dropdown placement: clicking the trigger opens the panel as a native popover (:popover-open, painted)",
+    opened.open === true && opened.display === "block" && opened.width > 0 && opened.height > 0,
+    JSON.stringify(opened)
+  );
+
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(150);
+  const closed = await page.evaluate(() => {
+    const panel = document.getElementById("dd-panel");
+    return { open: panel.matches(":popover-open"), display: getComputedStyle(panel).display };
+  });
+  check(
+    "dropdown placement: Escape closes the panel (the browser owns the popover)",
+    closed.open === false && closed.display === "none",
+    JSON.stringify(closed)
+  );
+
+  const menu = await page.evaluate(() => {
+    const root = document.getElementById("mm");
+    const row = document.getElementById("mm-item-0");
+    return {
+      children: root.children.length,
+      submenuPanels: document.querySelectorAll(".menu--submenu, [data-submenu-for]").length,
+      hasPopup: root.querySelectorAll("[aria-haspopup]").length,
+      popoverTarget: row.hasAttribute("popovertarget"),
+      text: root.textContent.trim(),
+    };
+  });
+  check(
+    "menu submenu (fail-closed): one row child, no nested panel, no popup pair — no inline expansion",
+    menu.children === 1 && menu.submenuPanels === 0 && menu.hasPopup === 0 && menu.popoverTarget === false && menu.text === "File",
+    JSON.stringify(menu)
+  );
+  check("overlay doors: no page errors", run.pageErrors.length === 0, run.pageErrors.join("; "));
+  await run.context.close();
+
+  // V5: the markup-only Dialog shell is not promoted by the dialog bridge.
+  const dlg = await openPage(browser, FAIL_CLOSED_DIALOG_BODY);
+  await dlg.page.waitForTimeout(200);
+  const shell = await dlg.page.evaluate(() => {
+    const overlay = document.getElementById("dlg");
+    const card = overlay.querySelector('[role="dialog"]');
+    return {
+      tag: overlay.tagName,
+      dataDialog: overlay.hasAttribute("data-dialog"),
+      dialogs: document.querySelectorAll("dialog").length,
+      modal: document.querySelectorAll("dialog:modal").length,
+      role: card ? card.getAttribute("role") : null,
+      ariaModal: card ? card.getAttribute("aria-modal") : null,
+      labelledby: card ? card.getAttribute("aria-labelledby") : null,
+      focusInto: card ? card.getAttribute("data-focus-into") : null,
+    };
+  });
+  check(
+    "dialog (fail-closed): the markup-only overlay is a static div — no dialog promotion, no :modal — and the card keeps its aria contract",
+    shell.tag === "DIV" && shell.dataDialog === false && shell.dialogs === 0 && shell.modal === 0 &&
+      shell.role === "dialog" && shell.ariaModal === "true" && shell.labelledby === "dlg-title" && shell.focusInto === "dlg-field",
+    JSON.stringify(shell)
+  );
+  check("dialog fail-closed: no page errors", dlg.pageErrors.length === 0, dlg.pageErrors.join("; "));
+  await dlg.context.close();
+}
+
 async function runSuite(browserType, name) {
   console.log(`\n=== ${name} (${browserType.name()}) ===`);
   const browser = await browserType.launch();
@@ -483,6 +672,7 @@ async function runSuite(browserType, name) {
     await submitChecks(browser);
     await toastChecks(browser);
     await pointerChecks(browser);
+    await overlayDoorChecks(browser);
   } finally {
     await browser.close();
   }
