@@ -730,6 +730,18 @@ struct WebUIIslandPlugin: CommandPlugin {
 		}
 		islands.append(contentsOf: builtIslands.map(\.json))
 		bundles.append(contentsOf: builtBundles.map(\.json))
+		// the shadow filter (C4-G): a standalone `islands[]` entry whose `name` a
+		// bundle member owns is dropped — the bundle member wins the name and the
+		// route. the reader enforces one name → one route across
+		// `islands ∪ bundles[].members`, so a bundle whose members reuse an
+		// island's name (the smoke bundle's counter/width-probe/validate) shadows
+		// those standalone rows. the filter runs on the assembled arrays — after a
+		// single-product merge as well — so `--product WebUICounterIsland` cannot
+		// re-add a shadowed name while the bundle entry exists. `--all` still
+		// builds and audits every island product (the artifact stays on disk and
+		// the anatomy pins hold); only the manifest row is omitted. the reader
+		// stays strict: a hand-written manifest carrying both still refuses.
+		islands = Self.shadowedIslands(islands, bundles: bundles)
 		func sortKey(_ entry: [String: Any]) -> (String, String) {
 			(entry["name"] as? String ?? "", entry["product"] as? String ?? "")
 		}
@@ -759,6 +771,28 @@ struct WebUIIslandPlugin: CommandPlugin {
 		)
 		try text.write(toFile: path, atomically: true, encoding: .utf8)
 		return path
+	}
+
+	/// the shadow resolution's writer half (C4-G): drop every standalone `islands[]`
+	/// entry whose `name` is a member name of any `bundles[]` entry. the bundle member
+	/// owns the name and the route; the reader `IslandsManifest.load` stays strict (a
+	/// hand-written manifest carrying both still refuses). an entry with no readable
+	/// `name` is kept — it cannot shadow and the reader refuses it by its own rules.
+	private static func shadowedIslands(
+		_ islands: [[String: Any]],
+		bundles: [[String: Any]]
+	) -> [[String: Any]] {
+		var memberNames: Set<String> = []
+		for bundle in bundles {
+			for member in bundle["members"] as? [String] ?? [] {
+				memberNames.insert(member)
+			}
+		}
+		guard !memberNames.isEmpty else { return islands }
+		return islands.filter { entry in
+			guard let name = entry["name"] as? String else { return true }
+			return !memberNames.contains(name)
+		}
 	}
 
 	private static func packageRelative(_ path: String, packageDir: String) -> String {

@@ -1,0 +1,164 @@
+import Foundation
+import Testing
+import WebUIBuild
+
+/// pins for the in-repo bundle fixture (C4-G): `WebUISmokeBundle` is the executable
+/// target whose whole entry is one `@main IslandBundle` over the three smoke fixtures,
+/// the manifest writer shadows those three standalone rows into its one bundle entry
+/// (5 islands + 1 bundle), and the shadow rule's outcomes are specified over dictionary
+/// entries — the writer's implementation is pinned in `IslandBundlePluginPinsTests`
+/// because a command plugin target cannot be imported by a test target.
+@Suite("smoke bundle fixture")
+struct IslandSmokeBundlePinsTests {
+
+	// MARK: - package + source shape
+
+	@Test("Package.swift ships the WebUISmokeBundle executable target over the runtime and fixtures")
+	func packageDeclaresSmokeBundle() throws {
+		let manifest = try Self.source(Self.packagePath)
+		// the product the `wasm-island` plugin builds with `--product WebUISmokeBundle`.
+		#expect(manifest.contains(
+			".executable(\n            name: \"WebUISmokeBundle\",\n            targets: [\"WebUISmokeBundle\"]\n        ),"
+		))
+		let target = try #require(Self.targetBlock(in: manifest))
+		#expect(target.contains("\"WebUIClientRuntime\","))
+		#expect(target.contains("\"WebUIIslandFixtures\","))
+		// the target is an executable target whose name ends in Bundle (the plugin's
+		// discovery predicate and the budget model's product predicate).
+		#expect(IslandBudgetModel.isProductTargetName("WebUISmokeBundle"))
+	}
+
+	@Test("@main struct WebUISmokeBundle: IslandBundle lists counter, width-probe and validate")
+	func smokeBundleDeclaration() throws {
+		let source = try Self.source(Self.sourcePath)
+		#expect(source.contains("import WebUIClientRuntime"))
+		#expect(source.contains("import WebUIIslandFixtures"))
+		#expect(source.contains("@main"))
+		#expect(source.contains("struct WebUISmokeBundle: IslandBundle {"))
+		#expect(source.contains("static var islands: IslandList {"))
+		// declaration order is the builder order: counter, width-probe, validate.
+		let counter = try #require(source.range(of: "CounterIsland.self"))
+		let width = try #require(source.range(of: "WidthProbeIsland.self"))
+		let validate = try #require(source.range(of: "ValidateIsland.self"))
+		#expect(counter.lowerBound < width.lowerBound)
+		#expect(width.lowerBound < validate.lowerBound)
+		// the `IslandBundle` extension owns main(); the fixture carries no wasi plumbing,
+		// no bespoke export and no separate main.swift beside the @main type.
+		#expect(!source.contains("static func main"))
+		#expect(!source.contains("@_expose"))
+		let mainSwift = Self.packageRoot.appendingPathComponent("Sources/WebUISmokeBundle/main.swift")
+		#expect(!FileManager.default.fileExists(atPath: mainSwift.path))
+	}
+
+	// MARK: - the shadow rule
+
+	@Test("the shadow rule omits a standalone island a bundle member owns, keeps the rest, and survives a merge")
+	func shadowRuleSpecification() {
+		// the rule `WebUIIslandPlugin.shadowedIslands` implements: a standalone
+		// `islands[]` entry is dropped when its `name` is a member name of any
+		// `bundles[]` entry — the bundle member wins the name and the route.
+		let islands: [[String: Any]] = [
+			["name": "chart", "product": "WebUIChartIsland"],
+			["name": "counter", "product": "WebUICounterIsland"],
+			["name": "validate", "product": "WebUIValidateIsland"],
+			["name": "width-probe", "product": "WebUIWidthProbeIsland"],
+		]
+		let bundles: [[String: Any]] = [
+			["name": "smoke", "members": ["counter", "validate", "width-probe"]]
+		]
+		let shadowed = Self.shadowedIslands(islands, bundles: bundles)
+		// the shadowed entries are omitted; the non-overlapping island is kept.
+		#expect(shadowed.map { $0["name"] as? String ?? "" } == ["chart"])
+		// single-product merge: the existing rows plus a just-built `counter` row (the
+		// `--product WebUICounterIsland` merge) still cannot re-add the shadowed name
+		// while the bundle entry exists.
+		let merged = islands + [["name": "counter", "product": "WebUICounterIsland"]]
+		#expect(Self.shadowedIslands(merged, bundles: bundles).map { $0["name"] as? String ?? "" } == ["chart"])
+		// a bundle whose members overlap nothing leaves every island row alone.
+		#expect(Self.shadowedIslands(islands, bundles: [["name": "smoke", "members": ["other"]]]).count == 4)
+		// no bundles at all: no filtering (the pre-C4-G manifest path).
+		#expect(Self.shadowedIslands(islands, bundles: []).count == 4)
+	}
+
+	// MARK: - the shipped manifest
+
+	@Test("the shipped manifest shadows counter/width-probe/validate while their artifacts stay on disk",
+	      .enabled(if: FileManager.default.fileExists(atPath: Self.shippedManifestURL.path)))
+	func shippedShadowKeepsArtifactsOnDisk() throws {
+		let manifest = try IslandsManifest.load(from: Self.shippedManifestURL)
+		#expect(manifest.islands.count == 5)
+		#expect(manifest.bundles.count == 1)
+		let bundle = try #require(manifest.bundles.first)
+		#expect(bundle.name == "smoke")
+		#expect(bundle.product == "WebUISmokeBundle")
+		#expect(bundle.members == ["counter", "validate", "width-probe"])
+		let owners = manifest.islands.map(\.name) + bundle.members
+		#expect(owners.count == 8)
+		#expect(Set(owners).count == 8)
+		// the shadowed standalone artifacts remain in the out dir — the per-island
+		// regression surface (anatomy pins) is unchanged; only the manifest row is gone.
+		let artifacts = Self.packageRoot
+			.appendingPathComponent(".build/out/Products/Release-webassembly-wasm32")
+		for product in ["WebUICounterIsland", "WebUIValidateIsland", "WebUIWidthProbeIsland"] {
+			let path = artifacts.appendingPathComponent(product + ".wasm")
+			#expect(
+				FileManager.default.fileExists(atPath: path.path),
+				"\(product).wasm must stay on disk as the per-island regression artifact"
+			)
+		}
+	}
+
+	// MARK: - helpers
+
+	/// the writer's shadow rule over raw manifest entries: drop any standalone entry
+	/// whose name a bundle's `members` owns; keep everything else.
+	private static func shadowedIslands(
+		_ islands: [[String: Any]],
+		bundles: [[String: Any]]
+	) -> [[String: Any]] {
+		var memberNames: Set<String> = []
+		for bundle in bundles {
+			for member in bundle["members"] as? [String] ?? [] {
+				memberNames.insert(member)
+			}
+		}
+		guard !memberNames.isEmpty else { return islands }
+		return islands.filter { entry in
+			guard let name = entry["name"] as? String else { return true }
+			return !memberNames.contains(name)
+		}
+	}
+
+	private static let packagePath = "Package.swift"
+	private static let sourcePath = "Sources/WebUISmokeBundle/WebUISmokeBundle.swift"
+
+	private static var shippedManifestURL: URL {
+		packageRoot.appendingPathComponent(".build/wasm-islands/IslandsManifest.json")
+	}
+
+	/// the `.executableTarget(` block declaring `WebUISmokeBundle`, up to its closing `),`.
+	private static func targetBlock(in manifest: String) -> String? {
+		guard let start = manifest.range(of: ".executableTarget(\n            name: \"WebUISmokeBundle\",") else {
+			return nil
+		}
+		guard let end = manifest.range(of: "\n        ),", range: start.upperBound..<manifest.endIndex) else {
+			return nil
+		}
+		return String(manifest[start.lowerBound..<end.upperBound])
+	}
+
+	private static func source(_ path: String) throws -> String {
+		try String(contentsOf: packageRoot.appendingPathComponent(path), encoding: .utf8)
+	}
+
+	private static var packageRoot: URL {
+		var url = URL(fileURLWithPath: #filePath)
+		while url.path != "/" {
+			url = url.deletingLastPathComponent()
+			if FileManager.default.fileExists(atPath: url.appendingPathComponent("Package.swift").path) {
+				return url
+			}
+		}
+		return URL(fileURLWithPath: "/")
+	}
+}

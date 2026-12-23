@@ -302,7 +302,7 @@ struct IslandAssetEmbeddingTests {
 		}
 	}
 
-	@Test("the manifest the plugin wrote loads through the reader (schema 2, bundles present)",
+	@Test("the manifest the plugin wrote loads through the reader (schema 2, 5 islands + 1 smoke bundle)",
 	      .enabled(if: FileManager.default.fileExists(atPath: shippedManifestURL.path)))
 	func shippedManifestLoads() throws {
 		let manifest = try IslandsManifest.load(from: shippedManifestURL)
@@ -311,10 +311,35 @@ struct IslandAssetEmbeddingTests {
 			manifest.schema == 2,
 			"the manifest is schema \(manifest.schema) — re-run `swift package --disable-sandbox plugin wasm-island --all`"
 		)
-		#expect(manifest.islands.count == 8)
-		// no *Bundle product exists yet in this package: the schema-2 list is present
-		// and empty, and every island entry still loads.
-		#expect(manifest.bundles.isEmpty)
+		// the shadow resolution (C4-G): the smoke bundle owns `counter`, `width-probe`
+		// and `validate`, so those three standalone rows are omitted from islands[]
+		// while their artifacts stay on disk and pinned as the per-island regression
+		// surface. the reader stays strict — one name owns one route.
+		#expect(manifest.islands.count == 5)
+		#expect(
+			manifest.islands.map(\.name).sorted()
+				== ["canva-workspace", "chart", "editor", "signature", "workspaces"]
+		)
+		#expect(manifest.bundles.count == 1)
+		let bundle = try #require(manifest.bundles.first)
+		#expect(bundle.name == "smoke")
+		#expect(bundle.product == "WebUISmokeBundle")
+		#expect(bundle.members == ["counter", "validate", "width-probe"])
+		#expect(bundle.members == bundle.members.sorted())
+		#expect(bundle.artifact.hasSuffix("WebUISmokeBundle.wasm"))
+		#expect(
+			bundle.exports.sorted()
+				== [
+					"_start", "memory", "webui_bundle_info", "webui_dispatch_event",
+					"webui_frame_len", "webui_frame_ptr", "webui_input_ptr", "webui_render_region",
+				]
+		)
+		for shadowed in ["counter", "validate", "width-probe"] {
+			#expect(
+				!manifest.islands.contains { $0.name == shadowed },
+				"\(shadowed) must be shadowed by the smoke bundle, not listed as an island"
+			)
+		}
 	}
 
 	// MARK: - bundles
@@ -474,9 +499,9 @@ struct IslandAssetEmbeddingTests {
 		#expect(!schemaTwo.contains("aliasRouteName"))
 	}
 
-	@Test("the shipped manifest (bundles: []) emits the legacy table",
+	@Test("the shipped manifest (5 islands + 1 bundle) emits the bundle table with a deduped all list",
 	      .enabled(if: FileManager.default.fileExists(atPath: shippedManifestURL.path)))
-	func shippedManifestEmitsLegacyTable() throws {
+	func shippedManifestEmitsTheBundleTable() throws {
 		let manifest = try IslandsManifest.load(from: shippedManifestURL)
 		let output = FileManager.default.temporaryDirectory
 			.appendingPathComponent("webui-islands-shipped-\(UUID().uuidString)/IslandAssets+Generated.swift")
@@ -486,11 +511,48 @@ struct IslandAssetEmbeddingTests {
 			to: output
 		)
 		let source = try String(contentsOf: output, encoding: .utf8)
-		#expect(manifest.bundles.isEmpty)
+		#expect(manifest.bundles.count == 1)
+		let bundle = try #require(manifest.bundles.first)
+		let bundleRoute = "/__assets/webui-smoke.\(String(bundle.sha256.prefix(8))).wasm"
+
+		// one row per capability name: 5 standalone islands + the 3 bundle members.
 		#expect(receipts.count == 8)
-		#expect(source.contains("public var aliasPath: String { \"/__assets/webui-\" + name + \".wasm\" }"))
-		#expect(source.contains("public static let all: [WebUIAsset] = islands.flatMap { [$0.hashed, $0.alias] }"))
-		#expect(!source.contains("aliasRouteName"))
+		#expect(
+			receipts.map(\.name).sorted()
+				== ["canva-workspace", "chart", "counter", "editor", "signature", "validate", "width-probe", "workspaces"]
+		)
+		for member in ["counter", "validate", "width-probe"] {
+			let receipt = try #require(receipts.first { $0.name == member })
+			#expect(receipt.path == bundleRoute, "\(member) must answer at the bundle's hashed route")
+			#expect(receipt.sha8 == String(bundle.sha256.prefix(8)))
+			#expect(receipt.bytes == bundle.bytes)
+			#expect(receipt.gzipBytes == bundle.gzipBytes)
+		}
+
+		// member rows share the one bundle asset and alias at the bundle's name.
+		#expect(source.contains("asset: bundleSmokeAsset,"))
+		#expect(source.components(separatedBy: "asset: bundleSmokeAsset,").count - 1 == 3)
+		#expect(source.contains("aliasRouteName: \"smoke\""))
+		#expect(source.components(separatedBy: "aliasRouteName: \"smoke\"").count - 1 == 3)
+		for member in ["counter", "validate", "width-probe"] {
+			#expect(!source.contains("aliasRouteName: \"\(member)\""))
+			#expect(source.contains("\"\(member)\": \"\(bundleRoute)\""))
+		}
+
+		// `all` is deduplicated: 5 standalone pairs + the bundle pair once (never per member).
+		let allStart = try #require(source.range(of: "public static let all: [WebUIAsset] = ["))
+		let allEnd = try #require(source.range(of: "]", range: allStart.upperBound..<source.endIndex))
+		let allBlock = String(source[allStart.lowerBound..<allEnd.upperBound])
+		#expect(allBlock.components(separatedBy: ".registration,").count - 1 == 6)
+		#expect(allBlock.components(separatedBy: "aliasAsset(").count - 1 == 6)
+		#expect(allBlock.components(separatedBy: "bundleSmokeAsset.registration,").count - 1 == 1)
+		#expect(allBlock.components(separatedBy: "routeName: \"smoke\"").count - 1 == 1)
+
+		// one payload constant for the bundle; the shadowed names carry none.
+		#expect(source.contains("bundleSmokeBytesBase64"))
+		for shadowed in ["counterBytesBase64", "widthProbeBytesBase64", "validateBytesBase64"] {
+			#expect(!source.contains(shadowed), "\(shadowed) must not be emitted for a bundle member")
+		}
 	}
 
 	@Test("the embed plugin declares bundle artifacts as build inputs too")
@@ -537,12 +599,16 @@ struct IslandAssetEmbeddingTests {
 
 	// MARK: - the host
 
-	@Test("the smoke host mounts the generated table instead of hand-registered routes")
+	@Test("the smoke host mounts the generated table's deduped all list instead of hand-registered routes")
 	func smokeHostMountsTheTable() throws {
 		let host = try packageSource("Sources/WebUISmokeTest/SmokeHost.swift")
-		#expect(host.contains("for island in WebUIIslandAssets.islands"))
-		#expect(host.contains("island.hashed"))
-		#expect(host.contains("island.alias"))
+		// C4-G: the host serves the table's deduplicated `all` (each asset's hashed +
+		// alias pair once). looping `islands` × 2 would register the bundle asset once
+		// per member row.
+		#expect(host.contains("assets.append(contentsOf: WebUIIslandAssets.all)"))
+		#expect(!host.contains("for island in WebUIIslandAssets.islands"))
+		#expect(!host.contains("island.hashed"))
+		#expect(!host.contains("island.alias"))
 		#expect(!host.contains("readWasmArtifact"), "the hand-registered wasm routes are gone")
 		#expect(!host.contains("webui-chart-probe.wasm"))
 

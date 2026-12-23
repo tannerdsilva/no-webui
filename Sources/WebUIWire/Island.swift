@@ -18,6 +18,22 @@
 // `TypedResizableIsland`) returned raw `String`s and is gone at 5.0.0 — one
 // protocol, one mount view, one entry call.
 
+/// how a bundle member's `data-webui-args` object maps onto a string island's
+/// `body` input.
+///
+/// a single-island product picks the door by calling `IslandEntry.run` or
+/// `IslandEntry.runArgs`; a bundle member has no per-product `main`, so the
+/// island type declares the choice through ``Island/argsStyle``.
+public enum IslandArgsStyle: Sendable {
+	/// the engine's `{input, width, region}` mount envelope — the `run` door and
+	/// the default; `body` receives the envelope's `input` string.
+	case envelope
+	/// the args object itself is the payload — the `runArgs` door; `body`
+	/// receives the args JSON verbatim (a structured payload such as the
+	/// validate region's `{value, rules}` cannot ride the envelope).
+	case wholeArgs
+}
+
 /// same-Swift logic that compiles into a standalone wasm module and is fetched
 /// lazily by a page that declares the capability.
 ///
@@ -78,6 +94,17 @@ public protocol Island: Sendable {
 	/// decoding garbage.
 	static var schemaVersion: UInt16 { get }
 
+	/// how a bundle member's `data-webui-args` object maps onto a string
+	/// island's `body` input.
+	///
+	/// a single-island product picks the door by calling `IslandEntry.run`
+	/// (`{input, width}` envelope) or `IslandEntry.runArgs` (the whole args
+	/// object is the payload); a bundle member has no per-product `main`, so
+	/// the choice lives on the type. `.envelope` is the default — an island
+	/// that rides `run` declares nothing new; a structured-payload island such
+	/// as validate declares `.wholeArgs`.
+	static var argsStyle: IslandArgsStyle { get }
+
 	/// this island's identity as a value: the capability grant, the artifact
 	/// url the engine fetches, the hostcall capabilities and the resize flag.
 	///
@@ -109,6 +136,10 @@ extension Island {
 	/// the legacy wire by default: the frame's schema word stays zero, which is
 	/// what every 6.x typed frame already carried in its reserved bytes.
 	public static var schemaVersion: UInt16 { 0 }
+
+	/// the `{input, width}` mount envelope by default — the string door a
+	/// bundle member uses when the island type declares nothing.
+	public static var argsStyle: IslandArgsStyle { .envelope }
 
 	/// the identity a conformer that declares only `name`/`capabilities`/
 	/// `resizes` already has: the grant, the engine's lazy-fetch url for it,

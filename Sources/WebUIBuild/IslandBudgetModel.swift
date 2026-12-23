@@ -178,6 +178,11 @@ package enum IslandBudgetModel {
 	///   `WebUIWorkspacesIsland.wasm`     674,600 ≥ 614,579
 	///   `WebUIEditorIsland.wasm`         702,700 ≥ 650,449
 	///   `WebUISignatureIsland.wasm`      454,900 ≥ 393,617
+	///
+	/// plus the C4-G smoke bundle: `WebUISmokeBundle.wasm` 430,100 ≥ 430,026 (smallest
+	/// hundred strictly above the measured 430,026 B artifact). the bundle's closure
+	/// (WebUIIslandFixtures: 0) computes to the floor-only 310,600, so the override is
+	/// what the gate judges it by.
 	package static let artifactOverrides: [String: Int] = [
 		"WebUIChartIsland.wasm": 707_000,
 		"WebUICounterIsland.wasm": 414_300,
@@ -185,6 +190,15 @@ package enum IslandBudgetModel {
 		"WebUIWorkspacesIsland.wasm": 674_600,
 		"WebUIEditorIsland.wasm": 702_700,
 		"WebUISignatureIsland.wasm": 454_900,
+		"WebUISmokeBundle.wasm": 430_100,
+	]
+
+	/// the bundle artifacts measured at C4-G (base HEAD e8729f6): the smoke bundle is
+	/// not an island, so it never enters the floor or the allowance table — its closure
+	/// module (`WebUIIslandFixtures`) carries a 0 allowance, and this measurement is the
+	/// one its `artifactOverrides` row derives from (smallest hundred strictly above).
+	package static let measuredBundlesAtHead: [String: Int] = [
+		"WebUISmokeBundle.wasm": 430_026,
 	]
 
 	// MARK: the shared layer and closure classification (budget side)

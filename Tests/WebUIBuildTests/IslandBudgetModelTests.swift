@@ -68,14 +68,42 @@ struct IslandBudgetModelTests {
 
 	@Test("every transitional override is at or above the measured artifact")
 	func overridesHoldTheirMeasurement() {
-		#expect(IslandBudgetModel.artifactOverrides.count == 6)
+		#expect(IslandBudgetModel.artifactOverrides.count == 7)
 		for (artifact, pin) in IslandBudgetModel.artifactOverrides {
-			guard let measured = IslandBudgetModel.measuredIslandsAtHead[artifact] else {
+			let measured = IslandBudgetModel.measuredIslandsAtHead[artifact]
+				?? IslandBudgetModel.measuredBundlesAtHead[artifact]
+			guard let measured else {
 				Issue.record("override names an artifact with no measurement: \(artifact)")
 				continue
 			}
 			#expect(pin >= measured, "\(artifact): override \(pin) < measured \(measured)")
 		}
+		#expect(IslandBudgetModel.artifactOverrides["WebUISmokeBundle.wasm"] == 430_100)
+	}
+
+	@Test("the smoke bundle override is the smallest hundred above its measurement and wins over the floor-only closure")
+	func smokeBundleOverride() {
+		// the smoke bundle's closure is the shared layer plus the fixtures module
+		// (allowance 0), so the computed ceiling is the floor-only 310,600 while the
+		// artifact is larger — the override is what the gate judges it by (C4-G).
+		let measured = IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"]
+		#expect(measured == 430_026)
+		let override = IslandBudgetModel.artifactOverrides["WebUISmokeBundle.wasm"]
+		#expect(override == 430_100)
+		#expect((measured ?? 0) / 100 * 100 + 100 == override)
+		#expect((override ?? 0) > (measured ?? 0))
+		// the bundle is not an island: it never enters the floor or the island table.
+		#expect(IslandBudgetModel.measuredIslandsAtHead.count == 8)
+		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUISmokeBundle.wasm"] == nil)
+		let budget = IslandBudgetModel.budget(
+			artifact: "WebUISmokeBundle.wasm",
+			closure: ["WebUIIslandFixtures"]
+		)
+		#expect(budget.computedCeiling == IslandBudgetModel.floorCeiling)
+		#expect(budget.computedCeiling == 310_600)
+		#expect(budget.override == 430_100)
+		#expect(budget.ceiling == 430_100)
+		#expect(budget.pinned == "≤ 430100 override (computed 310600 = floor 310600 + WebUIIslandFixtures 0)")
 	}
 
 	// MARK: - floor + allowance arithmetic

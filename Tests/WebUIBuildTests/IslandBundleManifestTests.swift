@@ -115,6 +115,37 @@ struct IslandBundleManifestTests {
 		#expect(bundle.members == ["counter", "validate"])
 	}
 
+	@Test("the shadow-resolution manifest shape loads: 5 standalone islands + 1 smoke bundle")
+	func shadowedManifestShapeLoads() throws {
+		let fixture = try ManifestFixture()
+		let islands = [
+			ManifestFixture.islandEntry(name: "canva-workspace", product: "WebUICanvaWorkspaceIsland"),
+			ManifestFixture.islandEntry(name: "chart", product: "WebUIChartIsland"),
+			ManifestFixture.islandEntry(name: "editor", product: "WebUIEditorIsland"),
+			ManifestFixture.islandEntry(name: "signature", product: "WebUISignatureIsland"),
+			ManifestFixture.islandEntry(name: "workspaces", product: "WebUIWorkspacesIsland"),
+		]
+		let bundle = ManifestFixture.bundleEntry(
+			name: "smoke", members: ["counter", "validate", "width-probe"]
+		)
+		try fixture.write(ManifestFixture.root(islands: islands, bundles: [bundle]))
+		let manifest = try IslandsManifest.load(from: fixture.manifestURL)
+		#expect(manifest.islands.count == 5)
+		#expect(manifest.bundles.count == 1)
+		let loaded = try #require(manifest.bundles.first)
+		#expect(loaded.name == "smoke")
+		#expect(loaded.product == "WebUISmokeBundle")
+		#expect(loaded.members == ["counter", "validate", "width-probe"])
+		// the non-overlapping islands keep their rows; the shadowed names exist only
+		// as bundle members — one name owns one route across the union.
+		let owners = manifest.islands.map(\.name) + loaded.members
+		#expect(owners.count == 8)
+		#expect(Set(owners).count == 8)
+		for shadowed in ["counter", "validate", "width-probe"] {
+			#expect(!manifest.islands.contains { $0.name == shadowed })
+		}
+	}
+
 	@Test("schema 2 with an empty bundles array loads — the shape the plugin writes with no *Bundle target")
 	func schemaTwoEmptyBundles() throws {
 		let fixture = try ManifestFixture()

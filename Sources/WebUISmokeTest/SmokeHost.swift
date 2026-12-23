@@ -178,10 +178,11 @@ struct UploadContractResponder: Responder {
 ///
 /// the islands come from `WebUIIslandAssets` — the table the embed plugin generates from
 /// `.build/wasm-islands/IslandsManifest.json` — not from a hand-registered route, so the
-/// smoke page serves through the same table a consumer's host mounts. each island answers
-/// twice: `/__assets/webui-<name>.<sha8>.wasm` (immutable, the url the engine fetches) and
-/// `/__assets/webui-<name>.wasm` (`no-store`, the alias an older page asks for). a build
-/// with no cross-built island embeds an empty table, registers nothing, and the request is
+/// smoke page serves through the same table a consumer's host mounts. each asset the
+/// table lists answers at both its content-addressed route and its alias; a bundle's
+/// members share the bundle asset, so the list is the table's deduplicated `all` (never
+/// `islands` × 2, which would register the bundle asset once per member). a build with
+/// no cross-built island embeds an empty table, registers nothing, and the request is
 /// the router's 404 — the documented degrade path.
 func smokeAssets() -> [WebUIAsset] {
 	var assets: [WebUIAsset] = [
@@ -190,10 +191,7 @@ func smokeAssets() -> [WebUIAsset] {
 			contentType: ProbeAsset.contentType, cacheSeconds: 31536000, immutable: true
 		),
 	]
-	for island in WebUIIslandAssets.islands {
-		assets.append(island.hashed)
-		assets.append(island.alias)
-	}
+	assets.append(contentsOf: WebUIIslandAssets.all)
 	return assets
 }
 

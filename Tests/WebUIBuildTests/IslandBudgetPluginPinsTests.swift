@@ -59,11 +59,24 @@ struct IslandBudgetPluginPinsTests {
 		#expect(!block.isEmpty)
 		let entries = Self.dictionaryEntries(inBlock: block)
 		#expect(entries == IslandBudgetModel.artifactOverrides)
-		#expect(entries.count == 6)
+		#expect(entries.count == 7)
 		for (artifact, pin) in entries {
-			let measured = IslandBudgetModel.measuredIslandsAtHead[artifact] ?? Int.max
+			let measured = IslandBudgetModel.measuredIslandsAtHead[artifact]
+				?? IslandBudgetModel.measuredBundlesAtHead[artifact]
+			guard let measured else {
+				Issue.record("override names an artifact with no measurement: \(artifact)")
+				continue
+			}
 			#expect(pin >= measured, "\(artifact): override \(pin) below measured \(measured)")
 		}
+		// the C4-G smoke bundle override: smallest hundred strictly above the measured
+		// 430,026 B artifact; its row comment names the floor-only computed ceiling.
+		#expect(entries["WebUISmokeBundle.wasm"] == 430_100)
+		#expect(IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"] == 430_026)
+		#expect(plugin.contains("\"WebUISmokeBundle.wasm\": 430_100,"))
+		#expect(plugin.contains("measured 430,026 B stripped /"))
+		#expect(plugin.contains("177,414 B gz"))
+		#expect(plugin.contains("computed ceiling is floor-only"))
 		#expect(plugin.contains("private static let retiredArtifacts: Set<String> = [\"WebUIClient.wasm\"]"))
 	}
 

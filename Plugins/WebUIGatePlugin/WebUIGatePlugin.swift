@@ -172,31 +172,37 @@ struct WebUIGatePlugin: CommandPlugin {
 			bad("the embed plugin's asset did not serve at /ui/probe.css (or its generated file is missing — run swift build)")
 		}
 
-		// the island artifact's integrity, named the way the budget gate names it:
-		// a served artifact must be the exact bytes the cross-build produced, and an
-		// absent one is the engine's documented degrade path — reported, not failed,
-		// so a fresh clone learns the ritual instead of chasing a red herring.
-		if let (servedIsland, islandHeaders, islandStatus) = await GETWithHeaders(session, "\(base)/__assets/webui-validate.wasm"),
-		   islandStatus == 200, !servedIsland.isEmpty {
-			if headerValue(islandHeaders, "Content-Type")?.contains("application/wasm") == true {
-				ok("island artifact served as application/wasm (\(servedIsland.count) bytes)")
+		// the smoke bundle's artifact (C4-G): one artifact hosts the counter,
+		// width-probe and validate members, and the manifest writer shadows those
+		// three standalone rows (the bundle member wins the name and the route) — so
+		// the smoke page's three fixture island regions all resolve to this bundle.
+		// the alias `/__assets/webui-smoke.wasm` and the content-hashed route the
+		// manifest pins must both serve the same `application/wasm` bytes; an absent
+		// bundle is the engine's documented degrade path — reported, not failed, so a
+		// fresh clone learns the ritual instead of chasing a red herring.
+		let bundleHashedRoute = manifestBundleHashedRoute(
+			packageDir: context.package.directoryURL, name: "smoke"
+		)
+		if let (servedBundle, bundleHeaders, bundleStatus) = await GETWithHeaders(session, "\(base)/__assets/webui-smoke.wasm"),
+		   bundleStatus == 200, !servedBundle.isEmpty {
+			if headerValue(bundleHeaders, "Content-Type")?.contains("application/wasm") == true {
+				ok("smoke bundle artifact served as application/wasm (\(servedBundle.count) bytes)")
 			} else {
-				bad("island artifact content-type is not application/wasm")
+				bad("smoke bundle artifact content-type is not application/wasm")
+			}
+			if let hashed = bundleHashedRoute {
+				if let (servedHashed, hashedHeaders, hashedStatus) = await GETWithHeaders(session, "\(base)\(hashed)"),
+				   hashedStatus == 200, servedHashed == servedBundle,
+				   headerValue(hashedHeaders, "Content-Type")?.contains("application/wasm") == true {
+					ok("smoke bundle artifact served byte-identically at the hashed route \(hashed)")
+				} else {
+					bad("smoke bundle artifact at the hashed route \(hashed) is missing, differs from the alias, or is not application/wasm")
+				}
+			} else {
+				skip("smoke bundle hashed route not checked — no bundles[] entry for 'smoke' in .build/wasm-islands/IslandsManifest.json (run `swift package --disable-sandbox plugin wasm-island --all`)")
 			}
 		} else {
-			skip("island artifact absent at /__assets/webui-validate.wasm — the engine's degrade path serves the page without it (run `swift package --disable-sandbox plugin wasm-island` to exercise the mounted path)")
-		}
-
-		// the resizable island's artifact: same contract, own route.
-		if let (servedProbe, probeHeaders, probeStatus) = await GETWithHeaders(session, "\(base)/__assets/webui-width-probe.wasm"),
-		   probeStatus == 200, !servedProbe.isEmpty {
-			if headerValue(probeHeaders, "Content-Type")?.contains("application/wasm") == true {
-				ok("width-probe island artifact served as application/wasm (\(servedProbe.count) bytes)")
-			} else {
-				bad("width-probe island artifact content-type is not application/wasm")
-			}
-		} else {
-			skip("width-probe artifact absent at /__assets/webui-width-probe.wasm — the engine's degrade path serves the page without it (run `swift package --disable-sandbox plugin wasm-island --product WebUIWidthProbeIsland`)")
+			skip("smoke bundle artifact absent at /__assets/webui-smoke.wasm — the engine's degrade path serves the page without it (run `swift package --disable-sandbox plugin wasm-island --all` to exercise the mounted path)")
 		}
 
 		// arc b's typed island: same artifact contract, own route. the capability name is
@@ -218,6 +224,23 @@ struct WebUIGatePlugin: CommandPlugin {
 		      let html = String(data: pageData, encoding: .utf8) else {
 			Diagnostics.error("page not reachable at \(base)/")
 			return false
+		}
+
+		// the three smoke island regions (counter, width-probe, validate) resolve
+		// through the bundle's hashed url (C4-G): the page's published config maps
+		// each member name to that one route, and none still names a shadowed
+		// standalone artifact.
+		if let hashed = bundleHashedRoute {
+			let standaloneRoutesAbsent = ["counter", "width-probe", "validate"].allSatisfy {
+				!html.contains("/__assets/webui-\($0).")
+			}
+			if html.contains(hashed), standaloneRoutesAbsent {
+				ok("three island regions resolve through the smoke bundle url \(hashed) (no shadowed standalone route)")
+			} else {
+				bad("island regions do not resolve through the smoke bundle url \(hashed), or the page still names a shadowed standalone route")
+			}
+		} else {
+			skip("island-region bundle urls not checked — no bundles[] entry for 'smoke' in .build/wasm-islands/IslandsManifest.json")
 		}
 
 		// the pinned test hook: the element a gate addresses carries
@@ -605,6 +628,21 @@ struct WebUIGatePlugin: CommandPlugin {
 		return value.dropFirst(2).allSatisfy { character in
 			character.isASCII && (character.isNumber || (character.isLetter && character.isLowercase))
 		}
+	}
+
+	/// the content-hashed route the manifest pins for one bundle name
+	/// (`/__assets/webui-<name>.<sha8>.wasm`), or nil when the manifest is absent or
+	/// carries no such bundle — a named skip, never a guessed route.
+	private func manifestBundleHashedRoute(packageDir: URL, name: String) -> String? {
+		let manifest = packageDir.appendingPathComponent(".build/wasm-islands/IslandsManifest.json")
+		guard let data = try? Data(contentsOf: manifest),
+		      let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+		      let bundles = root["bundles"] as? [[String: Any]] else { return nil }
+		for bundle in bundles where bundle["name"] as? String == name {
+			guard let sha = bundle["sha256"] as? String, sha.count >= 8 else { return nil }
+			return "/__assets/webui-\(name).\(String(sha.prefix(8))).wasm"
+		}
+		return nil
 	}
 
 	/// the minified kernel bytes the server serves, read back from the build

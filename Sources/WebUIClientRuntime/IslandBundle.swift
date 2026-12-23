@@ -140,7 +140,10 @@ extension IslandMember {
 	/// by the ascii known-key scanner, `body(input, width:)` rendered to html.
 	///
 	/// the same door `IslandEntry.run` installs for a single-island artifact;
-	/// a malformed mount degrades to the empty input with no width.
+	/// a malformed mount degrades to the empty input with no width. an island
+	/// that declares ``Island/argsStyle`` as `.wholeArgs` takes the `runArgs`
+	/// door instead: the args object is handed to `body` verbatim and the
+	/// measured width is read out of the same object.
 	init<I: Island>(island _: I.Type) where I.Input == String {
 		self.init(
 			name: I.name,
@@ -148,9 +151,15 @@ extension IslandMember {
 			isInteractive: false,
 			grant: I.capabilities,
 			render: { argsJSON in
-				let mount = IslandEnvelopeScanner.stringMount(argsJSON)
-				let width = I.resizes ? mount?.width : nil
-				return I.body(mount?.input ?? "", width: width).markup.html
+				switch I.argsStyle {
+				case .envelope:
+					let mount = IslandEnvelopeScanner.stringMount(argsJSON)
+					let width = I.resizes ? mount?.width : nil
+					return I.body(mount?.input ?? "", width: width).markup.html
+				case .wholeArgs:
+					let width = I.resizes ? IslandEnvelopeScanner.width(argsJSON) : nil
+					return I.body(argsJSON, width: width).markup.html
+				}
 			}
 		)
 	}

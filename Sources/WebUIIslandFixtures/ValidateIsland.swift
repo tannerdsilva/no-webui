@@ -56,6 +56,11 @@ public enum ValidateIsland: Island {
 	/// under.
 	public static let name = "validate"
 
+	/// the region's `data-webui-args` is the payload itself (`{value, rules}`),
+	/// not the `{input, width}` envelope: a bundle member renders through the
+	/// whole-args door, matching the product's `IslandEntry.runArgs` entry.
+	public static let argsStyle: IslandArgsStyle = .wholeArgs
+
 	/// the region's identity as a value: the grant, the engine's lazy-fetch url
 	/// for it, and the two flags.
 	///

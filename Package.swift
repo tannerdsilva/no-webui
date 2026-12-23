@@ -132,6 +132,13 @@ let package = Package(
             name: "WebUISignatureIsland",
             targets: ["WebUISignatureIsland"]
         ),
+        // the smoke bundle (C4-G): one artifact hosting the counter, width-probe
+        // and validate members — the multi-capability proof the smoke page and
+        // `gate smoke` exercise beside the eight standalone islands.
+        .executable(
+            name: "WebUISmokeBundle",
+            targets: ["WebUISmokeBundle"]
+        ),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-log.git", "1.0.0"..<"2.0.0"),
@@ -366,6 +373,16 @@ let package = Package(
         // action dispatch.
         .executableTarget(
             name: "WebUICounterIsland",
+            dependencies: [
+                "WebUIClientRuntime",
+                "WebUIIslandFixtures",
+            ]
+        ),
+        // the in-repo bundle fixture (C4-G): one `IslandBundle` artifact over the
+        // three smoke fixtures. the `@main` type is the whole entry — the
+        // `IslandBundle` extension owns `main()`, so the target has no `main.swift`.
+        .executableTarget(
+            name: "WebUISmokeBundle",
             dependencies: [
                 "WebUIClientRuntime",
                 "WebUIIslandFixtures",

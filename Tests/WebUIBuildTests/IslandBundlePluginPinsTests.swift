@@ -149,6 +149,36 @@ struct IslandBundlePluginPinsTests {
 		#expect(reader.contains("already declared by \\(previous)"))
 	}
 
+	// MARK: - shadow resolution (C4-G)
+
+	@Test("the manifest writer shadows standalone islands whose name a bundle member owns")
+	func manifestWriterShadowFilter() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		// the filter runs on the assembled arrays: after both appends (which include the
+		// single-product merge rows) and before the sort, so a merge cannot re-add a
+		// shadowed name while the bundle entry exists.
+		let islandAppend = try #require(plugin.range(of: "islands.append(contentsOf: builtIslands.map(\\.json))"))
+		let filterCall = try #require(plugin.range(of: "islands = Self.shadowedIslands(islands, bundles: bundles)"))
+		let islandSort = try #require(plugin.range(of: "islands.sort { sortKey($0) < sortKey($1) }"))
+		#expect(islandAppend.lowerBound < filterCall.lowerBound)
+		#expect(filterCall.lowerBound < islandSort.lowerBound)
+		// the rule: member names of every bundle entry; drop a standalone entry whose
+		// name matches; keep every other entry; no bundles → no filtering.
+		#expect(plugin.contains("private static func shadowedIslands("))
+		#expect(plugin.contains("for bundle in bundles {"))
+		#expect(plugin.contains("for member in bundle[\"members\"] as? [String] ?? [] {"))
+		#expect(plugin.contains("memberNames.insert(member)"))
+		#expect(plugin.contains("guard !memberNames.isEmpty else { return islands }"))
+		#expect(plugin.contains("guard let name = entry[\"name\"] as? String else { return true }"))
+		#expect(plugin.contains("return !memberNames.contains(name)"))
+		// the reader stays strict: the shadow filter lives only in the writer — the load
+		// path still refuses a manifest carrying both an island and a bundle member.
+		let reader = try Self.source("Sources/WebUIBuild/Islands.swift")
+		#expect(!reader.contains("shadowedIslands"))
+		#expect(reader.contains("every name owns one route"))
+		#expect(reader.contains("bundle member '\\(member)' in bundle \\(bundle.name) repeats a name"))
+	}
+
 	// MARK: - source access
 
 	private static func source(_ path: String) throws -> String {

@@ -121,14 +121,33 @@ page.on("console", (m) => {
 });
 page.on("requestfailed", (r) => failedRequests.push(r.url()));
 page.on("response", (r) => {
-  if (/\/__assets\/webui-validate[.-]/i.test(r.url())) {
+  const url = r.url();
+  // the three smoke fixture capabilities (counter, validate, width-probe) ship
+  // in one `smoke` bundle artifact; a page resolves each member name to the
+  // bundle's content-hashed route, so the bundle fetch is the one that carries
+  // the validate and counter answers. the per-island routes stay valid on
+  // clones that still publish separate artifacts.
+  const bundleArtifact = /\/__assets\/webui-smoke[.-]/i.test(url);
+  if (bundleArtifact || /\/__assets\/webui-validate[.-]/i.test(url)) {
     validateFetchCount++;
     validateFetchStatus = r.status();
     // an absent artifact 404s into the engine's documented degrade path —
     // expected on a clone that has not run `plugin wasm-island`, not a
     // failed resource load. the island assertions below branch on it.
-    if (r.status() === 404) { validateFetchDegrade = true; degradedURLs.add(r.url()); }
-    else if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.url()}`);
+    if (r.status() === 404) { validateFetchDegrade = true; degradedURLs.add(url); }
+    else if (r.status() >= 400) failedRequests.push(`${r.status()} ${url}`);
+    if (!bundleArtifact) return;
+  }
+  if (bundleArtifact || /\/__assets\/webui-counter[.-]/i.test(url)) {
+    counterFetchStatus = r.status();
+    counterFetchURL = url;
+    // the route the engine asks for when the page publishes `islandURLs`:
+    // `/__assets/webui-<artifact>.<sha8>.wasm`, served `immutable` — the
+    // bundle's hashed route for a member, the island's own for a standalone.
+    counterFetchHashed = /\/__assets\/webui-(?:counter|smoke)\.[0-9a-f]{8}\.wasm$/.test(new URL(url).pathname);
+    counterFetchImmutable = /immutable/i.test(r.headers()["cache-control"] ?? "");
+    if (r.status() === 404) { counterFetchDegrade = true; degradedURLs.add(url); }
+    else if (r.status() >= 400) failedRequests.push(`${r.status()} ${url}`);
     return;
   }
   if (/\/__assets\/webui-chart[.-]/i.test(r.url())) {
@@ -136,20 +155,9 @@ page.on("response", (r) => {
     else if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.url()}`);
     return;
   }
-  if (/\/__assets\/webui-counter[.-]/i.test(r.url())) {
-    counterFetchStatus = r.status();
-    counterFetchURL = r.url();
-    // the route the engine asks for when the page publishes `islandURLs`:
-    // `/__assets/webui-counter.<sha8>.wasm`, served `immutable`.
-    counterFetchHashed = /\/__assets\/webui-counter\.[0-9a-f]{8}\.wasm$/.test(new URL(r.url()).pathname);
-    counterFetchImmutable = /immutable/i.test(r.headers()["cache-control"] ?? "");
-    if (r.status() === 404) { counterFetchDegrade = true; degradedURLs.add(r.url()); }
-    else if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.url()}`);
-    return;
-  }
   // an absent island artifact is the engine's documented degrade path, so its
   // 404 is counted as expected rather than a failed resource load.
-  const degradedArtifact = /never-built|typed-greet|webui-(validate|width-probe|chart|counter)[.-]/i.test(r.url());
+  const degradedArtifact = /never-built|typed-greet|webui-(validate|width-probe|chart|counter|smoke)[.-]/i.test(r.url());
   if (r.status() >= 400 && !/favicon/i.test(r.url()) && !(r.status() === 404 && degradedArtifact)) failedRequests.push(`${r.status()} ${r.url()}`);
   if (r.status() === 404 && degradedArtifact) { expectedIsland404s++; degradedURLs.add(r.url()); }
 });

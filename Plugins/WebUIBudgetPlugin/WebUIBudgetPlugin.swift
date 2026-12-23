@@ -1044,6 +1044,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // moved from the host onto the artifact; nothing was added. ceilings move to the
         // smallest hundred strictly above the measurement, per this gate's own rule.
         "WebUISignatureIsland.wasm": 454_900,
+        // `WebUISmokeBundle.wasm` — the in-repo bundle fixture (C4-G): one artifact hosting
+        // counter, width-probe and validate (union grant empty, closure module
+        // WebUIIslandFixtures carries a 0 allowance, so the computed ceiling is floor-only
+        // 310,600 while the artifact itself is larger). measured 430,026 B stripped /
+        // 177,414 B gz at C4-G (base HEAD e8729f6); the override is the smallest hundred
+        // strictly above the measurement per this gate's own rule: 430,100. re-pinned once
+        // at C6-B like every other override row.
+        "WebUISmokeBundle.wasm": 430_100,
     ]
 
     /// the budget of one artifact: the floor ceiling plus the allowances of the
