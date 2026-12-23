@@ -617,12 +617,23 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // input). the ceiling numbers are kept deliberately unchanged — WA-21
         // folds the engineExt row and re-pins the aggregate against the measured
         // kernel + client modules. reported for WA-21.
-        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 145_000, gz: 31_600, br: 27_100),
+        // re-pinned 2026-12-23 (WA-12): the anchor capability check and the
+        // anchor bridge (the css-branch anchor naming, the js branch's lazy
+        // `/ui/webui-anchor-fallback.js` load) land in `00-boot-config.js`;
+        // measured 107,446 raw / 27,790 gz / 24,259 br. ceilings move to the
+        // smallest hundred strictly above each measurement — 107,500 / 27,800 /
+        // 24,300.
+        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 107_500, gz: 27_800, br: 24_300),
         // WA-05: the retired flat `webui-engine-ext.js` row is renamed to the
         // anchor fallback row (its replacement) with the OLD numbers kept as a
         // loose stopgap — the 127 B placeholder passes trivially. WA-21 owns the
         // fold: drop this row and re-pin the aggregate + per-module ceilings.
-        Ceiling(surface: "anchorFallback", label: "webui-anchor-fallback.js", raw: 113_700, gz: 25_400, br: 21_900),
+        // re-pinned 2026-12-23 (WA-12): the frozen `webui-anchor-fallback.js`
+        // replaces the placeholder with the real flip/shift/scroll driver;
+        // measured 3,381 raw / 1,503 gz / 1,326 br (3,434 B source). ceilings
+        // move to the smallest hundred strictly above each measurement —
+        // 3,400 / 1,600 / 1,400 (the old engine-ext numbers are gone).
+        Ceiling(surface: "anchorFallback", label: "webui-anchor-fallback.js", raw: 3_400, gz: 1_600, br: 1_400),
         // re-pinned 2026-12-10 (debt sweep B): the sheet gained 40 rules for the
         // 33 selectors the Swift components emit and no rule declared
         // (`stepper--xl`, `progress--{neutral,secondary,xl}`, `ring--{neutral,
@@ -647,7 +658,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // on this tree (base 1aade53), from the asset tool's manifest (`served`):
         // 284,183 raw / 40,494 gz / 32,085 br. ceilings move to the smallest
         // hundred strictly above each measurement — 284,200 / 40,500 / 32,100.
-        Ceiling(surface: "sheet", label: "design-system.css", raw: 284_200, gz: 40_500, br: 32_100),
+        // re-pinned 2026-12-23 (WA-12): the css anchor positioning block
+        // (`[data-webui-anchor-mode="css"][data-anchor]` base rule, the 24
+        // position-area rules, the 6 gap rules, the `none` try-fallbacks rule
+        // and the declarative anchor-name/anchor-scope rules) lands in the
+        // sheet; measured 285,201 raw / 40,791 gz / 32,320 br. ceilings move to
+        // the smallest hundred strictly above each measurement — 285,300 /
+        // 40,800 / 32,400.
+        Ceiling(surface: "sheet", label: "design-system.css", raw: 285_300, gz: 40_800, br: 32_400),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),
         // d8's canvas interpreter: measured 31,785 raw / 7,006 gz on this tree.
         // the smallest hundred strictly above the measurement — a lazy-loaded
@@ -772,7 +790,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// other rows keep their base-1aade53 measurements and ceilings.
     private static let clientModuleCeilings: [ClientModuleCeiling] = [
         ClientModuleCeiling(name: "a11y-ext", raw: 7_800, gz: 2_300, br: 2_000),
-        ClientModuleCeiling(name: "anchor", raw: 24_800, gz: 5_800, br: 5_100),
+        // retired 2026-12-23 (WA-12): the anchor shard is deleted; the row stays
+        // as an explicit zero so the fragment cannot reappear silently (the
+        // frozen `webui-anchor-fallback.js` is the anchorFallback surface row).
+        ClientModuleCeiling(name: "anchor", raw: 0, gz: 0, br: 0),
         ClientModuleCeiling(name: "dnd", raw: 11_800, gz: 2_900, br: 2_500),
         ClientModuleCeiling(name: "extensions", raw: 17_000, gz: 4_400, br: 3_900),
         ClientModuleCeiling(name: "filter", raw: 8_300, gz: 2_100, br: 1_800),
@@ -1324,8 +1345,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// measured 39,900 raw / 7,708 gz / 6,684 br. the shared page pin moves to
     /// the smallest hundred strictly above each heaviest measurement (raw
     /// 40,000, gz 7,800; br stays 6,700).
+    /// re-pinned 2026-12-23 (round 2, WA-12): the css anchor positioning block
+    /// (30 attribute-gated rules, kept by every shard because a class-less
+    /// selector is always reachable) lands in every page shard; the heaviest
+    /// (`blocks-dashboard`, 48 classes) measures 43,268 raw / 8,196 gz / 7,031
+    /// br. the shared page pin moves to the smallest hundred strictly above each
+    /// measurement — raw 43,300, gz 8,200, br 7,100.
     private static let showcaseShardCeiling = (raw: 135_000, gz: 21_500, br: 18_000)
-    private static let pageShardCeiling = (raw: 40_000, gz: 7_800, br: 6_700)
+    private static let pageShardCeiling = (raw: 43_300, gz: 8_200, br: 7_100)
 
     /// the ceiling that applies to one page shard, by scope name.
     private static func shardCeiling(for scope: String) -> (raw: Int, gz: Int, br: Int) {
@@ -1425,6 +1452,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 gz = servedGz > 0 ? servedGz : nil
                 br = (served["br"] ?? 0) > 0 ? served["br"] : nil
                 source = "served"
+            } else if ceiling.raw == 0 {
+                // a retired module row (zero ceiling): the fragment file is gone
+                // and the manifest omits it — zero bytes is the pinned state
+                // (WA-12 retired the anchor shard this way).
+                raw = 0
+                gz = nil
+                br = nil
+                source = "retired"
             } else if let wrapped = Self.wrappedClientFragment(name: ceiling.name, assets: assets) {
                 // the manifest is absent: measure the wrapped fragment the tool
                 // would generate (strip the `// attrs:` line, apply the envelope).

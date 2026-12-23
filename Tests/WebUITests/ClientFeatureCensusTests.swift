@@ -29,13 +29,17 @@ import WebUIWire
 //
 // measurements at this base (recorded in the slice reply): 12 scope rows, 140
 // unique tokens, 47 `AttributeRepresentable` conformers (46 C2 §2.4 rows plus
-// `DropPassthroughAttribute`, C1 §8 item 4), 11 feature modules (3 active
-// capability modules `islands`/`extensions`/`upload` plus 8 retired feature
-// rows), 8 core partials, 16 core binders (`data-dismiss` retired with the
+// `DropPassthroughAttribute`, C1 §8 item 4), 10 feature modules (3 active
+// capability modules `islands`/`extensions`/`upload` plus 7 retired feature
+// rows — the anchor shard is deleted since WA-12 and the kernel's anchor bridge
+// plus the frozen `webui-anchor-fallback.js` own the anchor tokens), 8 core
+// partials, 16 core binders (`data-dismiss` retired with the
 // WA-11 dismiss stack; `data-popover` is a core scope row since the native
-// popover component migration), 18 scope tokens whose only carrier
-// was the legacy flat engine (`designer/assets/webui-engine*.js`, deleted by
-// WA-05 / W3-C2-SERVE and asserted retired from every active source).
+// popover component migration), 21 scope tokens whose only carrier was the
+// legacy flat engine (`designer/assets/webui-engine*.js`, deleted by
+// WA-05 / W3-C2-SERVE and asserted retired from every active source) or the
+// deleted anchor shard (`data-overlay-open-class`, `data-submenu-for`,
+// `data-active`).
 
 @Suite("ClientFeatureCensus")
 struct ClientFeatureCensusTests {
@@ -159,10 +163,15 @@ struct ClientFeatureCensusTests {
 		Set(source.matches(of: /data-[a-z][a-z0-9-]*/).map { String($0.output) })
 	}
 
-	/// the scope tokens that no module in the modular tree declares: they are
-	/// the virtual-list pool and the media open/save probe, carried only by the
-	/// legacy flat engine bytes until W3-C2-SERVE (WA-05) deleted those files.
-	/// they stay retired — the census asserts no active JS spells one again.
+	/// the scope tokens that no module in the modular tree declares: the
+	/// virtual-list pool and the media open/save probe, carried only by the
+	/// legacy flat engine bytes until W3-C2-SERVE (WA-05) deleted those files,
+	/// plus the anchor-row tokens the deleted anchor shard owned
+	/// (`data-overlay-open-class` on the dropdown placement panel,
+	/// `data-submenu-for` on a cascade panel, and the core-row `data-active`
+	/// the menu walk wrote — WA-12 deleted the shard; the components still emit
+	/// the anchor markers, no client JS reads them). they stay retired —
+	/// the census asserts no active JS spells one again.
 	static let legacyOnlyTokens: Set<String> = [
 		"data-open-into", "data-open-state", "data-save-from", "data-save-name",
 		"data-save-state", "data-virtual-count", "data-virtual-format",
@@ -170,6 +179,7 @@ struct ClientFeatureCensusTests {
 		"data-virtual-list", "data-virtual-overscan", "data-virtual-page-height",
 		"data-virtual-row", "data-virtual-sizer", "data-virtual-window",
 		"data-webui-open", "data-webui-save",
+		"data-overlay-open-class", "data-submenu-for", "data-active",
 	]
 
 	// MARK: - conformer scan
@@ -342,9 +352,9 @@ struct ClientFeatureCensusTests {
 		#expect(scopeOf.count == allTokens.count)
 
 		let modules = try Self.featureModules()
-		#expect(modules.count == 11)
-		#expect(Set(modules.map(\.scopeName)) == Set(entries.map(\.name)).subtracting(["core"]),
-			"the feature modules must answer exactly the eleven non-core scopes")
+		#expect(modules.count == 10)
+		#expect(Set(modules.map(\.scopeName)) == Set(entries.map(\.name)).subtracting(["core", "anchor"]),
+			"the feature modules must answer exactly the ten live non-core scopes (the anchor shard is deleted)")
 
 		for module in modules {
 			#expect(!module.attrs.isEmpty, "\(module.name) declares no // attrs: tokens")
@@ -413,14 +423,17 @@ struct ClientFeatureCensusTests {
 			#expect(!activeTokens.contains(token), "\(token) was retired with the flat engine (W3-C2-SERVE) and must not re-enter active JS")
 		}
 
-		// the core engine reads one shard-owned token: the a11yExt-owned
+		// the core engine reads three shard-owned tokens: the a11yExt-owned
 		// `data-focus-into` (the focus-on-appear precedence — it wins when both
-		// sit on the same element). WA-11 removed the forms-owned
+		// sit on the same element) and the two anchor-row hooks the native
+		// anchor bridge reads (`data-anchor`, `data-anchor-to` — WA-12 retired
+		// the anchor shard and moved the placement vocabulary to the kernel
+		// bridge + the frozen fallback). WA-11 removed the forms-owned
 		// `data-drawer-toggle` read (the outside-click drawer guard retired with
 		// the dismiss stack).
 		let coreRead = Self.dataTokens(in: coreSource).intersection(scopeOf.keys)
 		let coreReadMisclassified = coreRead.filter { scopeOf[$0] != "core" }
-		#expect(coreReadMisclassified == ["data-focus-into"],
+		#expect(coreReadMisclassified == ["data-anchor", "data-anchor-to", "data-focus-into"],
 			"scope tokens the core source reads but the scope file does not classify core: \(coreReadMisclassified.sorted())")
 	}
 
@@ -712,27 +725,14 @@ struct ClientFeatureCensusTests {
 		#expect(unionShard.features == unionFeatures)
 		#expect(unionShard.tag == String(SHA256.hex(Array(unionShard.js.utf8)).prefix(8)))
 
-		if keys.contains("anchor") {
-			// anchor still ships: the union carries both fragments and lists both
-			// modules; upload (bit 3) precedes anchor (bit 4).
-			let upload = try #require(fragments["upload"])
-			let anchor = try #require(fragments["anchor"])
-			#expect(unionShard.tag != declaredShard.tag)
-			#expect(unionShard.tag != anchorShard.tag)
-			#expect(unionShard.js.contains(upload))
-			#expect(unionShard.js.contains(anchor))
-			#expect(unionShard.js.contains("window.WebUIEngineExtModules[\"upload\"](host)"))
-			#expect(unionShard.js.contains("window.WebUIEngineExtModules[\"anchor\"](host)"))
-			let uploadRange = try #require(unionShard.js.range(of: upload))
-			let anchorRange = try #require(unionShard.js.range(of: anchor))
-			#expect(uploadRange.lowerBound < anchorRange.lowerBound)
-		} else {
-			// anchor is retired (zero bytes): the union resolves the anchor bit
-			// but ships exactly the upload shard's bytes.
-			#expect(anchorShard.js.isEmpty)
-			#expect(unionShard.tag == declaredShard.tag)
-			#expect(unionShard.js == declaredShard.js)
-		}
+		// the anchor shard is deleted (WA-12): the retired row is zero bytes, so
+		// the union resolves the anchor bit but ships exactly the upload shard's
+		// bytes (the frozen webui-anchor-fallback.js is the asset that replaced it).
+		#expect(keys == ["upload"])
+		#expect((fragments["anchor"] ?? "missing") == "")
+		#expect(anchorShard.js.isEmpty)
+		#expect(unionShard.tag == declaredShard.tag)
+		#expect(unionShard.js == declaredShard.js)
 
 		// a document declaring .upload whose Raw body names data-anchor links the union shard.
 		let html = HTMLDocument(
@@ -743,9 +743,6 @@ struct ClientFeatureCensusTests {
 		let unionLine = "<script src=\"/__assets/client.\(unionShard.tag).js\" data-webui-client></script>"
 		#expect(unionLine == ClientAssets.scriptTag(for: unionFeatures))
 		let shardRange = try #require(html.range(of: unionLine), "the declared .upload + body .anchor union shard tag is missing")
-		if keys.contains("anchor") {
-			#expect(!html.contains("/__assets/client.\(declaredShard.tag).js"), "the page linked the upload-only shard")
-		}
 		let engineRange = try #require(html.range(of: "<script src=\"/ui/webui-engine.js\"></script>"))
 		#expect(shardRange.lowerBound < engineRange.lowerBound)
 	}

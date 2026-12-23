@@ -12,11 +12,11 @@ import WebUI
 // is the eight `engine/core/*.js` partials joined with `\n` in frozen order (that
 // source file is the single kernel input), `WebUIAssets.kernel` is that source
 // minified through `JSMinify` (the deprecated `engine` alias is pinned by
-// `Documentation/frozen-surface.symbols` and initialised from `kernel`), the anchor
-// fallback placeholder is minified too, the eleven `engine/features/*.js`
+// `Documentation/frozen-surface.symbols` and initialised from `kernel`), the
+// frozen anchor fallback driver is minified too, the ten `engine/features/*.js`
 // modules are wrapped in the frozen envelope and minified into
-// `WebUIClientModules.fragments` in feature order, and no assembled byte
-// carries a prose comment.
+// `WebUIClientModules.fragments` in feature order (the retired `anchor` row is
+// the empty literal), and no assembled byte carries a prose comment.
 
 @Suite("Modular engine assembly")
 struct ModularEngineAssemblyTests {
@@ -41,12 +41,13 @@ struct ModularEngineAssemblyTests {
 		"80-core-behaviors.js",
 	]
 
-	/// the shipped feature modules, in the frozen client-features order.
+	/// the shipped feature modules, in the frozen client-features order. the
+	/// retired `anchor` row keeps its bit and its empty fragment row; its shard
+	/// file is deleted (WA-12) and the frozen fallback driver replaces it.
 	static let featureModules = [
 		"islands",
 		"extensions",
 		"upload",
-		"anchor",
 		"dnd",
 		"split",
 		"filter",
@@ -55,6 +56,9 @@ struct ModularEngineAssemblyTests {
 		"forms",
 		"a11y-ext",
 	]
+
+	/// the retired feature row the fragment table still carries as zero bytes.
+	static let retiredAnchorRow = "anchor"
 
 	static var coreDirectory: URL {
 		packageRoot.appendingPathComponent("designer/assets/engine/core")
@@ -117,7 +121,7 @@ struct ModularEngineAssemblyTests {
 		#expect(onDisk.count == 8)
 
 		let joined = try Self.diskJoinedCore()
-		#expect(joined.utf8.count == 142_606, "the eight frozen partials join to 142,606 bytes")
+		#expect(joined.utf8.count == 146_146, "the eight frozen partials join to 146,146 bytes")
 		let kernelSource = try String(contentsOf: Self.kernelFile, encoding: .utf8)
 		#expect(kernelSource == joined, "webui-kernel.js must be the partials joined with `\\n` in lexicographic order")
 		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
@@ -126,25 +130,39 @@ struct ModularEngineAssemblyTests {
 		#expect(!WebUIAssets.kernel.isEmpty)
 	}
 
-	@Test("the anchor fallback is the minified placeholder carrying the frozen global")
-	func anchorFallbackIsMinifiedPlaceholder() throws {
+	@Test("the anchor fallback is the frozen flip/shift/scroll driver, minified, under 3.4 KB")
+	func anchorFallbackIsTheFrozenDriver() throws {
 		let source = try String(contentsOf: Self.anchorFallbackFile, encoding: .utf8)
 		#expect(source.contains("window.WebUIAnchorFallback"))
 		for member in ["attach", "place", "open", "close", "refresh"] {
-			#expect(source.contains("\(member):function"), "anchor fallback placeholder missing \(member)")
+			#expect(source.contains("\(member):"), "anchor fallback missing the \(member) member")
 		}
+		// the placement vocabulary: side/align/offset/flip/padding, the flip and
+		// shift clamp, and the scroll/resize refresh the fallback owns.
+		for token in ["data-anchor", "data-anchor-to", "popover", "popovertarget",
+		              "data-webui-anchor-mode", "data-webui-layer", "leading", "trailing",
+		              "requestAnimationFrame", "getBoundingClientRect"] {
+			#expect(source.contains(token), "anchor fallback lost the \(token) contract")
+		}
+		#expect(!source.contains("innerHTML"), "the anchor fallback must be plain DOM geometry")
+		#expect(!source.contains("eval("), "the anchor fallback must not eval")
 		#expect(WebUIAssets.anchorFallback == (try JSMinify.minify(source)),
 			"WebUIAssets.anchorFallback must be the minified fallback source")
+		#expect(WebUIAssets.anchorFallback.utf8.count <= 3_400,
+			"the minified anchor fallback exceeds the 3.4 KB ceiling: \(WebUIAssets.anchorFallback.utf8.count)")
 	}
 
 	// MARK: - features
 
-	@Test("assembled feature fragments cover the 11 modules in feature order and are minified")
+	@Test("assembled feature fragments cover the 10 modules in feature order and are minified")
 	func featureAssemblyCoversEveryModuleInOrder() throws {
 		let assembled = try WebUIAssetTool.assembleEngineFeatures(directory: Self.featuresDirectory.path)
-		#expect(assembled.count == 11)
-		#expect(Set(assembled.map(\.name)) == Set(Self.featureModules), "the features tree must hold exactly the eleven frozen modules")
-		#expect(Set(WebUIClientModules.fragments.keys) == Set(Self.featureModules), "WebUIClientModules.fragments must cover every feature module")
+		#expect(assembled.count == 10)
+		#expect(Set(assembled.map(\.name)) == Set(Self.featureModules), "the features tree must hold exactly the ten live frozen modules")
+		#expect(Set(WebUIClientModules.fragments.keys) == Set(Self.featureModules + [Self.retiredAnchorRow]),
+			"WebUIClientModules.fragments must carry every live module plus the retired anchor row")
+		#expect(WebUIClientModules.fragments[Self.retiredAnchorRow] == "",
+			"the retired anchor fragment row must be the empty literal (zero bytes)")
 
 		let byName = Dictionary(uniqueKeysWithValues: assembled.map { ($0.name, $0.text) })
 		for name in Self.featureModules {
@@ -216,6 +234,37 @@ struct ModularEngineAssemblyTests {
 		for token in ["openerMemo", "focusMemo", "restoreRemovedOpener"] {
 			#expect(assembled.contains(token), "the assembled kernel lost the kept focus-return token `\(token)`")
 			#expect(served.contains(token), "the served kernel lost the kept focus-return token `\(token)`")
+		}
+	}
+
+	// MARK: - the retired anchor shard
+
+	@Test("the retired anchor shard is gone from disk and the served bytes; the kernel bridge + fallback replaced it")
+	func retiredAnchorShardIsGoneFromTheServedBytes() throws {
+		let shard = Self.featuresDirectory.appendingPathComponent("anchor.js")
+		#expect(!FileManager.default.fileExists(atPath: shard.path),
+			"designer/assets/engine/features/anchor.js must be deleted (WA-12)")
+		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
+		let served = WebUIAssets.kernel
+		let fallback = WebUIAssets.anchorFallback
+		// the deleted shard's behavior tokens: the overlay triggers, the hover
+		// group, the cascade and the menu keyboard contract. none of them may
+		// survive in the kernel, a client fragment, or the fallback driver.
+		for token in ["data-overlay-trigger", "data-overlay-hover", "data-overlay-context",
+		              "data-submenu-for", "prepareMenu",
+		              "openSubmenu", "watchLayers", "menuKey", "overlayKey"] {
+			#expect(!assembled.contains(token), "the assembled kernel carries the retired anchor shard token `\(token)`")
+			#expect(!served.contains(token), "WebUIAssets.kernel carries the retired anchor shard token `\(token)`")
+			#expect(!fallback.contains(token), "the anchor fallback carries the retired shard token `\(token)`")
+			for (name, fragment) in WebUIClientModules.fragments where !fragment.isEmpty {
+				#expect(!fragment.contains(token), "client fragment \(name) carries the retired anchor shard token `\(token)`")
+			}
+		}
+		// the capability check + the anchor bridge are the kernel's replacement.
+		for token in ["anchor-name: --webui-anchor", "data-webui-anchor-mode", "--webui-a",
+		              "/ui/webui-anchor-fallback.js", "data-webui-layer", "anchor-name", "position-anchor"] {
+			#expect(assembled.contains(token), "the assembled kernel lost the anchor bridge token `\(token)`")
+			#expect(served.contains(token), "WebUIAssets.kernel lost the anchor bridge token `\(token)`")
 		}
 	}
 

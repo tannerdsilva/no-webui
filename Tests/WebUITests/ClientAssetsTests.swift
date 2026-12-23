@@ -52,49 +52,53 @@ struct ClientAssetsTests {
 		#expect(shard.url == "/__assets/client.\(shard.tag).js")
 		#expect(shard.features == [.core, .upload])
 
-		// the cache answers the same value on a second mint and by tag.
+		// the cache answers the same value on a second mint and by tag. the tag
+		// is a content address over the shard bytes: a feature set that adds a
+		// retired zero-byte bit (.anchor since WA-12) mints the same bytes under
+		// its own key, so the tag lookup answers byte-identical js.
 		#expect(ClientAssets.shard(for: .upload) == shard)
-		#expect(ClientAssets.shard(tag: shard.tag) == shard)
+		let cached = try #require(ClientAssets.shard(tag: shard.tag))
+		#expect(cached.tag == shard.tag)
+		#expect(cached.js == shard.js)
 	}
 
 	@Test("a union shard follows orderedNames bit order and maps a11yExt to a11y-ext")
 	func unionShard() throws {
+		// the anchor shard is deleted (WA-12): the retired row is zero bytes and
+		// contributes no fragment and no installer line, so the shard's present
+		// modules are upload then a11y-ext (bit order).
 		let features: ClientFeatures = [.upload, .anchor, .a11yExt]
 		let shard = ClientAssets.shard(for: features)
 		let upload = try #require(WebUIClientModules.fragments["upload"])
-		let anchor = try #require(WebUIClientModules.fragments["anchor"])
+		#expect(WebUIClientModules.fragments["anchor"] == "", "the retired anchor row must be zero bytes")
 		let a11y = try #require(WebUIClientModules.fragments["a11y-ext"])
+		#expect(!upload.isEmpty && !a11y.isEmpty)
 
 		#expect(shard.js.contains(upload))
-		#expect(shard.js.contains(anchor))
 		#expect(shard.js.contains(a11y))
+		#expect(!shard.js.contains("window.WebUIEngineExtModules[\"anchor\"]"))
 		#expect(!shard.js.contains(WebUIClientModules.fragments["dnd"] ?? "window.WebUIEngineExtModules[\"dnd\"]"))
 		#expect(!shard.js.contains("window.WebUIEngineExtModules[\"table\"]"))
 		#expect(!shard.js.contains("window.WebUIEngineExtModules[\"a11yExt\"]"))
 		#expect(shard.features == [.core, .upload, .anchor, .a11yExt])
 
-		// fragment order follows bit order: upload, anchor, a11y-ext.
+		// fragment order follows bit order: upload, a11y-ext.
 		let uploadRange = try #require(shard.js.range(of: upload))
-		let anchorRange = try #require(shard.js.range(of: anchor))
 		let a11yRange = try #require(shard.js.range(of: a11y))
-		#expect(uploadRange.lowerBound < anchorRange.lowerBound)
-		#expect(anchorRange.lowerBound < a11yRange.lowerBound)
+		#expect(uploadRange.lowerBound < a11yRange.lowerBound)
 
 		// installer order matches the same bit order.
 		let uploadLine = try #require(shard.js.range(of: "WebUIEngineExtModules[\"upload\"](host)"))
-		let anchorLine = try #require(shard.js.range(of: "WebUIEngineExtModules[\"anchor\"](host)"))
 		let a11yLine = try #require(shard.js.range(of: "WebUIEngineExtModules[\"a11y-ext\"](host)"))
-		#expect(uploadLine.lowerBound < anchorLine.lowerBound)
-		#expect(anchorLine.lowerBound < a11yLine.lowerBound)
+		#expect(uploadLine.lowerBound < a11yLine.lowerBound)
 		#expect(shard.tag == String(SHA256.hex(Array(shard.js.utf8)).prefix(8)))
 
 		// exact bytes: fragments in bit order, then the installer in the same order.
 		let installer = "window.WebUIEngineExt={install:function(){var host=window.WebUIEngineHost;var stops=[];\n"
 			+ "if(window.WebUIEngineExtModules[\"upload\"]){stops.push(window.WebUIEngineExtModules[\"upload\"](host));}\n"
-			+ "if(window.WebUIEngineExtModules[\"anchor\"]){stops.push(window.WebUIEngineExtModules[\"anchor\"](host));}\n"
 			+ "if(window.WebUIEngineExtModules[\"a11y-ext\"]){stops.push(window.WebUIEngineExtModules[\"a11y-ext\"](host));}\n"
 			+ "return function(){for(var i=0;i<stops.length;i++){if(typeof stops[i]===\"function\"){stops[i]();}}};}};"
-		#expect(shard.js == upload + "\n" + anchor + "\n" + a11y + "\n" + installer)
+		#expect(shard.js == upload + "\n" + a11y + "\n" + installer)
 	}
 
 	@Test("scriptTag is the shard script line and empty for core-only sets")

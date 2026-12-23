@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import WebUI
 import WebUIDesignSystem
@@ -192,5 +193,73 @@ struct AnchorOverlayTests {
         }.markup.html
         #expect(html == "<div class=\"context-menu\"><div class=\"menu\" role=\"menu\"><button class=\"menu__item\" type=\"button\" role=\"menuitem\"><span class=\"menu__label\">Open</span></button></div></div>",
                 "the static context-menu bytes moved: \(html)")
+    }
+
+    // MARK: - the native css hooks (WA-12)
+
+    /// the sheet with every whitespace run collapsed to one space, so a rule
+    /// asserted as one string still reads as css (selectors and values keep
+    /// their inner spaces).
+    private func collapsedSheet() throws -> String {
+        let sheet = try String(
+            contentsOf: FrozenSurface.packageRoot().appendingPathComponent("designer/assets/design-system.css"),
+            encoding: .utf8
+        )
+        return sheet.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    @Test("the sheet carries the @supports-gated anchor hook block the placement vocabulary keys on")
+    func sheetCarriesTheAnchorBaseRules() throws {
+        let sheet = try collapsedSheet()
+        #expect(sheet.contains("@supports (anchor-name: --webui-anchor) {"),
+                "the anchor rules left @supports (anchor-name: --webui-anchor)")
+        // the css branch's panel: fixed, inset auto, zero margin, the shared
+        // anchor name and the flip fallback chain.
+        #expect(sheet.contains("[data-webui-anchor-mode=\"css\"][data-anchor] { position: fixed; inset: auto; margin: 0; position-anchor: --webui-anchor; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }"),
+                "the [data-anchor] anchor base rule moved")
+        #expect(sheet.contains("[data-webui-anchor-mode=\"css\"][data-anchor*=\" none \"] { position-try-fallbacks: none; }"),
+                "the flip:none try-fallbacks rule is missing")
+        // declarative naming for a layer whose anchor is its invoking trigger,
+        // scoped to the layer's parent.
+        #expect(sheet.contains("html[data-webui-anchor-mode=\"css\"] [popovertarget], html[data-webui-anchor-mode=\"css\"] [data-overlay-trigger] { anchor-name: --webui-anchor; }"),
+                "the declarative anchor-name rule is missing")
+        #expect(sheet.contains("html[data-webui-anchor-mode=\"css\"] :has(> [data-anchor]) { anchor-scope: --webui-anchor; }"),
+                "the anchor-scope rule is missing")
+    }
+
+    @Test("every AnchorPlacement side and align has a position-area rule")
+    func sheetCarriesEveryPositionArea() throws {
+        let sheet = try collapsedSheet()
+        let sides: [(AnchorPlacement.Side, String, String, String)] = [
+            (.top, "top", "span-right", "span-left"),
+            (.bottom, "bottom", "span-right", "span-left"),
+            (.left, "left", "span-bottom", "span-top"),
+            (.right, "right", "span-bottom", "span-top"),
+            (.leading, "left", "span-bottom", "span-top"),
+            (.trailing, "right", "span-bottom", "span-top"),
+        ]
+        for (side, physical, startSpan, endSpan) in sides {
+            let prefix = "[data-webui-anchor-mode=\"css\"][data-anchor^=\"\(side.rawValue) "
+            #expect(sheet.contains("\(prefix)start\"] { position-area: \(physical) \(startSpan); }"),
+                    "missing position-area for \(side.rawValue) start")
+            #expect(sheet.contains("\(prefix)center\"] { position-area: \(physical); }"),
+                    "missing position-area for \(side.rawValue) center")
+            #expect(sheet.contains("\(prefix)end\"] { position-area: \(physical) \(endSpan); }"),
+                    "missing position-area for \(side.rawValue) end")
+        }
+        // leading/trailing resolve under :dir(rtl).
+        #expect(sheet.contains("[data-webui-anchor-mode=\"css\"][data-anchor^=\"leading start\"]:dir(rtl) { position-area: right span-bottom; }"),
+                "the rtl override for leading start is missing")
+        #expect(sheet.contains("[data-webui-anchor-mode=\"css\"][data-anchor^=\"trailing end\"]:dir(rtl) { position-area: left span-top; }"),
+                "the rtl override for trailing end is missing")
+        // the declared offset token drives the gap.
+        for rule in ["[data-webui-anchor-mode=\"css\"][data-anchor^=\"bottom\"] { margin-block-start: var(--webui-anchor-gap, 4px); }",
+                     "[data-webui-anchor-mode=\"css\"][data-anchor^=\"top\"] { margin-block-end: var(--webui-anchor-gap, 4px); }",
+                     "[data-webui-anchor-mode=\"css\"][data-anchor^=\"right\"] { margin-inline-start: var(--webui-anchor-gap, 4px); }",
+                     "[data-webui-anchor-mode=\"css\"][data-anchor^=\"left\"] { margin-inline-end: var(--webui-anchor-gap, 4px); }",
+                     "[data-webui-anchor-mode=\"css\"][data-anchor^=\"leading\"] { margin-inline-end: var(--webui-anchor-gap, 4px); }",
+                     "[data-webui-anchor-mode=\"css\"][data-anchor^=\"trailing\"] { margin-inline-start: var(--webui-anchor-gap, 4px); }"] {
+            #expect(sheet.contains(rule), "missing gap rule \(rule)")
+        }
     }
 }

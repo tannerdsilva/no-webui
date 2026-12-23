@@ -46,9 +46,15 @@ bytes `WebUIAssets.engine` embeds):
 - `00-boot-config.js` — boot defaults, the `window.WebUIEngineHost` surface,
   the `init` wiring, the lazy shim loader, the status-element mirrors, the
   native `<dialog>` bridge (`showModal()` promotion on boot and after a patch,
-  the close/cancel event mapping and the opener focus return) and the native
+  the close/cancel event mapping and the opener focus return), the native
   popover boot sync (the `data-popover` server-state marker mapped onto
-  `showPopover()`/`hidePopover()` on boot and after a patch)
+  `showPopover()`/`hidePopover()` on boot and after a patch), the anchor
+  capability check (css anchor positioning + native popover →
+  `data-webui-anchor-mode="css"`, else `"js"`, recorded on the document root)
+  and the anchor bridge (the css branch mints `anchor-name: --webui-a<n>` on
+  the resolved anchor and `position-anchor` on the panel; the js branch
+  lazy-loads `/ui/webui-anchor-fallback.js` the first time a `[data-anchor]`
+  panel is present)
 - `10-theme.js` — the pre-paint theme/scheme applier (`data-theme-mode`
   preference to resolved `data-theme`) and `data-theme-choice` press
   reconciliation
@@ -82,16 +88,58 @@ bytes `WebUIAssets.engine` embeds):
   wired `reorder` event (`data-component-id` + `data-event="reorder"`) each
   drop sends it with `{ order: [...], cards: {…} }`
 
-The interaction consequences live in the eleven feature modules under
+The interaction consequences live in the ten live feature modules under
 `designer/assets/engine/features/`: `a11y-ext.js` (feature name `a11yExt`),
-`anchor.js`, `dnd.js`, `extensions.js`, `filter.js`, `forms.js`, `islands.js`,
-`selection.js`, `split.js`, `table.js`, `upload.js`. Each module carries one
-leading `// attrs:` line naming the tokens it reads; the build strips that line
+`dnd.js`, `extensions.js`, `filter.js`, `forms.js`, `islands.js`,
+`selection.js`, `split.js`, `table.js`, `upload.js`. The `anchor.js` shard was
+deleted in WA-12: the anchor path is the native css anchor positioning rules in
+`designer/assets/design-system.css` plus the frozen
+`designer/assets/webui-anchor-fallback.js` driver (a root asset served at
+`/ui/webui-anchor-fallback.js`, never a client feature fragment — the `anchor`
+row in `client-features.txt` keeps its bit and ships zero bytes). Each module
+carries one leading `// attrs:` line naming the tokens it reads; the build strips that line
 and wraps the body verbatim in
 `window.WebUIEngineExtModules["<name>"] = function(host){ … }`. The wrapper
 receives the closed host surface (`host.behavior(name, fn)`, `host.on`,
 `host.toast(message, tone)`, `host.copyText`, `host.num`, `host.liveEngine`,
 `host.registerApi`, …).
+
+### anchor positioning — the capability rule and the support matrix (WA-12)
+
+a floating layer declares its placement as `data-anchor="<side> <align> <offset>
+<flip> <padding>"` (and optionally `data-anchor-to="<anchor-id>"`) on a native
+`popover` panel. at boot the kernel checks the capability —
+`CSS.supports('anchor-name: --webui-anchor')` and a native `showPopover` — and
+records the answer once on the document root as
+`data-webui-anchor-mode="css"` or `"js"`:
+
+- **css branch (`css`)** — the anchor bridge names the resolved anchor
+  (`anchor-name: --webui-a<n>`, or the shared `--webui-anchor` name + `anchor-scope`
+  when the anchor is the invoking trigger), points the panel at it
+  (`position-anchor`), and records `data-webui-anchor-mode="css"` +
+  `data-webui-layer="popover"` on the panel while it is open. the sheet's
+  `@supports (anchor-name: --webui-anchor)` block derives `position-area` from
+  the side/align prefix (`leading`/`trailing` under `:dir(rtl)`), the gap from
+  the offset (`--webui-anchor-gap`) and `position-try-fallbacks` from `flip`.
+  the fallback asset is never requested.
+- **js branch (`js`)** — the bridge lazy-loads `/ui/webui-anchor-fallback.js`
+  (the first time a `[data-anchor]` panel is present) and hands it the panels;
+  `window.WebUIAnchorFallback` places with fixed left/top geometry, flips on
+  overflow, clamps inside the collision padding and re-places on scroll/resize.
+  its `attach`/`place`/`open`/`close`/`refresh` API is the frozen surface, and
+  the panel records `data-webui-anchor-mode="js"`.
+
+| engine | `anchor-name` / `position-anchor` / `position-area` / `position-try-fallbacks` | resolver |
+|---|---|---|
+| chromium 151 | yes | native css (probe: `designer/overlay-positioning-probe.mjs` native branch) |
+| webkit 26.5 | yes | native css (probe: native branch) |
+| safari 17/18 | no | frozen `webui-anchor-fallback.js` (probe: forced-fallback branch on chromium + webkit — the automated gate) |
+
+the safari 17 device smoke remains an open risk (no hardware in the run
+environment): the forced-fallback branch stubs `CSS.supports` false before boot
+and proves the js placement path on both engines. the fallback is automatic —
+no markup change — and the native css path is not claimed as the only anchor
+resolver (risk r1).
 
 `designer/assets/client-features.txt` is the single source of truth for the
 feature vocabulary. Its grammar is `feature: token token …` (indented
@@ -249,17 +297,17 @@ control.
 | `FocusInto` | `data-focus-into` | the id to focus inside a region a patch has just inserted or replaced (empty = the region itself). the binder takes focus only while the live one is vacant (`body`/null) or sits **outside** the region — a field the reader is already using inside it is never yanked. a target with **no intrinsic focusability** (`div`, `section`, the region itself) gets `tabindex="-1"`, the same door `data-skip-to` uses, so naming a `div` is not a dead promise; a target that is focusable on its own — `a[href]`, `button`, `input`, `select`, `textarea`, `[tabindex]` — is focused and stamped with **nothing**, because `-1` would take it out of the tab order it already belongs to. runs in the bind pass (boot, and after every patch that inserts or replaces the region); the `data-focus-return` restore runs after that pass, so a focus-return declaration wins when both would fire |
 | `FocusOnAppear` | `data-focus-on-appear` | presence; focus the element and put the caret at the end when it appears — on boot when it is already rendered, and after a patch that inserts or replaces it (a command palette's input, a new-chat composer, a form fragment). the binder is core (`80-core-behaviors.js`): focus is taken unless the element (or something inside it) already holds it, an open `<dialog>` owns the live focus (a modal is never pulled off its own field), or the live focus sits in an editable field outside the element (`input`/`textarea`/`select`/contenteditable — a reader mid-field is never interrupted by a re-render). `preventScroll` keeps a boot-time bind from moving the document. precedence: `data-focus-into` wins when both sit on the same element, and `data-focus-return` wins over both (it restores after the bind pass) |
 | `DismissStack` | `data-dismiss` | presence marks a dismiss affordance. the engine's dismiss stack is retired (WA-11): there is no layer list, no Escape/outside-click ordering, no `data-dismiss` registry and no `data-open` `MutationObserver` — a native `popover` owns light dismiss, Escape and the top layer, and a native `<dialog>` owns cancel/close. the components that used to emit the marker moved to those primitives (WA-11b: `Popover`/`Menu`/`CommandPalette` are `popover` panels, `Drawer` is a `<dialog data-dialog>`, banners/attachments close through wired click controls); the marker still names the toast's close control, which `data-toast-expire` fires on expiry when the toast declares no close event, and elsewhere it is inert. the `DismissStack` behaviour and `.dismissible(layer:focusReturn:)` stay in `WebUIWire` for a caller that wires its own layer |
-| layer open state | `data-open` | presence while a client-owned panel is open (written by its feature binder — `filter.js` for `.combo__panel`, `anchor.js` for a placed overlay; the core engine no longer writes or clears it since the dismiss stack retired in WA-11, and the drawer is a native `<dialog data-dialog>` since WA-11b, so `forms.js`'s drawer toggle flips no open state the sheet keys on). CSS keys on `[data-open]` — never on a class — and the attribute's absence is the closed state. `.combo__panel` is hidden unless it carries the attribute: the field's focus opens it, typing keeps it open, and a selection, `Escape` or an outside click closes it. the drawer's open state is the `<dialog>` bridge's (`[open]`/`:modal` + `showModal()`), not `data-open`. not a dispatch key |
-| `AnchorPlacement` | `data-anchor` | `<side> <align> <offset> <flip> <padding>` — the declared placement the extension resolves against the viewport at open time and on scroll/resize. `side` is `top`/`bottom`/`left`/`right` or the logical `leading`/`trailing` (resolved under the anchor's direction), `align` is `start`/`center`/`end`, `offset` is the gap in css pixels, `flip` is `flip`/`none` (whether the side may change on overflow; the layer always shifts inside `padding`), and `padding` is the viewport collision padding. the CSS path uses `anchor-name`/`position-anchor`/`position-area` with `flip-block`/`flip-inline` try-fallbacks; the JS fallback resolves the same declaration when anchor positioning is unavailable |
-| anchor target | `data-anchor-to` | the id of the element a placed layer resolves against. absent, the engine uses the trigger that opened it (a cursor-anchored layer uses the pointer instead) |
-| `OverlayTrigger` | `data-overlay-trigger` | the id of the placed layer a click toggles. the toggle is client-side: the click's frame dispatch is suppressed, so a `data-component-id` on the same element never hears it. an empty value resolves the layer as the trigger's next `data-anchor` sibling, which is the id-less dropdown's shape. the binder also owns `aria-haspopup`, `aria-controls` and `aria-expanded` on the trigger |
-| `OverlayHover` | `data-overlay-hover` | the id of the placed layer a hover group shows on hover/focus and hides on leave/blur. travel between the trigger and the panel does not dismiss it — one grace window covers both halves of the group |
-| `OverlayContext` | `data-overlay-context` | the id of the placed layer a right click opens at the pointer. the layer carries `data-anchor` for its side/offset/flip policy; the pointer replaces the element anchor |
-| overlay open class | `data-overlay-open-class` | space-separated class tokens the engine toggles on the layer's parent while the layer is open — the shape a component whose paint keys on a wrapper class (`.dropdown--open`) needs without a css change |
-| cascade link | `data-submenu-for` | the item id a nested menu panel belongs to. the panel is the item's next sibling; hovering or `ArrowRight` opens it, `ArrowLeft` closes it, and the safe triangle keeps it open while the pointer travels diagonally toward it. read inside the cascade binder — not its own dispatch key |
-| overlay active item | `data-active` | presence on the item the menu's `aria-activedescendant` names (engine-written; cleared when the layer closes). the typeahead and arrow walk write it |
-| overlay strategy | `data-webui-anchor-mode` | `css`, `js` or `cursor` — which resolver placed the layer (engine-written). a probe reads it to prove the supported path did not silently fall back |
-| overlay layer | `data-webui-layer` | `popover` or `positioned` — how the layer was promoted (engine-written). `popover` means the native `popover="manual"` Top-Layer path; `positioned` is the explicit fixed-position fallback |
+| layer open state | `data-open` | presence while a client-owned panel is open (written by its feature binder — `filter.js` for `.combo__panel`, and by the frozen `webui-anchor-fallback.js` driver for a non-popover anchored layer; the core engine no longer writes or clears it since the dismiss stack retired in WA-11, and the drawer is a native `<dialog data-dialog>` since WA-11b, so `forms.js`'s drawer toggle flips no open state the sheet keys on). CSS keys on `[data-open]` — never on a class — and the attribute's absence is the closed state. `.combo__panel` is hidden unless it carries the attribute: the field's focus opens it, typing keeps it open, and a selection, `Escape` or an outside click closes it. the drawer's open state is the `<dialog>` bridge's (`[open]`/`:modal` + `showModal()`), not `data-open`. not a dispatch key |
+| `AnchorPlacement` | `data-anchor` | `<side> <align> <offset> <flip> <padding>` — the declared placement of a floating layer. `side` is `top`/`bottom`/`left`/`right` or the logical `leading`/`trailing` (resolved under the layer's direction), `align` is `start`/`center`/`end`, `offset` is the gap in css pixels, `flip` is `flip`/`none` (whether the side may change on overflow; the layer always shifts inside `padding`), and `padding` is the viewport collision padding. **the native css path** (`designer/assets/design-system.css`, behind `@supports (anchor-name: --webui-anchor)` and the panel's `data-webui-anchor-mode="css"`): the kernel bridge sets `anchor-name: --webui-a<n>` on the resolved anchor and `position-anchor` on the layer (a layer whose anchor is its invoking trigger uses the shared `--webui-anchor` name that `anchor-scope` keeps inside the layer's parent); the sheet's `position-area` derives from the side/align prefix (`leading`/`trailing` under `:dir(rtl)`), the gap from the offset (`--webui-anchor-gap`) and `position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline` from `flip` (`none` sets `position-try-fallbacks: none`). **the fallback path** (WA-12): `window.WebUIAnchorFallback` in the frozen `/ui/webui-anchor-fallback.js` (≤ 3.4 KB minified) parses the same declaration and places the layer with `position: fixed` left/top geometry, flipping on overflow and clamping inside `padding`, re-placing on scroll/resize (rAF) |
+| anchor target | `data-anchor-to` | the id of the element a placed layer resolves against. absent, the layer resolves against its popover invoker (`[popovertarget="<panel-id>"]`); a non-popover layer passes its anchor to `WebUIAnchorFallback.open(panel, anchor)` |
+| `OverlayTrigger` | `data-overlay-trigger` | the id of the placed layer a trigger toggles. **retired binder (WA-12):** the client click toggle lived in the deleted `anchor.js` shard; the marker survives as vocabulary (a placed `WebUIDropdown` still emits it) but no client JS binds it — open the layer with native `popovertarget` or `showPopover()` |
+| `OverlayHover` | `data-overlay-hover` | the id of the placed layer a hover group shows on hover/focus. **retired binder (WA-12):** the hover group and its grace window lived in the deleted `anchor.js` shard; the marker survives as vocabulary and no client JS binds it |
+| `OverlayContext` | `data-overlay-context` | the id of the placed layer a right click opens at the pointer. **retired binder (WA-12):** the context-menu binder lived in the deleted `anchor.js` shard; the layer still carries `data-anchor` for its policy, and `WebUIAnchorFallback.open(panel, anchor)` places it |
+| overlay open class | `data-overlay-open-class` | space-separated class tokens toggled on the layer's parent while the layer is open. **retired binder (WA-12):** the toggle lived in the deleted `anchor.js` shard; the marker survives as vocabulary and no client JS writes or clears it |
+| cascade link | `data-submenu-for` | the item id a nested menu panel belongs to. **retired binder (WA-12):** the hover/`ArrowRight` cascade and the safe triangle lived in the deleted `anchor.js` shard; the marker survives as vocabulary and no client JS binds it (menu keyboard ownership moves to the wasm bundle) |
+| overlay active item | `data-active` | presence on the item a menu's `aria-activedescendant` names. **retired binder (WA-12):** the typeahead/arrow walk that wrote it lived in the deleted `anchor.js` shard |
+| overlay strategy | `data-webui-anchor-mode` | `css`, `js` or `cursor` — which resolver placed the layer. **written twice (WA-12):** the document root carries `css` or `js` from the kernel's capability check (`CSS.supports('anchor-name: --webui-anchor')` + native `showPopover` → `css`, else `js`), and an anchored panel carries `css` (the kernel bridge) or `js` (the fallback) while it is placed; the attribute is absent on a closed panel. a probe reads it to prove the supported path did not silently fall back |
+| overlay layer | `data-webui-layer` | `popover` or `positioned` — how the layer was promoted (engine-written while open). `popover` means the native `popover` Top-Layer path (the browser's `popover="auto"` invoker or the fallback's `popover="manual"` promotion); `positioned` is the explicit fixed-position fallback when `showPopover()` is absent |
 | `SplitPane` | `data-split-pane` | the root a sash divides, with its geometry declared on the same element: `data-split-orientation` (`horizontal`/`vertical`), `data-split-ratio` (the leading pane's percent), `data-split-default` (double-click reset), `data-split-min`/`data-split-max`, and `data-split-storage` (persist under `webui-split:<key>`). `data-split-grip` is the focusable separator: pointer drag with capture, arrows move it 16 px, `Home`/`End` go to the constraints, a double-click resets, and `data-split-collapse` (`leading`/`trailing`) toggles `data-split-collapsed` and restores the prior ratio. `data-split-ratio`/`data-split-collapsed`/`data-split-dragging` are engine-written |
 | `VirtualList` | `data-virtual-list` | a virtualized list's scroller, with `data-virtual-count`, `data-virtual-item-height`, `data-virtual-overscan` and `data-virtual-page-height` on the same element. the sizer is capped at the page height and the `data-virtual-window` layer is translated so the scrollbar remains a continuous map of the whole list; only the visible rows plus overscan exist, in `data-virtual-row` shells the binder recycles (updating `data-virtual-index`, `aria-posinset`/`aria-setsize`, and any `data-virtual-label` from `data-virtual-format`) rather than recreating. **shipped-state note:** at this tree the binder lives only in the retired flat `webui-engine-ext.js`; `features/a11y-ext.js` does not register it, so the consequences above are not live in the shipped shard (`WebUIVirtualList` was removed in `12.0`; the window arithmetic is `VirtualViewport`, and `LazyVStack` is the shipped non-virtualized list) |
 | `DrawerToggle` | `data-drawer-toggle` | the id of the drawer root a control addresses. the legacy client toggle: a click flips `data-open` on `#<id>` with no round-trip (opening moves focus into `.drawer__panel`, closing returns focus to the toggle), `preventDefault()` always, and it is inert at 861px and wider. `Drawer` itself is a native modal `<dialog data-dialog>` since WA-11b — its open state is the dialog's own `[open]`/`:modal`, and Escape, the backdrop and the `form method="dialog"` close control all fire the dialog's declared close event — so the toggle pair (`DrawerToggleButton`/`DrawerScrim`) stays a public marker with no open state the migrated surface reads |

@@ -52,4 +52,18 @@ struct NativePopoverSheetTests {
 		let compact = try nativeSheet().filter { !$0.isWhitespace }
 		#expect(compact.contains(".command-palette{width:min(30rem,92vw);max-width:100%;margin:auto;"), "the palette lost its popover centering")
 	}
+
+	@Test("the anchor rules sit behind the @supports and mode gates so the fallback is never fought")
+	func anchorRulesAreGatedForTheFallback() throws {
+		let compact = try nativeSheet().filter { !$0.isWhitespace }
+		// the native anchor block is @supports-gated and every positioning rule
+		// keys on the panel's data-webui-anchor-mode="css" (the kernel bridge
+		// writes it only on the css branch), so the frozen fallback's inline
+		// geometry (mode="js") is never overridden by the sheet.
+		#expect(compact.contains("@supports(anchor-name:--webui-anchor){"))
+		#expect(compact.contains("[data-webui-anchor-mode=\"css\"][data-anchor]{position:fixed;inset:auto;margin:0;position-anchor:--webui-anchor;position-try-fallbacks:"))
+		#expect(compact.contains("position-anchor:--webui-anchor"))
+		#expect(compact.contains("anchor-name:--webui-anchor"))
+		#expect(!compact.contains("[data-webui-anchor-mode=\"js\"][data-anchor]{position"))
+	}
 }

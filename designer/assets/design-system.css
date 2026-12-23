@@ -320,6 +320,62 @@ a:hover { color: var(--color-primary-800); }
 :popover-open { z-index: var(--z-modal); }
 [popover]::backdrop { background: color-mix(in srgb, var(--color-neutral-900) 40%, transparent); }
 
+/* css anchor positioning: the native path for a [data-anchor] layer (WA-12).
+   the kernel's anchor bridge records data-webui-anchor-mode="css" on the root
+   and on each panel whose anchor it resolved, names an explicit anchor
+   --webui-a<n> (anchor-name on the anchor, position-anchor on the layer) and
+   leaves a layer whose anchor is its invoking trigger to the shared
+   --webui-anchor name anchor-scope keeps inside the layer's parent. the
+   position-area derives from the AnchorPlacement side/align prefix
+   (leading/trailing resolve under :dir(rtl)), the gap from its offset token
+   (--webui-anchor-gap) and position-try-fallbacks from its flip token. the
+   block is @supports- and mode-gated, so where anchor positioning is missing
+   the frozen webui-anchor-fallback.js owns placement and these rules never
+   fight the fallback's inline geometry. */
+@supports (anchor-name: --webui-anchor) {
+  html[data-webui-anchor-mode="css"] :has(> [data-anchor]) { anchor-scope: --webui-anchor; }
+  html[data-webui-anchor-mode="css"] [popovertarget],
+  html[data-webui-anchor-mode="css"] [data-overlay-trigger] { anchor-name: --webui-anchor; }
+  [data-webui-anchor-mode="css"][data-anchor] {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    position-anchor: --webui-anchor;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+  [data-webui-anchor-mode="css"][data-anchor*=" none "] { position-try-fallbacks: none; }
+  [data-webui-anchor-mode="css"][data-anchor^="bottom start"] { position-area: bottom span-right; }
+  [data-webui-anchor-mode="css"][data-anchor^="bottom center"] { position-area: bottom; }
+  [data-webui-anchor-mode="css"][data-anchor^="bottom end"] { position-area: bottom span-left; }
+  [data-webui-anchor-mode="css"][data-anchor^="top start"] { position-area: top span-right; }
+  [data-webui-anchor-mode="css"][data-anchor^="top center"] { position-area: top; }
+  [data-webui-anchor-mode="css"][data-anchor^="top end"] { position-area: top span-left; }
+  [data-webui-anchor-mode="css"][data-anchor^="left start"] { position-area: left span-bottom; }
+  [data-webui-anchor-mode="css"][data-anchor^="left center"] { position-area: left; }
+  [data-webui-anchor-mode="css"][data-anchor^="left end"] { position-area: left span-top; }
+  [data-webui-anchor-mode="css"][data-anchor^="right start"] { position-area: right span-bottom; }
+  [data-webui-anchor-mode="css"][data-anchor^="right center"] { position-area: right; }
+  [data-webui-anchor-mode="css"][data-anchor^="right end"] { position-area: right span-top; }
+  [data-webui-anchor-mode="css"][data-anchor^="leading start"] { position-area: left span-bottom; }
+  [data-webui-anchor-mode="css"][data-anchor^="leading center"] { position-area: left; }
+  [data-webui-anchor-mode="css"][data-anchor^="leading end"] { position-area: left span-top; }
+  [data-webui-anchor-mode="css"][data-anchor^="trailing start"] { position-area: right span-bottom; }
+  [data-webui-anchor-mode="css"][data-anchor^="trailing center"] { position-area: right; }
+  [data-webui-anchor-mode="css"][data-anchor^="trailing end"] { position-area: right span-top; }
+  [data-webui-anchor-mode="css"][data-anchor^="leading start"]:dir(rtl) { position-area: right span-bottom; }
+  [data-webui-anchor-mode="css"][data-anchor^="leading center"]:dir(rtl) { position-area: right; }
+  [data-webui-anchor-mode="css"][data-anchor^="leading end"]:dir(rtl) { position-area: right span-top; }
+  [data-webui-anchor-mode="css"][data-anchor^="trailing start"]:dir(rtl) { position-area: left span-bottom; }
+  [data-webui-anchor-mode="css"][data-anchor^="trailing center"]:dir(rtl) { position-area: left; }
+  [data-webui-anchor-mode="css"][data-anchor^="trailing end"]:dir(rtl) { position-area: left span-top; }
+  [data-webui-anchor-mode="css"][data-anchor^="bottom"] { margin-block-start: var(--webui-anchor-gap, 4px); }
+  [data-webui-anchor-mode="css"][data-anchor^="top"] { margin-block-end: var(--webui-anchor-gap, 4px); }
+  [data-webui-anchor-mode="css"][data-anchor^="right"] { margin-inline-start: var(--webui-anchor-gap, 4px); }
+  [data-webui-anchor-mode="css"][data-anchor^="left"] { margin-inline-end: var(--webui-anchor-gap, 4px); }
+  [data-webui-anchor-mode="css"][data-anchor^="leading"] { margin-inline-end: var(--webui-anchor-gap, 4px); }
+  [data-webui-anchor-mode="css"][data-anchor^="trailing"] { margin-inline-start: var(--webui-anchor-gap, 4px); }
+}
+
 code, pre, kbd, .mono {
   font-family: var(--font-mono);
 }

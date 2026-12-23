@@ -254,17 +254,21 @@ struct BehaviourVocabularyTests {
 		// data-reorder and data-drag-source; the state-restore seam retired with
 		// `50-state-restore.js`, focus-return and theme-choice live on their
 		// own core seams, and `data-dismiss` retired with the WA-11 dismiss
-		// stack), twenty interaction consequences across the
+		// stack), sixteen interaction consequences across the
 		// feature modules (the virtual-list pool and the probe's save/open
 		// doors were evicted, clear-on-submit and drop-target are document
 		// listeners folded into their binders, the forms/a11yExt shards no
 		// longer register submit-on-enter / focus-on-appear now that the core
-		// kernel owns them, and the retired dnd shard no longer registers
-		// data-reorder / data-drag-source now that the core owns them), and no
+		// kernel owns them, the retired dnd shard no longer registers
+		// data-reorder / data-drag-source now that the core owns them, and the
+		// anchor shard's four binders — data-anchor, data-overlay-trigger,
+		// data-overlay-hover, data-overlay-context — retired with the shard in
+		// WA-12; the native css anchor path plus the frozen fallback driver own
+		// the anchor placement), and no
 		// key registered twice (a duplicate binder is a dead copy of a
 		// consequence).
 		#expect(core.count == 16, "the core partials read as \(core.count) keys, expected the 16 core consequences")
-		#expect(ext.count == 20, "the feature modules read as \(ext.count) keys, expected the 20 interaction consequences")
+		#expect(ext.count == 16, "the feature modules read as \(ext.count) keys, expected the 16 interaction consequences")
 		#expect(
 			core.intersection(ext).isEmpty,
 			"a consequence is registered in both the core and a feature module: \(core.intersection(ext).sorted().joined(separator: ", "))"

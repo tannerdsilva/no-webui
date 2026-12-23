@@ -437,7 +437,7 @@ struct JSMinifyTests {
 		}
 
 		for driver in ["webui-shell.js", "webui-abi-surface.js", "webui-abi-link.js",
-		               "webui-worker.js", "webui-dev-hud.js"] {
+		               "webui-worker.js", "webui-dev-hud.js", "webui-anchor-fallback.js"] {
 			payloads.append(Payload(name: "driver \(driver)",
 			                        source: try read("designer/assets/" + driver)))
 		}
@@ -494,13 +494,16 @@ struct JSMinifyTests {
 		// C4-K-fix islands driver (member `channels` → mod.featureChannels,
 		// channel-16 action delivery, boot webui_frame tick), the WA-10
 		// native <dialog> retirement (the 70-a11y-core modal trap deleted, the
-		// dialog bridge moved into 00-boot-config.js), and the WA-11 native
+		// dialog bridge moved into 00-boot-config.js), the WA-11 native
 		// popover retirement (the 70-a11y-core layer stack + the 80 dismiss
 		// registry/data-open observer deleted, the popover boot sync added in
-		// 00-boot-config.js). the totals
+		// 00-boot-config.js), and the WA-12 anchor slice (the anchor feature
+		// shard deleted — 17 → 18 payloads: ten live feature modules plus the
+		// frozen webui-anchor-fallback.js driver, and the kernel gained the
+		// anchor capability check + bridge). the totals
 		// only prove the assembled bytes are the live set; individual
 		// invariants above are the contract.
-		#expect(rawTotal == 400_234, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 307_090, "assembled minified payload bytes: \(minifiedTotal)")
+		#expect(rawTotal == 385_205, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 296_396, "assembled minified payload bytes: \(minifiedTotal)")
 	}
 }

@@ -91,7 +91,8 @@ catch-all, so a host file can never shadow the sheet, the engine or the shell.
 | `/__assets/css.<tag>` | a content-addressed sheet: the full sheet or a build-time page shard (`designer/assets/page-scopes.txt`); an unknown tag serves the full sheet | `public, max-age=31536000, immutable` |
 | `/__assets/theme.<sha256>` | the host's `ThemeSheet` (`WebUIServerConfig.themeSheet`), built from `ThemeSheet(css:gzip:)`, `ThemeSheet(catalog:)` or `ThemeSheet(theme:mode:)` | `public, max-age=31536000, immutable` |
 | `/ui/webui-engine.js` | the engine runtime, assembled from `designer/assets/engine/core/*.js` | short cache (`assetCacheSeconds`, default 3600) |
-| `/ui/webui-engine-ext.js` | the extension dispatch table (`designer/assets/webui-engine-ext.js`) | short cache |
+| `/ui/webui-kernel.js` | the frozen kernel (the same cached bytes the `/ui/webui-engine.js` alias answers) | short cache |
+| `/ui/webui-anchor-fallback.js` | the frozen anchor fallback driver (`designer/assets/webui-anchor-fallback.js`), lazy-loaded only when the browser lacks css anchor positioning (`data-webui-anchor-mode="js"`) | short cache |
 | `/ui/webui-abi-surface.js` | the graphics/input surface shim | short cache |
 | `/ui/webui-abi-link.js` | the leader-elected collaboration transport | short cache |
 | `/ui/webui-worker.js` | the one lazy compute/OPFS worker | short cache |
@@ -102,7 +103,8 @@ catch-all, so a host file can never shadow the sheet, the engine or the shell.
 | any other path | a host asset registered on `WebUIServerConfig.assets` | from `cacheSeconds` / `immutable` (`no-store` when nil) |
 
 the served files under `designer/assets/` are the engine assembled from
-`engine/core/*.js`, `webui-engine-ext.js`, `webui-abi-surface.js`,
+`engine/core/*.js`, the frozen kernel `webui-kernel.js`, the frozen anchor
+fallback `webui-anchor-fallback.js`, `webui-abi-surface.js`,
 `webui-abi-link.js`, `webui-worker.js`, `webui-dev-hud.js`, `webui-shell.js` and
 `design-system.css` (served minified on the css routes); the flat
 `designer/assets/webui-engine.js` is the frozen legacy baseline and is not served.
@@ -110,10 +112,12 @@ the served files under `designer/assets/` are the engine assembled from
 `ClientFeatureTable.byAttribute` and the `ClientAttribute` vocabulary; a token the file
 omits answers `core`) and `page-scopes.txt` (the per-page class lists that drive the
 pruned css shards) are build inputs, never served. `designer/assets/engine/features/*.js`
-are the eleven client feature modules (`a11y-ext`, `anchor`, `dnd`, `extensions`,
+are the ten live client feature modules (`a11y-ext`, `dnd`, `extensions`,
 `filter`, `forms`, `islands`, `selection`, `split`, `table`, `upload`) that `ClientAssets`
-assembles into per-page shards; a shard with no module selected is empty and is never
-registered or linked.
+assembles into per-page shards; the retired `anchor` row keeps its bit and ships zero
+bytes (its shard was deleted in WA-12 — the frozen `webui-anchor-fallback.js` is the
+anchor asset, pinned by the budget `anchorFallback` ceiling); a shard with no module
+selected is empty and is never registered or linked.
 
 host assets are matched after the request query is stripped, so `/ui/app.css?v=123`
 resolves a host asset registered at `/ui/app.css`; the same rule means registering a

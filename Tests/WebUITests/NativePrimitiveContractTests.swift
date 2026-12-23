@@ -76,11 +76,13 @@ struct NativePrimitiveContractTests {
 		SelectorPair(hook: .toastExpire, selector: "data-toast-expire", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
 		// hooks the engine tree reads today.
 		SelectorPair(hook: .dialogEvent, selector: "data-event", jsFile: "designer/assets/engine/core/30-event-delegator.js", forward: false),
-		SelectorPair(hook: .popover, selector: "'popover'", jsFile: "designer/assets/engine/features/anchor.js", forward: false),
-		SelectorPair(hook: .anchor, selector: "data-anchor", jsFile: "designer/assets/engine/features/anchor.js", forward: false),
-		SelectorPair(hook: .anchorTo, selector: "data-anchor-to", jsFile: "designer/assets/engine/features/anchor.js", forward: false),
-		SelectorPair(hook: .anchorMode, selector: "data-webui-anchor-mode", jsFile: "designer/assets/engine/features/anchor.js", forward: false),
-		SelectorPair(hook: .layer, selector: "data-webui-layer", jsFile: "designer/assets/engine/features/anchor.js", forward: false),
+		SelectorPair(hook: .popover, selector: "'popover'", jsFile: "designer/assets/engine/core/00-boot-config.js", forward: false),
+		// css anchor hooks: WA-12 deleted the anchor shard; the kernel's anchor
+		// bridge names the anchor and the frozen fallback resolves a placement.
+		SelectorPair(hook: .anchor, selector: "data-anchor", jsFile: "designer/assets/webui-anchor-fallback.js", forward: false),
+		SelectorPair(hook: .anchorTo, selector: "data-anchor-to", jsFile: "designer/assets/webui-anchor-fallback.js", forward: false),
+		SelectorPair(hook: .anchorMode, selector: "data-webui-anchor-mode", jsFile: "designer/assets/webui-anchor-fallback.js", forward: false),
+		SelectorPair(hook: .layer, selector: "data-webui-layer", jsFile: "designer/assets/webui-anchor-fallback.js", forward: false),
 		SelectorPair(hook: .submitOnEnter, selector: "data-submit-on-enter", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
 		SelectorPair(hook: .reorder, selector: "data-reorder", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
 		SelectorPair(hook: .layerOpen, selector: "data-open", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
@@ -330,23 +332,39 @@ struct NativePrimitiveContractTests {
 		#expect(forward == [.popoverTarget, .popoverTargetAction, .popoverSync])
 	}
 
-	@Test("the engine tree shares the css anchor hook names and fallback chain")
-	func cssAnchorHooksAgreeWithTheEngineTree() throws {
+	@Test("the engine tree and the sheet carry the css anchor hook names and fallback chain")
+	func cssAnchorHooksAgreeWithTheSheetAndEngine() throws {
 		let all = try Self.engineText()
-		let hooks = [
+		// the engine tree names an anchor (the bridge mints --webui-a<n> and sets
+		// anchor-name / position-anchor; the fallback parses the declaration).
+		for hook in [
 			NativeAnchorCSS.anchorNameProbe,
 			NativeAnchorCSS.anchorNamePrefix,
+			NativeAnchorCSS.anchorNameProperty,
+			NativeAnchorCSS.positionAnchorProperty,
+		] {
+			#expect(all.contains(hook), "engine tree does not reference css anchor hook `\(hook)`")
+		}
+		// the placement vocabulary (position-area per side/align, the
+		// try-fallbacks chain and the four spans) lives in the sheet's
+		// @supports (anchor-name) block since WA-12.
+		let sheet = try String(
+			contentsOf: Self.packageRoot.appendingPathComponent("designer/assets/design-system.css"),
+			encoding: .utf8
+		)
+		for hook in [
 			NativeAnchorCSS.anchorNameProperty,
 			NativeAnchorCSS.positionAnchorProperty,
 			NativeAnchorCSS.positionAreaProperty,
 			NativeAnchorCSS.positionTryFallbacksProperty,
 			NativeAnchorCSS.tryFallbacksValue,
-		]
-		for hook in hooks {
-			#expect(all.contains(hook), "engine tree does not reference css anchor hook `\(hook)`")
+			"@supports (anchor-name: --webui-anchor)",
+			"anchor-scope: --webui-anchor",
+		] {
+			#expect(sheet.contains(hook), "design-system.css does not carry css anchor hook `\(hook)`")
 		}
 		for span in ["span-right", "span-left", "span-bottom", "span-top"] {
-			#expect(all.contains(span), "engine tree does not reference the position-area span `\(span)`")
+			#expect(sheet.contains(span), "design-system.css does not reference the position-area span `\(span)`")
 		}
 	}
 

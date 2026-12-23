@@ -299,17 +299,26 @@ struct DocumentClientFeatureTests {
 
 	@Test("a body declaring a feature links its shard before the config meta and the engine")
 	func featureShardPrecedesMetaAndEngine() throws {
-		let shardTag = ClientAssets.scriptTag(for: [.anchor])
-		#expect(!shardTag.isEmpty, "the anchor feature must assemble a shard")
+		let shardTag = ClientAssets.scriptTag(for: [.upload])
+		#expect(!shardTag.isEmpty, "the upload feature must assemble a shard")
 		let html = HTMLDocument(
 			title: "t",
-			body: { Raw(.trusted("<div data-anchor=\"#x\">x</div>")) }
+			body: { Raw(.trusted("<div data-upload-into=\"zone\"></div>")) }
 		).markup.html
 		let shardRange = try #require(html.range(of: shardTag))
 		let metaRange = try #require(html.range(of: "<meta name=\"webui-config\""))
 		let engineRange = try #require(html.range(of: "<script src=\"/ui/webui-engine.js\"></script>"))
 		#expect(shardRange.lowerBound < metaRange.lowerBound)
 		#expect(metaRange.lowerBound < engineRange.lowerBound)
+
+		// the retired anchor bit (WA-12) ships zero bytes: an anchor-only body
+		// resolves the bit and links no shard at all.
+		#expect(ClientAssets.scriptTag(for: [.anchor]).isEmpty)
+		let anchorOnly = HTMLDocument(
+			title: "t",
+			body: { Raw(.trusted("<div data-anchor=\"#x\">x</div>")) }
+		).markup.html
+		#expect(!anchorOnly.contains("data-webui-client"))
 	}
 
 	@Test("a plain body links only the engine and no client shard")

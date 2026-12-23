@@ -1637,6 +1637,45 @@ the sheet resets the UA popover box and paints the open state, so a native
   (`margin: auto` against the UA `inset: 0`).
 - **the drawer's `::backdrop`** is the modal scrim (`.drawer::backdrop`).
 
+### Anchor positioning rules (`[data-anchor]` layers, WA-12)
+
+a floating layer declares its placement on the panel as
+`data-anchor="<side> <align> <offset> <flip> <padding>"` (the
+`AnchorPlacement` serialization: `bottom start 4 flip 8`) and may name its
+anchor `data-anchor-to="<id>"`. the sheet's anchor block is wrapped in
+`@supports (anchor-name: --webui-anchor)` and every positioning rule keys on
+the panel's `data-webui-anchor-mode="css"`, so the block applies only on the
+native path and never fights the frozen fallback's inline geometry (the js
+branch records `data-webui-anchor-mode="js"`):
+
+- **base rule** — `[data-webui-anchor-mode="css"][data-anchor]` sets
+  `position: fixed; inset: auto; margin: 0`, `position-anchor: --webui-anchor`
+  (overridden per panel by the kernel bridge's inline `position-anchor:
+  --webui-a<n>` when the anchor is named) and
+  `position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline`;
+  `[data-anchor*=" none "]` sets `position-try-fallbacks: none` for the `none`
+  flip token.
+- **naming** — `[popovertarget]` and `[data-overlay-trigger]` carry
+  `anchor-name: --webui-anchor` (under `html[data-webui-anchor-mode="css"]`),
+  and `:has(> [data-anchor])` sets `anchor-scope: --webui-anchor` so a sibling
+  layer resolves the trigger that invoked it without a per-panel id.
+- **`position-area` per placement** — one rule per side and align:
+  `bottom start` → `bottom span-right`, `bottom center` → `bottom`,
+  `bottom end` → `bottom span-left`; `top` the same pair on the top;
+  `left start/center/end` → `left span-bottom` / `left` / `left span-top`;
+  `right` the same on the right. the logical `leading`/`trailing` sides resolve
+  to `left`/`right` and carry `:dir(rtl)` overrides (`leading` → `right` in an
+  rtl subtree, `trailing` → `left`).
+- **gap** — the offset field rides the `--webui-anchor-gap` custom property
+  (the bridge sets it when the offset is not the 4px default):
+  `margin-block-start` for `bottom`, `margin-block-end` for `top`,
+  `margin-inline-start` for `right`/`trailing`, `margin-inline-end` for
+  `left`/`leading`.
+- **fallback** — where anchor positioning is unsupported (or the capability
+  check took the js branch) the frozen `webui-anchor-fallback.js` owns
+  placement; the sheet's rules are inert and the panel is placed with fixed
+  left/top geometry from the same declaration.
+
 ### `Drawer` — a native modal dialog, the edge alignment, and `::backdrop`
 
 the core `Drawer` is a headless native modal dialog: `<dialog data-dialog>` (the

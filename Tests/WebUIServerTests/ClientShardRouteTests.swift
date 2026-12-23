@@ -58,11 +58,15 @@ struct ClientShardRouteTests {
 		}
 	}
 
-	@Test("a multi-feature shard carries both module envelopes and is served byte-identically")
+	@Test("a multi-feature shard over a retired module carries the live module envelopes and is served byte-identically")
 	func unionShardServed() async throws {
+		// WA-12 deleted the anchor shard: its fragment row is zero bytes, so the
+		// union shard is the upload shard's bytes (no anchor envelope, no
+		// installer line).
 		let shard = ClientAssets.shard(for: [.upload, .anchor])
 		#expect(shard.js.contains("window.WebUIEngineExtModules[\"upload\"]"))
-		#expect(shard.js.contains("window.WebUIEngineExtModules[\"anchor\"]"))
+		#expect(!shard.js.contains("window.WebUIEngineExtModules[\"anchor\"]"))
+		#expect(shard.js == ClientAssets.shard(for: .upload).js)
 		try await withShardServer { port in
 			let reply = try await clientFetch(port: port, path: shard.url)
 			#expect(reply.status == 200)

@@ -10,6 +10,16 @@ window.WebUIEngine = (function () {
   })();
   try { document.documentElement.setAttribute('data-perf-tier', PERF_TIER); } catch (e) { }
 
+  var ANCHOR_MODE = (function () {
+    try {
+      if (window.CSS && typeof CSS.supports === 'function'
+          && CSS.supports('anchor-name: --webui-anchor')
+          && typeof HTMLElement.prototype.showPopover === 'function') { return 'css'; }
+    } catch (e) { }
+    return 'js';
+  })();
+  try { document.documentElement.setAttribute('data-webui-anchor-mode', ANCHOR_MODE); } catch (e) { }
+
   var DEFAULTS = {
     wsUrl: null,
     wsReconnect: true,
@@ -65,6 +75,7 @@ window.WebUIEngine = (function () {
 
   var dialogBridge = null;
   var popoverBridge = null;
+  var anchorBridge = null;
 
   function nativeDialogSpec(el) {
     var node = el;
@@ -254,6 +265,95 @@ window.WebUIEngine = (function () {
     return { sync: sync };
   }
 
+  function createAnchorBridge(log) {
+    var seq = 0;
+    var fallback = 0;
+
+    function popoverOpen(el) {
+      try { return el.matches(':popover-open'); } catch (e) { return false; }
+    }
+
+    function anchorFor(panel) {
+      var id = panel.getAttribute('data-anchor-to') || '';
+      if (id) {
+        var named = document.getElementById(id);
+        if (named) { return named; }
+      }
+      if (panel.id) {
+        var invoker = document.querySelector('[popovertarget="' + panel.id + '"]');
+        if (invoker) { return invoker; }
+      }
+      return null;
+    }
+
+    function gapOf(panel) {
+      var parts = (panel.getAttribute('data-anchor') || '').split(/\s+/);
+      var gap = Number(parts[2]);
+      return parts[2] !== undefined && parts[2] !== '' && !isNaN(gap) ? gap : 4;
+    }
+
+    function placeCSS(panel) {
+      var anchor = anchorFor(panel);
+      if (!anchor) { return false; }
+      if (panel.hasAttribute('data-anchor-to') || anchor.parentNode !== panel.parentNode) {
+        var name = anchor.__webuiAnchorName;
+        if (!name) {
+          seq += 1;
+          name = '--webui-a' + seq;
+          anchor.__webuiAnchorName = name;
+          anchor.style.setProperty('anchor-name', name);
+        }
+        panel.style.setProperty('position-anchor', name);
+      }
+      var gap = gapOf(panel);
+      if (gap !== 4) { panel.style.setProperty('--webui-anchor-gap', gap + 'px'); }
+      panel.setAttribute('data-webui-anchor-mode', 'css');
+      panel.setAttribute('data-webui-layer', panel.hasAttribute('popover') ? 'popover' : 'positioned');
+      return true;
+    }
+
+    function bind(panel) {
+      if (panel.__webuiAnchorBound) { return; }
+      panel.__webuiAnchorBound = true;
+      panel.addEventListener('toggle', function (e) {
+        if (e && e.newState === 'open') { placeCSS(panel); }
+        else {
+          panel.removeAttribute('data-webui-anchor-mode');
+          panel.removeAttribute('data-webui-layer');
+        }
+      });
+    }
+
+    function loadFallback() {
+      if (fallback) { return; }
+      fallback = 1;
+      loadShim(log, '/ui/webui-anchor-fallback.js', function () {
+        fallback = 2;
+        var api = window.WebUIAnchorFallback;
+        if (api && typeof api.attach === 'function') { api.attach(document); }
+      }, 'anchor fallback unavailable; anchored panels stay unpositioned');
+    }
+
+    function sync() {
+      var panels = document.querySelectorAll('[data-anchor]');
+      if (!panels.length) { return; }
+      if (ANCHOR_MODE === 'css') {
+        for (var i = 0; i < panels.length; i++) {
+          bind(panels[i]);
+          if (popoverOpen(panels[i])) { placeCSS(panels[i]); }
+        }
+        return;
+      }
+      loadFallback();
+      if (fallback === 2) {
+        var api = window.WebUIAnchorFallback;
+        if (api && typeof api.attach === 'function') { api.attach(document); }
+      }
+    }
+
+    return { sync: sync };
+  }
+
   function createLogger(level) {
     var min = LOG_LEVELS[level] || LOG_LEVELS.warn;
     return {
@@ -394,6 +494,7 @@ window.WebUIEngine = (function () {
     eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors, router);
     dialogBridge = createDialogBridge(log, function (id, t, d) { return eventDelegator.sendEvent(id, t, d); });
     popoverBridge = createPopoverBridge(log);
+    anchorBridge = createAnchorBridge(log);
     router.attachTransport(eventDelegator.sendNavigate);
 
     wsClient.reset(config);
@@ -409,6 +510,7 @@ window.WebUIEngine = (function () {
     afterPatchHooks.push(behaviors.restore);
     afterPatchHooks.push(function (nodes) { if (dialogBridge) { dialogBridge.sync(nodes); } });
     afterPatchHooks.push(function () { if (popoverBridge) { popoverBridge.sync(); } });
+    afterPatchHooks.push(function () { if (anchorBridge) { anchorBridge.sync(); } });
     afterPatchHooks.push(function () { updateStatusMirrors(_statusState); });
     wsClient.connect();
 
@@ -417,6 +519,7 @@ window.WebUIEngine = (function () {
       behaviors.apply(document);
       if (dialogBridge) { dialogBridge.sync(document); }
       if (popoverBridge) { popoverBridge.sync(); }
+      if (anchorBridge) { anchorBridge.sync(); }
       if (config && config.capabilities && config.capabilities.indexOf('offline') !== -1 && navigator.serviceWorker) {
         navigator.serviceWorker.register('/ui/webui-shell.js', { scope: '/' }).catch(function () { });
       }
@@ -547,6 +650,7 @@ window.WebUIEngine = (function () {
     readyFired = false;
     dialogBridge = null;
     popoverBridge = null;
+    anchorBridge = null;
     instance = null;
   }
 
