@@ -4,40 +4,63 @@
 // `DrawerScrim` is the backdrop that closes it. zero css opinion — the caller
 // names each class (or none) and styles the shape the structure describes.
 //
-// both controls speak the same marker, `data-drawer-toggle="<drawerID>"`: a
-// client toggle that flips `data-open` on the drawer root. the marker is the
-// legacy shape — the `Drawer` surface is a native modal `<dialog>` now, so its
-// open state is presence and the browser owns Escape, the backdrop and focus
-// restore; the pair stays public for a page that wires its own toggle.
+// the toggle has two doors:
+//
+//   - the native invoker (the default, `onOpen: nil`): the button names the
+//     drawer's `<dialog data-dialog>` with `commandfor="<drawerID>"` and opens
+//     it modally with `command="show-modal"`. the WA-10 bridge treats a dialog
+//     a `[commandfor]` control names as command-managed — it stays closed until
+//     the invoker is clicked (a server-set `open` still promotes) — and the
+//     browser owns the top layer, Escape, the backdrop and the focus return to
+//     the invoker. the page renders the `Drawer` beside the toggle for the
+//     lifetime of the surface.
+//   - the server open door (`onOpen:` an `OutcomeHandler`, symmetric with
+//     `Drawer(onDismiss:)`): the toggle is a wired click control; the handler
+//     moves the page's open state and the page renders the `Drawer` only while
+//     open (`if state.drawerOpen { Drawer(…) }`) — presence is the open state
+//     and the WA-10 bridge promotes it with `showModal()`. the bridge falls back
+//     to `showModal()` where invoker commands are absent in the native door.
+//
+// the retired `data-drawer-toggle` token's client flip and MutationObserver
+// are gone (WA-16); the attribute stays in the wire vocabulary for a caller
+// that wires its own toggle. the scrim is kept for a caller that renders its
+// own backdrop; a modal `Drawer`'s scrim is the browser's `::backdrop`, so the
+// scrim no longer carries a toggle marker.
 //
 // `aria-expanded` and `aria-hidden` are always emitted. `expanded: false` is
 // the byte `aria-expanded="false"`, never an absent attribute: absence reads
 // as "unknown", which is a different statement from "collapsed".
 //
 // the emit order is fixed because a class-based drawer reads it: the button is
-// `type`, `id`, `class`, `data-drawer-toggle`, `aria-expanded`, `aria-label`;
-// the scrim is `id`, `class`, `data-drawer-toggle`, `aria-hidden`.
+// `type`, `id`, `class`, the native invoker pair (`commandfor`, `command`) or
+// the wired click pair (`data-component-id`, `data-event`), `aria-expanded`,
+// `aria-label`; the scrim is `id`, `class`, `aria-hidden`.
 //
 // `type="button"` is deliberate: the toggle usually sits inside a form, and a
 // `<button>` with no type submits the form it is in.
 //
 // the typed doors take the drawer root as one symbol — a `DOMTarget` or a
-// declaration-site `ElementID` — and spell all three attributes of the toggle
-// from it: the marker the engine resolves, the `aria-controls` relationship the
-// button now states, and the button's own `id` (derived from the same token
-// unless the caller names one). the string door keeps its bytes: it carries the
-// marker alone and ships no `aria-controls`, because a drawer written before the
-// typed identity existed is pinned byte for byte.
+// declaration-site `ElementID` — and spell the invoker's `commandfor` target
+// (or the wired identity of the server open door), the `aria-controls`
+// relationship and the button's own `id` (derived from the same token unless
+// the caller names one) from it. the string door keeps its bytes: it carries
+// `commandfor`/`command` alone and ships no `aria-controls`.
 //
-// the scrim speaks the marker from the same symbol but ships no `aria-controls`:
-// it is `aria-hidden`, so a control relationship on it would name a role the
-// element does not have.
+// the scrim takes the same target symbols but ships no `aria-controls`: it is
+// `aria-hidden`, so a control relationship on it would name a role the element
+// does not have. its toggle marker is retired (WA-16): the modal drawer's
+// backdrop is the browser's `::backdrop`.
 //
 // `Drawer` is the surface those two controls address: a native modal
 // `<dialog data-dialog>`, so the browser owns the top layer, the inert
 // background, Escape/cancel, the `::backdrop` scrim and focus restore through
-// the WA-10 bridge. the root's presence is the open state (the bridge calls
-// `showModal()`); the close control is a `form method="dialog"` submit, and
+// the WA-10 bridge. **presence is the open state**: render the `Drawer` only
+// while the page's state says open (`if state.drawerOpen { Drawer(…) }`) — a
+// dialog left in the DOM is promoted by the bridge at boot and after every
+// patch, so a closed drawer must not be rendered (unless a `DrawerToggleButton`
+// with `onOpen: nil` in the same page makes it command-managed, in which case
+// the invoker owns opening and the dialog stays closed until invoked). the
+// close control is a `form method="dialog"` submit, and
 // when `onDismiss` is wired the dialog carries the declared close event so
 // Escape, a backdrop click and the close control all map onto the one server
 // event (`data-dialog-close` names the close target). it takes the same three
@@ -65,15 +88,19 @@
 // census, and `.class` would drop the flag the missing-stylesheet diagnostic
 // reads.
 
-/// the control that opens and closes a named drawer, speaking the engine's `data-drawer-toggle` marker.
+/// the drawer toggle: a native invoker (`commandfor`/`command="show-modal"`) that opens the drawer's `<dialog data-dialog>`, or — with `onOpen:` — the wired click control that hands the open to the server.
 public struct DrawerToggleButton: ArenaBackedView {
 	private let label: String
 	private let id: ElementAttribute?
-	private let marker: DrawerToggle
+	private let drawerID: String
 	private let controls: String?
 	private let ariaLabel: String
 	private let expanded: Bool
 	private let `class`: ClassName?
+	/// the server open door; when set the toggle is a wired click control.
+	private let onOpen: OutcomeHandler?
+	/// the identity a wired toggle routes under.
+	private let routingID: String?
 
 	public init(
 		_ label: String,
@@ -83,13 +110,41 @@ public struct DrawerToggleButton: ArenaBackedView {
 		expanded: Bool = false,
 		class: ClassName? = nil
 	) {
-		self.label = label
-		self.id = id.map { ElementAttribute.id($0) }
-		self.marker = DrawerToggle(drawerID: target)
-		self.controls = nil
-		self.ariaLabel = ariaLabel
-		self.expanded = expanded
-		self.class = `class`
+		self.init(
+			label,
+			id: id,
+			drawerID: target,
+			controls: nil,
+			ariaLabel: ariaLabel,
+			expanded: expanded,
+			class: `class`,
+			onOpen: nil,
+			routingID: id ?? (target + "-drawer.toggle")
+		)
+	}
+
+	/// the server open door for a string target: the toggle becomes a wired
+	/// click control and the page renders the `Drawer` while its state is open.
+	public init(
+		_ label: String,
+		id: String? = nil,
+		target: String,
+		ariaLabel: String,
+		expanded: Bool = false,
+		class: ClassName? = nil,
+		onOpen: OutcomeHandler?
+	) {
+		self.init(
+			label,
+			id: id,
+			drawerID: target,
+			controls: nil,
+			ariaLabel: ariaLabel,
+			expanded: expanded,
+			class: `class`,
+			onOpen: onOpen,
+			routingID: id ?? (target + "-drawer.toggle")
+		)
 	}
 
 	/// the typed door: one dom target names the drawer root, and the button's own
@@ -102,14 +157,42 @@ public struct DrawerToggleButton: ArenaBackedView {
 		expanded: Bool = false,
 		class: ClassName? = nil
 	) {
+		let derived = id ?? target.token.child("drawer.toggle").domID
 		self.init(
 			label,
-			id: id ?? target.token.child("drawer.toggle").domID,
-			marker: DrawerToggle(drawerID: target),
+			id: derived,
+			drawerID: target.idToken,
 			controls: target.idToken,
 			ariaLabel: ariaLabel,
 			expanded: expanded,
-			class: `class`
+			class: `class`,
+			onOpen: nil,
+			routingID: derived
+		)
+	}
+
+	/// the typed server open door: `onOpen` routes the click to the server and
+	/// the page renders the `Drawer` only while its state says open.
+	public init(
+		_ label: String,
+		id: String? = nil,
+		target: some DOMTarget,
+		ariaLabel: String,
+		expanded: Bool = false,
+		class: ClassName? = nil,
+		onOpen: OutcomeHandler?
+	) {
+		let derived = id ?? target.token.child("drawer.toggle").domID
+		self.init(
+			label,
+			id: derived,
+			drawerID: target.idToken,
+			controls: target.idToken,
+			ariaLabel: ariaLabel,
+			expanded: expanded,
+			class: `class`,
+			onOpen: onOpen,
+			routingID: derived
 		)
 	}
 
@@ -122,14 +205,42 @@ public struct DrawerToggleButton: ArenaBackedView {
 		expanded: Bool = false,
 		class: ClassName? = nil
 	) {
+		let derived = id ?? target.token.child("drawer.toggle").domID
 		self.init(
 			label,
-			id: id ?? target.token.child("drawer.toggle").domID,
-			marker: DrawerToggle(drawerID: target),
+			id: derived,
+			drawerID: target.domID,
 			controls: target.domID,
 			ariaLabel: ariaLabel,
 			expanded: expanded,
-			class: `class`
+			class: `class`,
+			onOpen: nil,
+			routingID: derived
+		)
+	}
+
+	/// the declaration-site server open door: `onOpen` routes the click to the
+	/// server and the page renders the `Drawer` only while its state says open.
+	public init(
+		_ label: String,
+		id: String? = nil,
+		target: ElementID,
+		ariaLabel: String,
+		expanded: Bool = false,
+		class: ClassName? = nil,
+		onOpen: OutcomeHandler?
+	) {
+		let derived = id ?? target.token.child("drawer.toggle").domID
+		self.init(
+			label,
+			id: derived,
+			drawerID: target.domID,
+			controls: target.domID,
+			ariaLabel: ariaLabel,
+			expanded: expanded,
+			class: `class`,
+			onOpen: onOpen,
+			routingID: derived
 		)
 	}
 
@@ -137,26 +248,40 @@ public struct DrawerToggleButton: ArenaBackedView {
 	private init(
 		_ label: String,
 		id: String?,
-		marker: DrawerToggle,
+		drawerID: String,
 		controls: String?,
 		ariaLabel: String,
 		expanded: Bool,
-		class: ClassName?
+		class: ClassName?,
+		onOpen: OutcomeHandler? = nil,
+		routingID: String? = nil
 	) {
 		self.label = label
 		self.id = id.map { ElementAttribute.id($0) }
-		self.marker = marker
+		self.drawerID = drawerID
 		self.controls = controls
 		self.ariaLabel = ariaLabel
 		self.expanded = expanded
 		self.class = `class`
+		self.onOpen = onOpen
+		self.routingID = routingID ?? id
 	}
 
 	public var viewNode: ViewNode {
 		var attributes: [ElementAttribute] = [.type("button")]
 		if let id { attributes.append(id) }
 		if let `class` { attributes.append(.class(`class`)) }
-		attributes.append(.behavior(marker))
+		if let onOpen, let routingID {
+			// the server open door: a wired click control, symmetric with the
+			// drawer's `onDismiss`; no invoker pair, so the presence-rendered
+			// dialog is not command-managed and the WA-10 bridge promotes it.
+			attributes.append(contentsOf: wiredControlAttributeList(id: routingID, event: .click, outcome: onOpen))
+		} else {
+			// the native invoker pair: the dialog the toggle addresses and the
+			// modal-open command (the WA-10 bridge falls back to showModal()).
+			attributes.append(.custom(name: "commandfor", value: drawerID))
+			attributes.append(.custom(name: "command", value: "show-modal"))
+		}
 		var aria: [Aria] = []
 		if let controls { aria.append(.controls(controls)) }
 		aria.append(.expanded(expanded ? .yes : .no))
@@ -169,10 +294,14 @@ public struct DrawerToggleButton: ArenaBackedView {
 	}
 }
 
-/// a drawer's backdrop, carrying the same toggle marker so a click on it closes the drawer and returns focus to the button.
+/// a drawer's own backdrop, for a caller that renders one beside a non-modal layer; a modal `Drawer`'s scrim is the browser's `::backdrop`.
+///
+/// the `target` doors stay for source compatibility — the scrim no longer
+/// carries a toggle marker (WA-16 retired `data-drawer-toggle`): a native modal
+/// `<dialog>` closes on its `::backdrop` click and its `form method="dialog"`
+/// close control, so a separate scrim element has nothing to flip.
 public struct DrawerScrim: ArenaBackedView {
 	private let id: ElementAttribute?
-	private let marker: DrawerToggle
 	/// the class attribute bag: the caller's ``ClassName`` through the string
 	/// door, or the sheet token ``Drawer`` hands down from a ``DrawerStyle``
 	/// slot. kept as the attribute rather than the word so the door that named
@@ -183,7 +312,6 @@ public struct DrawerScrim: ArenaBackedView {
 	public init(id: String? = nil, target: String, class: ClassName? = nil, ariaHidden: Bool = true) {
 		self.init(
 			id: id,
-			marker: DrawerToggle(drawerID: target),
 			classAttributes: `class`.map { [.class($0)] } ?? [],
 			ariaHidden: ariaHidden
 		)
@@ -197,7 +325,6 @@ public struct DrawerScrim: ArenaBackedView {
 	init(id: String? = nil, target: String, sheetClass: some SheetClassToken, ariaHidden: Bool = true) {
 		self.init(
 			id: id,
-			marker: DrawerToggle(drawerID: target),
 			classAttributes: [.sheetClass(sheetClass)],
 			ariaHidden: ariaHidden
 		)
@@ -206,17 +333,16 @@ public struct DrawerScrim: ArenaBackedView {
 	/// the typed door: the scrim names the drawer root with the same symbol the
 	/// toggle does, so the two controls cannot address different drawers.
 	public init(id: String? = nil, target: some DOMTarget, class: ClassName? = nil, ariaHidden: Bool = true) {
-		self.init(id: id, marker: DrawerToggle(drawerID: target), classAttributes: `class`.map { [.class($0)] } ?? [], ariaHidden: ariaHidden)
+		self.init(id: id, classAttributes: `class`.map { [.class($0)] } ?? [], ariaHidden: ariaHidden)
 	}
 
 	/// the typed door for a drawer root named by a declaration site.
 	public init(id: String? = nil, target: ElementID, class: ClassName? = nil, ariaHidden: Bool = true) {
-		self.init(id: id, marker: DrawerToggle(drawerID: target), classAttributes: `class`.map { [.class($0)] } ?? [], ariaHidden: ariaHidden)
+		self.init(id: id, classAttributes: `class`.map { [.class($0)] } ?? [], ariaHidden: ariaHidden)
 	}
 
-	private init(id: String?, marker: DrawerToggle, classAttributes: [ElementAttribute], ariaHidden: Bool) {
+	private init(id: String?, classAttributes: [ElementAttribute], ariaHidden: Bool) {
 		self.id = id.map { ElementAttribute.id($0) }
-		self.marker = marker
 		self.classAttributes = classAttributes
 		self.ariaHidden = ariaHidden
 	}
@@ -225,7 +351,6 @@ public struct DrawerScrim: ArenaBackedView {
 		var attributes: [ElementAttribute] = []
 		if let id { attributes.append(id) }
 		attributes.append(contentsOf: classAttributes)
-		attributes.append(.behavior(marker))
 		// `ariaHidden: false` ships no `aria-hidden` at all: the styled drawer's
 		// scrim predates the marker, and its bytes are pinned.
 		if ariaHidden { attributes.append(.aria([.hidden(.yes)])) }

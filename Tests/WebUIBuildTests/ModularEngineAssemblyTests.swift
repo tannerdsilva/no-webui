@@ -42,9 +42,10 @@ struct ModularEngineAssemblyTests {
 	]
 
 	/// the shipped feature modules, in the frozen client-features order. the
-	/// retired `anchor` row (WA-12) and the retired `filter`/`table` rows (WA-15)
-	/// keep their bits and their empty fragment rows; their shard files are
-	/// deleted and the server table/filter behaviour replaces them.
+	/// retired `anchor` row (WA-12), the retired `filter`/`table` rows (WA-15)
+	/// and the retired `forms` row (WA-16) keep their bits and their empty
+	/// fragment rows; their shard files are deleted and the server behaviours
+	/// replace them.
 	static let featureModules = [
 		"islands",
 		"extensions",
@@ -52,15 +53,14 @@ struct ModularEngineAssemblyTests {
 		"dnd",
 		"split",
 		"selection",
-		"forms",
 		"a11y-ext",
 	]
 
 	/// the retired feature rows the fragment table still carries as zero bytes.
-	static let retiredRows = ["anchor", "filter", "table"]
+	static let retiredRows = ["anchor", "filter", "table", "forms"]
 
 	/// the retired feature rows whose shard files are deleted from disk.
-	static let deletedShards = ["anchor", "filter", "table"]
+	static let deletedShards = ["anchor", "filter", "table", "forms"]
 
 	static var coreDirectory: URL {
 		packageRoot.appendingPathComponent("designer/assets/engine/core")
@@ -123,7 +123,7 @@ struct ModularEngineAssemblyTests {
 		#expect(onDisk.count == 8)
 
 		let joined = try Self.diskJoinedCore()
-		#expect(joined.utf8.count == 146_146, "the eight frozen partials join to 146,146 bytes")
+		#expect(joined.utf8.count == 148_546, "the eight frozen partials join to 148,546 bytes")
 		let kernelSource = try String(contentsOf: Self.kernelFile, encoding: .utf8)
 		#expect(kernelSource == joined, "webui-kernel.js must be the partials joined with `\\n` in lexicographic order")
 		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
@@ -156,11 +156,11 @@ struct ModularEngineAssemblyTests {
 
 	// MARK: - features
 
-	@Test("assembled feature fragments cover the 8 modules in feature order and are minified")
+	@Test("assembled feature fragments cover the 7 modules in feature order and are minified")
 	func featureAssemblyCoversEveryModuleInOrder() throws {
 		let assembled = try WebUIAssetTool.assembleEngineFeatures(directory: Self.featuresDirectory.path)
-		#expect(assembled.count == 8)
-		#expect(Set(assembled.map(\.name)) == Set(Self.featureModules), "the features tree must hold exactly the eight live frozen modules")
+		#expect(assembled.count == 7)
+		#expect(Set(assembled.map(\.name)) == Set(Self.featureModules), "the features tree must hold exactly the seven live frozen modules")
 		#expect(Set(WebUIClientModules.fragments.keys) == Set(Self.featureModules + Self.retiredRows),
 			"WebUIClientModules.fragments must carry every live module plus the retired rows")
 		for row in Self.retiredRows {
@@ -314,6 +314,55 @@ struct ModularEngineAssemblyTests {
 		              "package enum TableSort", "package enum TableFilter",
 		              "openMarker", "data-popover"] {
 			#expect(server.contains(token), "the server table/filter behaviour lost `\(token)`")
+		}
+	}
+
+	// MARK: - the retired forms shard
+
+	@Test("the retired forms shard is gone from disk and the served bytes; the server forms behaviour replaced it")
+	func retiredFormsShardIsGoneFromTheServedBytes() throws {
+		let shard = Self.featuresDirectory.appendingPathComponent("forms.js")
+		#expect(!FileManager.default.fileExists(atPath: shard.path),
+			"designer/assets/engine/features/forms.js must be deleted (WA-16)")
+		#expect(WebUIClientModules.fragments["forms"] == "",
+			"the retired forms fragment row must be the empty literal (zero bytes)")
+		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
+		let served = WebUIAssets.kernel
+		let fallback = WebUIAssets.anchorFallback
+		// the deleted shard's behavior tokens and machinery: the drawer toggle's
+		// data-open flip and its MutationObserver, the inline-edit entry toggle
+		// and save capture, the autogrow height write, the document submit
+		// clear listener and the draft residual. none of them may survive in the
+		// kernel, a client fragment, or the fallback driver.
+		for token in ["data-drawer-toggle", "data-inline-edit", "data-autogrow",
+		              "data-clear-on-submit", "data-editing", "inline-edit__check",
+		              "webuiDrawer", "__webuiDrawerWatch", "onDocSubmit",
+		              "webui-draft:", "drawer__panel"] {
+			#expect(!assembled.contains(token), "assembled kernel carries the retired forms token `\(token)`")
+			#expect(!served.contains(token), "WebUIAssets.kernel carries the retired forms token `\(token)`")
+			#expect(!fallback.contains(token), "the anchor fallback carries the retired forms token `\(token)`")
+			for (name, fragment) in WebUIClientModules.fragments where !fragment.isEmpty {
+				#expect(!fragment.contains(token), "client fragment \(name) carries the retired forms token `\(token)`")
+				#expect(!fragment.contains("window.WebUIEngineExtModules[\"forms\"]"))
+			}
+		}
+		// the replacement is server/native: the forms behaviour file owns the
+		// clear, inline-edit, autogrow, drawer-invoker and submit-gate contracts;
+		// the kernel keeps the submit-on-enter hook and adds the native drawer
+		// invoker + the popover focus pass.
+		let server = try String(
+			contentsOf: Self.packageRoot.appendingPathComponent("Sources/WebUIServer/FormsBehaviour.swift"),
+			encoding: .utf8
+		)
+		for token in ["package struct FormSubmission", "package struct InlineEditBehaviour",
+		              "package enum Autogrow", "package enum DrawerToggleInvoker",
+		              "package struct DrawerBehaviour", "package struct SubmitGate",
+		              "data-focus-on-appear", "commandfor", "show-modal"] {
+			#expect(server.contains(token), "the server forms behaviour lost `\(token)`")
+		}
+		for token in ["data-submit-on-enter", "commandfor", "showModal", "data-focus-on-appear", "showPopover"] {
+			#expect(assembled.contains(token), "the assembled kernel lost the native replacement `\(token)`")
+			#expect(served.contains(token), "the served kernel lost the native replacement `\(token)`")
 		}
 	}
 

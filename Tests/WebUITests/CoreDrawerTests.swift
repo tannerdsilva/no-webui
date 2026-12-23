@@ -234,9 +234,59 @@ struct CoreDrawerTests {
 
 		let drawerID = attribute("id", in: drawer) ?? "<missing>"
 		#expect(drawerID == root.idToken, "the drawer root moved: \(drawer)")
-		#expect(attributeValues(of: "data-drawer-toggle", in: scrim) == [drawerID], "the scrim addresses another drawer: \(scrim)")
-		#expect(attributeValues(of: "data-drawer-toggle", in: toggle) == [drawerID], "the toggle addresses another drawer: \(toggle)")
+		// the toggle is the drawer's native invoker: commandfor names the dialog.
+		#expect(attributeValues(of: "commandfor", in: toggle) == [drawerID], "the toggle addresses another drawer: \(toggle)")
+		#expect(attributeValues(of: "command", in: toggle) == ["show-modal"], "the toggle does not open the dialog modally: \(toggle)")
 		#expect(attributeValues(of: "aria-controls", in: toggle) == [drawerID], "the toggle controls another drawer: \(toggle)")
+		#expect(!toggle.contains("data-drawer-toggle"), "the retired marker shipped on the toggle: \(toggle)")
+		// the scrim's toggle marker is retired: a modal drawer's backdrop is ::backdrop.
+		#expect(!scrim.contains("data-drawer-toggle"), "the retired marker shipped on the scrim: \(scrim)")
+	}
+
+	// MARK: - the two toggle doors
+
+	@Test("the default toggle is a native invoker and carries no wired click")
+	func toggleNativeInvokerCarriesNoWiring() {
+		let root = DrawerTarget.rail
+		let html = DrawerToggleButton("Open", target: root, ariaLabel: "Open the drawer").markup.html
+		#expect(html.contains("commandfor=\"\(root.idToken)\" command=\"show-modal\""), "the invoker pair moved: \(html)")
+		#expect(html.contains("aria-controls=\"\(root.idToken)\""), "the control relationship moved: \(html)")
+		#expect(!html.contains("data-component-id"), "a native invoker ships no wired click: \(html)")
+		#expect(!html.contains("data-event"), "a native invoker ships no wired click: \(html)")
+	}
+
+	@Test("a toggle with onOpen is a wired click control, symmetric with Drawer(onDismiss:)")
+	func toggleOnOpenRoutesItsClick() async {
+		let router = EventRouter()
+		let context = RenderContext(router: router)
+		let probe = DismissalProbe()
+		let root = DrawerTarget.rail
+
+		let html = RenderContext.$current.withValue(context) {
+			DrawerToggleButton("Open", id: "open-rail", target: root, ariaLabel: "Open the drawer", onOpen: { _ in
+				await probe.record()
+				return .refresh
+			}).markup.html
+		}
+		#expect(html.contains("id=\"open-rail\""), "the caller's id lands on the toggle: \(html)")
+		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "open-rail").value)\" data-event=\"click\""),
+			"the onOpen door wires the click: \(html)")
+		#expect(html.contains("aria-controls=\"\(root.idToken)\""), "the control relationship survives: \(html)")
+		#expect(!html.contains("commandfor"), "a wired toggle is not a native invoker: \(html)")
+		#expect(!html.contains("data-drawer-toggle"), "the retired marker shipped: \(html)")
+
+		let updates = await router.handle(EventData(component: ComponentID(seed: "open-rail"), event: "click", data: [:]))
+		#expect(updates.isEmpty, "the handler answers .refresh (no fragment frame)")
+		let fired = await probe.count
+		#expect(fired == 1, "the routed click did not reach onOpen exactly once, got \(fired)")
+	}
+
+	@Test("the string door derives a wired identity when onOpen is given without an id")
+	func toggleOnOpenDerivesRoutingIdentity() {
+		let html = DrawerToggleButton("Open", target: "nav", ariaLabel: "Open the drawer", onOpen: { _ in .refresh }).markup.html
+		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "nav-drawer.toggle").value)\" data-event=\"click\""),
+			"the derived routing identity is the target's toggle child: \(html)")
+		#expect(!html.contains("commandfor"), "a wired toggle is not a native invoker: \(html)")
 	}
 
 	// MARK: - zero css opinion

@@ -446,11 +446,11 @@ struct JSMinifyTests {
 		return payloads
 	}
 
-	@Test("16 shipped js payloads minify token-equivalently and prose-clean")
+	@Test("15 shipped js payloads minify token-equivalently and prose-clean")
 	func shippedPayloadsMinify() throws {
 		let payloads = try Self.shippedPayloads()
-		#expect(payloads.count == 16,
-		        "wave-a §3.3 counts 18 shipped payloads minus the two retired WA-15 shards; measured \(payloads.count): \(payloads.map(\.name))")
+		#expect(payloads.count == 15,
+		        "wave-a §3.3 counts 18 shipped payloads minus the three retired shards (filter/table WA-15, forms WA-16); measured \(payloads.count): \(payloads.map(\.name))")
 
 		var rawTotal = 0
 		var minifiedTotal = 0
@@ -500,12 +500,15 @@ struct JSMinifyTests {
 		// 00-boot-config.js), and the WA-12 anchor slice (the anchor feature
 		// shard deleted — 17 → 18 payloads: ten live feature modules plus the
 		// frozen webui-anchor-fallback.js driver, and the kernel gained the
-		// anchor capability check + bridge), and the WA-15 table/filter slice
-		// (the two retired shards are deleted — 18 → 16 payloads: the kernel,
-		// eight live feature modules, the six frozen drivers and passkeys).
+		// anchor capability check + bridge), the WA-15 table/filter slice
+		// (the two retired shards are deleted — 18 → 16 payloads), and the
+		// WA-16 forms slice (the forms shard is deleted — 16 → 15 payloads:
+		// the kernel, seven live feature modules, the six frozen drivers and
+		// passkeys; the kernel gained the native drawer invoker and the
+		// popover focus-on-appear pass).
 		// the totals only prove the assembled bytes are the live set;
 		// individual invariants above are the contract.
-		#expect(rawTotal == 374_441, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 288_309, "assembled minified payload bytes: \(minifiedTotal)")
+		#expect(rawTotal == 371_740, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 286_214, "assembled minified payload bytes: \(minifiedTotal)")
 	}
 }

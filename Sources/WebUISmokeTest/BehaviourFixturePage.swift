@@ -133,6 +133,9 @@ enum BehaviourRegion: String, TestHook {
 	case fxDrawerOpen = "fx-drawer-open"
 	case fxDrawer = "fx-drawer"
 	case fxDrawerState = "fx-drawer-state"
+	case fxNativeDrawer = "fx-native-drawer"
+	case fxNativeDrawerOpen = "fx-native-drawer-open"
+	case fxNativeDrawerState = "fx-native-drawer-state"
 	case hxDialog = "hx-dialog"
 	case hxDialogField = "hx-dialog-field"
 	case hxMenu = "hx-menu"
@@ -216,6 +219,10 @@ enum BehaviourRegion: String, TestHook {
 	case inlineInput = "inline-input"
 	case inlineSave = "inline-save"
 	case inlineSaved = "inline-saved"
+	case inlineEdit = "inline-edit"
+	case inlineCancel = "inline-cancel"
+	case inlineHost = "inline-host"
+	case submitField = "submit-field"
 	case roving = "roving"
 	case rov1 = "rov-1"
 	case rov2 = "rov-2"
@@ -312,6 +319,7 @@ struct BehaviourFixtureState: Sendable {
 	var dialogOpen = false
 	var dialog2Open = false
 	var drawerOpen = false
+	var nativeDrawerCloses = 0
 	var t26 = 0
 	var draftIdentity = BehaviourDraftID.a
 	var draftSeed = "server-a"
@@ -324,6 +332,12 @@ struct BehaviourFixtureState: Sendable {
 	var bucketCollapsed = false
 	var rovingRebinds = 0
 	var slashSubmits = 0
+	// the server forms behaviour (WA-16): the inline-edit phases, the
+	// clear-on-submit field resets and the submit-on-enter gate.
+	var inline = InlineEditBehaviour(value: "untitled")
+	var clearSubmission = FormSubmission(clearOnSubmit: ["text"])
+	var submitClear = FormSubmission(clearOnSubmit: ["q"])
+	var submitGate = SubmitGate()
 	var modal = 0
 	var popLatch = ""
 	var popSerial = 0
@@ -339,10 +353,6 @@ struct BehaviourFixtureState: Sendable {
 	var filterPanel = FilterPanel(template: "{value} ", clearsQuery: true)
 	var slashPanel = FilterPanel(prefix: "/", template: "{value} ")
 	var slashPanel2 = FilterPanel(prefix: "/", template: "{value} ")
-	/// the Enter that selected a palette row must not also submit the form: the
-	/// submit frame the submit-on-enter hook fires is dropped once.
-	var swallowSubmit = false
-
 	/// one clock reading for the life of the fixture, NOT one per render.
 	///
 	/// the ticking labels are painted client-side from `data-reltime`, so the
@@ -723,16 +733,22 @@ func behaviourAppearHTML(_ state: BehaviourFixtureState) -> String {
 	"""
 }
 
-/// the draft-store fixture: one control carries both `data-clear-on-submit` and
-/// `data-draft-id`, so the submit clears the control **and** its store entry. the
-/// handler answers with a replacing patch of this region — the patch that used
-/// to refill the field from the clear control's own store entry.
+/// the draft-store fixture: the control carries `data-draft-id` (proving the
+/// retired draft store writes nothing) and the clear-on-submit server state.
+/// a successful submit runs `FormSubmission.submit(_:)`, which rotates the
+/// control's identity (a fresh clean-morph control key) and stamps the core
+/// focus marker; the replacing patch renders that state, so the focused
+/// control adopts the server's empty value and keeps focus.
 func behaviourClearHTML(_ state: BehaviourFixtureState) -> String {
-	"""
-	<section id="\(BehaviourRegion.fxClearRegion.idToken)" data-testid="\(BehaviourRegion.fxClearRegion.testID)" class="fx-sec"><h2>draft store · clear on submit</h2>
-	<p class="fx-muted">the control carries both markers. a successful submit clears it <em>and</em> <code>webui-draft:\(BehaviourStoreKey.clear.storageName)</code>, so the replacing patch below cannot refill it; typing again re-populates the store.</p>
+	let clear = state.clearSubmission
+	let inputID = clear.renderedID(BehaviourRegion.fxClearInput.idToken, field: "text")
+	let value = clear.values["text"] ?? ""
+	let focus = clear.refocuses("text") ? " \(FormSubmission.refocusMarker)" : ""
+	return """
+	<section id="\(BehaviourRegion.fxClearRegion.idToken)" data-testid="\(BehaviourRegion.fxClearRegion.testID)" class="fx-sec"><h2>server clear on submit</h2>
+	<p class="fx-muted">a successful submit clears the control server-side (<code>FormSubmission</code>), the replacing patch renders it under a fresh identity with <code>\(FormSubmission.refocusMarker)</code>, so the focused control adopts the empty value and keeps focus. the retired draft store writes nothing.</p>
 	<form id="\(BehaviourRegion.fxClearForm.idToken)" data-testid="\(BehaviourRegion.fxClearForm.testID)" class="fx-row" data-component-id="\(ComponentID(seed: "fx-clear").value)" data-event="submit">
-	<input id="\(BehaviourRegion.fxClearInput.idToken)" data-testid="\(BehaviourRegion.fxClearInput.testID)" name="text" type="text" aria-label="clear on submit" placeholder="type and press enter"\(foldedAttribute(SubmitOnEnter()))\(foldedAttribute(ClearOnSubmit()))\(foldedAttribute(DraftIdentity(key: BehaviourStoreKey.clear)))>
+	<input id="\(inputID)" data-testid="\(BehaviourRegion.fxClearInput.testID)" name="text" type="text" aria-label="clear on submit" placeholder="type and press enter" value="\(htmlEscape(value))"\(focus)\(foldedAttribute(DraftIdentity(key: BehaviourStoreKey.clear)))>
 	<button id="\(BehaviourRegion.fxClearSend.idToken)" data-testid="\(BehaviourRegion.fxClearSend.testID)" type="submit">Send</button>
 	</form>
 	<p id="\(BehaviourRegion.fxClearOut.idToken)" data-testid="\(BehaviourRegion.fxClearOut.testID)" class="fx-muted">last: \(htmlEscape(state.clearLast))</p>
@@ -740,7 +756,47 @@ func behaviourClearHTML(_ state: BehaviourFixtureState) -> String {
 	"""
 }
 
+/// the inline-edit section: the server phases drive the real `WebUIInlineEdit`.
+/// the edit control asks the server to enter editing; the patch renders the
+/// root with `data-editing` and the editing input with `data-focus-on-appear`
+/// (focus lands in it); the save is the editing form's submit (the value rides
+/// the named field) and the cancel is a native reset.
+func behaviourInlineSectionHTML(_ state: BehaviourFixtureState, store: Store<BehaviourFixtureState>) -> String {
+	let edit = state.inline
+	let component = WebUIInlineEdit(
+		edit.value,
+		state: edit.phase == .editing ? .editing : .idle,
+		error: edit.error,
+		id: BehaviourRegion.inline.idToken,
+		onSave: { value in
+			store.commit { _ = $0.inline.commit(value) }
+			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.inlineHost) {
+				Raw(.trusted(behaviourInlineSectionHTML(store.read(), store: store)))
+			})])
+		}
+	).testHook(BehaviourRegion.inline)
+	return """
+	<section id="\(BehaviourRegion.inlineHost.idToken)" data-testid="\(BehaviourRegion.inlineHost.testID)" class="fx-sec"><h2>inline edit · server phases</h2>
+	<p class="fx-muted">the edit control asks the server to enter editing; the patch renders the root with <code>data-editing</code> and the editing input with <code>data-focus-on-appear</code> (focus lands in it). the save is the editing form's submit (the value rides the named field) and the cancel is a native reset.</p>
+	<div class="fx-row"><button id="\(BehaviourRegion.inlineEdit.idToken)" data-testid="\(BehaviourRegion.inlineEdit.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-inline-edit").value)" data-event="click">Edit title</button><p id="\(BehaviourRegion.inlineSaved.idToken)" data-testid="\(BehaviourRegion.inlineSaved.testID)" class="fx-muted">saved: \(htmlEscape(edit.value))</p></div>
+	<div class="fx-inline">\(component.markup.html)</div>
+	</section>
+	"""
+}
+
 // MARK: - page
+
+/// the submit form's cleared field: the server `FormSubmission` rotates the
+/// control's identity on each submit and stamps the focus marker, so the
+/// focused control adopts the server's empty value and keeps focus. the span is
+/// the patch target (its id is stable; the input inside rotates).
+func behaviourSubmitFieldHTML(_ state: BehaviourFixtureState) -> String {
+	let clear = state.submitClear
+	let inputID = clear.renderedID(BehaviourRegion.submitInput.idToken, field: "q")
+	let value = clear.values["q"] ?? ""
+	let focus = clear.refocuses("q") ? " \(FormSubmission.refocusMarker)" : ""
+	return "<span id=\"\(BehaviourRegion.submitField.idToken)\" data-testid=\"\(BehaviourRegion.submitField.testID)\"><input id=\"\(inputID)\" data-testid=\"\(BehaviourRegion.submitInput.testID)\" name=\"q\" type=\"text\" aria-label=\"query\" placeholder=\"type and press enter\" value=\"\(htmlEscape(value))\"\(focus)\(foldedAttribute(SubmitOnEnter()))></span>"
+}
 
 /// the typed-action fixture: one container routes, three descendant controls
 /// carry only `data-action`. the container's handler answers `.refresh`, so
@@ -793,7 +849,7 @@ let behaviourFixtureStyle: String = """
 	.fx-nav a { margin-right: 10px; }
 	.fx-nav a[aria-current="true"] { font-weight: 700; text-decoration: none; }
 	.fx-inline { border: 1px solid #ccc; padding: 6px; }
-	.fx-inline[data-editing] { border-color: #06c; }
+	.fx-inline:has([data-editing]) { border-color: #06c; }
 	.fx-roving button { margin-right: 4px; }
 	.fx-tail { margin: 6px 0 0; }
 	.fx-reader { height: 120px; overflow-y: auto; border: 1px solid #ccc; padding: 6px; }
@@ -1043,10 +1099,28 @@ func behaviourFixtureBody(
 	for i in 0..<24 {
 		readerLines += "<p>reader line \(i + 1)</p>"
 	}
+	let drawerToggle = DrawerToggleButton(
+		"Open the drawer",
+		id: BehaviourRegion.fxDrawerOpen.idToken,
+		target: BehaviourRegion.fxDrawer,
+		ariaLabel: "Open the drawer",
+		onOpen: { _ in
+			store.commit { $0.drawerOpen = true }
+			return .refresh
+		}
+	).testHook(BehaviourRegion.fxDrawerOpen)
+	let nativeDrawerToggle = DrawerToggleButton(
+		"Open native drawer",
+		id: BehaviourRegion.fxNativeDrawerOpen.idToken,
+		target: BehaviourRegion.fxNativeDrawer,
+		ariaLabel: "Open native drawer"
+	).testHook(BehaviourRegion.fxNativeDrawerOpen)
 	let drawerSection = drawer ? """
 	<section class="fx-sec" id="\(BehaviourRegion.fxDrawerHost.idToken)" data-testid="\(BehaviourRegion.fxDrawerHost.testID)"><h2>drawer · native modal dialog</h2>
-	<p class="fx-muted">the open control is a server control: its click re-renders the page with the <code>Drawer</code> — a native modal <code>&lt;dialog data-dialog&gt;</code>. the browser owns the top layer, the inert background, <code>Escape</code>, the backdrop and the focus return; the close control is a <code>form method="dialog"</code> submit, and every close path fires the one declared close event whose handler removes the drawer.</p>
-	<div class="fx-row"><button id="\(BehaviourRegion.fxDrawerOpen.idToken)" data-testid="\(BehaviourRegion.fxDrawerOpen.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-drawer-open").value)" data-event="click">Open the drawer</button><p id="\(BehaviourRegion.fxDrawerState.idToken)" data-testid="\(BehaviourRegion.fxDrawerState.testID)" class="fx-muted">drawer: \(state.drawerOpen ? "open" : "closed")</p></div>
+	<p class="fx-muted">the open control is a <code>DrawerToggleButton(onOpen:)</code> — the server open door: its wired click re-renders the page with the <code>Drawer</code> (presence = open), a native modal <code>&lt;dialog data-dialog&gt;</code> the WA-10 bridge promotes with <code>showModal()</code>. the browser owns the top layer, the inert background, <code>Escape</code>, the backdrop and the focus return; the close control is a <code>form method="dialog"</code> submit, and every close path fires the one declared close event whose handler removes the drawer.</p>
+	<div class="fx-row">\(drawerToggle.markup.html)<p id="\(BehaviourRegion.fxDrawerState.idToken)" data-testid="\(BehaviourRegion.fxDrawerState.testID)" class="fx-muted">drawer: \(state.drawerOpen ? "open" : "closed")</p></div>
+	<p class="fx-muted">the native invoker door: a <code>DrawerToggleButton</code> without <code>onOpen</code> carries <code>commandfor</code> and <code>command="show-modal"</code> for the always-rendered drawer below. the bridge treats a dialog a <code>[commandfor]</code> control names as command-managed — it is closed at load and the invoker opens it modally; <code>Escape</code> closes it, the declared close event fires, and focus returns to the invoker.</p>
+	<div class="fx-row">\(nativeDrawerToggle.markup.html)<p id="\(BehaviourRegion.fxNativeDrawerState.idToken)" data-testid="\(BehaviourRegion.fxNativeDrawerState.testID)" class="fx-muted">native closes: \(state.nativeDrawerCloses)</p></div>
 	</section>
 	""" : ""
 	// the `.popover(isPresented:)` modifier's native panel, on its own variant so
@@ -1225,10 +1299,7 @@ func behaviourFixtureBody(
 	</section>
 
 	<section class="fx-sec"><h2>inline edit</h2>
-	<form id="\(BehaviourRegion.inlineForm.idToken)" data-testid="\(BehaviourRegion.inlineForm.testID)" class="fx-inline" data-component-id="\(ComponentID(seed: "fx-inline").value)" data-event="submit" data-prevent-enter="false">
-	<div id="\(BehaviourRegion.inline.idToken)" data-testid="\(BehaviourRegion.inline.testID)"\(foldedAttribute(InlineEdit()))><span id="\(BehaviourRegion.inlineLabel.idToken)" data-testid="\(BehaviourRegion.inlineLabel.testID)" class="fx-muted">title: </span><input id="\(BehaviourRegion.inlineInput.idToken)" data-testid="\(BehaviourRegion.inlineInput.testID)" name="title" type="text" value="untitled"><button id="\(BehaviourRegion.inlineSave.idToken)" data-testid="\(BehaviourRegion.inlineSave.testID)" type="submit">Save</button></div>
-	<p id="\(BehaviourRegion.inlineSaved.idToken)" data-testid="\(BehaviourRegion.inlineSaved.testID)" class="fx-muted">saved: \(htmlEscape(state.saved))</p>
-	</form>
+	\(behaviourInlineSectionHTML(state, store: store))
 	</section>
 
 	<section class="fx-sec"><h2>roving</h2>
@@ -1264,7 +1335,7 @@ func behaviourFixtureBody(
 
 	<section class="fx-sec"><h2>form semantics</h2>
 	<form id="\(BehaviourRegion.submitForm.idToken)" data-testid="\(BehaviourRegion.submitForm.testID)" class="fx-form" data-component-id="\(ComponentID(seed: "fx-submit").value)" data-event="submit">
-	<p><input id="\(BehaviourRegion.submitInput.idToken)" data-testid="\(BehaviourRegion.submitInput.testID)" name="q" type="text" aria-label="query" placeholder="type and press enter"\(foldedAttribute(SubmitOnEnter()))\(foldedAttribute(ClearOnSubmit()))></p>
+	<p>\(behaviourSubmitFieldHTML(state))</p>
 	<p><textarea id="\(BehaviourRegion.submitArea.idToken)" data-testid="\(BehaviourRegion.submitArea.testID)" name="body" rows="2" aria-label="body"\(foldedAttribute(SubmitOnEnter()))></textarea></p>
 	<p><textarea id="\(BehaviourRegion.submitPlain.idToken)" data-testid="\(BehaviourRegion.submitPlain.testID)" name="plain" rows="2" aria-label="plain submit"\(foldedAttribute(SubmitOnEnter(mode: .plain)))></textarea></p>
 	<p><textarea id="\(BehaviourRegion.submitMeta.idToken)" data-testid="\(BehaviourRegion.submitMeta.testID)" name="meta" rows="2" aria-label="meta submit"\(foldedAttribute(SubmitOnEnter(mode: .meta)))></textarea></p>
@@ -1360,6 +1431,31 @@ struct BehaviourFixturePage: WebPage {
 						}
 						.testHook(BehaviourRegion.fxDrawer)
 					}
+					// the native-invoker drawer: rendered beside its `onOpen: nil`
+					// toggle for the whole surface. the toggle's `commandfor` makes
+					// the dialog command-managed, so the bridge leaves it closed
+					// until the invoker opens it; the declared close event only
+					// bumps the server readout.
+					if drawer {
+						let nativeCloseID = BehaviourRegion.fxNativeDrawer.token.child("drawer.close").domID
+						Drawer(
+							target: BehaviourRegion.fxNativeDrawer,
+							title: "native drawer",
+							class: ClassName(SheetClass.drawer.css + " drawer--right"),
+							style: .drawer,
+							onDismiss: { event in
+								guard event.targetID == nativeCloseID else { return .fragments([]) }
+								store.commit { $0.nativeDrawerCloses += 1 }
+								let count = store.read().nativeDrawerCloses
+								return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxNativeDrawerState) {
+									Raw(.trusted("<p id=\"\(BehaviourRegion.fxNativeDrawerState.idToken)\" data-testid=\"\(BehaviourRegion.fxNativeDrawerState.testID)\" class=\"fx-muted\">native closes: \(count)</p>"))
+								})])
+							}
+						) {
+							Text("native drawer body")
+						}
+						.testHook(BehaviourRegion.fxNativeDrawer)
+					}
 					BehaviourFixtureHandlers(store: store)
 				}
 			},
@@ -1398,12 +1494,6 @@ struct BehaviourFixtureHandlers: View {
 		context.register(outcome: { _ in
 			.fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.layers) { Raw(.trusted(behaviourLayerAHTML())) })])
 		}, for: ComponentID(seed: "fx-open-a"))
-		// the drawer: the open control flips the server state and re-renders the
-		// page with the native modal <dialog> in it.
-		context.register(outcome: { _ in
-			store.commit { $0.drawerOpen = true }
-			return .refresh
-		}, for: ComponentID(seed: "fx-drawer-open"))
 		context.register(outcome: { _ in
 			.fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.layers) { Raw(.trusted(behaviourLayerBHTML())) })])
 		}, for: ComponentID(seed: "fx-open-b"))
@@ -1543,14 +1633,14 @@ struct BehaviourFixtureHandlers: View {
 							guard let highlight = state.slashPanel2.highlightedSelection,
 								highlight < behaviourFilterLabels.count else { return }
 							_ = state.slashPanel2.select(item: behaviourFilterLabels[highlight], labels: behaviourFilterLabels)
-							state.swallowSubmit = true
+							state.submitGate.consume()
 						}
 					default:
 						break
 				}
 			} else {
 				store.commit { state in
-					state.swallowSubmit = false
+					state.submitGate.input()
 					_ = state.slashPanel2.input(event.value ?? "", labels: behaviourFilterLabels)
 				}
 			}
@@ -1570,12 +1660,12 @@ struct BehaviourFixtureHandlers: View {
 		// Enter that selected a row is swallowed once; otherwise the echo counts.
 		context.register(outcome: { _ in
 			if store.read().slashPanel2.highlightedSelection != nil { return .fragments([]) }
-			let pending = store.read().swallowSubmit
+			let before = store.read().slashSubmits
 			store.commit { state in
-				if state.swallowSubmit { state.swallowSubmit = false } else { state.slashSubmits += 1 }
+				if !state.submitGate.submit() { state.slashSubmits += 1 }
 			}
-			if pending { return .fragments([]) }
 			let submits = store.read().slashSubmits
+			if submits == before { return .fragments([]) }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxSlash2Out) { Raw(.trusted("<p id=\"\(BehaviourRegion.fxSlash2Out.idToken)\" data-testid=\"\(BehaviourRegion.fxSlash2Out.testID)\" class=\"fx-muted\">submits: \(submits)</p>")) })])
 		}, for: ComponentID(seed: "fx-slash-submit"))
 		// the modal focus-return fixture: open, open-with-a-dead-declaration,
@@ -1623,26 +1713,36 @@ struct BehaviourFixtureHandlers: View {
 		// the draft store: a submit clears the control (the document handler) and
 		// answers with a replacing patch of the region — the patch that used to
 		// refill the field from the clear control's own store entry.
+		// the server clear on submit: the submit clears the marked field in the
+		// server state (a per-submit identity + the focus marker) and answers a
+		// replacing patch of the region.
 		context.register(outcome: { event in
-			store.commit { $0.clearLast = event.string("text") ?? "(none)" }
+			store.commit { state in
+				state.clearLast = event.string("text") ?? "(none)"
+				_ = state.clearSubmission.submit(["text": event.string("text") ?? ""])
+			}
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxClearRegion) { Raw(.trusted(behaviourClearHTML(store.read()))) })])
 		}, for: ComponentID(seed: "fx-clear"))
-		context.register(outcome: { event in
-			store.commit { $0.saved = event.string("title") ?? "(none)" }
-			return .fragments([
-				FragmentUpdate(FragmentPatch.replace(BehaviourRegion.inlineSaved) { Raw(.trusted("<p id=\"\(BehaviourRegion.inlineSaved.idToken)\" data-testid=\"\(BehaviourRegion.inlineSaved.testID)\" class=\"fx-muted\">saved: \(htmlEscape(store.read().saved))</p>")) }),
-			])
-		}, for: ComponentID(seed: "fx-inline"))
+		// the inline-edit entry: the server moves to the editing phase and the
+		// patch renders the editing root (`data-editing`) with the focused input.
+		context.register(outcome: { _ in
+			store.commit { _ = $0.inline.beginEdit() }
+			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.inlineHost) {
+				Raw(.trusted(behaviourInlineSectionHTML(store.read(), store: store)))
+			})])
+		}, for: ComponentID(seed: "fx-inline-edit"))
 		context.register(outcome: { event in
 			let plain = event.string("plain") ?? ""
-			store.commit {
-				$0.last = !plain.isEmpty ? plain : (event.string("q") ?? "(none)")
-				$0.lastMeta = event.string("meta") ?? "(none)"
+			store.commit { state in
+				state.last = !plain.isEmpty ? plain : (event.string("q") ?? "(none)")
+				state.lastMeta = event.string("meta") ?? "(none)"
+				_ = state.submitClear.submit(["q": event.string("q") ?? ""])
 			}
 			let next = store.read()
 			return .fragments([
 				FragmentUpdate(FragmentPatch.replace(BehaviourRegion.submitOut) { Raw(.trusted("<p id=\"\(BehaviourRegion.submitOut.idToken)\" data-testid=\"\(BehaviourRegion.submitOut.testID)\" class=\"fx-muted\">last: \(htmlEscape(next.last))</p>")) }),
 				FragmentUpdate(FragmentPatch.replace(BehaviourRegion.submitMetaOut) { Raw(.trusted("<p id=\"\(BehaviourRegion.submitMetaOut.idToken)\" data-testid=\"\(BehaviourRegion.submitMetaOut.testID)\" class=\"fx-muted\">meta: \(htmlEscape(next.lastMeta))</p>")) }),
+				FragmentUpdate(FragmentPatch.replace(BehaviourRegion.submitField) { Raw(.trusted(behaviourSubmitFieldHTML(next))) }),
 			])
 		}, for: ComponentID(seed: "fx-submit"))
 		// one handler per destination: the engine's `upload-complete` event

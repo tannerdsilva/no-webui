@@ -4985,6 +4985,10 @@ code {
   box-shadow: var(--ring-focus);
 }
 .inline-edit__actions { display: inline-flex; gap: var(--space-1); }
+/* ── autogrow — the native css hook (WA-16): the field grows with its content
+   where the browser supports field-sizing; the server rows fallback
+   (FormsBehaviour.Autogrow) covers the rest ─────────────────────────────── */
+textarea[data-autogrow] { field-sizing: content; }
 
 .kanban {
   display: grid;

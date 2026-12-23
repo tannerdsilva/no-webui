@@ -272,8 +272,10 @@ struct CleanMorphTests {
 		for hook in ["data-dialog", "data-key-activate", "data-toast-expire", "data-submit-on-enter", "data-reorder", "data-no-restore"] {
 			#expect(native.contains(hook), "NativePrimitiveAttributes no longer names \(hook)")
 		}
-		let forms = try Self.read("designer/assets/engine/features/forms.js")
-		#expect(forms.contains("data-submit-on-enter"), "forms.js must keep the submit-on-enter hook")
+		let forms = WebUIClientModules.fragments["forms"] ?? ""
+		#expect(forms.isEmpty, "the retired forms shard must be zero bytes (WA-16 deleted forms.js)")
+		#expect(!forms.contains("BEHAVIORS['data-submit-on-enter']"),
+			"the retired forms shard must not register a second submit-on-enter binder")
 		let dnd = try Self.read("designer/assets/engine/features/dnd.js")
 		#expect(dnd.contains("data-reorder"), "dnd.js must keep the reorder hook")
 		let kernel = WebUIAssets.kernel

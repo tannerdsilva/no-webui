@@ -172,13 +172,20 @@ struct BehaviorWiringTests {
 
 	// MARK: - WebUIInlineEdit
 
-	@Test("WebUIInlineEdit: the root edits locally and the save control owns the handler")
+	@Test("WebUIInlineEdit: the server editing phase carries data-editing and the save form owns the handler")
 	func inlineEditWiring() {
 		let out = html(WebUIInlineEdit("title", state: .editing, id: "edit", onSave: { _ in .fragments([]) }))
-		#expect(out.contains("class=\"inline-edit inline-edit--editing\" id=\"edit\" data-inline-edit"), "the edit root carries the marker and its id: \(out)")
+		#expect(out.contains("class=\"inline-edit inline-edit--editing\" id=\"edit\" data-editing"), "the edit root carries the server's editing marker and its id: \(out)")
+		#expect(!out.contains("data-inline-edit"), "the retired inline-edit marker shipped: \(out)")
 		#expect(!out.contains("id=\"edit\" data-component-id"), "the root is not the save control: \(out)")
-		#expect(out.contains("inline-edit__check\" type=\"button\" id=\"edit-save\" data-component-id=\"\(ComponentID(seed: "edit-save").value)\" data-event=\"click\""), "the check owns the save handler: \(out)")
-		#expect(out.contains("inline-edit__pencil\" type=\"button\" id=\"edit-cancel\""), "the cancel is a plain button: \(out)")
+		#expect(out.contains("<form data-component-id=\"\(ComponentID(seed: "edit-save").value)\" data-event=\"submit\">"), "the editing form owns the submit handler: \(out)")
+		#expect(out.contains("inline-edit__check\" type=\"submit\" id=\"edit-save\" aria-label=\"Save\""), "the check is the form's submit: \(out)")
+		#expect(out.contains("inline-edit__pencil\" type=\"reset\" id=\"edit-cancel\""), "the cancel is a native reset: \(out)")
+		#expect(out.contains("id=\"edit-input\" name=\"edit-input\" value=\"title\" data-focus-on-appear"), "the editing input carries its stable identity and the focus marker: \(out)")
+
+		let idle = html(WebUIInlineEdit("title", state: .idle, id: "edit", onSave: { _ in .fragments([]) }))
+		#expect(!idle.contains("data-editing"), "an idle edit shipped the editing marker: \(idle)")
+		#expect(!idle.contains("<form"), "an idle edit shipped the editing form: \(idle)")
 	}
 
 	// MARK: - WebUIScrollTop

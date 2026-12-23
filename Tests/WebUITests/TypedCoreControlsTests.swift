@@ -13,10 +13,12 @@ import WebUIWire
 //    the content closure, and names it in the card's `aria-labelledby`, so the
 //    heading and the reference cannot drift — including inside a render scope,
 //    where the overlay's own id folds and the derived title does not.
-// 3. `DrawerToggleButton` speaks three attributes from one symbol: its own
-//    `id`, the `aria-controls` relationship, and the `data-drawer-toggle`
-//    marker the engine resolves. `DrawerScrim` speaks the marker from the same
-//    symbol and ships no control relationship, because it is `aria-hidden`.
+// 3. `DrawerToggleButton` speaks the native invoker pair from one symbol:
+//    `commandfor` names the drawer's `<dialog data-dialog>` and
+//    `command="show-modal"` opens it modally, beside its own `id` and the
+//    `aria-controls` relationship (WA-16 retired the `data-drawer-toggle`
+//    marker). `DrawerScrim` ships no toggle marker and no control relationship,
+//    because it is `aria-hidden` and a modal drawer's backdrop is `::backdrop`.
 // 4. a routing pair is settled from the same symbol as the element it sits on:
 //    `Menu` retargets an id-less control to its root, and `Toggle`/`Switch`
 //    route under the input's own identity.
@@ -162,25 +164,27 @@ struct TypedCoreControlsTests {
 	func drawerStringDoorsAreUnchanged() {
 		let toggle = DrawerToggleButton("Menu", target: "nav", ariaLabel: "Open menu").markup.html
 		#expect(
-			toggle == "<button type=\"button\" data-drawer-toggle=\"nav\" aria-expanded=\"false\" aria-label=\"Open menu\">Menu</button>",
+			toggle == "<button type=\"button\" commandfor=\"nav\" command=\"show-modal\" aria-expanded=\"false\" aria-label=\"Open menu\">Menu</button>",
 			"the string toggle moved: \(toggle)"
 		)
 		let scrim = DrawerScrim(target: "nav").markup.html
-		#expect(scrim == "<div data-drawer-toggle=\"nav\" aria-hidden=\"true\"></div>", "the string scrim moved: \(scrim)")
+		#expect(scrim == "<div aria-hidden=\"true\"></div>", "the string scrim moved: \(scrim)")
 	}
 
-	@Test("one drawer target names the toggle's id, its controls and its marker")
+	@Test("one drawer target names the toggle's id, its controls and its invoker target")
 	func drawerToggleSpeaksThreeAttributes() {
 		let root = ControlTarget.drawer
 		let own = root.token.child("drawer.toggle").domID
 		let html = DrawerToggleButton("Menu", target: root, ariaLabel: "Open menu").markup.html
 
 		#expect(
-			html == "<button type=\"button\" id=\"\(own)\" data-drawer-toggle=\"\(root.idToken)\" aria-controls=\"\(root.idToken)\" aria-expanded=\"false\" aria-label=\"Open menu\">Menu</button>",
+			html == "<button type=\"button\" id=\"\(own)\" commandfor=\"\(root.idToken)\" command=\"show-modal\" aria-controls=\"\(root.idToken)\" aria-expanded=\"false\" aria-label=\"Open menu\">Menu</button>",
 			"the typed toggle bytes moved: \(html)"
 		)
-		#expect(attributeValues(of: "aria-controls", in: html) == attributeValues(of: "data-drawer-toggle", in: html))
-		#expect(attributeValues(of: "data-drawer-toggle", in: html) == [root.idToken])
+		#expect(attributeValues(of: "aria-controls", in: html) == attributeValues(of: "commandfor", in: html))
+		#expect(attributeValues(of: "commandfor", in: html) == [root.idToken])
+		#expect(attributeValues(of: "command", in: html) == ["show-modal"])
+		#expect(!html.contains("data-drawer-toggle"), "the retired marker shipped: \(html)")
 	}
 
 	@Test("a drawer named by a declaration site folds one symbol into all three")
@@ -188,29 +192,30 @@ struct TypedCoreControlsTests {
 		let root = ElementID()
 		let html = DrawerToggleButton("Menu", target: root, ariaLabel: "Open menu", expanded: true).markup.html
 
-		#expect(attributeValues(of: "data-drawer-toggle", in: html) == [root.domID], "got: \(html)")
+		#expect(attributeValues(of: "commandfor", in: html) == [root.domID], "got: \(html)")
 		#expect(attributeValues(of: "aria-controls", in: html) == [root.domID], "got: \(html)")
 		#expect(attributeValues(of: "id", in: html) == [root.token.child("drawer.toggle").domID], "got: \(html)")
 		#expect(html.contains("aria-expanded=\"true\""), "got: \(html)")
 	}
 
-	@Test("the scrim speaks the same marker and no control relationship")
+	@Test("the scrim speaks no marker and no control relationship")
 	func drawerScrimFromATarget() {
 		let html = DrawerScrim(target: ControlTarget.drawer).markup.html
 		#expect(
-			html == "<div data-drawer-toggle=\"\(ControlTarget.drawer.idToken)\" aria-hidden=\"true\"></div>",
+			html == "<div aria-hidden=\"true\"></div>",
 			"the typed scrim bytes moved: \(html)"
 		)
 		// a hidden backdrop is not a control: no aria-controls on it
 		#expect(!html.contains("aria-controls"), "the scrim claimed a control relationship: \(html)")
+		#expect(!html.contains("data-drawer-toggle"), "the retired scrim marker shipped: \(html)")
 	}
 
-	@Test("a scrim named by a declaration site speaks its marker")
+	@Test("a scrim named by a declaration site speaks its id and hidden state")
 	func drawerScrimFromAnElementID() {
 		let root = ElementID()
 		let html = DrawerScrim(id: "sc", target: root).markup.html
 		#expect(
-			html == "<div id=\"sc\" data-drawer-toggle=\"\(root.domID)\" aria-hidden=\"true\"></div>",
+			html == "<div id=\"sc\" aria-hidden=\"true\"></div>",
 			"the typed scrim bytes moved: \(html)"
 		)
 	}

@@ -66,12 +66,33 @@ struct ComposerToastTests {
 		#expect(!elementNil.contains("data-submit-on-enter"), "the element-id init defaults to no behavior: \(elementNil)")
 	}
 
-	@Test("submitOnEnter sits beside clearOnSubmit without disturbing it")
+	@Test("submitOnEnter sits beside clearOnSubmit without disturbing the textarea bytes")
 	func composerKeepsClearOnSubmit() {
 		let both = html(WebUIComposer(placeholder: "Say", inputID: "i1", id: "comp",
 		                              onSubmit: submitOutcome, clearOnSubmit: true, submitOnEnter: .plain))
-		#expect(both.contains(" rows=\"1\" data-clear-on-submit data-submit-on-enter=\"plain\" placeholder=\"Say\">"),
-			"clear-on-submit precedes the submit gesture on the textarea: \(both)")
+		// WA-16: clear-on-submit is server-side (the submit wrapper answers a
+		// patch that re-renders the form under a fresh box identity with the
+		// focus-on-appear marker); no data-clear-on-submit marker ships, and the
+		// submit gesture keeps its bytes on the textarea.
+		#expect(!both.contains("data-clear-on-submit"), "the retired clear-on-submit marker shipped: \(both)")
+		#expect(both.contains(" rows=\"1\" data-submit-on-enter=\"plain\" placeholder=\"Say\">"),
+			"the submit gesture stays on the textarea: \(both)")
+		#expect(both.contains("data-event=\"submit\""), "the form keeps its submit routing: \(both)")
+	}
+
+	@Test("the clear-on-submit handler answers a patch with a fresh box identity and the focus marker")
+	func composerClearOnSubmitAnswersAFreshIdentityPatch() async throws {
+		let router = EventRouter()
+		let context = RenderContext(router: router)
+		let html = RenderContext.$current.withValue(context) {
+			WebUIComposer(placeholder: "Say", inputID: "i1", id: "comp", onSubmit: { _ in .fragments([]) }, clearOnSubmit: true).markup.html
+		}
+		#expect(html.contains("id=\"i1\""), "the rendered box keeps the caller's id: \(html)")
+		let outcome = await router.handle(EventData(component: ComponentID(seed: "comp"), event: .submit, data: [:]))
+		let clear = try #require(outcome.first(where: { $0.id == "comp" }), "the wrapper's clear patch targets the composer root")
+		#expect(clear.html.contains(" data-focus-on-appear"), "the cleared box carries the core focus marker: \(clear.html)")
+		#expect(!clear.html.contains("id=\"i1\""), "the cleared box renders under a fresh control key: \(clear.html)")
+		#expect(clear.html.contains("name=\"message\""), "the box keeps its form field name: \(clear.html)")
 	}
 
 	// MARK: - WebUIToast expiry

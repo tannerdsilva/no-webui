@@ -5,18 +5,21 @@ import WebUI
 // needs and nothing else. zero css opinion — the caller names a class (or
 // none) and styles the shape the structure already describes.
 //
-// both controls speak the same marker, `data-drawer-toggle="<drawerID>"`: the
-// engine resolves it to the drawer root, watches that root's `data-open`, and
-// on close returns focus to the button that opened it, falling back to the
-// scrim's stored toggle. the scrim therefore carries the toggle marker too.
+// the toggle is a native invoker (WA-16): `commandfor="<drawerID>"` names the
+// drawer's `<dialog data-dialog>` and `command="show-modal"` opens it modally.
+// the WA-10 dialog bridge leaves a command-managed dialog closed until it is
+// invoked, opens it through the browser's invoker command (or `showModal()`
+// where invoker commands are absent), and the browser owns Escape, the
+// backdrop and the focus return to the invoker. the scrim no longer carries a
+// toggle marker: a modal drawer's backdrop is the browser's `::backdrop`.
 //
 // `aria-expanded` and `aria-hidden` are always emitted. `expanded: false` is
 // the byte `aria-expanded="false"`, never an absent attribute: absence reads
 // as "unknown", which is a different statement from "collapsed".
 //
 // the emit order is the contract a class-based drawer layers on: the button is
-// `type`, `id`, `class`, `data-drawer-toggle`, `aria-expanded`, `aria-label`;
-// the scrim is `id`, `class`, `data-drawer-toggle`, `aria-hidden`. every byte
+// `type`, `id`, `class`, `commandfor`, `command`, `aria-expanded`,
+// `aria-label`; the scrim is `id`, `class`, `aria-hidden`. every byte
 // expectation compares whole documents: a reordered attribute, a stray class,
 // or a lost `type="button"` is a failure rather than a detail.
 
@@ -25,11 +28,11 @@ struct HeadlessDrawerTests {
 
 	// MARK: - rendered bytes
 
-	@Test("the default toggle is a type=button carrying the drawer marker and the collapsed state")
+	@Test("the default toggle is a type=button carrying the drawer invoker and the collapsed state")
 	func toggleDefaultBytes() {
 		let html = DrawerToggleButton("Menu", target: "nav", ariaLabel: "Open menu").markup.html
 		#expect(
-			html == "<button type=\"button\" data-drawer-toggle=\"nav\" aria-expanded=\"false\" aria-label=\"Open menu\">Menu</button>",
+			html == "<button type=\"button\" commandfor=\"nav\" command=\"show-modal\" aria-expanded=\"false\" aria-label=\"Open menu\">Menu</button>",
 			"the toggle bytes moved: \(html)"
 		)
 	}
@@ -45,25 +48,26 @@ struct HeadlessDrawerTests {
 			class: .init("t")
 		).markup.html
 		#expect(
-			html == "<button type=\"button\" id=\"b1\" class=\"t\" data-drawer-toggle=\"nav\" aria-expanded=\"true\" aria-label=\"Open menu\">Menu</button>",
+			html == "<button type=\"button\" id=\"b1\" class=\"t\" commandfor=\"nav\" command=\"show-modal\" aria-expanded=\"true\" aria-label=\"Open menu\">Menu</button>",
 			"the layered toggle bytes moved: \(html)"
 		)
 	}
 
-	@Test("the default scrim is one empty div carrying the drawer marker and the hidden state")
+	@Test("the default scrim is one empty div carrying the hidden state and no toggle marker")
 	func scrimDefaultBytes() {
 		let html = DrawerScrim(target: "nav").markup.html
 		#expect(
-			html == "<div data-drawer-toggle=\"nav\" aria-hidden=\"true\"></div>",
+			html == "<div aria-hidden=\"true\"></div>",
 			"the scrim bytes moved: \(html)"
 		)
+		#expect(!html.contains("data-drawer-toggle"), "the retired marker shipped: \(html)")
 	}
 
 	@Test("every scrim option lands in the documented order")
 	func scrimAllOptionsBytes() {
 		let html = DrawerScrim(id: "sc", target: "nav", class: .init("s")).markup.html
 		#expect(
-			html == "<div id=\"sc\" class=\"s\" data-drawer-toggle=\"nav\" aria-hidden=\"true\"></div>",
+			html == "<div id=\"sc\" class=\"s\" aria-hidden=\"true\"></div>",
 			"the layered scrim bytes moved: \(html)"
 		)
 	}
@@ -103,7 +107,7 @@ struct HeadlessDrawerTests {
 	func hostileAriaLabelEscapes() {
 		let html = DrawerToggleButton("Menu", target: "nav", ariaLabel: "Open \"menu\" & <now>").markup.html
 		#expect(
-			html == "<button type=\"button\" data-drawer-toggle=\"nav\" aria-expanded=\"false\" aria-label=\"Open &quot;menu&quot; &amp; &lt;now&gt;\">Menu</button>",
+			html == "<button type=\"button\" commandfor=\"nav\" command=\"show-modal\" aria-expanded=\"false\" aria-label=\"Open &quot;menu&quot; &amp; &lt;now&gt;\">Menu</button>",
 			"the aria label did not escape: \(html)"
 		)
 		#expect(!html.contains("<now>"), "raw markup escaped the aria door: \(html)")
@@ -113,7 +117,7 @@ struct HeadlessDrawerTests {
 	func labelTextEscapes() {
 		let html = DrawerToggleButton("<b>Menu</b>", target: "nav", ariaLabel: "Open menu").markup.html
 		#expect(
-			html == "<button type=\"button\" data-drawer-toggle=\"nav\" aria-expanded=\"false\" aria-label=\"Open menu\">&lt;b&gt;Menu&lt;/b&gt;</button>",
+			html == "<button type=\"button\" commandfor=\"nav\" command=\"show-modal\" aria-expanded=\"false\" aria-label=\"Open menu\">&lt;b&gt;Menu&lt;/b&gt;</button>",
 			"the label text did not escape: \(html)"
 		)
 		#expect(!html.contains("<b>"), "raw markup escaped the label door: \(html)")

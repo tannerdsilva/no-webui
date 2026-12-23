@@ -597,48 +597,60 @@ public struct WebUIInlineEdit: View {
     }
 
     public var body: some View {
-        // the check is the save control: the handler registers against
-        // "<id>-save", never the root, so a click on the value display or the
-        // cancel pencil cannot save an edit the reader meant to discard.
-        // the save is a typed click (the form-submit door is the other allowed
-        // shape, but this component has no <form> to submit from).
+        // WA-16: the inline-edit cycle is server-driven. the root carries the
+        // server's `data-editing` marker while the phase is editing (no client
+        // toggle, no `data-inline-edit` marker); the editing block is a form
+        // whose submit carries the input's named value to `onSave` (a click
+        // payload names no value — the submit payload is the form's named
+        // fields); the check is the form's submit and the cancel is a native
+        // reset button that restores the input to the server-rendered value.
+        // the editing input carries the core `data-focus-on-appear` marker, so
+        // the idle → editing patch lands focus in it.
         var rootAttributes: [ElementAttribute] = [
             .class(ClassName(SheetClass.inlineEdit.css + Self.classFor(state) + (error ? " " + SheetClass.inlineEditError.css : ""))),
         ]
         if let rootIdentity { rootAttributes.append(rootIdentity.idAttribute) }
-        rootAttributes.append(.behavior(InlineEdit()))
+        if state == .editing {
+            rootAttributes.append(.behavior(name: "data-editing", value: ""))
+        }
+
+        let inputIdentity = rootIdentity?.child("input")
+        let inputName = inputIdentity?.spelling ?? "inline-edit"
 
         var saveAttributes: [ElementAttribute] = [
             .sheetClass(SheetClass.inlineEditCheck),
-            .type("button"),
+            .type("submit"),
         ]
         let save = rootIdentity?.child("save")
         if let save { saveAttributes.append(save.idAttribute) }
-        if let save, let onSave {
-            saveAttributes += save.wiring(.click, { event in try await onSave(event.value ?? "") })
-        }
         saveAttributes.append(.aria([.label(RenderContext.currentStrings.save)]))
 
         var cancelAttributes: [ElementAttribute] = [
             .sheetClass(SheetClass.inlineEditPencil),
-            .type("button"),
+            .type("reset"),
         ]
         if let cancel = rootIdentity?.child("cancel") { cancelAttributes.append(cancel.idAttribute) }
         cancelAttributes.append(.aria([.label(RenderContext.currentStrings.cancel)]))
 
         // the editing input carries a stable identity: the root identity's
         // `input` child when the component is named (`<id>-input`), else the
-        // shared `inline-edit` name. the engine's control-key pass reads the
+        // shared `inline-edit` name. the clean morph's control-key pass reads the
         // input's `id` first and a form scope's `name` second, so each named
-        // row keeps its own value across a patch and two rows never collide;
-        // an unnamed row still keys by name inside a form rather than by index.
-        let inputIdentity = rootIdentity?.child("input")
+        // row keeps its own value across a patch and two rows never collide.
         var inputAttributes: [ElementAttribute] = [
             .class(ClassName(SheetClass.inlineEditInput.css + (error ? " " + ExtrasFormClass.inlineEditInputError.token : ""))),
         ]
         if let inputIdentity { inputAttributes.append(inputIdentity.idAttribute) }
-        inputAttributes.append(.name(inputIdentity?.spelling ?? "inline-edit"))
+        inputAttributes.append(.name(inputName))
         inputAttributes.append(.value(value))
+        inputAttributes.append(.behavior(FocusOnAppear()))
+
+        var formAttributes: [ElementAttribute] = []
+        if let save, let onSave {
+            formAttributes += save.wiring(.submit, { event in
+                try await onSave(event.string(inputName) ?? event.value ?? "")
+            })
+        }
 
         return Element(.div, rootAttributes) {
             Element(.div, [.sheetClass(SheetClass.inlineEditValue)]) {
@@ -651,14 +663,16 @@ public struct WebUIInlineEdit: View {
                 }
             }
             if state == .editing {
-                Element(.div, [.sheetClass(SheetClass.inlineEditEditing)]) {
-                    VoidElement(.input, inputAttributes)
-                    // the check saves through its own typed handler; the cancel is
-                    // explicitly a plain button — the engine's inline-edit binder
-                    // reads it as the local cancel gesture.
-                    Element(.div, [.sheetClass(SheetClass.inlineEditActions)]) {
-                        Element(.button, saveAttributes) { Text("✓") }
-                        Element(.button, cancelAttributes) { Text("✕") }
+                Element(.form, formAttributes) {
+                    Element(.div, [.sheetClass(SheetClass.inlineEditEditing)]) {
+                        VoidElement(.input, inputAttributes)
+                        // the check saves through the form's submit handler; the
+                        // cancel is a native reset (it discards the draft without
+                        // a round trip).
+                        Element(.div, [.sheetClass(SheetClass.inlineEditActions)]) {
+                            Element(.button, saveAttributes) { Text("✓") }
+                            Element(.button, cancelAttributes) { Text("✕") }
+                        }
                     }
                 }
             }

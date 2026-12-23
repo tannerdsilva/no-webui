@@ -31,7 +31,7 @@
 //  10. island-404      an island whose .wasm artifact is a 404 settle to the degrade state
 //                      (data-webui-island-state="unmapped") with zero pageerror and no hung request.
 //  11. shard-gating     a core-only page fetches 0 client-shard bytes and 0 island bytes; the
-//                      feature page /behaviour fetches exactly one shard (7 modules) and zero ext.
+//                      feature page /behaviour fetches exactly one shard (4 modules) and zero ext.
 //  12. multi-event      a data-events="click,input" container receives both, and the opt-in
 //                      data-drop-passthrough routes a nested drop to its ancestor container.
 //
@@ -217,9 +217,10 @@ document.getElementById("opener").focus();</script>`,
   }),
 };
 
-// the client shard /behaviour's body declares: the five live modules in bit
-// order (WA-12 deleted the anchor shard, WA-15 the filter and table shards).
-const BEHAVIOUR_SHARD_MODULES = ["a11y-ext", "dnd", "forms", "selection", "upload"];
+// the client shard /behaviour's body declares: the four live modules in bit
+// order (WA-12 deleted the anchor shard, WA-15 the filter and table shards,
+// WA-16 the forms shard).
+const BEHAVIOUR_SHARD_MODULES = ["a11y-ext", "dnd", "selection", "upload"];
 
 // ---------------------------------------------------------------------------
 // the recording socket the inline fixtures boot with

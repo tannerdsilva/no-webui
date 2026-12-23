@@ -220,10 +220,14 @@ struct InlineEditNameTests {
 	func unnamedFallback() {
 		let html = markup(WebUIInlineEdit("v", state: .editing))
 		#expect(
-			html.contains("<input class=\"inline-edit__input\" name=\"inline-edit\" value=\"v\">"),
+			html.contains("<input class=\"inline-edit__input\" name=\"inline-edit\" value=\"v\" data-focus-on-appear>"),
 			"got: \(html)"
 		)
 		#expect(!html.contains("id=\"inline-edit\""), "got: \(html)")
+		// the editing block is a form whose submit carries the named field; with
+		// no identity there is no wiring pair on it.
+		#expect(html.contains("<form><div class=\"inline-edit__editing\">"), "got: \(html)")
+		#expect(html.contains("<div class=\"inline-edit inline-edit--editing\" data-editing>"), "got: \(html)")
 	}
 
 	@Test("a typed ElementID root derives the input name from its token")

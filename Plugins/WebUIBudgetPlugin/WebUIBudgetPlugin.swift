@@ -623,7 +623,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // measured 107,446 raw / 27,790 gz / 24,259 br. ceilings move to the
         // smallest hundred strictly above each measurement — 107,500 / 27,800 /
         // 24,300.
-        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 107_500, gz: 27_800, br: 24_300),
+        // re-pinned 2026-12-23 (WA-16): the dialog bridge gains the native
+        // invoker commands (`commandfor`/`command="show-modal"`, the
+        // command-managed promotion and the `showModal()` fallback) and the
+        // popover bridge gains the focus-on-appear pass after `showPopover()`
+        // (the `CommandPalette` focus fix); measured 109,278 raw / 28,233 gz /
+        // 24,554 br. ceilings move to the smallest hundred strictly above each
+        // measurement — 109,300 / 28,300 / 24,600.
+        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 109_300, gz: 28_300, br: 24_600),
         // WA-05: the retired flat `webui-engine-ext.js` row is renamed to the
         // anchor fallback row (its replacement) with the OLD numbers kept as a
         // loose stopgap — the 127 B placeholder passes trivially. WA-21 owns the
@@ -665,7 +672,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // sheet; measured 285,201 raw / 40,791 gz / 32,320 br. ceilings move to
         // the smallest hundred strictly above each measurement — 285,300 /
         // 40,800 / 32,400.
-        Ceiling(surface: "sheet", label: "design-system.css", raw: 285_300, gz: 40_800, br: 32_400),
+        // re-pinned 2026-12-23 (WA-16): the sheet gains the native autogrow
+        // hook (`textarea[data-autogrow] { field-sizing: content }`); measured
+        // 285,266 raw / 40,823 gz / 32,297 br. raw and br hold; gz moves to the
+        // smallest hundred strictly above — 40,900.
+        Ceiling(surface: "sheet", label: "design-system.css", raw: 285_300, gz: 40_900, br: 32_400),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),
         // d8's canvas interpreter: measured 31,785 raw / 7,006 gz on this tree.
         // the smallest hundred strictly above the measurement — a lazy-loaded
@@ -801,7 +812,12 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // server behaviour in Sources/WebUIServer/TableFilterBehaviour.swift owns
         // the filtering, the write-back and the panel open state).
         ClientModuleCeiling(name: "filter", raw: 0, gz: 0, br: 0),
-        ClientModuleCeiling(name: "forms", raw: 6_900, gz: 2_000, br: 1_700),
+        // retired 2026-12-23 (WA-16): the forms shard is deleted; the row stays
+        // as an explicit zero so the fragment cannot reappear silently (the
+        // server behaviour in Sources/WebUIServer/FormsBehaviour.swift owns
+        // clear-on-submit, the inline-edit phases, the autogrow rows fallback
+        // and the native drawer invoker).
+        ClientModuleCeiling(name: "forms", raw: 0, gz: 0, br: 0),
         ClientModuleCeiling(name: "islands", raw: 38_300, gz: 9_100, br: 8_200),
         ClientModuleCeiling(name: "selection", raw: 6_400, gz: 1_800, br: 1_500),
         ClientModuleCeiling(name: "split", raw: 5_600, gz: 1_600, br: 1_400),
@@ -1358,8 +1374,13 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// (`blocks-dashboard`, 48 classes) measures 43,268 raw / 8,196 gz / 7,031
     /// br. the shared page pin moves to the smallest hundred strictly above each
     /// measurement — raw 43,300, gz 8,200, br 7,100.
+    /// re-pinned 2026-12-23 (round 2, WA-16): the native autogrow css hook
+    /// (`textarea[data-autogrow] { field-sizing: content }`) lands in the
+    /// `blocks-dashboard` shard (it renders a textarea); measured 43,316 raw /
+    /// 8,219 gz / 7,066 br. the shared page pin moves to the smallest hundred
+    /// strictly above each measurement — raw 43,400, gz 8,300; br holds 7,100.
     private static let showcaseShardCeiling = (raw: 135_000, gz: 21_500, br: 18_000)
-    private static let pageShardCeiling = (raw: 43_300, gz: 8_200, br: 7_100)
+    private static let pageShardCeiling = (raw: 43_400, gz: 8_300, br: 7_100)
 
     /// the ceiling that applies to one page shard, by scope name.
     private static func shardCeiling(for scope: String) -> (raw: Int, gz: Int, br: Int) {

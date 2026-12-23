@@ -151,16 +151,16 @@ try {
 console.log("PASS core-only: host 8 members, liveEngine bound, readyHooks fired, destroy completes");
 
 // shard pages: an installer that wraps every feature module the way WebUITool does.
-// WA-12 deleted the `anchor` shard and WA-15 deleted the `filter`/`table`
-// shards: the eight live modules are what the shard set carries (the three
-// retired rows ship zero bytes; the frozen fallback and the server table/filter
-// behaviour replace them).
+// WA-12 deleted the `anchor` shard, WA-15 deleted the `filter`/`table` shards
+// and WA-16 deleted the `forms` shard: the seven live modules are what the
+// shard set carries (the four retired rows ship zero bytes; the frozen fallback
+// and the server table/filter + forms behaviours replace them).
 const FEATURES = join(ROOT, "designer", "assets", "engine", "features");
 const modules = readdirSync(FEATURES).filter((f) => f.endsWith(".js")).sort().map((f) => f.replace(/\.js$/, ""));
-if (modules.length !== 8) {
-	fail("expected 8 feature modules, found " + modules.length + ": " + modules.join(", "));
+if (modules.length !== 7) {
+	fail("expected 7 feature modules, found " + modules.length + ": " + modules.join(", "));
 }
-for (const retired of ["anchor", "filter", "table"]) {
+for (const retired of ["anchor", "filter", "table", "forms"]) {
 	if (modules.indexOf(retired) !== -1) {
 		fail("the retired " + retired + " shard reappeared in designer/assets/engine/features");
 	}

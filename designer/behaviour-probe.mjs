@@ -228,15 +228,23 @@ async function settled(predicate, arg = undefined, tries = 40) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. data-autogrow — the textarea follows scrollHeight at bind and on input.
+// 3. data-autogrow — the native css hook (WA-16): `textarea[data-autogrow]`
+//    carries `field-sizing: content` in the sheet, so the browser grows the
+//    field with its content; no client JS writes a height. the server rows
+//    fallback (`Autogrow.rows`) is covered by the WebUIServer tests.
 // ---------------------------------------------------------------------------
 {
   const before = await page.evaluate(() => byHook("grow").getBoundingClientRect().height);
   await page.fill(H("grow"), "line 1\nline 2\nline 3\nline 4\nline 5\nline 6");
-  await page.waitForTimeout(120);
+  await page.waitForTimeout(160);
   const after = await page.evaluate(() => byHook("grow").getBoundingClientRect().height);
-  if (after > before + 10) ok(`data-autogrow: textarea height follows content (${Math.round(before)}px -> ${Math.round(after)}px)`);
-  else bad(`data-autogrow: height did not grow (${Math.round(before)}px -> ${Math.round(after)}px)`);
+  const sizing = await page.evaluate(() => typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("field-sizing: content"));
+  if (sizing && after > before + 10) ok(`data-autogrow: the css hook grows the textarea with its content (${Math.round(before)}px -> ${Math.round(after)}px)`);
+  else if (!sizing) skipWithReason(`data-autogrow: this engine has no field-sizing; the server rows fallback covers it (${Math.round(before)}px -> ${Math.round(after)}px)`);
+  else bad(`data-autogrow: the css hook did not grow the field (${Math.round(before)}px -> ${Math.round(after)}px)`);
+  const heightWrite = await page.evaluate(() => byHook("grow").style.height);
+  if (heightWrite === "" || heightWrite === "auto") ok("data-autogrow: no client JS writes an inline height on the textarea");
+  else bad(`data-autogrow: an inline height was written: ${JSON.stringify(heightWrite)}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -1180,6 +1188,64 @@ if (!clipboardGranted) {
   if (byBackdrop && byBackdrop.ok) ok("drawer: a backdrop click closes the dialog, sends the declared event, and returns focus to the open control");
   else bad(`drawer: the backdrop click left ${JSON.stringify(byBackdrop)}`);
 
+  // the native invoker door (WA-16): an always-rendered Drawer beside a
+  // DrawerToggleButton without onOpen — the toggle's commandfor makes the
+  // dialog command-managed, so it is closed at load, the invoker opens it
+  // modally, Escape closes it, the declared close event bumps the server
+  // readout, and focus returns to the invoker.
+  const nativeAtLoad = await drawerPage.evaluate(() => {
+    const dialog = byHook("fx-native-drawer");
+    const toggle = byHook("fx-native-drawer-open");
+    return {
+      present: !!dialog,
+      open: dialog ? dialog.open : null,
+      modal: dialog ? dialog.matches(":modal") : null,
+      toggle: !!toggle,
+      commandfor: toggle ? toggle.getAttribute("commandfor") : null,
+      command: toggle ? toggle.getAttribute("command") : null,
+      dialogID: dialog ? dialog.id : null,
+      wired: toggle ? !!toggle.getAttribute("data-component-id") : null,
+    };
+  });
+  if (nativeAtLoad.present && nativeAtLoad.toggle && nativeAtLoad.open === false && nativeAtLoad.modal === false &&
+      nativeAtLoad.command === "show-modal" && nativeAtLoad.commandfor === nativeAtLoad.dialogID && nativeAtLoad.wired === false) {
+    ok("drawer toggle: the always-rendered drawer is command-managed and closed at load (commandfor names the dialog, command=show-modal, no wired click)");
+  } else {
+    bad(`drawer toggle: at load ${JSON.stringify(nativeAtLoad)}`);
+  }
+
+  await drawerPage.click(H("fx-native-drawer-open"));
+  const nativeOpened = await drawerSettled(() => {
+    const dialog = byHook("fx-native-drawer");
+    if (!dialog) { return { ok: false } }
+    const active = document.activeElement;
+    return {
+      ok: dialog.open === true && dialog.matches(":modal") && dialog.contains(active),
+      open: dialog.open,
+      modal: dialog.matches(":modal"),
+      focus: active ? (active.id || active.tagName) : null,
+      inside: dialog.contains(active),
+    };
+  });
+  if (nativeOpened && nativeOpened.ok) ok(`drawer toggle: clicking the invoker opens the drawer modally with focus inside (${nativeOpened.focus})`);
+  else bad(`drawer toggle: click produced ${JSON.stringify(nativeOpened)}`);
+
+  await drawerPage.keyboard.press("Escape");
+  const nativeClosed = await drawerSettled(() => {
+    const dialog = byHook("fx-native-drawer");
+    const count = (byHook("fx-native-drawer-state")?.textContent || "").trim();
+    return {
+      ok: !!dialog && dialog.open === false && !dialog.matches(":modal") && count === "native closes: 1" &&
+        hookOf(document.activeElement) === "fx-native-drawer-open",
+      open: dialog ? dialog.open : null,
+      state: count,
+      focus: hookOf(document.activeElement) || null,
+      present: !!dialog,
+    };
+  });
+  if (nativeClosed && nativeClosed.ok) ok("drawer toggle: Escape closes the dialog, the declared close event reaches the server, and focus returns to the invoker");
+  else bad(`drawer toggle: Escape left ${JSON.stringify(nativeClosed)}`);
+
   // two native popover panels: the patch lands layer b server-open and removes
   // layer a's server-open marker, so the bridge shows the marked one and hides
   // the panel it opened whose marker is gone.
@@ -1258,51 +1324,91 @@ if (!clipboardGranted) {
 }
 
 // ---------------------------------------------------------------------------
-// 12. data-inline-edit — local entry, focus inside, Escape cancels, submit
-//     saves through the server and clears the marker.
+// 12. inline edit — server phases (WA-16): the edit control asks the server to
+//     enter editing; the patch renders the root with `data-editing` and the
+//     editing input with `data-focus-on-appear` (focus lands in it, caret at
+//     the end); the cancel is a native reset; the save is the editing form's
+//     submit (the value rides the named field).
 // ---------------------------------------------------------------------------
 {
-  await page.click(H("inline-label"));
-  await page.waitForTimeout(120);
-  const entered = await page.evaluate(() => ({
-    editing: byHook("inline").hasAttribute("data-editing"),
-    active: hookOf(document.activeElement),
-  }));
-  await page.keyboard.press("Escape");
-  await page.waitForTimeout(100);
-  const cancelled = await page.evaluate(() => byHook("inline").hasAttribute("data-editing"));
-  await page.click(H("inline-label"));
-  await page.fill(H("inline-input"), "renamed by the probe");
+  await page.click(H("inline-edit"));
+  const entered = await settled(() => {
+    const root = byHook("inline");
+    const input = document.querySelector(`${H("inline")} input`);
+    const active = document.activeElement;
+    return {
+      ok: !!root && root.hasAttribute("data-editing") && !!input && active === input && input.value === "untitled",
+      editing: root ? root.hasAttribute("data-editing") : null,
+      active: active ? (active.id || active.tagName) : null,
+      value: input ? input.value : null,
+      focusMarker: input ? input.hasAttribute("data-focus-on-appear") : null,
+      form: !!document.querySelector(`${H("inline")} form[data-component-id]`),
+    };
+  });
+  if (entered && entered.ok && entered.focusMarker && entered.form) {
+    ok("inline edit: the edit control enters the server editing phase (data-editing, the editing form, the input focused with the committed value)");
+  } else {
+    bad(`inline edit: entry produced ${JSON.stringify(entered)}`);
+  }
+
+  await page.fill(`${H("inline")} input`, "renamed by the probe");
+  await page.click(`${H("inline")} button[type="reset"]`);
+  const reset = await page.evaluate(() => ({ value: document.querySelector('[data-testid="inline"] input')?.value ?? null }));
+  if (reset.value === "untitled") ok("inline edit: the cancel control is a native reset (the draft returns to the committed value with no round trip)");
+  else bad(`inline edit: cancel left ${JSON.stringify(reset)}`);
+
+  await page.fill(`${H("inline")} input`, "renamed by the probe");
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(400);
-  const saved = await page.evaluate(() => ({
-    editing: byHook("inline").hasAttribute("data-editing"),
-    text: (byHook("inline-saved")?.textContent || "").trim(),
-  }));
-  if (entered.editing && entered.active === "inline-input") ok("data-inline-edit: click sets data-editing and focuses the first input");
-  else bad(`data-inline-edit: entry produced ${JSON.stringify(entered)}`);
-  if (!cancelled) ok("data-inline-edit: Escape cancels (data-editing removed, no round trip)");
-  else bad("data-inline-edit: Escape left data-editing set");
-  if (!saved.editing && saved.text.includes("renamed by the probe")) ok("data-inline-edit: the native form submit saves through the server and clears data-editing");
-  else bad(`data-inline-edit: submit produced ${JSON.stringify(saved)}`);
+  const saved = await settled(() => {
+    const root = byHook("inline");
+    const text = (byHook("inline-saved")?.textContent || "").trim();
+    return {
+      ok: !!root && !root.hasAttribute("data-editing") && text.includes("renamed by the probe"),
+      editing: root ? root.hasAttribute("data-editing") : null,
+      text,
+      inputPresent: !!document.querySelector('[data-testid="inline"] input'),
+    };
+  });
+  if (saved && saved.ok && !saved.inputPresent) {
+    ok("inline edit: the editing form's submit saves through the server and the patch drops data-editing");
+  } else {
+    bad(`inline edit: submit produced ${JSON.stringify(saved)}`);
+  }
 }
 
 // ---------------------------------------------------------------------------
-// 13. data-submit-on-enter + data-clear-on-submit.
+// 13. submit-on-enter + server clear on submit (WA-16): Enter submits the
+//     single-line control (the core hook); the submit clears the marked field
+//     server-side — the patch renders it under a fresh control key with
+//     `data-focus-on-appear`, so the focused field adopts the empty value and
+//     keeps focus.
 // ---------------------------------------------------------------------------
 {
   await page.click(H("submit-input"));
   await page.keyboard.type("hello");
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(400);
-  const submitted = await page.evaluate(() => ({
-    out: (byHook("submit-out")?.textContent || "").trim(),
-    value: byHook("submit-input").value,
-  }));
-  if (submitted.out.includes("hello")) ok("data-submit-on-enter: Enter in a single-line input submits its form (server echoed q)");
-  else bad(`data-submit-on-enter: the form did not submit — ${JSON.stringify(submitted)}`);
-  if (submitted.value === "") ok("data-clear-on-submit: the control clears on the form's submit event");
-  else bad(`data-clear-on-submit: the control still held ${JSON.stringify(submitted.value)}`);
+  const submitted = await settled(() => {
+    const box = byHook("submit-input");
+    const out = (byHook("submit-out")?.textContent || "").trim();
+    const active = document.activeElement;
+    return {
+      ok: !!box && out.includes("hello") && box.value === "" && box.id !== "fx-submit-input" && active === box,
+      out,
+      value: box ? box.value : null,
+      id: box ? box.id : null,
+      focusMarker: box ? box.hasAttribute("data-focus-on-appear") : null,
+      active: active ? (active.id || active.tagName) : null,
+    };
+  });
+  if (submitted && submitted.ok && submitted.focusMarker) {
+    ok("data-submit-on-enter: Enter in a single-line input submits its form (server echoed q)");
+    ok("data-clear-on-submit: the server clears the control under a fresh identity and focus returns to it (data-focus-on-appear)");
+  } else if (submitted && submitted.out.includes("hello") && submitted.value === "") {
+    ok("data-submit-on-enter: Enter in a single-line input submits its form (server echoed q)");
+    bad(`data-clear-on-submit: the cleared control lost its fresh identity or focus: ${JSON.stringify(submitted)}`);
+  } else {
+    bad(`data-submit-on-enter: the form did not submit — ${JSON.stringify(submitted)}`);
+  }
 
   await page.click(H("submit-area"));
   await page.keyboard.type("line one");
@@ -1381,11 +1487,13 @@ if (!clipboardGranted) {
 }
 
 // ---------------------------------------------------------------------------
-// 13b. data-clear-on-submit — draft behavior retired in WA-13: a control that
-//      still carries `data-draft-id` from the vocabulary writes NO sessionStorage
-//      draft entry. a successful submit clears the control (and the replacing
-//      patch that answers it leaves the field empty); typing again works in the
-//      control and still stores nothing.
+// 13b. server clear on submit (WA-16) — the draft behavior was retired in
+//      WA-13: a control that still carries `data-draft-id` from the vocabulary
+//      writes NO sessionStorage draft entry. a successful submit clears the
+//      control server-side (`FormSubmission`): the replacing patch renders it
+//      under a fresh control key with `data-focus-on-appear`, so the focused
+//      control adopts the empty value and keeps focus; typing again works and
+//      still stores nothing.
 // ---------------------------------------------------------------------------
 {
   await page.click(H("fx-clear-input"));
@@ -1404,12 +1512,17 @@ if (!clipboardGranted) {
     const out = (byHook("fx-clear-out")?.textContent || "").trim();
     let store = "throw";
     try { store = sessionStorage.getItem(draftKey("fx-clear-input")); } catch { store = "throw"; }
+    const active = document.activeElement;
     return {
-      ok: !!box && out.includes("submit me") && box.value === "" && store === null,
+      ok: !!box && out.includes("submit me") && box.value === "" && store === null &&
+        box.id !== "fx-clear-input" && box.hasAttribute("data-focus-on-appear") && active === box,
       out, value: box ? box.value : null, store,
+      id: box ? box.id : null,
+      focusMarker: box ? box.hasAttribute("data-focus-on-appear") : null,
+      active: active ? (active.id || active.tagName) : null,
     };
   });
-  if (cleared?.ok) ok("data-clear-on-submit: the submit cleared the control, no draft entry exists, and the replacing patch left it empty");
+  if (cleared?.ok) ok("data-clear-on-submit: the server cleared the control under a fresh identity, focus returned to it, and no draft entry exists");
   else bad(`data-clear-on-submit: after the submit ${JSON.stringify(cleared)}`);
 
   // the control still accepts typing, and the retired draft store stays empty.

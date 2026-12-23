@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import WebUI
 import WebUIDesignSystem
@@ -88,6 +89,31 @@ struct CommandPaletteDialogTests {
 			"the root's wiring pair, popover panel and markers must be unchanged: \(html)")
 		#expect(!html.contains("data-dismiss"), "the retired dismiss marker shipped: \(html)")
 		#expect(!html.contains("data-filter-list"), "the retired filter marker shipped: \(html)")
+	}
+
+	// MARK: - focus at open (WA-11b finding, fixed in WA-16)
+
+	@Test("the popover bridge hands focus to the panel's focus-on-appear control after showPopover()")
+	func popoverBridgeFocusesAfterShow() throws {
+		// the bind pass runs while the panel is still hidden (a hidden field
+		// cannot take focus), so the popover bridge runs the pass again right
+		// after `showPopover()` — the fix that lands focus on the palette input.
+		let root = FrozenSurface.packageRoot()
+		let boot = try String(
+			contentsOf: root.appendingPathComponent("designer/assets/engine/core/00-boot-config.js"),
+			encoding: .utf8
+		)
+		#expect(boot.contains("el.querySelectorAll('[data-focus-on-appear]')"), "the popover bridge lost the focus-on-appear scan")
+		#expect(boot.contains("el.showPopover(); focusPanel(el)"), "the focus pass must run right after showPopover()")
+		#expect(boot.contains("live.closest('[contenteditable]')"), "the no-yank guard is missing")
+		let kernel = WebUIAssets.kernel
+		#expect(kernel.contains("focusPanel"), "the served kernel lost the popover focus pass")
+		#expect(kernel.contains("[data-focus-on-appear]"), "the served kernel lost the focus-on-appear selector")
+		#expect(kernel.contains("showPopover();focusPanel("), "the minified kernel must call the focus pass after showPopover()")
+		// the palette input is the control the pass lands on, inside the panel.
+		let html = paletteHTML(WebUICommandPalette(commands: [.init("Open", group: "File")], placeholder: "Type"))
+		#expect(html.contains(" popover data-popover ") && html.contains("data-focus-on-appear>"),
+			"the palette root is a native popover panel and its input carries the focus hook: \(html)")
 	}
 
 	@Test("a typed target folds the panel's row ids and keeps every attribute")

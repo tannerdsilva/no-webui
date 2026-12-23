@@ -1,3 +1,4 @@
+import Synchronization
 import WebUI
 
 // MARK: - Sidebar
@@ -322,9 +323,11 @@ public struct WebUIComposer: View {
     /// it renders disabled so the affordance is honest rather than a dead
     /// button the user clicks and nothing happens.
     public let onAttach: OutcomeHandler?
-    /// when true the textarea carries the `ClearOnSubmit` behavior, so the
-    /// engine empties it in place when the form submits (focus kept); the
-    /// attribute ships on the textarea, a form descendant, never the root.
+    /// when true the submit handler clears the box server-side (WA-16): the
+    /// wrapper answers a patch that re-renders the form with a fresh box
+    /// identity (the clean morph's control key) and the core
+    /// `data-focus-on-appear` marker, so the empty value lands on the focused
+    /// box and focus returns to it. no `data-clear-on-submit` marker ships.
     public let clearOnSubmit: Bool
     /// the enter-to-send gesture the textarea declares; `nil` ships no
     /// `SubmitOnEnter` behavior at all.
@@ -415,27 +418,19 @@ public struct WebUIComposer: View {
         let rootToken = id == nil && target == nil ? mintedRenderToken() : nil
         let rootID = id ?? target?.domID ?? rootToken?.domID ?? ""
         let boxID = inputID ?? mintedRenderToken()?.domID ?? ""
-        var root: [ElementAttribute] = [.sheetClass(SheetClass.composer)]
-        if !rootID.isEmpty { root.append(.id(rootID)) }
-        if let target {
-            root.append(contentsOf: wiredControlAttributeList(token: target, event: .submit, outcome: onSubmit))
-        } else if let rootToken {
-            root.append(contentsOf: wiredControlAttributeList(token: rootToken, event: .submit, outcome: onSubmit))
-        } else if !rootID.isEmpty {
-            root.append(contentsOf: wiredControlAttributeList(id: rootID, event: .submit, outcome: onSubmit))
-        }
-        var textarea: [ElementAttribute] = [
+        var rootBase: [ElementAttribute] = [.sheetClass(SheetClass.composer)]
+        if !rootID.isEmpty { rootBase.append(.id(rootID)) }
+
+        // the textarea, tool and send bags are shared by the rendered form and
+        // the cleared form the clear-on-submit wrapper patches in.
+        var boxBase: [ElementAttribute] = [
             .sheetClass(SheetClass.composerTextarea),
-        ]
-        if !boxID.isEmpty { textarea.append(.id(boxID)) }
-        textarea.append(contentsOf: [
             .name("message"),
             .rows(1),
-        ])
-        if clearOnSubmit { textarea.append(.behavior(ClearOnSubmit())) }
-        if let submitOnEnter { textarea.append(.behavior(SubmitOnEnter(mode: submitOnEnter))) }
-        if let ariaLabel { textarea.append(.aria([.label(ariaLabel)])) }
-        textarea.append(.placeholder(placeholder))
+        ]
+        if let submitOnEnter { boxBase.append(.behavior(SubmitOnEnter(mode: submitOnEnter))) }
+        if let ariaLabel { boxBase.append(.aria([.label(ariaLabel)])) }
+        boxBase.append(.placeholder(placeholder))
 
         var tool: [ElementAttribute] = [
             .type("button"),
@@ -456,6 +451,78 @@ public struct WebUIComposer: View {
             .aria([.label("send")]),
         ]
         if disabled { send.append(.flag(.disabled)) }
+
+        // clear-on-submit (WA-16): the server clears the box by answering a
+        // patch that re-renders the form with a fresh box identity and the core
+        // focus-on-appear marker — the clean morph's control key (WA-13 keeps a
+        // focused control's live value when the key matches, so a fresh id is
+        // what lets the empty value land) and the marker returns focus to it.
+        let staticRouting: [ElementAttribute]
+        if let target {
+            staticRouting = [.wire(Wire(ComponentID(target), on: [.submit]))]
+        } else if let rootToken {
+            staticRouting = [.wire(Wire(ComponentID(rootToken), on: [.submit]))]
+        } else if !rootID.isEmpty {
+            staticRouting = [.wire(Wire(ComponentID(seed: rootID), on: [.submit]))]
+        } else {
+            staticRouting = []
+        }
+        let submitOutcome: OutcomeHandler?
+        if clearOnSubmit, !rootID.isEmpty, !boxID.isEmpty, let onSubmit {
+            let clearedBase = mintedRenderToken()?.domID ?? (boxID + "-c")
+            let counter = Mutex<Int>(0)
+            let clearedRootBase = rootBase
+            let clearedBoxBase = boxBase
+            let clearedTool = tool
+            let clearedSend = send
+            let clearedStaticRouting = staticRouting
+            let clearedHint = hint
+            let clearedRoot = rootID
+            submitOutcome = { event in
+                let outcome = try await onSubmit(event)
+                let generation = counter.withLock { value -> Int in
+                    value += 1
+                    return value
+                }
+                let clearedForm = Element(.form, clearedRootBase + clearedStaticRouting) {
+                    Element(.div, [.sheetClass(SheetClass.composerInputRow)]) {
+                        // the fresh identity is a token, not a concatenated name:
+                        // the clean morph's control key reads the minted id.
+                        let clearedBoxToken = IDToken(seed: "webui-composer-cleared-\(clearedBase)-\(generation)")
+                        Element(.textarea, clearedBoxBase + [.idToken(clearedBoxToken), .behavior(FocusOnAppear())]) { EmptyView() }
+                        Element(.div, [.sheetClass(SheetClass.composerTools)]) {
+                            Element(.button, clearedTool) {
+                                WebUIIcon(.paperclip, size: .slot)
+                            }
+                        }
+                        Element(.button, clearedSend) {
+                            WebUIIcon(.send, size: .slot)
+                        }
+                    }
+                    if let clearedHint {
+                        Element(.div, [.sheetClass(SheetClass.composerHint)]) { Text(clearedHint) }
+                    }
+                }.viewNode
+                let clearUpdate = FragmentUpdate(FragmentPatch.replace(targetToken: clearedRoot, content: clearedForm))
+                switch outcome {
+                    case .fragments(let updates): return .fragments(updates + [clearUpdate])
+                    default: return outcome
+                }
+            }
+        } else {
+            submitOutcome = onSubmit
+        }
+
+        var root = rootBase
+        if let target {
+            root.append(contentsOf: wiredControlAttributeList(token: target, event: .submit, outcome: submitOutcome))
+        } else if let rootToken {
+            root.append(contentsOf: wiredControlAttributeList(token: rootToken, event: .submit, outcome: submitOutcome))
+        } else if !rootID.isEmpty {
+            root.append(contentsOf: wiredControlAttributeList(id: rootID, event: .submit, outcome: submitOutcome))
+        }
+        var textarea = boxBase
+        if !boxID.isEmpty { textarea.insert(.id(boxID), at: 1) }
 
         return Element(.form, root) {
             Element(.div, [.sheetClass(SheetClass.composerInputRow)]) {

@@ -20,9 +20,16 @@
 # but their client fragment is retired — zero bytes once the shard file is
 # deleted. the anchor shard was deleted by WA-12, the filter and table shards
 # by WA-15 (the server behaviour in Sources/WebUIServer/TableFilterBehaviour.swift
-# owns sort/filter/insert/keyboard and the panel's open state). the other five
-# shard files go with WA-16/17/18. comments are ignored by the parser; the bit
-# order is unchanged.
+# owns sort/filter/insert/keyboard and the panel's open state), the forms shard
+# by WA-16 (the server behaviour in Sources/WebUIServer/FormsBehaviour.swift
+# owns clear-on-submit, the inline-edit phases, the autogrow rows fallback and
+# the native drawer invoker). the other four shard files go with WA-17/18.
+# comments are ignored by the parser; the bit order is unchanged.
+#
+# core-row tokens worth a note: `data-open` stays for the frozen
+# webui-anchor-fallback.js driver (a non-popover anchored layer), no core JS
+# reads it (WA-16 deleted forms.js's data-drawer-toggle flip); `data-editing` is
+# the server-rendered inline-edit marker (FormsBehaviour), no client JS reads it.
 
 core: data-action data-active data-bind-attr data-bind-class data-bind-style data-bind-text
   data-component-id data-dialog data-dialog-close data-dismiss data-draft-id data-draft-value
@@ -60,7 +67,7 @@ filter: data-filter-clear data-filter-insert data-filter-list data-filter-panel
 selection: data-clamp data-selection-quote
 # retired: table (bit 9 kept; shard deleted — the server table behaviour owns it)
 table: data-table-enhance data-table-filter
-# retired: forms (bit 10 kept; fragment retired — zero bytes)
+# retired: forms (bit 10 kept; shard deleted — the server forms behaviour in Sources/WebUIServer/FormsBehaviour.swift owns clear-on-submit, the inline-edit phases, the autogrow rows fallback and the native drawer invoker)
 forms: data-autogrow data-clear-on-submit data-drawer-toggle data-inline-edit
 # retired: a11yExt (bit 11 kept; fragment retired — zero bytes)
 a11yExt: data-focus-into data-reltime data-roving data-scrollspy data-skip-to data-started

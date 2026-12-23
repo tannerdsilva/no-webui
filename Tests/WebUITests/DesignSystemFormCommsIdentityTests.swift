@@ -122,8 +122,11 @@ private func attribute(_ name: String, in html: String) -> String? {
 		let save = site.token.child("save").domID
 		let cancel = site.token.child("cancel").domID
 		#expect(attribute("id", in: html) == site.domID, "the root keeps the declared identity: \(html)")
-		#expect(html.contains("id=\"\(save)\" data-component-id=\"\(save)\" data-event=\"click\""), "got: \(html)")
-		#expect(html.contains("id=\"\(cancel)\""), "got: \(html)")
+		// the save is the editing form's submit: the wiring pair rides the form,
+		// the check is its submit control and the cancel a native reset.
+		#expect(html.contains("<form data-component-id=\"\(save)\" data-event=\"submit\">"), "got: \(html)")
+		#expect(html.contains("inline-edit__check\" type=\"submit\" id=\"\(save)\""), "got: \(html)")
+		#expect(html.contains("inline-edit__pencil\" type=\"reset\" id=\"\(cancel)\""), "got: \(html)")
 		#expect(Set([site.domID, save, cancel]).count == 3, "root, save and cancel are three ids")
 	}
 

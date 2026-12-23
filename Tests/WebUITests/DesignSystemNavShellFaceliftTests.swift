@@ -240,20 +240,15 @@ private let menuItems: [MenuItem<String>] = [
     <form class="composer" id="comp" data-component-id="\##(ComponentID(seed: "comp").value)" data-event="submit"><div class="composer__input-row"><textarea class="composer__textarea" id="i1" name="message" rows="1" aria-label="Msg" placeholder="Say"></textarea><div class="composer__tools"><button type="button" class="composer__tool" aria-label="attach" data-component-id="\##(ComponentID(seed: "comp-attach").value)" data-event="click"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button></div><button type="submit" class="composer__send" aria-label="send"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button></div><div class="composer__hint">enter</div></form>
     """##)
 }
-@Test func composerClearOnSubmitShipsOnTheTextareaNotTheForm() {
+@Test func composerClearOnSubmitIsServerSideNotAMarker() {
     let plain = WebUIComposer(placeholder: "Say", inputID: "i1", id: "comp", onSubmit: tapOutcome, onAttach: tapOutcome).markup.html
     #expect(!plain.contains("data-clear-on-submit"))
     let clearing = WebUIComposer(placeholder: "Say", inputID: "i1", id: "comp", onSubmit: tapOutcome, onAttach: tapOutcome, clearOnSubmit: true).markup.html
-    // the engine queries form.querySelectorAll('[data-clear-on-submit]'): the
-    // marker belongs on the textarea descendant, never on the form root.
-    #expect(clearing.contains("<form class=\"composer\" id=\"comp\" data-component-id=\""))
-    let formTag = clearing.split(separator: ">", maxSplits: 1).first.map(String.init) ?? ""
-    #expect(!formTag.contains("data-clear-on-submit"))
-    #expect(clearing.contains("<textarea class=\"composer__textarea\" id=\"i1\" name=\"message\" rows=\"1\" data-clear-on-submit"))
-    #expect(clearing.contains("data-clear-on-submit"))
-    // the marker is the bare presence attribute; the bytes around it are the
-    // plain render with only that token inserted on the textarea.
-    #expect(clearing.replacingOccurrences(of: " data-clear-on-submit", with: "") == plain)
+    // WA-16 retired the textarea's data-clear-on-submit marker: the clear is
+    // the submit wrapper's server patch (a fresh box identity + the core
+    // focus-on-appear marker), so the rendered bytes equal the plain render.
+    #expect(!clearing.contains("data-clear-on-submit"))
+    #expect(clearing == plain, "clearOnSubmit ships no client marker: \(clearing)")
 }
 @Test func panelRendersExactBytes() {
     let html = WebUIPanel(title: "T", subtitle: "S", id: "p", edge: .trailing, actions: [Button("A").viewNode, Text("B").viewNode]) { Text("body") }.markup.html

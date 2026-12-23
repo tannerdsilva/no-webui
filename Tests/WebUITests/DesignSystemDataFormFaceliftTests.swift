@@ -161,11 +161,11 @@ func signatureBytes() {
     #expect(html == "<div class=\"sigpad\"><canvas class=\"sigpad__canvas\" data-webui-gfx=\"signature\" width=\"520\" height=\"128\" role=\"img\" aria-label=\"Sign &lt;here&gt;\"></canvas><div class=\"sigpad__tools\"><button class=\"button button--ghost button--sm\" type=\"button\" data-gfx-action=\"signature-clear\">Clear</button><button class=\"button button--ghost button--sm\" type=\"button\" data-gfx-action=\"signature-export\">Export PNG</button></div></div>")
 }
 
-/// the data-inline-edit behavior, the routed save button and the plain cancel
+/// the server inline-edit phase marker, the routed save form and the native reset cancel
 @Test("WebUIInlineEdit keeps its pinned bytes")
 func inlineEditBytes() {
     let html = WebUIInlineEdit("v", state: .editing, error: true, id: "ie", onSave: saveHandler).markup.html
-    #expect(html == "<div class=\"inline-edit inline-edit--editing inline-edit--error\" id=\"ie\" data-inline-edit><div class=\"inline-edit__value\">v<span class=\"inline-edit__pencil\" aria-hidden=\"true\">✎</span></div><div class=\"inline-edit__editing\"><input class=\"inline-edit__input inline-edit__input--error\" id=\"ie-input\" name=\"ie-input\" value=\"v\"><div class=\"inline-edit__actions\"><button class=\"inline-edit__check\" type=\"button\" id=\"ie-save\" data-component-id=\"\(ComponentID(seed: "ie-save").value)\" data-event=\"click\" aria-label=\"Save\">✓</button><button class=\"inline-edit__pencil\" type=\"button\" id=\"ie-cancel\" aria-label=\"Cancel\">✕</button></div></div></div>")
+    #expect(html == "<div class=\"inline-edit inline-edit--editing inline-edit--error\" id=\"ie\" data-editing><div class=\"inline-edit__value\">v<span class=\"inline-edit__pencil\" aria-hidden=\"true\">✎</span></div><form data-component-id=\"\(ComponentID(seed: "ie-save").value)\" data-event=\"submit\"><div class=\"inline-edit__editing\"><input class=\"inline-edit__input inline-edit__input--error\" id=\"ie-input\" name=\"ie-input\" value=\"v\" data-focus-on-appear><div class=\"inline-edit__actions\"><button class=\"inline-edit__check\" type=\"submit\" id=\"ie-save\" aria-label=\"Save\">✓</button><button class=\"inline-edit__pencil\" type=\"reset\" id=\"ie-cancel\" aria-label=\"Cancel\">✕</button></div></div></form></div>")
 }
 
 /// the prefix marker, the masked value and the aria label

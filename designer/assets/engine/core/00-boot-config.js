@@ -107,6 +107,41 @@ window.WebUIEngine = (function () {
       try { return el.matches(':modal'); } catch (e) { return false; }
     }
 
+    var invokerSupported = (function () {
+      try { return typeof HTMLButtonElement !== 'undefined' && 'commandForElement' in HTMLButtonElement.prototype; } catch (e) { return false; }
+    })();
+    var invokerBound = false;
+
+    function invokerFor(el) {
+      if (!el.id) { return null; }
+      var list = document.querySelectorAll('[commandfor]');
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].getAttribute('commandfor') === el.id) { return list[i]; }
+      }
+      return null;
+    }
+
+    function onInvokerClick(e) {
+      var node = e.target;
+      while (node && node.nodeType === 1 && !node.hasAttribute('commandfor')) { node = node.parentNode; }
+      if (!node || node.nodeType !== 1) { return; }
+      var id = node.getAttribute('commandfor') || '';
+      var dialog = id ? document.getElementById(id) : null;
+      if (!dialog || dialog.tagName !== 'DIALOG') { return; }
+      var command = node.getAttribute('command') || '';
+      if (command === 'show-modal') {
+        if (!isModal(dialog)) { promote(dialog); }
+      } else if (command === 'close') {
+        if (dialog.open) { try { dialog.close(); } catch (err) { } }
+      }
+    }
+
+    function bindInvokers() {
+      if (invokerBound || invokerSupported) { return; }
+      invokerBound = true;
+      document.addEventListener('click', onInvokerClick, true);
+    }
+
     var opened = [];
 
     function dropOpened(el) {
@@ -165,6 +200,8 @@ window.WebUIEngine = (function () {
       if (!el || el.tagName !== 'DIALOG' || !el.hasAttribute('data-dialog')) { return; }
       if (el.closest && el.closest('[data-webui-island]')) { return; }
       bind(el);
+      bindInvokers();
+      if (!el.open && invokerFor(el)) { return; }
       promote(el);
     }
 
@@ -230,6 +267,26 @@ window.WebUIEngine = (function () {
       el.__webuiPopover = false;
     }
 
+    function focusPanel(el) {
+      if (typeof el.querySelectorAll !== 'function') { return; }
+      var list = el.querySelectorAll('[data-focus-on-appear]');
+      if (!list.length) { return; }
+      var live = document.activeElement;
+      if (live && live !== document.body && live !== document.documentElement) {
+        var tag = live.tagName;
+        var editing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' ||
+          !!(live.isContentEditable || (live.closest && live.closest('[contenteditable]')));
+        if (editing) { return; }
+      }
+      for (var i = 0; i < list.length; i++) {
+        var candidate = list[i];
+        if (candidate.hasAttribute('data-focus-into')) { continue; }
+        if (!candidate.isConnected || typeof candidate.focus !== 'function') { continue; }
+        try { candidate.focus({ preventScroll: true }); } catch (e) { }
+        if (document.activeElement === candidate) { return; }
+      }
+    }
+
     function syncPanel(el) {
       if (!el || el.nodeType !== 1 || !el.hasAttribute('popover')) { return; }
       if (el.closest && el.closest('[data-webui-island]')) { return; }
@@ -238,7 +295,7 @@ window.WebUIEngine = (function () {
         el.__webuiPopover = true;
         if (managed.indexOf(el) < 0) { managed.push(el); }
         if (!isOpen(el)) {
-          try { el.showPopover(); } catch (e) { warn(el, e); }
+          try { el.showPopover(); focusPanel(el); } catch (e) { warn(el, e); }
         }
         return;
       }

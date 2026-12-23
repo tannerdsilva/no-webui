@@ -29,20 +29,23 @@ import WebUIWire
 //
 // measurements at this base (recorded in the slice reply): 12 scope rows, 140
 // unique tokens, 47 `AttributeRepresentable` conformers (46 C2 §2.4 rows plus
-// `DropPassthroughAttribute`, C1 §8 item 4), 8 feature modules (3 active
-// capability modules `islands`/`extensions`/`upload` plus 5 retired feature
+// `DropPassthroughAttribute`, C1 §8 item 4), 7 feature modules (3 active
+// capability modules `islands`/`extensions`/`upload` plus 4 retired feature
 // rows — the anchor shard is deleted since WA-12, the filter and table shards
-// since WA-15 and their server behaviour in
-// `Sources/WebUIServer/TableFilterBehaviour.swift` owns sort/filter/insert/
-// keyboard and the panel open state), 8 core partials, 16 core binders
-// (`data-dismiss` retired with the WA-11 dismiss stack; `data-popover` is a
-// core scope row since the native popover component migration), 24 scope tokens
-// whose only carrier was the legacy flat engine (`designer/assets/webui-engine*.js`,
-// deleted by WA-05 / W3-C2-SERVE and asserted retired from every active source),
-// the deleted anchor shard (`data-overlay-open-class`, `data-submenu-for`,
-// `data-active`) or the deleted filter/table shards (`data-table-filter`,
-// `data-filter-panel`, `data-highlight` — the server behaviour renders the
-// highlight now, no client JS reads it).
+// since WA-15, the forms shard since WA-16 — and their server behaviours in
+// `Sources/WebUIServer/TableFilterBehaviour.swift` /
+// `Sources/WebUIServer/FormsBehaviour.swift` own the consequences), 8 core
+// partials, 16 core binders (`data-dismiss` retired with the WA-11 dismiss
+// stack; `data-popover` is a core scope row since the native popover component
+// migration), 26 scope tokens whose only carrier was the legacy flat engine
+// (`designer/assets/webui-engine*.js`, deleted by WA-05 / W3-C2-SERVE and
+// asserted retired from every active source), the deleted anchor shard
+// (`data-overlay-open-class`, `data-submenu-for`, `data-active`), the deleted
+// filter/table shards (`data-table-filter`, `data-filter-panel`,
+// `data-highlight` — the server behaviour renders the highlight now), the
+// deleted forms shard's server-rendered `data-editing` marker and the core-row
+// `data-open` the frozen `webui-anchor-fallback.js` driver still reads/writes
+// (no core JS reads it since forms.js's drawer flip retired).
 
 @Suite("ClientFeatureCensus")
 struct ClientFeatureCensusTests {
@@ -173,12 +176,17 @@ struct ClientFeatureCensusTests {
 	/// (`data-overlay-open-class` on the dropdown placement panel,
 	/// `data-submenu-for` on a cascade panel, and the core-row `data-active`
 	/// the menu walk wrote — WA-12 deleted the shard; the components still emit
-	/// the anchor markers, no client JS reads them), and the filter/table
+	/// the anchor markers, no client JS reads them), the filter/table
 	/// shard's own tokens (`data-table-filter`, `data-filter-panel`, and the
 	/// core-row `data-highlight` the token palette's highlight walk wrote —
 	/// WA-15 deleted the two shards; the server behaviour renders the
-	/// highlight and the palette rows, no client JS reads them). they stay
-	/// retired — the census asserts no active JS spells one again.
+	/// highlight and the palette rows, no client JS reads them), and the forms
+	/// row's two core-row tokens (WA-16 deleted the forms shard: `data-editing`
+	/// is the server-rendered inline-edit phase marker in
+	/// `Sources/WebUIServer/FormsBehaviour.swift`, and `data-open` is read and
+	/// written only by the frozen `webui-anchor-fallback.js` driver). they stay
+	/// retired — the census asserts no active JS spells one again (the frozen
+	/// anchor fallback is the one documented carrier, see `fallbackDrivenTokens`).
 	static let legacyOnlyTokens: Set<String> = [
 		"data-open-into", "data-open-state", "data-save-from", "data-save-name",
 		"data-save-state", "data-virtual-count", "data-virtual-format",
@@ -188,7 +196,13 @@ struct ClientFeatureCensusTests {
 		"data-webui-open", "data-webui-save",
 		"data-overlay-open-class", "data-submenu-for", "data-active",
 		"data-table-filter", "data-filter-panel", "data-highlight",
+		"data-editing", "data-open",
 	]
+
+	/// the retired core-row tokens a shipped driver still spells: the frozen
+	/// anchor fallback reads and writes `data-open` for a non-popover anchored
+	/// layer (WA-16 retired the forms shard's drawer flip, the last core reader).
+	static let fallbackDrivenTokens: Set<String> = ["data-open"]
 
 	// MARK: - conformer scan
 
@@ -360,9 +374,9 @@ struct ClientFeatureCensusTests {
 		#expect(scopeOf.count == allTokens.count)
 
 		let modules = try Self.featureModules()
-		#expect(modules.count == 8)
-		#expect(Set(modules.map(\.scopeName)) == Set(entries.map(\.name)).subtracting(["core", "anchor", "filter", "table"]),
-			"the feature modules must answer exactly the eight live non-core scopes (the anchor, filter and table shards are deleted)")
+		#expect(modules.count == 7)
+		#expect(Set(modules.map(\.scopeName)) == Set(entries.map(\.name)).subtracting(["core", "anchor", "filter", "table", "forms"]),
+			"the feature modules must answer exactly the seven live non-core scopes (the anchor, filter, table and forms shards are deleted)")
 
 		for module in modules {
 			#expect(!module.attrs.isEmpty, "\(module.name) declares no // attrs: tokens")
@@ -428,6 +442,11 @@ struct ClientFeatureCensusTests {
 		}
 		let activeTokens = Self.dataTokens(in: activeJS)
 		for token in unclaimed {
+			if Self.fallbackDrivenTokens.contains(token) {
+				let fallback = (try? Self.read("designer/assets/webui-anchor-fallback.js")) ?? ""
+				#expect(fallback.contains(token), "\(token) is retired from core JS but the frozen anchor fallback must still carry it")
+				continue
+			}
 			#expect(!activeTokens.contains(token), "\(token) was retired with the flat engine (W3-C2-SERVE) and must not re-enter active JS")
 		}
 

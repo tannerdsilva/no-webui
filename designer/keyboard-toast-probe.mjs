@@ -160,6 +160,35 @@ async function paletteChecks(browser) {
   check("palette: no page errors", run.pageErrors.length === 0, run.pageErrors.join("; "));
   await run.context.close();
 
+  // the palette as a native popover panel (WA-11b): the bind pass runs while
+  // the panel is still hidden, so the bridge's focus pass after showPopover()
+  // is what lands focus on the input (WA-16 fix).
+  const popoverPalette = await openPage(browser, `
+<div class="command-palette" id="cp" data-component-id="cp" data-event="click" data-events="click,input" popover data-popover role="dialog" aria-modal="true">
+  <div class="command-palette__input"><input id="cp-input" type="text" placeholder="Type" aria-label="Type" data-focus-on-appear></div>
+  <div class="command-palette__results" data-roving role="listbox">
+    <div class="command-palette__item" id="cp-cmd-0" tabindex="-1" role="option" aria-selected="false" data-key-activate><span class="command-palette__item-label">Open</span></div>
+  </div>
+</div>
+`);
+  await popoverPalette.page.waitForTimeout(160);
+  const popFocus = await popoverPalette.page.evaluate(() => ({
+    open: document.getElementById("cp").matches(":popover-open"),
+    active: document.activeElement && document.activeElement.id,
+    isInput: document.activeElement === document.getElementById("cp-input"),
+  }));
+  check(
+    "palette popover: the panel opens and its input takes focus at open (the bridge focus pass)",
+    popFocus.open === true && popFocus.isInput === true && popFocus.active === "cp-input",
+    JSON.stringify(popFocus)
+  );
+  check(
+    "palette popover: no page errors",
+    popoverPalette.pageErrors.length === 0,
+    popoverPalette.pageErrors.join("; ")
+  );
+  await popoverPalette.context.close();
+
   // a native button already activates on Enter/Space: the hook must not double it.
   const native = await openPage(browser, `
 <button id="nat" type="button" data-key-activate data-component-id="nb" data-event="click">go</button>

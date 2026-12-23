@@ -1723,10 +1723,12 @@ return, and the sheet paints the `::backdrop`. `DrawerStyle` supplies the
 sheet's class words (`panel`, `header`, `title`, `close`, `content`, `footer`,
 `scrim`), and `.plain` (the default) emits no class attribute at all.
 
-- **open state is presence** — the dialog is open while it is rendered: the
-  bridge calls `showModal()` on boot and on the patch that lands it, and a
-  server render without the drawer removes it. there is no `data-open` and no
-  client toggle the sheet keys on.
+- **open state is presence** — render the `Drawer` only while the page's state
+  says open (`if state.drawerOpen { Drawer(…) }`): the bridge calls
+  `showModal()` on boot and on the patch that lands it, and a server render
+  without the drawer removes it. there is no `data-open` and no client toggle
+  the sheet keys on. a `Drawer` left in the DOM while closed is re-promoted on
+  the next patch sync, so a closed drawer must not be rendered.
 - **the close control is a `form method="dialog"` submit** — the submit closes
   the nearest dialog with no request. when `onDismiss` is wired the dialog root
   carries the declared close event (`data-component-id` + `data-event`, with
@@ -1743,9 +1745,39 @@ sheet's class words (`panel`, `header`, `title`, `close`, `content`, `footer`,
   `.drawer::backdrop` is the scrim colour. the `drawer__scrim` class stays in
   the sheet for a caller rendering a `DrawerScrim`; a modal `Drawer` renders no
   scrim element of its own.
-- **the toggle pair is legacy** — `DrawerToggleButton`/`DrawerScrim` and the
-  `data-drawer-toggle` marker stay public (`forms.js` still flips `data-open` on
-  a toggle click), but the migrated dialog reads none of it.
+- **the toggle is a real door** — `DrawerToggleButton` opens the drawer through
+  one of two doors. with `onOpen: nil` it is the **native invoker**
+  (`commandfor="<dialog-id>"` + `command="show-modal"`), paired with an
+  always-rendered `Drawer`: the WA-10 bridge treats a dialog a `[commandfor]`
+  control names as command-managed — it stays closed until the invoker is
+  clicked, a server-set `open` still promotes, and the browser returns focus to
+  the invoker on close (the bridge falls back to `showModal()` where invoker
+  commands are absent). with `onOpen:` (symmetric with `Drawer(onDismiss:)`) it
+  is the **server open door** — a wired click whose handler sets the page's open
+  state and the page renders the `Drawer` presence-only. `DrawerScrim` ships no
+  toggle marker — a modal drawer's backdrop is `::backdrop`. the `data-open`
+  flip and the `forms.js` `MutationObserver` are gone (WA-16).
+
+### forms in the sheet — autogrow, inline-edit, clear-on-submit (WA-16)
+
+- **autogrow** — `textarea[data-autogrow] { field-sizing: content }` grows the
+  field with its content where the browser supports `field-sizing` (the
+  `.composer__textarea` carries the same declaration by class); for a browser
+  that does not, the server renders a `rows` count from the value's line count
+  (`Autogrow.rows(for:minimum:maximum:)` in `Sources/WebUIServer/FormsBehaviour.swift`).
+- **inline-edit** — `WebUIInlineEdit` renders the server's `data-editing` marker
+  on its root while `state == .editing`, the editing block as a `<form>` whose
+  submit carries the input's named value to `onSave`, the check as the form's
+  submit, the cancel as a native `<button type="reset">`, and
+  `data-focus-on-appear` on the editing input so the idle → editing patch lands
+  focus in it. the server phases are `InlineEditBehaviour`
+  (`beginEdit`/`commit`/`cancel`).
+- **clear-on-submit** — `WebUIComposer(clearOnSubmit: true)` ships no
+  `data-clear-on-submit` marker: its submit wrapper answers a patch that
+  re-renders the composer form under a fresh box identity with
+  `data-focus-on-appear`, so the server's empty value lands on the focused box
+  and focus returns to it. `FormSubmission` is the generic server contract
+  (`submit(_:)`, `reset()`, `renderedID(_:field:)`, `refocuses(_:)`).
 
 ### `WebUICarousel` and `WebUIMenubar` — the zero-js long tail
 
