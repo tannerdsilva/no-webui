@@ -621,16 +621,18 @@ func behaviourT26HTML(_ state: BehaviourFixtureState) -> String {
 	"""
 }
 
-/// the seeded draft: a server-rendered value the reader may type over, plus the
-/// two controls the precedence rule needs. the switch changes the identity (the
-/// seed wins over the reader's keystrokes and over the old store); the re-patch
-/// re-renders the same identity (the reader's keystrokes survive).
+/// the seeded field: a server-rendered value the reader may type over, plus the
+/// two controls the clean morph's rules need. the draft door is retired (WA-13):
+/// the attributes still serialize but the shipped kernel reads neither, so what
+/// the probe measures is the morph — the switch changes the identity and the
+/// server text (an unfocused control adopts the changed server value); the
+/// re-patch re-renders the same identity (the reader's keystrokes survive).
 func behaviourSeedHTML(_ state: BehaviourFixtureState) -> String {
 	let identity = state.draftIdentity
 	let seed = state.draftSeed
 	return """
 	<section id="\(BehaviourRegion.fxSeedRegion.idToken)" data-testid="\(BehaviourRegion.fxSeedRegion.testID)" class="fx-sec"><h2>seeded draft · identity precedence</h2>
-	<p class="fx-muted">two behaviors on one control: <code>DraftIdentity(key:)</code> names the store, <code>DraftSeed(text:)</code> carries the server's text. a patch that changes the identity writes the seed — the server wins — and a patch that keeps it leaves the reader's keystrokes alone. a seed with no identity is inert: the engine iterates <code>[data-draft-id]</code> only.</p>
+	<p class="fx-muted">the draft door is retired (WA-13): <code>DraftIdentity(key:)</code> and <code>DraftSeed(text:)</code> still serialize but the shipped kernel reads neither. the clean morph owns the outcome — a patch that changes the control's key and server text adopts the server's text, and a same-key patch keeps the reader's keystrokes.</p>
 	<div class="fx-row"><input id="\(BehaviourRegion.fxSeed.idToken)" data-testid="\(BehaviourRegion.fxSeed.testID)" type="text" aria-label="seeded draft" placeholder="draft" value="\(htmlEscape(seed))"\(foldedAttribute(DraftIdentity(key: identity)))\(foldedAttribute(DraftSeed(text: seed)))><button id="\(BehaviourRegion.fxSeedSwitch.idToken)" data-testid="\(BehaviourRegion.fxSeedSwitch.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-seed-switch").value)" data-event="click">Switch identity</button><button id="\(BehaviourRegion.fxSeedRepatch.idToken)" data-testid="\(BehaviourRegion.fxSeedRepatch.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-seed-repatch").value)" data-event="click">Re-patch the same identity</button></div>
 	<p id="\(BehaviourRegion.fxSeedState.idToken)" data-testid="\(BehaviourRegion.fxSeedState.testID)" class="fx-muted">identity: \(htmlEscape(identity.rawValue)) · seed: \(htmlEscape(seed))</p>
 	</section>
@@ -733,8 +735,8 @@ func behaviourAppearHTML(_ state: BehaviourFixtureState) -> String {
 	"""
 }
 
-/// the draft-store fixture: the control carries `data-draft-id` (proving the
-/// retired draft store writes nothing) and the clear-on-submit server state.
+/// the clear-on-submit fixture: the control carries a retired `data-draft-id`
+/// marker (inert — the draft store is gone) and the clear-on-submit server state.
 /// a successful submit runs `FormSubmission.submit(_:)`, which rotates the
 /// control's identity (a fresh clean-morph control key) and stamps the core
 /// focus marker; the replacing patch renders that state, so the focused
@@ -777,7 +779,7 @@ func behaviourInlineSectionHTML(_ state: BehaviourFixtureState, store: Store<Beh
 	).testHook(BehaviourRegion.inline)
 	return """
 	<section id="\(BehaviourRegion.inlineHost.idToken)" data-testid="\(BehaviourRegion.inlineHost.testID)" class="fx-sec"><h2>inline edit · server phases</h2>
-	<p class="fx-muted">the edit control asks the server to enter editing; the patch renders the root with <code>data-editing</code> and the editing input with <code>data-focus-on-appear</code> (focus lands in it). the save is the editing form's submit (the value rides the named field) and the cancel is a native reset.</p>
+	<p class="fx-muted">the edit control asks the server to enter editing; the patch renders the root with <code>data-editing</code> (the sheet keys the editing chrome on it) and the editing input with <code>data-focus-on-appear</code> (focus lands in it). the save is the editing form's submit (the value rides the named field) and the cancel is a native reset.</p>
 	<div class="fx-row"><button id="\(BehaviourRegion.inlineEdit.idToken)" data-testid="\(BehaviourRegion.inlineEdit.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-inline-edit").value)" data-event="click">Edit title</button><p id="\(BehaviourRegion.inlineSaved.idToken)" data-testid="\(BehaviourRegion.inlineSaved.testID)" class="fx-muted">saved: \(htmlEscape(edit.value))</p></div>
 	<div class="fx-inline">\(component.markup.html)</div>
 	</section>

@@ -162,11 +162,15 @@ public struct ScrollToAttribute: AttributeRepresentable {
 
 // MARK: - 4. draft identity
 
-/// the draft key a control's unsubmitted value is remembered under.
+/// the draft key a control's unsubmitted value was remembered under.
 ///
-/// a patch replaces the markup; the draft is the reader's in-progress value,
-/// which is content the server never saw. the key is what keeps the two apart
-/// when two controls live in the same form.
+/// **retired (WA-13):** the draft store and the `webui-draft:` sessionStorage
+/// key are deleted; the shipped kernel reads neither `data-draft-id` nor
+/// `data-draft-value`. the symbol and its attribute stay for source
+/// compatibility and still serialize (the vocabulary is frozen), so the emitted
+/// attribute is inert in the shipped bytes. the clean morph owns form-state
+/// preservation across a patch (focused keeps / dirty+server-changed adopts /
+/// dirty+server-same keeps / clean adopts); `.noRestore()` is the opt-out.
 public struct DraftIdentity: Behavior {
 	/// the draft key.
 	public let key: String
@@ -186,6 +190,9 @@ public struct DraftIdentity: Behavior {
 }
 
 /// `data-draft-id` — the serialized form of ``DraftIdentity``.
+///
+/// **retired (WA-13):** inert in the shipped bytes — no client JS reads it and
+/// the draft store is deleted; the clean morph owns form-state preservation.
 public struct DraftIdentityAttribute: AttributeRepresentable {
 	public static let name = "data-draft-id"
 	public static let clientFeature: ClientFeatures = .core
@@ -205,16 +212,11 @@ public struct DraftIdentityAttribute: AttributeRepresentable {
 
 /// `data-draft-value` — the server-rendered text a draft starts from.
 ///
-/// a **seed** on its own decides nothing: the engine iterates `[data-draft-id]`,
-/// so a `DraftSeed` without a ``DraftIdentity`` on the same control is inert.
-/// the pair is the consequence — the identity names the store, the seed is what
-/// the server says the field held at render time.
-///
-/// the precedence rule is the reason the seed travels separately from the
-/// element's own `value`: a patch that keeps the identity is the same draft and
-/// keeps the reader's keystrokes, while a patch that changes the identity is a
-/// different draft and the server's seed wins — the reader's unsubmitted text
-/// belonged to the old identity and must not leak into the new one.
+/// **retired (WA-13):** the draft store and its binder are deleted; the shipped
+/// kernel never reads this attribute. the symbol and its attribute stay for
+/// source compatibility and still serialize (the vocabulary is frozen), so the
+/// attribute is inert in the shipped bytes. the clean morph adopts a changed
+/// server value for an unfocused control and keeps a focused control's typing.
 public struct DraftSeed: Behavior {
 	/// the server-rendered draft text.
 	public let text: String
@@ -229,6 +231,9 @@ public struct DraftSeed: Behavior {
 }
 
 /// `data-draft-value` — the serialized form of ``DraftSeed``.
+///
+/// **retired (WA-13):** inert in the shipped bytes — no client JS reads it and
+/// the draft store is deleted; the clean morph owns form-state preservation.
 public struct DraftSeedAttribute: AttributeRepresentable {
 	public static let name = "data-draft-value"
 	public static let clientFeature: ClientFeatures = .core

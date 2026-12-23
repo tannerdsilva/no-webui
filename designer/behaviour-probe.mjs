@@ -2547,9 +2547,9 @@ const popTrigger = (target, triggerID) => target.evaluate((id) => {
     };
   });
   if (start.value === "server-a" && !!start.identity && start.seed === "server-a") {
-    ok("data-draft-value: the control carries an identity and a seed, and starts at the server's text");
+    ok("clean morph (draft retired): the control carries an identity and a seed, and starts at the server's text");
   } else {
-    bad(`data-draft-value: the fixture field read ${JSON.stringify(start)}`);
+    bad(`clean morph (draft retired): the fixture field read ${JSON.stringify(start)}`);
   }
 
   await page.fill(H("fx-seed"), "typed-a");
@@ -2567,12 +2567,12 @@ const popTrigger = (target, triggerID) => target.evaluate((id) => {
   });
   const nameB = (await seedIdentity()).name;
   if (switched && nameB === "b") {
-    ok('data-draft-value: an identity change renders the server\'s seed ("server-b"), not the typed value');
+    ok('clean morph (draft retired): an identity change renders the server\'s seed ("server-b"), not the typed value');
   } else {
-    bad(`data-draft-value: after the switch to identity b the field read ${JSON.stringify(afterSwitch)} (deadline ${switched})`);
+    bad(`clean morph (draft retired): after the switch to identity b the field read ${JSON.stringify(afterSwitch)} (deadline ${switched})`);
   }
-  if (afterSwitch.value !== "typed-a") ok("data-draft-value: the old identity's typed text did not leak into the new identity");
-  else bad("data-draft-value: the old identity's typed value survived the identity change");
+  if (afterSwitch.value !== "typed-a") ok("clean morph (draft retired): the old identity's typed text did not leak into the new identity");
+  else bad("clean morph (draft retired): the old identity's typed value survived the identity change");
   const storedB = await stored(afterSwitch.identity);
   if (storedB === null) ok("draft retired: the identity switch writes no webui-draft store key");
   else bad(`draft retired: identity b's key held ${JSON.stringify(storedB)} after the switch — expected null`);
@@ -2588,9 +2588,9 @@ const popTrigger = (target, triggerID) => target.evaluate((id) => {
   }));
   const nameAfterRepatch = (await seedIdentity()).name;
   if (repatched && nameAfterRepatch === "b" && /identity: b/.test(afterRepatch.state)) {
-    ok("data-draft-value: the same identity re-rendered keeps the reader's keystrokes (typed-b survived the patch)");
+    ok("clean morph (draft retired): the same identity re-rendered keeps the reader's keystrokes (typed-b survived the patch)");
   } else {
-    bad(`data-draft-value: after the same-identity re-patch the field read ${JSON.stringify(afterRepatch)} (deadline ${repatched})`);
+    bad(`clean morph (draft retired): after the same-identity re-patch the field read ${JSON.stringify(afterRepatch)} (deadline ${repatched})`);
   }
 
   await page.click(H("fx-seed-switch"));

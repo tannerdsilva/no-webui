@@ -10,7 +10,7 @@ import WebUIWire
 // the drawer toggle client-side. `Sources/WebUIServer/FormsBehaviour.swift` is
 // the typed server replacement: `FormSubmission` (clear-on-submit + the
 // per-submit identity), `InlineEditBehaviour` (the idle → editing → saved/idle
-// phases), `Autogrow` (the server rows fallback for the css hook), the native
+// phases), `AutogrowContract` (the server rows fallback for the css hook), the native
 // drawer invoker (`DrawerToggleInvoker`/`DrawerBehaviour`) and `SubmitGate`
 // (the submit-on-enter frame consumption).
 //
@@ -219,21 +219,21 @@ struct FormsBehaviourTests {
 
 	@Test("autogrow answers the css hook and a rows fallback from the value's line count")
 	func autogrowRowsFallback() {
-		#expect(Autogrow.cssHook == "data-autogrow")
-		#expect(Autogrow.cssProperty == "field-sizing")
-		#expect(Autogrow.cssValue == "content")
+		#expect(AutogrowContract.cssHook == "data-autogrow")
+		#expect(AutogrowContract.cssProperty == "field-sizing")
+		#expect(AutogrowContract.cssValue == "content")
 
-		#expect(Autogrow.lineCount("") == 1, "an empty value is one line")
-		#expect(Autogrow.lineCount("one") == 1)
-		#expect(Autogrow.lineCount("one\ntwo\nthree") == 3)
-		#expect(Autogrow.lineCount("one\n") == 2, "a trailing newline opens a second line")
+		#expect(AutogrowContract.lineCount("") == 1, "an empty value is one line")
+		#expect(AutogrowContract.lineCount("one") == 1)
+		#expect(AutogrowContract.lineCount("one\ntwo\nthree") == 3)
+		#expect(AutogrowContract.lineCount("one\n") == 2, "a trailing newline opens a second line")
 
-		#expect(Autogrow.rows(for: "one\ntwo\nthree") == 3)
-		#expect(Autogrow.rows(for: "one\ntwo\nthree", minimum: 2) == 3)
-		#expect(Autogrow.rows(for: "one", minimum: 2) == 2)
-		#expect(Autogrow.rows(for: "a\nb\nc\nd\ne\nf", maximum: 4) == 4, "the maximum clamps the fallback")
-		#expect(Autogrow.rows(for: "", minimum: 2, maximum: 4) == 2)
-		#expect(Autogrow.rows(for: "a\nb", minimum: 1, maximum: 1) == 1)
+		#expect(AutogrowContract.rows(for: "one\ntwo\nthree") == 3)
+		#expect(AutogrowContract.rows(for: "one\ntwo\nthree", minimum: 2) == 3)
+		#expect(AutogrowContract.rows(for: "one", minimum: 2) == 2)
+		#expect(AutogrowContract.rows(for: "a\nb\nc\nd\ne\nf", maximum: 4) == 4, "the maximum clamps the fallback")
+		#expect(AutogrowContract.rows(for: "", minimum: 2, maximum: 4) == 2)
+		#expect(AutogrowContract.rows(for: "a\nb", minimum: 1, maximum: 1) == 1)
 	}
 
 	// MARK: drawer toggle

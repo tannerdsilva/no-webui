@@ -1201,7 +1201,8 @@ the smoke server's interactive-table card is the reference implementation.
 the table's sort and the row filter are server state, not a client shard (the
 `table.js` and `filter.js` fragments were retired and their `filter`/`table`
 rows ship zero bytes). the typed core is
-`Sources/WebUIServer/TableFilterBehaviour.swift`:
+`Sources/WebUIServer/TableFilterBehaviour.swift` — **public** types: import
+`WebUIServer` and name them directly:
 
 - **`TableBehaviour`** — the active `sort: TableSortState?` and the `query`.
   `sortClick(column:)` is the one toggle rule (a column already `ascending`
@@ -1220,10 +1221,16 @@ rows ship zero bytes). the typed core is
   renders open as a native `popover` carrying the `data-popover` server-open
   marker (`openMarker`), which the kernel's popover bridge maps onto
   `showPopover()`/`hidePopover()`.
-- **`BehaviourPatch.replace(_:content:)`** — the fragment answer. the patch
-  replaces a region whose controls carry stable ids, which is what keeps the
-  focused filter field focused with its caret across the patch (the clean morph's
-  control key).
+- **`BehaviourPatch.replace(_:content:)`** — the fragment answer, in two
+  overloads: `BehaviourPatch.replace(_ id: String)` (by id) and
+  `BehaviourPatch.replace(_ target: some DOMTarget)` (a typed target, the same
+  door as `FragmentPatch.replace(_:content:)`). the patch replaces a region
+  whose controls carry stable ids, which is what keeps the focused filter field
+  focused with its caret across the patch (the clean morph's control key).
+- the table door itself is `WebUITable(headers:rows:id:sortableColumns:sort:)`
+  with `.onSort { _, column in … }` (`sort:` is
+  `(column: Int, direction: WebUITable<Row>.SortDirection)?`; the page owns the
+  toggle).
 
 `WebUIComboBox`'s options panel is a native `popover`: the chevron is its
 trigger (`popovertarget`), the browser owns light dismiss, Escape and the top
@@ -1801,20 +1808,24 @@ sheet's class words (`panel`, `header`, `title`, `close`, `content`, `footer`,
   field with its content where the browser supports `field-sizing` (the
   `.composer__textarea` carries the same declaration by class); for a browser
   that does not, the server renders a `rows` count from the value's line count
-  (`Autogrow.rows(for:minimum:maximum:)` in `Sources/WebUIServer/FormsBehaviour.swift`).
+  (`AutogrowContract.rows(for:minimum:maximum:)` in
+  `Sources/WebUIServer/FormsBehaviour.swift` — public).
 - **inline-edit** — `WebUIInlineEdit` renders the server's `data-editing` marker
-  on its root while `state == .editing`, the editing block as a `<form>` whose
-  submit carries the input's named value to `onSave`, the check as the form's
+  on its root while `state == .editing` (the sheet keys the editing chrome on
+  `[data-editing]` beside `.inline-edit--editing`), the editing block as a
+  `<form>` whose submit carries the input's named value to `onSave`, the check as the form's
   submit, the cancel as a native `<button type="reset">`, and
   `data-focus-on-appear` on the editing input so the idle → editing patch lands
   focus in it. the server phases are `InlineEditBehaviour`
-  (`beginEdit`/`commit`/`cancel`).
+  (`beginEdit`/`commit`/`cancel`) — public, in `WebUIServer`.
 - **clear-on-submit** — `WebUIComposer(clearOnSubmit: true)` ships no
   `data-clear-on-submit` marker: its submit wrapper answers a patch that
   re-renders the composer form under a fresh box identity with
   `data-focus-on-appear`, so the server's empty value lands on the focused box
   and focus returns to it. `FormSubmission` is the generic server contract
-  (`submit(_:)`, `reset()`, `renderedID(_:field:)`, `refocuses(_:)`).
+  (`submit(_:)`, `reset()`, `renderedID(_:field:)`, `refocuses(_:)`) — public,
+  in `WebUIServer` (`InlineEditPhase`, `AutogrowContract`, `DrawerToggleInvoker`,
+  `DrawerBehaviour`, `SubmitGate` are the rest of that public forms contract).
 
 ### `WebUICarousel` and `WebUIMenubar` — the zero-js long tail
 

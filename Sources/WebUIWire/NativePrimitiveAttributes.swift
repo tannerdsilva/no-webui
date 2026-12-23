@@ -80,7 +80,9 @@ public enum NativePrimitiveHook: String, Sendable, Hashable, CaseIterable {
 	/// the id focus returns to when a layer closes (empty is the region-self
 	/// marker).
 	case focusReturn = "data-focus-return"
-	/// the open serial a dismissible layer carries while open.
+	/// the open serial a dismissible layer carries while open. **fallback-only:**
+	/// no component emits it — the frozen `webui-anchor-fallback.js` driver
+	/// writes it for a non-popover anchored layer (the census carve-out).
 	case layerOpen = "data-open"
 	/// the dismiss marker an open layer carries.
 	case layerDismiss = "data-dismiss"

@@ -2284,10 +2284,6 @@ code {
   color: var(--color-text-muted);
 }
 
-/* a filtered list hides its non-matching items through the `hidden` attribute;
-   the component's own `display` would otherwise beat the UA rule. */
-[data-filter-list] [hidden] { display: none; }
-
 .bottom-nav {
   display: flex;
   align-items: stretch;
@@ -4989,7 +4985,7 @@ code {
 .inline-edit__actions { display: inline-flex; gap: var(--space-1); }
 /* ── autogrow — the native css hook (WA-16): the field grows with its content
    where the browser supports field-sizing; the server rows fallback
-   (FormsBehaviour.Autogrow) covers the rest ─────────────────────────────── */
+   (FormsBehaviour.AutogrowContract) covers the rest ───────────────────────── */
 textarea[data-autogrow] { field-sizing: content; }
 
 .kanban {
@@ -6057,7 +6053,7 @@ textarea[data-autogrow] { field-sizing: content; }
 .inline-edit--idle:hover .inline-edit__pencil { opacity: 1; }
 .inline-edit--idle { cursor: pointer; border-radius: var(--radius-sm); padding: 0.1rem 0.25rem; transition: background var(--transition-fast); }
 .inline-edit--idle:hover { background: var(--color-bg-inset); }
-.inline-edit--editing { flex-direction: row; align-items: center; gap: var(--space-2); }
+.inline-edit--editing, .inline-edit[data-editing] { flex-direction: row; align-items: center; gap: var(--space-2); }
 .inline-edit__input { min-width: 12rem; }
 .inline-edit--error .inline-edit__input { border-color: var(--color-danger-ring); }
 .inline-edit__err { font-size: var(--font-size-xs); color: var(--color-danger); }

@@ -685,12 +685,16 @@ restored.
 
 two doors opt out or stabilize:
 
-- `Select(..., noRestore: true)` (or the fluent `.noRestore()`, and the
-  `.noRestore(_:)` view modifier on any element) emits `data-no-restore`, which
-  the morph skips wholesale — for a control whose value the server owns and
-  the browser must not put back from its pre-patch snapshot. `Toggle` already
-  defaults to `noRestore: true`; `WebUIInlineEdit` gives its editing input a
-  stable derived `name` (and id) so it restores by key instead of by position.
+- `.noRestore()` (or `Select(..., noRestore: true)` / the `.noRestore(_:)` view
+  modifier on any element) emits `data-no-restore`, which the morph skips
+  wholesale. it is an **opt-out, not a requirement:** under the decision table
+  above an unfocused control already adopts a changed server value and a focused
+  control keeps its typing, so a server-owned field needs no marker. use it only
+  for a field the server must not touch (a value the page wants left out of the
+  morph's restore pass entirely). `<input type="file">` is already skipped and
+  never needs it. `Toggle` defaults to `noRestore: true`; `WebUIInlineEdit`
+  gives its editing input a stable derived `name` (and id) so it restores by key
+  instead of by position.
 - `Select(field:options:selected:)` and `Input(field:)` pair a control with a
   typed `FormField`'s minted `id` and wire `name`, so a
   `LabeledField(_:field:)` wraps it without a dangling `for=` and the control
@@ -711,7 +715,6 @@ let form = VStack(spacing: 3) {
             SelectOption(value: "eu", label: "EU"),
             SelectOption(value: "us", label: "US"),
         ], selected: "eu")
-            .noRestore()
     }
 }
 ```

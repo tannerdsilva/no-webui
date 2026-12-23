@@ -577,22 +577,43 @@ presence behavior takes `Bool = true`; `false` returns the view **unchanged**
 | `.focusInto(_ id: String?)` | `data-focus-into="<id>"` (`nil` is a no-op; `""` is the region itself) |
 | `.focusOnAppear(_ active: Bool = true)` | `data-focus-on-appear` |
 | `.clipboard(_ text: String)` | `data-copy="<text>"` — an empty text copies the element's own text |
-| `.drawerToggle(_ targetID: String)` | `data-drawer-toggle="<drawer root id>"` — the retired marker (WA-16); no client JS binds it, the door is `DrawerToggleButton` (`commandfor`/`command="show-modal"`) |
+| `.drawerToggle(_ targetID: String)` | `data-drawer-toggle="<drawer root id>"` — the retired marker (WA-16); no client JS binds it, the door is `DrawerToggleButton` (`commandfor`/`command="show-modal"`); the server doors are `DrawerToggleInvoker`/`DrawerBehaviour` (`WebUIServer`, public) |
 | `.roving(_ active: Bool = true)` | `data-roving` |
 | `.skipTarget(_ id: String)` | `data-skip-to="<id>"` |
 | `.scrollFollow(_ mode: ScrollFollowMode = .bottom)` | `data-follow="bottom"` / `"off"` — `.off` is a real value, not an absence |
 | `.scrollKey(_ key: String)` | `data-scroll-key="<key>"` |
 | `.scrollTo(_ id: String)` | `data-scroll-to="<id>"` — an empty id scrolls the document to the top |
-| `.autogrow(_ active: Bool = true)` | `data-autogrow` — the native css hook (`textarea[data-autogrow] { field-sizing: content }`); the server `rows` fallback is `Autogrow.rows(for:minimum:maximum:)` |
-| `.draft(id key: String, seed: String = "")` | `data-draft-id="<key>"`, plus `data-draft-value="<seed>"` only when the seed is non-empty |
+| `.autogrow(_ active: Bool = true)` | `data-autogrow` — the native css hook (`textarea[data-autogrow] { field-sizing: content }`); the server `rows` fallback is `AutogrowContract.rows(for:minimum:maximum:)` (`WebUIServer`, public) |
+| `.draft(id key: String, seed: String = "")` | `data-draft-id="<key>"`, plus `data-draft-value="<seed>"` only when the seed is non-empty. the retired marker (WA-13): the draft store and `webui-draft:` key are deleted and the shipped kernel reads neither attribute; the clean morph owns form-state preservation (`.noRestore()` is the opt-out) |
 | `.submitOnEnter(_ mode: SubmitOnEnterMode = .plain)` | `data-submit-on-enter` (bare = `.legacy`), `="plain"`, `="meta"` |
-| `.clearOnSubmit(_ active: Bool = true)` | `data-clear-on-submit` — the retired marker (WA-16); the server `FormSubmission` clears the field, `WebUIComposer(clearOnSubmit:)` is the typed door |
+| `.clearOnSubmit(_ active: Bool = true)` | `data-clear-on-submit` — the retired marker (WA-16); no client JS binds it — the server `FormSubmission` (`WebUIServer`, public) clears the field, `WebUIComposer(clearOnSubmit:)` is the typed door |
 | `.numberClamp(min: Int, max: Int)` | `data-clamp="<min>,<max>"` |
-| `.noRestore(_ active: Bool = true)` | `data-no-restore` |
+| `.noRestore(_ active: Bool = true)` | `data-no-restore` — the morph's opt-out for a field it must leave out of its restore pass. not required for a server-owned field: the clean morph already adopts a changed server value for an unfocused control and keeps a focused control's typing |
 | `.uploadZone(into: UploadDestination, to route: String, nameTemplate: UploadNameTemplate? = nil)` | `data-upload-into="<dir>"`, `data-upload-name-template="<template>"` when given, `data-upload-to="<route>"` — the dropzone's order |
 
 the same set is expressible through the bag when a caller builds one:
 `Element(.div, [.behavior(ScrollFollow(mode: .off)), .behavior(Roving())])`.
+
+**inert legacy behaviour doors:** the `WebUIWire` conformers and modifiers `data-drawer-toggle` (`.drawerToggle`), `data-clear-on-submit` (`.clearOnSubmit`), `data-inline-edit`, `data-table-enhance`, `data-table-filter`, `data-filter-list`/`data-filter-insert`/`data-filter-template`/`data-filter-clear`, and `data-draft-id`/`data-draft-value` (`.draft(id:seed:)`) stay for source compatibility (the vocabulary is frozen) and still serialize, but no component emits them and no client JS reads them. the server doors below replace them.
+
+#### server behaviour doors (`WebUIServer`, public)
+
+the typed server doors the retired `table.js`/`filter.js`/`forms.js` shards became — pure `Sendable` values, no Foundation; a consumer imports `WebUIServer` and names them directly:
+
+| type | contract |
+|---|---|
+| `TableSortDirection` / `TableSortState` | the active sort (`column`, `direction`, `toggled(column:)`) and its `aria-sort` spelling (`ariaSort`) |
+| `TableSort` / `TableFilter` | the pure sort compare (`numeric`, `cell`, `compare`, `orderedIndices`, `ordered`) and row filter (`rowText`, `matches`, `visibleIndices`) |
+| `TableBehaviour` | one table's server state: `sort`, `query`, `sortClick(column:)`, `filter(_:)`, `ariaSort(column:)`, `isHidden(rowCells:)`, `order(rowCells:)`, `orderedRows(_:cells:)`, `renderedCells(_:)` |
+| `FilterPanel` | the combo/palette panel: `prefix`/`template`/`clearsQuery`, the token gate (`split`, `token`, `gated`, `query`), `visible(labels:)`, `input(_:labels:)`, `step(_:labels:)`, `select(item:labels:)`, `insertion(item:in:caret:)`, `highlightedSelection`, `dismiss()`, `openMarker` (`"data-popover"` while open) |
+| `BehaviourPatch` | the fragment answer: `BehaviourPatch.replace(_ id: String) { … }` and `BehaviourPatch.replace(_ target: some DOMTarget) { … }` both answer `HandlerOutcome` |
+| `FormSubmission` | clear-on-submit: `clearOnSubmit`, `values`, `generation`, `submit(_:)`, `reset()`, `renderedID(_:field:)`, `refocuses(_:)`, `refocusMarker`, `clearedValue` |
+| `InlineEditPhase` / `InlineEditBehaviour` | the edit cycle: `idle`/`editing`/`saved`, `beginEdit()`, `commit(_:)`, `cancel()`, `editingMarkerName`/`editingMarker` (`data-editing`), `draft`, `inputID(root:)`, `inputFocusMarker`, `focusesInput` |
+| `AutogrowContract` | the autogrow css hook (`cssHook` = `data-autogrow`, `cssProperty`, `cssValue`) and the `rows` fallback (`lineCount(_:)`, `rows(for:minimum:maximum:)`) |
+| `DrawerToggleInvoker` / `DrawerBehaviour` | the native invoker pair (`commandAttribute`, `commandName`, `openCommand`, `closeCommand`, `attributes(drawerID:)`) and the server open state (`isOpen`, `open()`, `close()`, `toggle()`, `openMarker`) |
+| `SubmitGate` | the submit-on-enter frame gate: `consume()`, `submit()`, `input()` |
+
+`BehaviourPatch.replace(_ id: String)` and `FragmentPatch.replace(_ target: some DOMTarget)` are both reachable: the string form ships a `FragmentUpdate` by id, the typed form takes a `@IDScope` target (the door for a page with typed regions).
 
 ### Event Handling
 
@@ -1753,10 +1774,11 @@ Button("Mark read", id: "mark-read", type: .button)
   so the marked subtree never ships and never moves an ancestor's own-bytes hash.
 - **post-patch restoration is the engine's** — the update frame a refresh sends
   is an ordinary `update`, so the afterPatch funnel (`data-focus-return`,
-  `data-scroll-key`, `data-draft-id`, `data-preserve-open`, `data-dismiss`)
-  restores the reader's state inside the replaced region. no server-side
+  `data-scroll-key`, `data-preserve-open`, `data-dismiss`) restores the reader's
+  state inside the replaced region. no server-side
   restoration code exists; `designer/behaviour-probe.mjs` proves focus, scroll
-  and draft survive a `.refresh`.
+  and a typed field value survive a `.refresh` (the draft store is retired — the
+  clean morph owns the field's value).
 
 ### the navigate answer
 

@@ -305,13 +305,16 @@ struct ModularEngineAssemblyTests {
 			}
 		}
 		// the replacement is server-side: the table sort/filter and the filter
-		// panel live in the server behaviour file, typed and package-internal.
+		// panel live in the server behaviour file, typed and public (the WA-15
+		// consumer door).
 		let server = try String(
 			contentsOf: Self.packageRoot.appendingPathComponent("Sources/WebUIServer/TableFilterBehaviour.swift"),
 			encoding: .utf8
 		)
-		for token in ["package struct TableBehaviour", "package struct FilterPanel",
-		              "package enum TableSort", "package enum TableFilter",
+		for token in ["public struct TableBehaviour", "public struct FilterPanel",
+		              "public enum TableSort", "public enum TableFilter",
+		              "public enum TableSortDirection", "public struct TableSortState",
+		              "public enum BehaviourPatch",
 		              "openMarker", "data-popover"] {
 			#expect(server.contains(token), "the server table/filter behaviour lost `\(token)`")
 		}
@@ -354,9 +357,9 @@ struct ModularEngineAssemblyTests {
 			contentsOf: Self.packageRoot.appendingPathComponent("Sources/WebUIServer/FormsBehaviour.swift"),
 			encoding: .utf8
 		)
-		for token in ["package struct FormSubmission", "package struct InlineEditBehaviour",
-		              "package enum Autogrow", "package enum DrawerToggleInvoker",
-		              "package struct DrawerBehaviour", "package struct SubmitGate",
+		for token in ["public struct FormSubmission", "public struct InlineEditBehaviour",
+		              "public enum AutogrowContract", "public enum DrawerToggleInvoker",
+		              "public struct DrawerBehaviour", "public struct SubmitGate",
 		              "data-focus-on-appear", "commandfor", "show-modal"] {
 			#expect(server.contains(token), "the server forms behaviour lost `\(token)`")
 		}

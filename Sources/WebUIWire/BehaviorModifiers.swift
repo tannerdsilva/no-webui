@@ -142,10 +142,13 @@ extension View {
 	/// remember this control's unsubmitted value under `key`, starting from
 	/// `seed` when the server rendered one.
 	///
-	/// the identity is unconditional — a seed with no identity is inert, so the
-	/// pair is the consequence. an empty seed is not a value: it would ship
-	/// `data-draft-value=""`, which is a different claim from "the server has
-	/// no text for this control", so it is omitted instead.
+	/// **retired (WA-13):** the draft store and the `webui-draft:` key are
+	/// deleted and the shipped kernel reads neither attribute, so the emitted
+	/// `data-draft-id`/`data-draft-value` are inert. the clean morph owns
+	/// form-state preservation across a patch (focused keeps / dirty+server-
+	/// changed adopts / dirty+server-same keeps / clean adopts); `.noRestore()`
+	/// is the opt-out for a field the server must not touch. the modifier stays
+	/// for source compatibility and still serializes (the vocabulary is frozen).
 	public consuming func draft(id key: String, seed: String = "") -> ViewNode {
 		var attributes: [ElementAttribute] = [.behavior(DraftIdentity(key: key))]
 		if !seed.isEmpty {
@@ -366,6 +369,10 @@ extension View {
 
 	/// remember this control's unsubmitted value under a typed storage key,
 	/// starting from `seed` when the server rendered one.
+	///
+	/// **retired (WA-13):** the draft store is deleted and the emitted
+	/// `data-draft-id`/`data-draft-value` are inert in the shipped bytes; the
+	/// clean morph owns form-state preservation and `.noRestore()` is the opt-out.
 	public consuming func draft(id key: some StorageKey, seed: String = "") -> ViewNode {
 		var attributes: [ElementAttribute] = [.behavior(DraftIdentity(key: key))]
 		if !seed.isEmpty {
