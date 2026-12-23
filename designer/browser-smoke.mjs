@@ -1151,38 +1151,43 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
     const escErrors = [];
     esc.on("pageerror", (e) => escErrors.push(String(e)));
     await esc.waitForTimeout(300);
-    // modal focus contract: an opener outside the modal, then a modal with a
-    // close button. engine mode presses Escape (dismiss + focus return);
+    // native dialog contract: an opener holds focus, a server patch replaces a
+    // slot with a <dialog data-dialog>, and the bridge promotes it with
+    // showModal. engine mode presses Escape (native cancel -> close) and focus
+    // returns to the opener.
     await esc.evaluate(() => {
       const opener = document.createElement("button");
       opener.id = "esc-opener";
       opener.textContent = "open";
       document.body.appendChild(opener);
+      const slot = document.createElement("div");
+      slot.id = "esc-slot";
+      document.body.appendChild(slot);
       opener.focus();
-      const overlay = document.createElement("div");
-      overlay.className = "modal-overlay";
-      overlay.setAttribute("data-component-id", "esc-test");
-      overlay.setAttribute("data-event", "click");
-      const btn = document.createElement("button");
-      btn.setAttribute("data-dismiss", "modal");
-      btn.textContent = "close";
-      overlay.appendChild(btn);
-      document.body.appendChild(overlay);
-      window.__escClicks = 0;
-      btn.addEventListener("click", function () {
-        window.__escClicks++;
-        overlay.remove();
-      });
-      btn.focus();
+      window.WebUIEngine._getInstance().patch([{
+        id: "esc-slot",
+        html: '<dialog class="lightbox lightbox--modal" data-dialog aria-label="esc dialog"><button type="button">close</button></dialog>',
+      }], null, true);
     });
+    await esc.waitForTimeout(150);
+    const escOpen = await esc.evaluate(() => {
+      const d = document.getElementById("esc-slot");
+      let modal = false;
+      try { modal = !!(d && d.matches(":modal")); } catch (e) { modal = false; }
+      return { tag: d && d.tagName, open: d && d.open, modal };
+    });
+    if (escOpen.tag === "DIALOG" && escOpen.open === true && escOpen.modal === true) ok("a patched dialog opens as a native modal (showModal + :modal)");
+    else bad(`dialog open state: ${JSON.stringify(escOpen)} (expected an open :modal dialog)`);
       await esc.keyboard.press("Escape");
     await esc.waitForTimeout(150);
-    const escClicks = await esc.evaluate(() => window.__escClicks);
-    const escFocus = await esc.evaluate(() => document.activeElement && document.activeElement.id);
-    if (escClicks === 1) ok("Escape-to-dismiss dispatches the close click (engine keyboard parity)");
-    else bad(`dismiss count: ${escClicks} (expected 1)`);
-    if (escFocus === "esc-opener") ok("modal close returns focus to the opener (focus trap + return)");
-    else bad(`focus after close: ${JSON.stringify(escFocus)} (expected esc-opener)`);
+    const escState = await esc.evaluate(() => {
+      const d = document.getElementById("esc-slot");
+      return { open: d && d.open, focus: document.activeElement && document.activeElement.id };
+    });
+    if (escState.open === false) ok("Escape closes the native dialog (cancel -> close)");
+    else bad(`dialog after Escape: open=${JSON.stringify(escState.open)} (expected false)`);
+    if (escState.focus === "esc-opener") ok("native dialog close returns focus to the opener");
+    else bad(`focus after close: ${JSON.stringify(escState.focus)} (expected esc-opener)`);
     if (escErrors.length === 0) ok("Escape probe has no page errors");
     else bad(`Escape probe page errors: ${JSON.stringify(escErrors)}`);
     await esc.close();

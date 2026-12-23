@@ -13,8 +13,15 @@
 //                      page without data-theme; explicit data-theme="light" wins over the media query.
 //   5. follow-reverse  a flex-direction:column-reverse data-follow scroller stays pinned at its
 //                      visual end when a new row arrives and detaches when scrolled away.
-//   6. modal           a .modal-overlay Tab trap cycles inside the dialog (Safari/WebKit included);
-//                      Escape closes it through the dismiss stack and focus returns.
+//   6. modal           a native <dialog data-dialog> boots through showModal()
+//                      (open + :modal), the browser owns the focus trap and the
+//                      inert background, Escape (cancel) closes and reports the
+//                      declared event with the opener focus returned, a backdrop
+//                      click closes the same way, a server-open <dialog open>
+//                      and a patch-added dialog are promoted by the bridge, the
+//                      retired .modal-overlay trap is absent from the served
+//                      kernel bytes, and the forced fallback (showModal absent)
+//                      renders the dialog open and non-modal with no trap.
 //   7. keymap          a keymap binding declines inside an <input>/<textarea> unless the binding
 //                      opts in with ignoresEditable: true; outside an editable target it fires.
 //   8. navigate        a same-origin link click pushStates, ships a navigate frame, and swaps the
@@ -139,17 +146,38 @@ const FIXTURES = {
   }),
   "/__contract/modal": fixtureDocument({
     body: `<button id="opener" type="button">Open</button>
-<button id="return-target" type="button">Declared return</button>
-<div id="modal-slot">
-  <div id="modal" class="modal-overlay" role="dialog" aria-label="contract dialog">
-    <div class="modal">
-      <button id="m-first" type="button">first</button>
-      <input id="m-mid" type="text" value="mid">
-      <button id="m-close" type="button" data-dismiss data-focus-return="return-target" data-component-id="modal-close" data-event="click">Close</button>
-    </div>
-  </div>
-</div>
-<button id="outside-btn" type="button">outside</button>`,
+<button id="outside-btn" type="button">outside</button>
+<dialog id="modal" class="contract-dialog" data-dialog data-component-id="modal-close" data-event="click" data-dialog-close="m-close" aria-label="contract dialog">
+  <button id="m-first" type="button">first</button>
+  <input id="m-mid" type="text" value="mid">
+  <button id="m-close" type="button">Close</button>
+</dialog>
+<div id="modal-slot"></div>
+<script>document.getElementById("opener").focus();</script>`,
+  }),
+  "/__contract/modal-open": fixtureDocument({
+    body: `<button id="opener" type="button">Open</button>
+<dialog id="modal" class="contract-dialog" data-dialog open data-component-id="modal-open" data-event="click" data-dialog-close="m-close" aria-label="server-open dialog">
+  <button id="m-first" type="button">first</button>
+</dialog>
+<script>document.getElementById("opener").focus();</script>`,
+  }),
+  "/__contract/modal-backdrop": fixtureDocument({
+    body: `<button id="opener" type="button">Open</button>
+<dialog id="modal" class="contract-dialog" data-dialog data-component-id="modal-backdrop" data-event="click" aria-label="backdrop dialog">
+  <button id="m-first" type="button">first</button>
+</dialog>
+<script>document.getElementById("opener").focus();</script>`,
+  }),
+  "/__contract/modal-fallback": fixtureDocument({
+    body: `<button id="opener" type="button">Open</button>
+<button id="outside-btn" type="button">outside</button>
+<dialog id="modal" class="contract-dialog" data-dialog aria-label="fallback dialog">
+  <button id="m-first" type="button">first</button>
+  <button id="m-close" type="button">Close</button>
+</dialog>
+<script>delete HTMLDialogElement.prototype.showModal;
+document.getElementById("opener").focus();</script>`,
   }),
   "/__contract/keymap": fixtureDocument({
     config: {
@@ -764,7 +792,10 @@ async function areaFollowReverse(stubContext) {
 }
 
 // ---------------------------------------------------------------------------
-// area 6 — modal Tab trap + Escape dismiss (Safari/WebKit)
+// area 6 — native <dialog> bridge: showModal promotion, Escape/cancel, scrim
+// close, opener focus return and the forced fallback when showModal is absent.
+// the hand-rolled .modal-overlay focus trap is retired; the browser owns the
+// focus containment, the inert background and ::backdrop.
 // ---------------------------------------------------------------------------
 
 async function activeId(page) {
@@ -773,49 +804,187 @@ async function activeId(page) {
 
 async function areaModal(stubContext) {
   const area = "modal";
-  const { page, record } = await openStubPage(stubContext, "modal");
-  await page.locator("#opener").focus();
-  await page.locator("#m-first").focus();
-  await page.waitForTimeout(60);
-  const forward = [];
-  for (let i = 0; i < 4; i++) {
-    await page.keyboard.press("Tab");
-    forward.push(await activeId(page));
-  }
-  check(area, JSON.stringify(forward) === JSON.stringify(["m-mid", "m-close", "m-first", "m-mid"]),
-    `Tab cycles only through the dialog's focusables and wraps (${forward.join(" -> ")})`,
-    `observed Tab sequence ${JSON.stringify(forward)} — expected ["m-mid","m-close","m-first","m-mid"] (never leaving the dialog)`);
-  await page.locator("#m-first").focus();
-  await page.keyboard.press("Shift+Tab");
-  const backward = await activeId(page);
-  check(area, backward === "m-close",
-    `Shift+Tab from the first focusable wraps to the last (${backward})`,
-    `observed Shift+Tab landing on ${JSON.stringify(backward)} — expected "m-close"`);
 
-  await page.locator("#m-first").focus();
-  await clearFrames(page);
-  await page.keyboard.press("Escape");
-  await poll(page, () => ({ ok: window.__frames.some((frame) => frame.type === "event" && frame.component === "modal-close") }));
-  const frames = await framesOf(page);
-  const closeFrames = frames.filter((frame) => frame.type === "event" && frame.component === "modal-close");
-  check(area, closeFrames.length === 1 && closeFrames[0].event === "click",
-    "Escape fired the dismiss control's click frame (modal-close)",
-    `observed Escape frames ${JSON.stringify(frames)} — expected one click frame for modal-close`);
-  const beforeUpdate = await page.evaluate(() => !!document.querySelector(".modal-overlay"));
-  await deliver(page, { type: "update", fragments: [{ id: "modal-slot", html: "" }] });
-  const after = await poll(page, () => {
-    const modal = !!document.querySelector(".modal-overlay");
-    const active = (document.activeElement && document.activeElement.id) || null;
-    return { ok: !modal, modal, active };
+  // (1) a <dialog data-dialog> boots through showModal (open + :modal).
+  const boot = await openStubPage(stubContext, "modal");
+  const opened = await boot.page.evaluate(() => {
+    const d = document.getElementById("modal");
+    let modal = false;
+    try { modal = d.matches(":modal"); } catch (e) { modal = false; }
+    return {
+      open: d.open,
+      attr: d.hasAttribute("open"),
+      modal,
+      inside: d.contains(document.activeElement),
+      active: (document.activeElement && document.activeElement.id) || null,
+    };
   });
-  check(area, beforeUpdate && !after.modal,
-    "the server's patch removed the dialog (Escape closed it through the dismiss stack)",
-    `observed modal present before=${beforeUpdate} after=${after.modal} — expected the update to remove it`);
-  check(area, after.active === "return-target",
-    "focus returned to the declared target after the dialog was removed (#return-target)",
-    `observed activeElement ${JSON.stringify(after.active)} — expected the declared return target "return-target"`);
-  check(area, record.pageErrors.length === 0, "no uncaught page errors", `observed page errors: ${record.pageErrors.join(" | ")}`);
-  await page.close();
+  check(area, opened.open === true && opened.attr === true && opened.modal === true,
+    "a data-dialog boots through showModal (open + :modal)",
+    `observed ${JSON.stringify(opened)} — expected open, the open attribute and :modal`);
+  check(area, opened.inside === true,
+    "showModal moves focus into the dialog",
+    `observed activeElement ${JSON.stringify(opened.active)} — expected a focusable inside the dialog`);
+
+  // the browser makes the rest inert while the modal is open.
+  const inert = await boot.page.evaluate(() => {
+    const opener = document.getElementById("opener");
+    opener.focus();
+    const d = document.getElementById("modal");
+    return { focusedOpener: document.activeElement === opener, inside: d.contains(document.activeElement) };
+  });
+  check(area, !inert.focusedOpener && inert.inside,
+    "the background is inert while the modal is open (opener focus refused)",
+    `observed ${JSON.stringify(inert)} — expected the opener focus refused and focus still inside`);
+
+  // the retired hand-rolled trap is gone from the served kernel bytes.
+  const served = await boot.page.evaluate(async () => {
+    const text = await (await fetch("/ui/webui-engine.js")).text();
+    const traps = ["modal-overlay", "modalFocus", "modalDeclared", "restoreModalFocus", "focusablesIn", "declaredReturnIn"];
+    return { bytes: text.length, hits: traps.filter((token) => text.includes(token)), showModal: text.includes("showModal") };
+  });
+  check(area, served.hits.length === 0,
+    `the served kernel (${served.bytes} bytes) carries none of the retired modal trap`,
+    `observed retired trap tokens in the served kernel: ${JSON.stringify(served.hits)}`);
+  check(area, served.showModal === true,
+    "the served kernel still carries the native showModal promotion",
+    `observed showModal=${served.showModal} in the served kernel`);
+
+  // Escape -> native cancel -> close; the declared event fires once; focus returns.
+  await clearFrames(boot.page);
+  await boot.page.keyboard.press("Escape");
+  await poll(boot.page, () => ({ ok: !document.getElementById("modal").open && window.__frames.some((frame) => frame.type === "event") }));
+  await boot.page.waitForTimeout(60);
+  const escaped = await boot.page.evaluate(() => ({
+    open: document.getElementById("modal").open,
+    active: (document.activeElement && document.activeElement.id) || null,
+  }));
+  const closeFrames = (await framesOf(boot.page)).filter((frame) => frame.type === "event" && frame.component === "modal-close");
+  check(area, escaped.open === false,
+    "Escape closes the native dialog (cancel -> close)",
+    `observed open=${escaped.open} after Escape — expected the dialog closed`);
+  check(area, closeFrames.length === 1 && closeFrames[0].event === "click" &&
+    closeFrames[0].data && closeFrames[0].data.targetId === "m-close",
+    "the close event is reported once as the declared event with the data-dialog-close target",
+    `observed frames ${JSON.stringify(closeFrames)} — expected one click frame with targetId "m-close"`);
+  check(area, escaped.active === "opener",
+    "focus returns to the opener after the close",
+    `observed activeElement ${JSON.stringify(escaped.active)} — expected "opener"`);
+
+  // a dialog introduced by a server patch is promoted by the post-patch sweep.
+  await patchSync(boot.page, [{
+    id: "modal-slot",
+    html: '<dialog class="contract-dialog" data-dialog data-component-id="modal-patch" data-event="click" aria-label="patched dialog"><button id="p-first" type="button">first</button></dialog>',
+  }]);
+  await boot.page.waitForTimeout(60);
+  const patched = await boot.page.evaluate(() => {
+    const d = document.getElementById("modal-slot");
+    let modal = false;
+    try { modal = d && d.matches(":modal"); } catch (e) { modal = false; }
+    return { tag: d && d.tagName, open: d && d.open, modal };
+  });
+  check(area, patched.tag === "DIALOG" && patched.open === true && patched.modal === true,
+    "a patch-added data-dialog is promoted by the post-patch sweep (open + :modal)",
+    `observed ${JSON.stringify(patched)} — expected the patched dialog open as a modal`);
+  await boot.page.keyboard.press("Escape");
+  await boot.page.waitForTimeout(80);
+  const patchedClosed = await boot.page.evaluate(() => ({
+    open: document.getElementById("modal-slot").open,
+    active: (document.activeElement && document.activeElement.id) || null,
+  }));
+  check(area, patchedClosed.open === false && patchedClosed.active === "opener",
+    "Escape closes the patched dialog and focus returns to the opener",
+    `observed ${JSON.stringify(patchedClosed)} — expected closed with #opener focused`);
+  check(area, boot.record.pageErrors.length === 0, "no uncaught page errors", `observed page errors: ${boot.record.pageErrors.join(" | ")}`);
+  await boot.page.close();
+
+  // (2) a server-open <dialog data-dialog open> presence is promoted, not left non-modal.
+  const serverOpen = await openStubPage(stubContext, "modal-open");
+  const promoted = await serverOpen.page.evaluate(() => {
+    const d = document.getElementById("modal");
+    let modal = false;
+    try { modal = d.matches(":modal"); } catch (e) { modal = false; }
+    return { open: d.open, modal, inside: d.contains(document.activeElement) };
+  });
+  check(area, promoted.open === true && promoted.modal === true,
+    "the server-open attribute is promoted with showModal (open + :modal)",
+    `observed ${JSON.stringify(promoted)} — expected the open presence promoted to a modal`);
+  await clearFrames(serverOpen.page);
+  await serverOpen.page.keyboard.press("Escape");
+  await serverOpen.page.waitForTimeout(80);
+  const serverClosed = await serverOpen.page.evaluate(() => ({
+    open: document.getElementById("modal").open,
+    active: (document.activeElement && document.activeElement.id) || null,
+    frames: window.__frames.filter((frame) => frame.type === "event"),
+  }));
+  check(area, serverClosed.open === false && serverClosed.active === "opener" &&
+    serverClosed.frames.length === 1 && serverClosed.frames[0].component === "modal-open" &&
+    serverClosed.frames[0].data && serverClosed.frames[0].data.targetId === "m-close",
+    "Escape closes the promoted dialog, reports one event and returns focus to the opener",
+    `observed ${JSON.stringify(serverClosed)} — expected closed, one modal-open frame (m-close) and #opener focused`);
+  check(area, serverOpen.record.pageErrors.length === 0, "no uncaught page errors (server-open)", `observed page errors: ${serverOpen.record.pageErrors.join(" | ")}`);
+  await serverOpen.page.close();
+
+  // (3) a backdrop (scrim) click closes the dialog and reports the same event.
+  const backdrop = await openStubPage(stubContext, "modal-backdrop");
+  await clearFrames(backdrop.page);
+  const box = await backdrop.page.evaluate(() => {
+    const r = document.getElementById("modal").getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: window.innerWidth, h: window.innerHeight };
+  });
+  const target = box.left > 4 ? { x: 2, y: 2 } : { x: Math.min(box.w - 2, box.right + 4), y: Math.min(box.h - 2, box.bottom + 4) };
+  await backdrop.page.mouse.click(target.x, target.y);
+  await backdrop.page.waitForTimeout(100);
+  const scrim = await backdrop.page.evaluate(() => ({
+    open: document.getElementById("modal").open,
+    active: (document.activeElement && document.activeElement.id) || null,
+    frames: window.__frames.filter((frame) => frame.type === "event"),
+  }));
+  check(area, scrim.open === false,
+    "a scrim click (the dialog is the click target) closes the dialog",
+    `observed open=${scrim.open} after clicking the backdrop at ${JSON.stringify(target)} — expected closed`);
+  check(area, scrim.active === "opener",
+    "focus returns to the opener after the scrim close",
+    `observed activeElement ${JSON.stringify(scrim.active)} — expected "opener"`);
+  check(area, scrim.frames.length === 1 && scrim.frames[0].component === "modal-backdrop",
+    "the scrim close reports one declared event",
+    `observed frames ${JSON.stringify(scrim.frames)} — expected one modal-backdrop frame`);
+  check(area, backdrop.record.pageErrors.length === 0, "no uncaught page errors (backdrop)", `observed page errors: ${backdrop.record.pageErrors.join(" | ")}`);
+  await backdrop.page.close();
+
+  // (4) forced fallback: with showModal absent the dialog renders open and
+  // non-modal and no hand-rolled focus trap returns.
+  const fallback = await openStubPage(stubContext, "modal-fallback");
+  const degraded = await fallback.page.evaluate(() => {
+    const d = document.getElementById("modal");
+    let modal = true;
+    try { modal = d.matches(":modal"); } catch (e) { modal = true; }
+    return {
+      showModal: typeof d.showModal,
+      open: d.open,
+      attr: d.hasAttribute("open"),
+      modal,
+    };
+  });
+  check(area, degraded.showModal === "undefined" && degraded.open === true && degraded.attr === true && degraded.modal === false,
+    "forced fallback: the dialog renders open and non-modal with no showModal",
+    `observed ${JSON.stringify(degraded)} — expected showModal undefined, the open attribute present and :modal false`);
+  await fallback.page.locator("#m-first").focus();
+  await fallback.page.keyboard.press("Tab");
+  await fallback.page.keyboard.press("Tab");
+  const tabbed = await fallback.page.evaluate(() => {
+    const d = document.getElementById("modal");
+    return {
+      active: (document.activeElement && document.activeElement.id) || null,
+      tag: document.activeElement && document.activeElement.tagName,
+      inside: d.contains(document.activeElement),
+    };
+  });
+  check(area, tabbed.active !== "m-first" && tabbed.active !== "m-close",
+    "forced fallback: no hand-rolled tab trap (Tab does not cycle the dialog controls)",
+    `observed activeElement ${JSON.stringify(tabbed)} after two Tabs — a hand-rolled trap would cycle back to m-first/m-close`);
+  check(area, fallback.record.pageErrors.length === 0, "no uncaught page errors (fallback)", `observed page errors: ${fallback.record.pageErrors.join(" | ")}`);
+  await fallback.page.close();
 }
 
 // ---------------------------------------------------------------------------

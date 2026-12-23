@@ -117,7 +117,7 @@ struct ModularEngineAssemblyTests {
 		#expect(onDisk.count == 8)
 
 		let joined = try Self.diskJoinedCore()
-		#expect(joined.utf8.count == 147_207, "the eight frozen partials join to 147,207 bytes")
+		#expect(joined.utf8.count == 146_181, "the eight frozen partials join to 146,181 bytes")
 		let kernelSource = try String(contentsOf: Self.kernelFile, encoding: .utf8)
 		#expect(kernelSource == joined, "webui-kernel.js must be the partials joined with `\\n` in lexicographic order")
 		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
@@ -165,6 +165,26 @@ struct ModularEngineAssemblyTests {
 			try #require(source.range(of: "\"\(name)\":")?.lowerBound, "missing generated fragment row for \(name)")
 		}
 		#expect(positions == positions.sorted(), "generated fragments must appear in frozen feature order")
+	}
+
+	// MARK: - the retired modal trap
+
+	@Test("the retired modal focus trap is gone from the served kernel bytes")
+	func retiredModalTrapIsGoneFromTheServedKernel() throws {
+		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
+		let served = WebUIAssets.kernel
+		// the hand-rolled .modal-overlay trap (WA-10): state, focusables scan,
+		// declared-return lookup, Escape fallback. the native <dialog> bridge
+		// replaces it; none of these tokens may survive in the served bytes.
+		for token in ["modal-overlay", "modalFocus", "modalDeclared", "restoreModalFocus",
+		              "focusablesIn", "declaredReturnIn"] {
+			#expect(!assembled.contains(token), "assembled kernel carries the retired modal trap token `\(token)`")
+			#expect(!served.contains(token), "WebUIAssets.kernel carries the retired modal trap token `\(token)`")
+		}
+		#expect(assembled.contains("showModal"), "the assembled kernel lost the native showModal promotion")
+		#expect(served.contains("showModal"), "the served kernel lost the native showModal promotion")
+		#expect(assembled.contains("data-dialog"), "the assembled kernel lost the data-dialog bridge")
+		#expect(!served.contains("querySelectorAll('.modal-overlay')"), "the served kernel still scans .modal-overlay")
 	}
 
 	// MARK: - prose guard on assembled bytes

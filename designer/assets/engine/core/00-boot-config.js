@@ -63,6 +63,102 @@ window.WebUIEngine = (function () {
     };
   }
 
+  var dialogBridge = null;
+
+  function nativeDialogSpec(el) {
+    var node = el;
+    while (node && node.nodeType === 1) {
+      if (node.hasAttribute('data-component-id')) {
+        var component = node.getAttribute('data-component-id');
+        if (node.hasAttribute('data-events')) {
+          var parts = (node.getAttribute('data-events') || '').split(',');
+          for (var i = 0; i < parts.length; i++) {
+            var name = parts[i].replace(/^\s+|\s+$/g, '');
+            if (name) { return { component: component, event: name }; }
+          }
+          return null;
+        }
+        var single = node.getAttribute('data-event');
+        return single ? { component: component, event: single } : null;
+      }
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  function createDialogBridge(log, sendEvent) {
+    function warn(el, e) {
+      log.warn('native dialog failed on ' + (el.id ? '#' + el.id : el.tagName) + ': ' + e);
+    }
+
+    function isModal(el) {
+      try { return el.matches(':modal'); } catch (e) { return false; }
+    }
+
+    function bind(el) {
+      if (el.__webuiDialog) { return; }
+      el.__webuiDialog = true;
+      el.addEventListener('click', function (e) {
+        if (e.target !== el) { return; }
+        e.stopPropagation();
+        el.close();
+      });
+      el.addEventListener('close', function () {
+        var spec = nativeDialogSpec(el);
+        if (spec && typeof sendEvent === 'function') {
+          var closeId = el.getAttribute('data-dialog-close') || '';
+          sendEvent(spec.component, spec.event, closeId ? { targetId: closeId } : {});
+        }
+        var opener = el.__webuiDialogOpener;
+        el.__webuiDialogOpener = null;
+        if (opener && opener.isConnected && typeof opener.focus === 'function') {
+          try { opener.focus(); } catch (err) { }
+        }
+      });
+    }
+
+    function promote(el) {
+      if (typeof el.showModal !== 'function') {
+        if (!el.hasAttribute('open')) { el.setAttribute('open', ''); }
+        return;
+      }
+      if (el.open) {
+        if (isModal(el)) { return; }
+        el.removeAttribute('open');
+      }
+      var active = document.activeElement;
+      if (active && active !== el && active !== document.body && active !== document.documentElement) {
+        el.__webuiDialogOpener = active;
+      }
+      try { el.showModal(); } catch (e) { warn(el, e); }
+    }
+
+    function syncNode(el) {
+      if (!el || el.tagName !== 'DIALOG' || !el.hasAttribute('data-dialog')) { return; }
+      if (el.closest && el.closest('[data-webui-island]')) { return; }
+      bind(el);
+      promote(el);
+    }
+
+    function sync(target) {
+      if (!target) { return; }
+      if (typeof target.length === 'number' && !target.nodeType) {
+        for (var i = 0; i < target.length; i++) { sync(target[i]); }
+        return;
+      }
+      if (target.nodeType !== 1 && target.nodeType !== 9) { return; }
+      if (target.nodeType === 1 && target.tagName === 'DIALOG' && target.hasAttribute('data-dialog')) { syncNode(target); }
+      if (target.nodeType === 1 && target.closest) {
+        var owner = target.closest('dialog[data-dialog]');
+        if (owner && owner !== target) { syncNode(owner); }
+      }
+      var list = target.querySelectorAll('dialog[data-dialog]');
+      for (var j = 0; j < list.length; j++) { syncNode(list[j]); }
+    }
+
+    return { bind: bind, sync: sync };
+  }
+
   function createLogger(level) {
     var min = LOG_LEVELS[level] || LOG_LEVELS.warn;
     return {
@@ -201,6 +297,7 @@ window.WebUIEngine = (function () {
     var eventDelegator;
     var behaviors = createBehaviors(log, stateStore, function (id, t, d) { return eventDelegator.sendEvent(id, t, d); });
     eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors, router);
+    dialogBridge = createDialogBridge(log, function (id, t, d) { return eventDelegator.sendEvent(id, t, d); });
     router.attachTransport(eventDelegator.sendNavigate);
 
     wsClient.reset(config);
@@ -214,12 +311,14 @@ window.WebUIEngine = (function () {
     hookLog = log;
     beforePatchHooks.push(behaviors.capture);
     afterPatchHooks.push(behaviors.restore);
+    afterPatchHooks.push(function (nodes) { if (dialogBridge) { dialogBridge.sync(nodes); } });
     afterPatchHooks.push(function () { updateStatusMirrors(_statusState); });
     wsClient.connect();
 
     var bootIslands = function () {
       ensureStatus();
       behaviors.apply(document);
+      if (dialogBridge) { dialogBridge.sync(document); }
       if (config && config.capabilities && config.capabilities.indexOf('offline') !== -1 && navigator.serviceWorker) {
         navigator.serviceWorker.register('/ui/webui-shell.js', { scope: '/' }).catch(function () { });
       }
@@ -348,6 +447,7 @@ window.WebUIEngine = (function () {
     extState = 0;
     bootSettled = false;
     readyFired = false;
+    dialogBridge = null;
     instance = null;
   }
 

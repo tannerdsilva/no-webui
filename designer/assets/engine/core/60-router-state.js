@@ -158,7 +158,6 @@
       switch (msg.type) {
         case 'update':
           fragmentPatcher.patch(msg.fragments, msg.seq);
-          restoreModalFocus();
           break;
 
         case 'navigate':

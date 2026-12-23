@@ -74,75 +74,6 @@
 
   var instance = null;
 
-  var modalFocus = null;
-  var modalDeclared = null;
-  function focusablesIn(root) {
-    var sel = 'a[href], area[href], button, input, select, textarea, summary, [tabindex], [contenteditable]';
-    var list = [];
-    var all = root.querySelectorAll(sel);
-    for (var i = 0; i < all.length; i++) {
-      var el = all[i];
-      if (el.disabled) { continue; }
-      if (el.getAttribute('tabindex') === '-1') { continue; }
-      if (el.tagName === 'INPUT' && String(el.getAttribute('type') || '').toLowerCase() === 'hidden') { continue; }
-      var rendered = el.getClientRects ? el.getClientRects().length > 0 : !!(el.offsetWidth || el.offsetHeight);
-      if (!rendered) { continue; }
-      list.push(el);
-    }
-    return list;
-  }
-  function declaredReturnIn(root) {
-    var el = root.querySelector('[data-focus-return]');
-    if (!el) { return null; }
-    return el.getAttribute('data-focus-return') || el.id || null;
-  }
-  function restoreModalFocus() {
-    if (document.querySelector('.modal-overlay')) { return; }
-    if (!modalFocus && !modalDeclared) { return; }
-    var opener = modalFocus;
-    var declared = modalDeclared;
-    modalFocus = null;
-    modalDeclared = null;
-    var target = declared ? document.getElementById(declared) : null;
-    if (target && typeof target.focus === 'function') {
-      try { target.focus(); return; } catch (e) { }
-    }
-    if (opener && typeof opener.focus === 'function') {
-      try { opener.focus(); } catch (e) { }
-    }
-  }
-  document.addEventListener('focusout', function (e) {
-    var from = e.target;
-    var to = e.relatedTarget;
-    if (!from || !from.closest) return;
-    var fromModal = from.closest('.modal-overlay');
-    var toModal = to && to.closest ? to.closest('.modal-overlay') : null;
-    if (!fromModal && toModal) { modalFocus = from; modalDeclared = declaredReturnIn(toModal); }
-  }, true);
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Tab') return;
-    var modal = e.target && e.target.closest ? e.target.closest('.modal-overlay') : null;
-    if (!modal) {
-      var modals = document.querySelectorAll('.modal-overlay');
-      modal = modals.length ? modals[modals.length - 1] : null;
-    }
-    if (!modal) return;
-    var f = focusablesIn(modal);
-    if (!f.length) { e.preventDefault(); return; }
-    var active = document.activeElement;
-    var idx = f.indexOf(active);
-    var next;
-    if (idx === -1) {
-      next = e.shiftKey ? f[f.length - 1] : f[0];
-    } else if (e.shiftKey) {
-      next = f[(idx - 1 + f.length) % f.length];
-    } else {
-      next = f[(idx + 1) % f.length];
-    }
-    e.preventDefault();
-    try { next.focus(); } catch (err) { }
-  }, true);
-
     var layers = [];
     var dismissEls = [];
     var dismissWatch = null;
@@ -237,10 +168,4 @@
     function escape(e) {
       var top = topLayer();
       if (top) { closeLayer(top); return; }
-      var overlays = document.querySelectorAll('.modal-overlay');
-      var overlay = overlays.length ? overlays[overlays.length - 1] : null;
-      if (!overlay) { return; }
-      var control = overlay.querySelector('[data-dismiss]');
-      if (control) { fire(control); }
-      restoreModalFocus();
     }

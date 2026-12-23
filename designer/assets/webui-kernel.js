@@ -63,6 +63,102 @@ window.WebUIEngine = (function () {
     };
   }
 
+  var dialogBridge = null;
+
+  function nativeDialogSpec(el) {
+    var node = el;
+    while (node && node.nodeType === 1) {
+      if (node.hasAttribute('data-component-id')) {
+        var component = node.getAttribute('data-component-id');
+        if (node.hasAttribute('data-events')) {
+          var parts = (node.getAttribute('data-events') || '').split(',');
+          for (var i = 0; i < parts.length; i++) {
+            var name = parts[i].replace(/^\s+|\s+$/g, '');
+            if (name) { return { component: component, event: name }; }
+          }
+          return null;
+        }
+        var single = node.getAttribute('data-event');
+        return single ? { component: component, event: single } : null;
+      }
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  function createDialogBridge(log, sendEvent) {
+    function warn(el, e) {
+      log.warn('native dialog failed on ' + (el.id ? '#' + el.id : el.tagName) + ': ' + e);
+    }
+
+    function isModal(el) {
+      try { return el.matches(':modal'); } catch (e) { return false; }
+    }
+
+    function bind(el) {
+      if (el.__webuiDialog) { return; }
+      el.__webuiDialog = true;
+      el.addEventListener('click', function (e) {
+        if (e.target !== el) { return; }
+        e.stopPropagation();
+        el.close();
+      });
+      el.addEventListener('close', function () {
+        var spec = nativeDialogSpec(el);
+        if (spec && typeof sendEvent === 'function') {
+          var closeId = el.getAttribute('data-dialog-close') || '';
+          sendEvent(spec.component, spec.event, closeId ? { targetId: closeId } : {});
+        }
+        var opener = el.__webuiDialogOpener;
+        el.__webuiDialogOpener = null;
+        if (opener && opener.isConnected && typeof opener.focus === 'function') {
+          try { opener.focus(); } catch (err) { }
+        }
+      });
+    }
+
+    function promote(el) {
+      if (typeof el.showModal !== 'function') {
+        if (!el.hasAttribute('open')) { el.setAttribute('open', ''); }
+        return;
+      }
+      if (el.open) {
+        if (isModal(el)) { return; }
+        el.removeAttribute('open');
+      }
+      var active = document.activeElement;
+      if (active && active !== el && active !== document.body && active !== document.documentElement) {
+        el.__webuiDialogOpener = active;
+      }
+      try { el.showModal(); } catch (e) { warn(el, e); }
+    }
+
+    function syncNode(el) {
+      if (!el || el.tagName !== 'DIALOG' || !el.hasAttribute('data-dialog')) { return; }
+      if (el.closest && el.closest('[data-webui-island]')) { return; }
+      bind(el);
+      promote(el);
+    }
+
+    function sync(target) {
+      if (!target) { return; }
+      if (typeof target.length === 'number' && !target.nodeType) {
+        for (var i = 0; i < target.length; i++) { sync(target[i]); }
+        return;
+      }
+      if (target.nodeType !== 1 && target.nodeType !== 9) { return; }
+      if (target.nodeType === 1 && target.tagName === 'DIALOG' && target.hasAttribute('data-dialog')) { syncNode(target); }
+      if (target.nodeType === 1 && target.closest) {
+        var owner = target.closest('dialog[data-dialog]');
+        if (owner && owner !== target) { syncNode(owner); }
+      }
+      var list = target.querySelectorAll('dialog[data-dialog]');
+      for (var j = 0; j < list.length; j++) { syncNode(list[j]); }
+    }
+
+    return { bind: bind, sync: sync };
+  }
+
   function createLogger(level) {
     var min = LOG_LEVELS[level] || LOG_LEVELS.warn;
     return {
@@ -201,6 +297,7 @@ window.WebUIEngine = (function () {
     var eventDelegator;
     var behaviors = createBehaviors(log, stateStore, function (id, t, d) { return eventDelegator.sendEvent(id, t, d); });
     eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors, router);
+    dialogBridge = createDialogBridge(log, function (id, t, d) { return eventDelegator.sendEvent(id, t, d); });
     router.attachTransport(eventDelegator.sendNavigate);
 
     wsClient.reset(config);
@@ -214,12 +311,14 @@ window.WebUIEngine = (function () {
     hookLog = log;
     beforePatchHooks.push(behaviors.capture);
     afterPatchHooks.push(behaviors.restore);
+    afterPatchHooks.push(function (nodes) { if (dialogBridge) { dialogBridge.sync(nodes); } });
     afterPatchHooks.push(function () { updateStatusMirrors(_statusState); });
     wsClient.connect();
 
     var bootIslands = function () {
       ensureStatus();
       behaviors.apply(document);
+      if (dialogBridge) { dialogBridge.sync(document); }
       if (config && config.capabilities && config.capabilities.indexOf('offline') !== -1 && navigator.serviceWorker) {
         navigator.serviceWorker.register('/ui/webui-shell.js', { scope: '/' }).catch(function () { });
       }
@@ -348,6 +447,7 @@ window.WebUIEngine = (function () {
     extState = 0;
     bootSettled = false;
     readyFired = false;
+    dialogBridge = null;
     instance = null;
   }
 
@@ -2878,7 +2978,6 @@ window.WebUIEngine = (function () {
       switch (msg.type) {
         case 'update':
           fragmentPatcher.patch(msg.fragments, msg.seq);
-          restoreModalFocus();
           break;
 
         case 'navigate':
@@ -3062,75 +3161,6 @@ window.WebUIEngine = (function () {
 
   var instance = null;
 
-  var modalFocus = null;
-  var modalDeclared = null;
-  function focusablesIn(root) {
-    var sel = 'a[href], area[href], button, input, select, textarea, summary, [tabindex], [contenteditable]';
-    var list = [];
-    var all = root.querySelectorAll(sel);
-    for (var i = 0; i < all.length; i++) {
-      var el = all[i];
-      if (el.disabled) { continue; }
-      if (el.getAttribute('tabindex') === '-1') { continue; }
-      if (el.tagName === 'INPUT' && String(el.getAttribute('type') || '').toLowerCase() === 'hidden') { continue; }
-      var rendered = el.getClientRects ? el.getClientRects().length > 0 : !!(el.offsetWidth || el.offsetHeight);
-      if (!rendered) { continue; }
-      list.push(el);
-    }
-    return list;
-  }
-  function declaredReturnIn(root) {
-    var el = root.querySelector('[data-focus-return]');
-    if (!el) { return null; }
-    return el.getAttribute('data-focus-return') || el.id || null;
-  }
-  function restoreModalFocus() {
-    if (document.querySelector('.modal-overlay')) { return; }
-    if (!modalFocus && !modalDeclared) { return; }
-    var opener = modalFocus;
-    var declared = modalDeclared;
-    modalFocus = null;
-    modalDeclared = null;
-    var target = declared ? document.getElementById(declared) : null;
-    if (target && typeof target.focus === 'function') {
-      try { target.focus(); return; } catch (e) { }
-    }
-    if (opener && typeof opener.focus === 'function') {
-      try { opener.focus(); } catch (e) { }
-    }
-  }
-  document.addEventListener('focusout', function (e) {
-    var from = e.target;
-    var to = e.relatedTarget;
-    if (!from || !from.closest) return;
-    var fromModal = from.closest('.modal-overlay');
-    var toModal = to && to.closest ? to.closest('.modal-overlay') : null;
-    if (!fromModal && toModal) { modalFocus = from; modalDeclared = declaredReturnIn(toModal); }
-  }, true);
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Tab') return;
-    var modal = e.target && e.target.closest ? e.target.closest('.modal-overlay') : null;
-    if (!modal) {
-      var modals = document.querySelectorAll('.modal-overlay');
-      modal = modals.length ? modals[modals.length - 1] : null;
-    }
-    if (!modal) return;
-    var f = focusablesIn(modal);
-    if (!f.length) { e.preventDefault(); return; }
-    var active = document.activeElement;
-    var idx = f.indexOf(active);
-    var next;
-    if (idx === -1) {
-      next = e.shiftKey ? f[f.length - 1] : f[0];
-    } else if (e.shiftKey) {
-      next = f[(idx - 1 + f.length) % f.length];
-    } else {
-      next = f[(idx + 1) % f.length];
-    }
-    e.preventDefault();
-    try { next.focus(); } catch (err) { }
-  }, true);
-
     var layers = [];
     var dismissEls = [];
     var dismissWatch = null;
@@ -3225,12 +3255,6 @@ window.WebUIEngine = (function () {
     function escape(e) {
       var top = topLayer();
       if (top) { closeLayer(top); return; }
-      var overlays = document.querySelectorAll('.modal-overlay');
-      var overlay = overlays.length ? overlays[overlays.length - 1] : null;
-      if (!overlay) { return; }
-      var control = overlay.querySelector('[data-dismiss]');
-      if (control) { fire(control); }
-      restoreModalFocus();
     }
 
   function createBehaviors(log, stateStore, sendEvent) {
@@ -3388,51 +3412,9 @@ window.WebUIEngine = (function () {
       watchDismiss();
     };
 
-    function dialogDeclaredEvent(el) {
-      var node = el;
-      while (node && node.nodeType === 1) {
-        if (node.hasAttribute('data-component-id')) {
-          var component = node.getAttribute('data-component-id');
-          if (node.hasAttribute('data-events')) {
-            var parts = (node.getAttribute('data-events') || '').split(',');
-            for (var i = 0; i < parts.length; i++) {
-              var name = parts[i].replace(/^\s+|\s+$/g, '');
-              if (name) { return { component: component, event: name }; }
-            }
-            return null;
-          }
-          var single = node.getAttribute('data-event');
-          return single ? { component: component, event: single } : null;
-        }
-        node = node.parentNode;
-      }
-      return null;
-    }
-
     BEHAVIORS['data-dialog'] = function (el) {
-      if (el.tagName !== 'DIALOG' || el.__webuiDialog) { return; }
-      el.__webuiDialog = true;
-      var opener = null;
-      if (!el.open) {
-        var active = document.activeElement;
-        if (active && active !== el && active !== document.body && active !== document.documentElement) { opener = active; }
-        try { el.showModal(); } catch (e) { warn('data-dialog', el, e); }
-      }
-      el.addEventListener('click', function (e) {
-        if (e.target !== el) { return; }
-        e.stopPropagation();
-        el.close();
-      });
-      el.addEventListener('close', function () {
-        var spec = dialogDeclaredEvent(el);
-        if (spec && typeof sendEvent === 'function') {
-          var closeId = el.getAttribute('data-dialog-close') || '';
-          sendEvent(spec.component, spec.event, closeId ? { targetId: closeId } : {});
-        }
-        if (opener && opener.isConnected && typeof opener.focus === 'function') {
-          try { opener.focus(); } catch (e) { }
-        }
-      });
+      if (el.tagName !== 'DIALOG') { return; }
+      if (dialogBridge) { dialogBridge.bind(el); }
     };
 
     BEHAVIORS['data-key-activate'] = function (el) {
