@@ -16,7 +16,9 @@ its own island (§3). the machinery lives in `Sources/WebUIWire/` (the shared le
 sides build against), `Sources/WebUIWire/Island.swift` (the protocols and the wire
 contract), `Sources/WebUI/Island.swift` (the mount view and the region emitter),
 `Sources/WebUIClientRuntime/` (the wasi entry harness), one target per capability, and
-the engine's island block in `designer/assets/webui-engine.js`.
+the engine's island driver `designer/assets/engine/features/islands.js`. an app bundle
+(§12) hosts several islands behind one artifact: its surface is `IslandBundle` plus the
+`IslandBundleBuilder` result builder.
 
 ---
 
@@ -734,11 +736,14 @@ and exported only for that product —
 
 ### the export audit
 
-the export audit runs on the artifact that ships and pins two legal shapes:
+the export audit covers three legal shapes:
 
 - an **island artifact** (its dependency closure links `WebUIClientRuntime`) exports the
   five-export wire when its grant is empty, or wire ∪ `abiSurface(for:)` when the grant
   is non-empty;
+- a **bundle artifact** (a `*Bundle` product) exports wire ∪ `abiSurface(union grant)` ∪
+  `{webui_bundle_info}` exactly (the wire set when the union grant is empty), and may
+  not add a per-app `@_expose` (§12.3);
 - a **kernel artifact** (leaf-only, no island runtime) exports `abiSurface(for:)` and
   nothing else, and must declare **at least one capability** — a kernel with an empty
   grant fails the cross-build.
@@ -765,7 +770,7 @@ an uncovered import fails the build that produced it.
 
 ```bash
 swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]]
-  [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...
+  [--bundle | --no-bundles] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...
 ```
 
 ```bash
@@ -776,11 +781,16 @@ swift package --disable-sandbox plugin wasm-island --product WebUIGreetingIsland
 swift package --disable-sandbox plugin wasm-island --product WebUIGreetingIsland=hello
 # declare a consumer shared module for this invocation (repeatable):
 swift package --disable-sandbox plugin wasm-island --all --shared-module MyShared
+# bundles only, or islands only (§12.3):
+swift package --disable-sandbox plugin wasm-island --bundle
+swift package --disable-sandbox plugin wasm-island --no-bundles
 ```
 
-`--all` is the default: every executable target whose name ends in `Island` is
-discovered and built in sorted order, into one `.build/wasm-islands/IslandsManifest.json`.
-`--no-strip` keeps the name table and DWARF for readable devtools stack traces (custom
+`--all` is the default: every executable target whose name ends in `Island` or `Bundle`
+is discovered and built in sorted order, into one `.build/wasm-islands/IslandsManifest.json`.
+a `*Bundle` executable target is an app bundle (§12) and is built with `-DWEBUI_BUNDLE`;
+`--bundle` / `--no-bundles` filter the run to one kind, and `--product <Product>` accepts
+an island or a bundle. `--no-strip` keeps the name table and DWARF for readable devtools stack traces (custom
 sections are stripped by default). `--sdk` overrides sdk detection; otherwise the highest
 `*_wasm-embedded` id in `swift sdk list` wins. `--output` names a single artifact (refused with several
 products). `--shared-module <Module>` adds to the shared layer for this run; the
@@ -829,13 +839,63 @@ modules and lacks `swift-autolink-extract`.
 
 ### the manifest
 
-`.build/wasm-islands/IslandsManifest.json`, schema 1, one entry per island: `name`,
-`product`, `artifact`, `bytes`, `sha256`, `gzip`, `gzipBytes`, `gzipSha256`, `exports`,
-`sdk`, `stripped`. entries are sorted by name then product, paths are package-relative,
-and there are no timestamps and no absolute paths — the artifact is content-addressed,
-so two runs over unchanged sources produce byte-identical json. an `--all` run replaces
-the manifest; a single-product run merges into it and keeps the entries it did not
-rebuild.
+`.build/wasm-islands/IslandsManifest.json`, schema 2, one entry per island plus one per
+bundle (schema 1 — islands only — is still read so a checkout that has not re-run
+`plugin wasm-island --all` builds):
+
+```json
+{
+  "schema": 2,
+  "sdk": "swift-6.4.4-RELEASE_wasm-embedded",
+  "islands": [
+    {
+      "name": "chart",
+      "product": "WebUIChartIsland",
+      "artifact": ".build/out/Products/Release-webassembly-wasm32/WebUIChartIsland.wasm",
+      "bytes": 649212,
+      "sha256": "<64 lowercase hex>",
+      "gzip": ".build/out/Products/Release-webassembly-wasm32/WebUIChartIsland.wasm.gz",
+      "gzipBytes": 247991,
+      "gzipSha256": "<64 lowercase hex>",
+      "exports": ["_start", "memory", "webui_dispatch_event", "webui_frame_len",
+                  "webui_frame_ptr", "webui_input_ptr", "webui_render_region"],
+      "sdk": "swift-6.4.4-RELEASE_wasm-embedded",
+      "stripped": true
+    }
+  ],
+  "bundles": [
+    {
+      "name": "smoke",
+      "product": "WebUISmokeBundle",
+      "artifact": ".build/out/Products/Release-webassembly-wasm32/WebUISmokeBundle.wasm",
+      "bytes": 430026,
+      "sha256": "<64 lowercase hex>",
+      "gzip": ".build/out/Products/Release-webassembly-wasm32/WebUISmokeBundle.wasm.gz",
+      "gzipBytes": 177403,
+      "gzipSha256": "<64 lowercase hex>",
+      "exports": ["_start", "memory", "webui_bundle_info", "webui_dispatch_event",
+                  "webui_frame_len", "webui_frame_ptr", "webui_input_ptr",
+                  "webui_render_region"],
+      "sdk": "swift-6.4.4-RELEASE_wasm-embedded",
+      "stripped": true,
+      "members": ["counter", "validate", "width-probe"]
+    }
+  ]
+}
+```
+
+(the byte counts are this tree's measurement at the schema-2 cut; the writer records
+whatever the artifact is — the digests are abbreviated here.) `islands` and `bundles` are each sorted by `name` then
+`product`, paths are package-relative, and there are no timestamps and no absolute
+paths — the artifact is content-addressed, so two runs over unchanged sources produce
+byte-identical json. an `--all` run replaces both arrays; a single-product run merges
+into its own kind and keeps the entries it did not rebuild. `bundles` is always
+written (`[]` when the package has no `*Bundle` target). one name owns one route across
+`islands` ∪ every bundle's `members`, and a standalone entry whose name a bundle member
+owns is omitted by the writer (§12.3 — the shadow rule). `IslandsManifest.Bundle`
+(12 fields: `name`, `product`, `artifact`, `bytes`, `sha256`, `gzip`, `gzipBytes`,
+`gzipSha256`, `exports`, `sdk`, `stripped`, `members`) and `IslandsManifest.bundles` are
+the public reader surface.
 
 ### embedding and the two routes
 
@@ -941,25 +1001,28 @@ the island's own door and is the one exception. (`Documentation/BEHAVIOUR.md`.)
 ## 8. cost — the per-file ceiling and what the arena walk costs
 
 `swift package plugin budget` fails when any artifact exceeds its pinned ceiling (the
-ceiling is per file; absence is reported, never failed — islands are opt-in). the
-default is **400,000 bytes**; each artifact whose legitimate size exceeds it carries a
-per-artifact pin in `Plugins/WebUIBudgetPlugin/WebUIBudgetPlugin.swift`, set to the
-smallest hundred strictly above the measured value. the pins are regression tripwires,
-not size targets.
+ceiling is per file; absence is reported, never failed — islands are opt-in). the flat
+400,000 ceiling this section used to describe could not express "the floor got leaner,
+the capability got bigger" — it judged the chart engine and the width probe by the same
+number — so the model is now **floor + allowance** (§12.7 is the bundle-facing
+reference; `Sources/WebUIBuild/IslandBudgetModel.swift` is the arithmetic):
 
-measured on this tree (`wasm-island --all`, stripped, with the full `WebUIWire` DSL
-linked; the barrier run at the wave-3 freeze):
-
-| island | product | raw | gzip | ceiling |
-|---|---|---|---|---|
-| `width-probe` | `WebUIWidthProbeIsland` | 376,998 | 158,525 | 400,000 |
-| `validate` | `WebUIValidateIsland` | 384,028 | 161,210 | 400,000 |
-| `counter` | `WebUICounterIsland` | 411,088 | 170,797 | 414,300 |
-| `chart` | `WebUIChartIsland` | 700,840 | 267,590 | 707,000 |
-| `canva-workspace` | `WebUICanvaWorkspaceIsland` | 563,602 | 229,923 | 563,700 |
-| `signature` | `WebUISignatureIsland` | 454,349 | 190,248 | 454,900 |
-| `workspaces` | `WebUIWorkspacesIsland` | 669,802 | 264,410 | 674,600 |
-| `editor` | `WebUIEditorIsland` | 698,819 | 271,675 | 702,700 |
+- the **floor** is the smallest shipped island — `WebUIWidthProbeIsland` at 310,568 B
+  stripped — and its ceiling is the smallest hundred strictly above, **310,600**.
+- each non-shared capability module carries a pinned **allowance**: its measured delta
+  over the floor, rounded to the smallest hundred strictly above (`WebUIChartSpec`
+  338,700, `WebUIWorkspaces` 304,100, `WebUICanvaWorkspace` 203,200, `WebUISignaturePad`
+  83,100, `WebUICounterIsland` 43,900, `WebUIValidateIsland` 42,600, `WebUIEditorIsland`
+  35,900, plus zero rows for the fixture and product modules so the table is
+  fail-closed).
+- an artifact's **computed ceiling** is `floor ceiling + Σ allowances` of the deduped
+  closure modules; a bundle's closure drops every product module and sums its member
+  capability modules once. an unlisted closure module with no override is an `UNPINNED`
+  breach naming the module.
+- the per-artifact **overrides** (`islandCeilings`, including `WebUISmokeBundle.wasm`)
+  stay for the transition and win over the computed ceiling; every pin is set to the
+  smallest hundred strictly above its measurement and is re-pinned once at C6-B. the
+  pins are regression tripwires, not size targets.
 
 **the `ViewNode` walk is the floor, not an accident.** 5.0's unified `Island.body ->
 ViewNode` replaced hand-built strings, and a rendered island now links the flat arena
@@ -969,7 +1032,10 @@ to 322,243 bytes at that surface's landing, so the arena walk — not any one ca
 linked the DSL at all. the 5.0 surface trades ~180 KB of artifact for markup that
 cannot drift from the page's.
 
-gzip runs 38–42% of raw and is what the host serves to a browser that accepts it.
+a capability's bytes are what is left after the floor: a bundle of N capabilities pays
+the floor once plus each capability's own code and specializations, which is the whole
+saving (one fetch, one instance, one linear memory) over N artifacts. gzip runs 38–42%
+of raw and is what the host serves to a browser that accepts it.
 
 ## 9. embedded Swift — what the compiler refuses
 
@@ -999,6 +1065,31 @@ conforms to `RAWIslandPayload` and rides rawdog's `RAW_encode`/`RAW_decode` (its
 `Codable` conformance is gated on `!hasFeature(Embedded)`, so it builds for wasm32);
 a variable-length payload writes its own layout through `@IslandPayload` or the cursor
 pair.
+
+### the embedded-visible surface — what narrows
+
+the compiler diagnostics above are the language; a second subset is the **library**
+surface. `WebUIWire`'s public API is narrowed in the embedded build so an island
+artifact does not carry host build tooling or the host style enum (the lean-symbol
+gate fails an artifact that names a host-only type). an island compiles unchanged
+because none of the eight shipped islands uses a dropped member.
+
+| API | host build | embedded build (`#if hasFeature(Embedded)`) |
+|---|---|---|
+| `StyleDecl` | `public enum StyleDecl` — 106 cases and 110 public factories | `public struct EmbeddedStyleDecl` behind `typealias StyleDecl`: a `property:value;` byte pair with **31** public factories — `background`, `color`, `fontSize`, `fontWeight`, `fontFamily`, `gap(_: Space)`, `gap(_: CSSLength)`, `padding(vertical:horizontal:)`, `marginInlineEnd`, `marginInlineStart`, `width`, `height`, `minWidth`, `minHeight`, `display`, `flex`, `flexDirection`, `flexWrap`, `alignItems`, `justifyContent`, `overflow`, `position`, `border`, `borderTop`, `borderBottom`, `cornerRadius`, `cursor`, `touchAction`, `outline`, `raw(.custom(…))`, `rawIfValid` — plus `names`/`namesSameProperty`/`writeHash`/`writeCSS` (the file's 141 `public static func` declarations are 110 host + 31 embedded) |
+| `CSSProperty` | `public enum CSSProperty` (60 cases) | `public struct EmbeddedCSSProperty` behind `typealias CSSProperty`: `rawValue: String` and `static func custom(_:)` only |
+| `ElementAttribute.style` | `.style(CSSProperty, String)` — the inline single-declaration case | absent (a compile error in the wasm cross-build) |
+| `View.style(_:CSSLength)`, `.dynamicStyle(_:_:)`, `ViewNode.dynamicStyle` | present | absent |
+| `minifyCSS(_:)` | host build tooling (`WebUITool`, `WebUIBuild`, the asset emitter) | absent |
+| `DocumentManifest`, `IslandDescriptor`, the harvesting overloads (`render(into:harvesting:)`, `render(into:seedScope:harvesting:)`, `renderChunk(harvesting:)`) | present | absent — the embedded walk takes **no manifest at all** (the non-harvesting `render(into:)` / `renderChunk` doors) |
+| `HTMLBuffer.beginRegion` / `endRegion(_:from:)` / `renderDigest` | records region hashes for a differ | signatures kept; records **no regions**: `endRegion` keeps only the mark precondition (`precondition(mark >= 0 && mark <= storage.count)`), and `renderDigest` is `RenderDigest(regions: [:])` |
+| `CSSRule`/`CSSRuleBuilder`, `StyleCompiler`, `CSSColor`, `HexColor`, `GridTrack`'s `rem`/`em`/`length`/`repeated`, `Transition`/`FilterValue`/`CSSImage`, the `RawCSSValue` string literal, `Keymap`, the `WS*` codecs, `ProseGuard`, `DiffExclusion` | present | host-gated (compile error in an island that names one) |
+
+the consequence for an island author: a style factory outside the 31 compiles in a
+host build of the island target but fails the wasm32 cross-build. the fix is to use
+one of the 31, or `StyleDecl.raw(.custom(…))` / `rawIfValid` (whose value the island
+already ships) — never to add a declaration to author an island. a typed style
+catalog built from `Style([...])` therefore stays inside the embedded vocabulary.
 
 ## 10. gotchas
 
@@ -1048,11 +1139,433 @@ pair.
 | `swift test --filter IslandAssetEmbeddingTests` | manifest verification, and the empty-table degrade |
 | `swift test --filter ResizeContractTests` | region markup, byte-identity of the mount view, `width == nil` server-side |
 | `swift test --filter IslandPluginConsumerTests` | the plugin's consumer door: `--shared-module`, `webui-islands.json`, the product-dependency graph walk, and the frozen audit pins |
-| `swift package plugin budget` | every shipped surface within its pinned ceiling (islands: default 400,000 per file, plus the per-artifact pins in §8) |
-| `swift package --disable-sandbox plugin gate smoke` | the artifacts serve as `application/wasm`; the page pins its interactive count |
+| `swift test --filter IslandBundleTests` | the bundle contract/runtime: builder members, `capabilities` union/override, `BundleRegistry` name/region/channel tables, `infoJSON` bytes, envelope routing, the `run(Island)` / `run(Bundle)` overloads, the guarded `webui_bundle_info` export |
+| `swift test --filter ClientFeatureTests` | `ClientFeature`/`FeatureEvent`/`FeatureOutcome`, channel routing before the island walk, the 11 v1 `dom_apply` opcodes through `HostSink.applyDOMOps`, feature frame hooks, and `renderHost` |
+| `swift test --filter "IslandBundleManifestTests|IslandBundlePluginPinsTests"` | manifest schema 1+2, one name → one route across `islands ∪ members`, the bundle key set, the plugin's bundle door (discovery, defines, r2′, symbol/export/import/name audits, shadow filter) |
+| `swift test --filter "IslandBudgetModelTests|IslandBudgetPluginPinsTests"` | the floor + allowance + override arithmetic and the plugin/model table parity, bundle closure dedupe, `UNPINNED` breaches |
+| `swift package plugin budget` | every shipped surface within its pinned ceiling (islands: floor 310,600 + deduped module allowances, or an `islandCeilings` override; bundles from manifest `bundles[]` — §12.7) |
+| `swift package --disable-sandbox plugin gate smoke` | the artifacts serve as `application/wasm` (the smoke bundle at its alias and manifest hashed route, the three bundle-backed regions resolved through the bundle url), the page pins its interactive count |
 | `swift package --disable-sandbox plugin gate fullstack-smoke` | live websocket round-trips beside the island regions |
 | `node designer/browser-smoke.mjs` | real-browser mount at measured width, resize re-render, a zero-WS interactive click, non-flagged isolation, patch re-mount |
-| `plugin wasm-island --all` | the artifacts build, the graph holds the island shape, no foreign capability symbols survive, the export surface equals its declarations, and the manifest is byte-identical across runs |
+| `node designer/bundle-probe.mjs` | the dual-engine bundle gate: one fetch/one instance, memory ceiling, N regions, local dispatch, missing-capability unmapped, trap recovery/quarantine, per-island chart preserved (§12.8) |
+| `plugin wasm-island --all` | the artifacts build (islands + bundles), the graph holds the island/bundle shape, no foreign capability symbols survive, the export surface equals its declarations, schema-2 manifest with the shadow rule, and the manifest is byte-identical across runs |
 
 the smoke page's `#island-width` / `#island-chart` / `#island-counter` regions are the
 live examples; "Re-render island" exercises the patch path.
+
+## 12. app bundles — one artifact for many capabilities
+
+an island artifact carries one capability. an **app bundle** carries several behind the
+same five wire exports: one executable product, one `.wasm`, one fetch, one
+instantiation, one linear memory, one runtime floor, N capability members. per-island
+mode (§§1–11) is unchanged and stays valid — a single-capability product ships exactly
+what it shipped before — and the two modes coexist in one package (this repo's eight
+islands stay per-island as the regression surface beside one smoke bundle).
+
+the bundle keeps five contracts in order: authoring is one type in one file; the page
+mount (`IslandView(Type.self, input:)`) is unchanged; host wiring
+(`WebUIIslandAssets.all` + `.urls`) is unchanged; the wire is unchanged except one
+additive introspection export (`webui_bundle_info`); and the graph/symbol/export/import
+audits stay as strict as the per-island ones.
+
+### 12.1 authoring — `IslandBundle`, the builder and `@main`
+
+`IslandBundle` lives in `Sources/WebUIClientRuntime/IslandBundle.swift` (`WebUI` does
+not re-export `WebUIClientRuntime`; a bundle product imports it directly). the whole
+client side is one `@main` type listing the island *types*:
+
+```swift,illustrative="bundle product imports the runtime and capability modules; not host library-compilable"
+// Sources/SpecAppBundle/SpecAppBundle.swift — the whole client side
+import WebUIClientRuntime
+import SpecCapabilities
+
+@main
+struct SpecAppBundle: IslandBundle {
+	static var islands: IslandList {
+		BeamCurveIsland.self
+		LoadStepIsland.self
+		ChartIsland.self
+	}
+}
+```
+
+| type | shape |
+|---|---|
+| `IslandBundle` | `@IslandBundleBuilder static var islands: IslandList { get }`, `static var capabilities: ClientCapabilities { get }`. extension defaults: `capabilities` is the union of every member's grant; `static func main()` is `IslandEntry.run(Self.self)` |
+| `IslandList` | `members: [IslandMember]`, `static let empty`; the builder is its only constructor |
+| `IslandMember` | public metadata `name`, `resizes`, `isInteractive`, `grant`, `channels: [Int32]`, `isFeature: Bool`; the render/dispatch/handleEvent/renderHost closures are `package` |
+| `IslandBundleBuilder` | `@resultBuilder`: `buildExpression<I: Island>(_) where I.Input == String`, `buildExpression<I: InteractiveIsland>(_) where I.Input == String`, `buildExpression<F: ClientFeature>(_)`, `buildBlock(_: IslandList...)`, `buildOptional`, `buildEither(first:)`, `buildEither(second:)`, `buildLimitedAvailability` |
+| `BundleRegistry` | `install(_:)`, `member(named:)`, `register(region:member:)` / `member(forRegion:)`, `register(channel: String, member:)` / `member(forChannel: String)` (string seam), `register(channel: Int32, member:)` / `member(forChannel: Int32)` (feature table), `infoJSON` |
+| `IslandEntry.run<B: IslandBundle>(_:)` | installs every member as the artifact's capability table (and, when the union grant is non-empty, installs the client ABI once with event/frame hooks walking the registry) |
+
+notes:
+
+- **`@main` needs no `main.swift`.** the protocol extension provides `static func
+  main()`, so `@main struct SpecAppBundle: IslandBundle { … }` is the whole product
+  entry (the `ParsableCommand` shape). `Island`, `InteractiveIsland` and `IslandBundle`
+  are disjoint protocols, so `IslandEntry.run(MyIsland.self)` and
+  `IslandEntry.run(MyBundle.self)` stay unambiguous; on a host build `main()` is a
+  no-op, as the single-island `run` overloads are.
+- **the builder arms are the string doors** (`Input == String`): a static island
+  renders `body(input, width:)`, an interactive island gets its own
+  `InteractiveRegionTable` and answers render, dispatch, binary host-event and frame
+  doors from it. a typed island (`IslandPayloadEncodable` input) has no builder arm
+  yet, and `WorkerCompute` / the sync-room join are not wired for bundle members —
+  string render/dispatch plus the ABI event/frame hooks only (a reported gap).
+- **`Island.argsStyle`** picks the mount door (below): `.envelope` by default, or
+  `.wholeArgs` for an island whose `data-webui-args` object is the payload itself.
+- **the name audit is a build-time rule**: every `Island`/`InteractiveIsland`/
+  `ClientFeature` conformer in the bundle's dependency closure must carry a top-level
+  `static let name = "…"` **literal**; a computed `static var name`, a non-literal
+  expression or a name declared in another extension is refused naming type/file:line,
+  and duplicate names fail naming both declarations. declare the literal on the type.
+- at runtime a duplicate member name keeps the first declaration (the registry refuses
+  to let a later one hijack a route) and an empty name is never registered; `install`
+  clears the region and channel tables first. the plugin's name scan records every
+  conformer in the closure as the manifest `members`, so list every conformer the
+  closure declares.
+
+#### `Island.argsStyle` — the door lives on the type
+
+a single-island product picks the mount door with `IslandEntry.run` (`{input, width}`
+envelope) or `IslandEntry.runArgs` (the whole args object is the payload). a bundle
+member has no per-product `main`, so the choice moves onto the type:
+
+```swift,illustrative="type-signature excerpt — IslandArgsStyle and the Island requirement"
+public enum IslandArgsStyle: Sendable {
+	case envelope   // the engine's {input, width, region} mount envelope (default)
+	case wholeArgs  // the args object itself is the payload (the runArgs door)
+}
+
+public protocol Island: Sendable {
+	// …
+	static var argsStyle: IslandArgsStyle { get }
+}
+```
+
+- `.envelope` (the default) — `body` receives the envelope's `input` string and, when
+  `resizes`, the envelope's width; the same door `IslandEntry.run` installs.
+- `.wholeArgs` — the args object is handed to `body` verbatim and the measured width
+  is read out of the same object; the same door `IslandEntry.runArgs` installs.
+  `ValidateIsland` declares `static let argsStyle: IslandArgsStyle = .wholeArgs` for its
+  `{value, rules}` payload — a bundle linking it renders the structured payload instead
+  of the `{input}` envelope. nothing changes for a single-island product.
+
+### 12.2 the wire — multiplexing on the existing envelope
+
+the engine already sends `{name, args, region}` to `webui_render_region` and
+`{region, action, value}` to `webui_dispatch_event`, so the bundle multiplexes on data
+the wire already carries — no protocol change, one additive export:
+
+| export | single-island behavior (unchanged) | bundle behavior |
+|---|---|---|
+| `webui_render_region(ptr, len)` | `IslandEntry.render(argsJSON)` | under `WEBUI_BUNDLE` the raw envelope reaches `BundleRegistry.render(envelope:)` → `member(named:)` → the member's `render(argsJSON)` (the interactive region spliced as before); an unknown name answers `0` (the engine leaves the region server-rendered = `unmapped`) |
+| `webui_dispatch_event(ptr, len)` | `IslandEntry.dispatch(region, action, value)` | `BundleRegistry.dispatch(region:action:value:)` — `region → member` filled by the last render of that region (region ids are engine-minted and page-unique); an unknown region, or a member with no dispatch, answers `0` |
+| `webui_input_ptr` / `webui_frame_ptr` / `webui_frame_len` | unchanged | unchanged — one shared 64 KB input buffer and one 256 KB frame buffer for the whole bundle (the frame is written and consumed synchronously per call) |
+| `webui_bundle_info() -> Int` *(new, `#if WEBUI_BUNDLE`)* | not compiled | writes the registry's json into the frame buffer and returns its pointer (`webui_frame_len` gives the length) |
+| client ABI 8 (`webui_alloc` … `webui_worker_exec`) | as today when the grant is non-empty | installed **once** when the union grant is non-empty; the event/frame hooks walk the registry; a bundle installs no worker hook |
+
+- the `webui_bundle_info` payload is `{"schema":1,"islands":[{"name":…,"resizes":…,"grants":[…]},…]}`:
+  compact json, `JSONString.quote` escaping, no trailing newline, members sorted by
+  name (deterministic, independent of declaration order), `grants` the canonical
+  capability names in bit order; the empty table is `{"schema":1,"islands":[]}`.
+- the export is declared in `Sources/WebUIClientRuntime/IslandEntry.swift` beside the
+  five wire exports, inside `#if os(WASI)` + `#if WEBUI_BUNDLE`. the plugin defines
+  `WEBUI_BUNDLE` for every bundle product and the export audit requires
+  `webui_bundle_info` exactly for a bundle artifact — a single-island artifact never
+  exports it.
+- `handleEvent` consults the `Int32` feature channel table first, then every
+  non-feature member in name order (each member's own region table answers only for the
+  regions it rendered; results OR'd so every live member sees a broadcast channel).
+  `renderHost` walks every member's render host door (islands repaint live regions,
+  features run their frame hook), OR'd.
+- region routing: an interactive member records its region only on its own render; a
+  feature member never owns a region and an envelope naming a feature answers `nil`
+  (export `0`).
+
+### 12.3 building — plugin discovery, defines, audits, manifest schema 2
+
+`swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--bundle | --no-bundles] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...`
+
+- **discovery**: the verb discovers executable targets whose name ends in `Island` **or**
+  `Bundle` in the same sorted pass. `--all` (default) builds both; `--product <Product>`
+  narrows to one island or one bundle; `--bundle` builds only bundles; `--no-bundles`
+  skips them (the two are mutually exclusive). an unknown `--product` errors naming
+  both kinds; a filtered-out product errors naming its kind and the filter. the
+  manifest name for a bundle is derived like an island's, stripping the `Bundle` suffix
+  (`WebUISmokeBundle` → `smoke`); `--product X=name` overrides it. `--output` stays
+  single-product (no manifest written).
+- **defines**: a bundle builds with `-Xswiftc -DWEBUI_BUNDLE`, plus
+  `-Xswiftc -DWEBUI_CLIENT_ABI` when its union grant is non-empty and
+  `-Xswiftc -DWEBUI_CLIENT_WORKER` when the union grant contains `.worker`. islands keep
+  their own flags (`-Osize` + ABI/worker per declared grant).
+- **scratch shape**: a bundle builds in `.build/wasm-island-scratch/<sdk>/bundle` — a
+  shape of its own beside `plain`/`abi`/`abi-worker`, so a bundle define can never
+  invalidate an island's incremental state.
+- **union grant**: the union of every module's declared `static var capabilities:
+  ClientCapabilities { […] }` literal over the bundle's dependency closure **minus** the
+  effective shared set (built-in + `webui-islands.json` + `--shared-module`). it feeds
+  the ABI/worker defines, the import audit's coverage set and the export audit's
+  `abiSurface`; shared-layer declarations are excluded by construction.
+
+bundle audits (the per-island audits are unchanged; there is no per-app allowlist):
+
+| gate | bundle rule |
+|---|---|
+| graph r1 / r3 | the capability-leaf rule and shared-never-depends-on-capability hold over the capability set of all island and bundle products; r2 stays island-only (`owned <= 1 \|\| owned <= grant.count`) |
+| graph r2′ | a bundle owns exactly the capability modules of its closure: every owned module must be a Swift source module declaring at least one `Island`/`InteractiveIsland`/`ClientFeature`; a closure module with none must be declared shared (`webui-islands.json` / `--shared-module`) or the build fails naming it. a shared module name ending `Bundle` is refused as "a bundle product, not a shared module" |
+| symbol audit | every defined symbol's module ∈ shared ∪ the bundle's closure; foreign is any other island/bundle product's closure minus the bundle's own |
+| export audit | `wire (5) ∪ abiSurface(union grant) ∪ {webui_bundle_info}` exactly; missing/extra fails; a bundle may not add a per-app `@_expose`; the closure must link `WebUIClientRuntime` (island-shaped) |
+| import audit | every `webui_*` import covered by the union grant (or `.any`); a feature importing `webui_core.dom_apply` therefore requires `.domOps` in the union |
+| name audit | every conformer in the closure carries a unique `static let name = "…"` literal; computed/missing/duplicate is refused naming type/file:line (or both declarations); the sorted member names become the manifest `members` and the runtime `webui_bundle_info` must equal them |
+
+**manifest schema 2** — `.build/wasm-islands/IslandsManifest.json` is
+`{schema: 2, sdk, islands: […], bundles: [{name, product, artifact, bytes, sha256,
+gzip, gzipBytes, gzipSha256, exports, sdk, stripped, members}]}`. `islands` and
+`bundles` are each sorted by `(name, product)`; `bundles` is always written (`[]` when
+the package has no `*Bundle` target). `IslandsManifest.load` accepts **schema 1** (root
+keys `schema, sdk, islands` only — a `bundles` key is refused as unknown) and **schema
+2** (root keys `schema, sdk, islands, bundles` with `bundles` required; bundle keys are
+the island keys plus the required `members`; unknown keys refused; `exports` defaults
+`[]`, `stripped` defaults `true`); any other schema is refused by number
+(`unsupportedSchema`). one name owns one route across `islands ∪ every bundle's
+members` — an island-vs-island, member-vs-anything or in-bundle duplicate is
+`malformed` naming the name and its previous owner; bundle and member names are
+route-segment validated (`unsafeName`). `--all` replaces both arrays; a single-product
+run merges into its own kind only. public reader API: `IslandsManifest.Bundle` (12
+fields) and `IslandsManifest.bundles`.
+
+**the shadow rule.** a repo can host a bundle beside the standalone islands whose names
+it owns. `wasm-island --all` still builds and audits **every** island product, but the
+manifest **writer omits** a standalone `islands[]` entry whose name any bundle member
+owns — the bundle member wins the name and the route. the filter runs after the merge
+on both `--all` and single-product runs, so `--product WebUICounterIsland` cannot
+re-add a shadowed name while the bundle entry exists. the reader stays strict (a
+hand-written manifest carrying both is refused). the repo ships `WebUISmokeBundle`
+(members `counter`, `width-probe`, `validate`), so its manifest is **5 islands + 1
+bundle** — `canva-workspace`, `chart`, `editor`, `signature`, `workspaces` plus `smoke`
+— while all eight island products are still built and pinned as the per-island
+regression surface.
+
+### 12.4 embedding — `WebUIIslandAssets`, zero host change
+
+`WebUIEmbedPlugin` reads the manifest and generates `WebUIIslandAssets` as before (it
+now also declares every `bundles[]` artifact and gzip twin as a build input). the table
+learns bundles in `Sources/WebUIBuild/Islands.swift`:
+
+- `WebUIIslandAssets.islands` — one row per capability name: the standalone rows plus
+  **one row per bundle member**. a member row's `name` is the member capability name,
+  its `asset` is the bundle's shared `WebUIAsset` (the bundle hashed route
+  `/__assets/webui-<bundle>.<sha8>.wasm`), `hashedPath` is that hashed route, and
+  `aliasPath` is the **bundle's** alias (`/__assets/webui-<bundle>.wasm`). rows are
+  ordered standalone sorted by name, then bundles sorted by name with members sorted by
+  name; one payload constant pair per artifact (never per member).
+- `WebUIIslandAssets.all` — the **deduplicated** asset list: each artifact's hashed
+  registration + alias registration appears once, however many member rows share the
+  bundle asset.
+- `WebUIIslandAssets.urls` — `name → hashed route`; a bundle member maps to the
+  bundle's hashed route. `RuntimeConfig.islandURLs` is produced from it unchanged.
+- host code is unchanged: `assets: WebUIIslandAssets.all`, `islandURLs:
+  WebUIIslandAssets.urls`. a manifest with `bundles: []` takes the legacy emission path
+  byte-for-byte (no stored `aliasRouteName`, `all` flat-mapped per island).
+- a bundle is verified like an island: route-segment name and members, hex digests, raw
+  and gzip size/sha are re-checked before a byte is emitted; a refusal names the bundle
+  (`islands manifest: bundle smoke …`) — a bundle naming an absent artifact fails
+  naming the bundle.
+
+### 12.5 the loader — one fetch, one compile, one instance
+
+`designer/assets/engine/features/islands.js` (the islands driver) keeps the per-island
+path and adds:
+
+1. **URL-keyed cache.** `islandByURL[url]` holds the compile/instantiate promise;
+   `loadIsland(name)` resolves the url exactly as before (`islandURLs[name]` first,
+   `/__assets/webui-<name>.wasm` fallback) and reuses the shared promise, so N
+   capability names on one URL share one fetch, one compile and one instance.
+   `islandModules[name]` is assigned the shared record once the promise resolves; a
+   failed fetch/compile/instantiate/validation clears the entries so a retry re-fetches.
+2. **introspection read.** after instantiate + `_start`, when the module exports
+   `webui_bundle_info` (and is not a kernel), the loader calls it, reads
+   `webui_frame_len`, bounds-checks the pointer + length against
+   `memory.buffer.byteLength`, decodes and parses `{schema, islands:[{name, resizes,
+   grants}]}`. `mod.members = {name: {resizes, grants}}` (first declaration wins on a
+   duplicate), `mod.capabilities = [member names]`, `mod.names = capabilities` (the
+   set the record serves). a non-bundle island skips this: `mod.capabilities = [name]`,
+   `mod.members = null`.
+3. **fail-closed validation.** a non-object payload, `schema != 1`, a non-array
+   `islands`, or an entry with a missing/empty/non-string name — and any
+   `webui_bundle_info` / `webui_frame_len` trap, missing export or unreadable frame —
+   rejects the shared promise and clears the cache, so every waiting name resolves
+   `null` and its region stays `unmapped` (the server-rendered fallback stays). a valid
+   bundle that does not list the requested name leaves that name unregistered
+   (`unmapped`) without invalidating the record for the real members, and logs
+   `island <name> is not a member of the bundle at <url>`.
+4. **state and per-name sweeps.** `islandStateAll(name, state)` takes the capability
+   name (it queries `[data-webui-island="<name>"]`); `islandStateModule(mod, state)`
+   iterates `mod.names` (falling back to `[mod.name]`), so a module-level sweep covers
+   every member. `mod.name` stays the first requested name (log text, worker/timer key);
+   `mod.names` is the set the record serves.
+5. **bundle-wide quarantine — one linear memory is one quarantine unit.** a bundle's
+   trap handling is at bundle granularity: `recoverIsland` re-instantiates the module
+   and re-runs `_start`; when the re-instantiation is refused (or a budget check fails)
+   it sets `mod.dead = true` and calls `islandStateModule(mod, 'unmapped')` — **every
+   member region** goes `unmapped`, while a standalone island on the same page is
+   untouched. a reload recovers (fresh module + fresh state).
+   - the nuance (pre-existing engine behavior, documented rather than loosened): the
+     `trapsSinceSuccess > 5` branch that would mark a module dead on a trap count is
+     **unreachable while recovery succeeds** — `recoverIsland` resets
+     `trapsSinceSuccess = 0` after every successful re-instantiation and every
+     dispatch/render trap calls the recovery path immediately, so persistent traps
+     accumulate only as trap/recovery pairs. the **observable** quarantine is the
+     recovery-failure branch above (`dead = true` → every member region `unmapped`).
+     `designer/bundle-probe.mjs` asserts both facts: persistent traps (> 5) recover and
+     stay mounted; a persistent trap with a refused re-instantiation marks the whole
+     bundle dead and every member region unmapped; a reload recovers.
+6. the render/dispatch/mount shapes are unchanged (`islandRender` still sends
+   `{name, args, region}`; `dispatchIslandAction` and `islandMount` look up
+   `islandModules[name]`); the Swift side routes by member name and region.
+
+### 12.6 client features — `ClientFeature` and `dom_apply`
+
+a `ClientFeature` is a bundle member **without a region**: where an island owns a
+rendered region and answers `webui_render_region` / `webui_dispatch_event`, a feature
+owns one or more binary event channels and answers `webui_event(channel, ptr, len)` and
+`webui_frame(now)`. it never renders markup — the builder registers a member whose
+`render` is the empty string, `isFeature = true`, `resizes = false`, `isInteractive =
+false`. the protocol lives in `Sources/WebUIClientRuntime/ClientFeature.swift`:
+
+```swift,illustrative="the ClientFeature contract lives in WebUIClientRuntime; not host library-compilable"
+import WebUIClientRuntime
+
+struct TableSortFeature: ClientFeature {
+	static let name = "table-sort"
+	static var capabilities: ClientCapabilities { [.domOps] }
+	static let channels: [Int32] = [40]
+
+	static func handle(_ event: FeatureEvent, sink: inout some HostSink) -> FeatureOutcome? {
+		let target = String(decoding: event.payload, as: UTF8.self)
+		return .ops([.text(id: target, text: "sorted")])
+	}
+}
+```
+
+| type | shape |
+|---|---|
+| `ClientFeature` | `static var name: String` (a `static let name = "…"` literal — the name audit reads it), `static var capabilities: ClientCapabilities` (default `[]`), `static var channels: [Int32]` (default `[]`), `static func handle(_ event: FeatureEvent, sink: inout some HostSink) -> FeatureOutcome?`, `static func frame(_ nowMilliseconds: Double, sink: inout some HostSink) -> FeatureOutcome?` (default `nil`) |
+| `FeatureEvent` | `channel: Int32`, `payload: [UInt8]` (an owned copy — no pointer escapes the call), `isEmpty`; `init(channel:payload:)`, `init(channel:pointer:length:)` (nil pointer or non-positive length → empty) |
+| `FeatureOutcome` | `.handled`, `.ops([DOMApplyOp])`, `.reply([UInt8])`, `encodedOps: [UInt8]?` (the version-1 frame for `.ops`) |
+
+- **routing by channel, not region.** the registry keeps an `Int32` feature channel
+  table (`register(channel: Int32, member:)` / `member(forChannel: Int32)`, filled on
+  install from every member's `channels`, first declaration wins) beside the string
+  seam. `handleEvent` resolves that table first, then walks the non-feature members
+  (so the island channels 8/9/13 keep reaching islands); an unknown channel answers
+  `0`. region dispatch (`webui_dispatch_event`) never consults channels. declaring
+  `channels` is the only registration a feature needs.
+- a feature that claims a standard island channel (e.g. 8 action, 13 timer) shadows
+  that event for islands **by design** — claim dedicated channels.
+- `frame(_:sink:)` runs on the bundle's frame tick (`webui_frame(now)`) through
+  `renderHost`; the default returns `nil`, so a feature with no per-frame work pays
+  nothing.
+- **outcomes**: `nil` and `.handled` both answer `0` (the no-reply case is spelled
+  `.handled`, not `.none`, so the optional does not warn). `.ops` is encoded as a
+  **version-1** `dom_apply` frame and applied through `sink.applyDOMOps`; `.reply`
+  writes raw bytes into the module frame buffer on wasm (the door answers the frame
+  pointer; on a host build there is no frame buffer, so the byte count answers). a
+  feature may also call `sink.applyDOMOps` directly.
+- **`dom_apply` codec** (`Sources/WebUIWire/DOMApply.swift`): `DOMApplyOp` has 14 cases
+  — v1 opcodes 1–11 (`replace`, `append`, `text`, `morph`, `setAttr`, `removeAttr`,
+  `setStyle`, `toggleClass`, `setProp`, `reorder`, `remove`) and v2 opcodes 12–14
+  (`focus`, `scroll`, `dispatch`). `DOMApply.encode(_:version:)` (default `.v2`) and
+  `DOMApply.decode(_:)`; a version-1 frame refuses a version-2 opcode. the feature
+  runtime always encodes `.ops` as v1 — the engine's binary decoder reads version 1
+  only — and the layout matches the js `decodeBinaryOps` reader.
+- the import audit covers a feature like any member: `webui_core.dom_apply` requires
+  `.domOps` in the bundle's union grant. declare the grant in a non-shared capability
+  module in the canonical `static var capabilities: ClientCapabilities { [.domOps] }`
+  spelling, beside the `static let name` literal.
+
+### 12.7 cost — floor + allowance budget model
+
+`swift package plugin budget` judges an island or bundle artifact by **floor +
+allowance** (§8 is the author-facing summary; `Plugins/WebUIBudgetPlugin` is the gate,
+`Sources/WebUIBuild/IslandBudgetModel.swift` the arithmetic and the pin test asserts
+the two tables match entry for entry):
+
+- `islandFloorMeasured = 310_568` (the smallest island, `WebUIWidthProbeIsland`),
+  `islandFloorCeiling = 310_600` (the smallest hundred strictly above).
+- `islandModuleAllowances` — 13 rows, each a non-shared closure module's measured delta
+  over the floor pinned to the smallest hundred strictly above: `WebUIChartSpec`
+  338,700 · `WebUIWorkspaces` 304,100 · `WebUICanvaWorkspace` 203,200 ·
+  `WebUISignaturePad` 83,100 · `WebUICounterIsland` 43,900 · `WebUIValidateIsland`
+  42,600 · `WebUIEditorIsland` 35,900 · zero rows for `WebUIIslandFixtures`,
+  `WebUIWidthProbeIsland`, `WebUIChartIsland`, `WebUICanvaWorkspaceIsland`,
+  `WebUISignatureIsland`, `WebUIWorkspacesIsland`. an unlisted closure module with no
+  override is an **UNPINNED** breach naming the module (fail-closed).
+- `islandCeilings` — the per-artifact overrides stay for the transition (7 rows,
+  `WebUISmokeBundle.wasm` 430,100 among them); an override wins over the computed
+  ceiling; every pin is the smallest hundred strictly above its measurement and is
+  re-pinned once at C6-B.
+- **computed ceiling** = `islandCeilings[artifact] ?? islandFloorCeiling + Σ
+  islandModuleAllowances[m]` over the deduped sorted closure modules. an island's
+  closure keeps its own executable module and drops other products and shared modules;
+  a bundle's closure drops **every** product module (bundle glue is not a capability
+  module) and sums its member capability modules once. `WebUISmokeBundle.wasm`'s
+  closure dedupes to `{WebUIIslandFixtures: 0}` → computed 310,600, so its override
+  (430,100) is the effective pin.
+- the report's island row pins `per-file ≤ <pin> = floor <floor> + <module> <pin> …` or
+  `per-file ≤ <override> override (computed <n> = floor …)`; a new **bundles** section
+  lists each manifest `bundles[]` artifact with its verdict, the pinned components and
+  `· bundle <name> · members: <m1, m2, …>`, and prints `bundles: none built (no
+  bundles[] entry in .build/wasm-islands/IslandsManifest.json)` when empty. absence is
+  reported, not failed; a breach exits non-zero.
+
+### 12.8 the in-repo fixture and the probe
+
+- `Sources/WebUISmokeBundle/WebUISmokeBundle.swift` is the in-repo bundle: `@main
+  struct WebUISmokeBundle: IslandBundle` listing `CounterIsland.self`,
+  `WidthProbeIsland.self`, `ValidateIsland.self` in one file with no `main.swift`. its
+  union grant is empty, so it exports the five wire doors + `webui_bundle_info` and
+  installs no client ABI. its derived manifest name is `smoke`. the shadow rule leaves
+  5 islands + 1 bundle in the shipped manifest while all eight island products still
+  build.
+- `SmokeHost` serves `WebUIIslandAssets.all` (the deduped list: five standalone pairs
+  + the bundle hashed+alias pair once, beside `/ui/probe.css`). `gate smoke` checks the
+  bundle alias `/__assets/webui-smoke.wasm` (served as `application/wasm`), its
+  manifest hashed route byte-identically, and that the three page regions resolve
+  through the bundle url with no shadowed standalone route named (23 checks).
+- `designer/bundle-probe.mjs` is the dual-engine (chromium + webkit) bundle gate. it
+  builds/spawns `WebUISmokeTest` on a free port with a nonce and checks, per engine:
+  - **one-fetch** — the hashed bundle route is fetched exactly once (`200`,
+    `cache-control: immutable`; the alias is never requested), one loader-boundary
+    instantiate, and one shared module record for the three names;
+  - **memory-ceiling** — every bundle-backed region reports the same
+    `data-webui-island-memory` (one linear memory / one instance), within 1 MiB…64 MiB,
+    bounded `memoryGrows`, no dead member;
+  - **n-regions** — the four bundle-backed regions render the bundle's own text (raw
+    validate, typed validate, width-probe with `data-probe-width`, counter);
+  - **dispatch** — counter click, validate input and width-probe resize reduce locally
+    with 0 websocket frames; the typed region stays mounted;
+  - **missing-capability** — unbuilt names stay `unmapped` with their fallback; only
+    the documented 404 lazy fetches fail;
+  - **per-island** — the standalone chart still mounts from its own hashed artifact
+    and selects a bar locally;
+  - **trap-recovery** — a one-shot trap re-instantiates the module and remounts every
+    region; persistent traps (> 5) recover; a persistent trap with a refused
+    re-instantiation marks the whole bundle dead and every member region unmapped; a
+    reload recovers.
+  run it with `node designer/bundle-probe.mjs` (§11).
+
+### 12.9 migrating a per-island package
+
+one product + `Main.swift` per island becomes one `@main struct …: IslandBundle`. the
+before/after pair, the manifest and build changes, the `Island.argsStyle` note and the
+shadow rule are in `Documentation/MIGRATION_NEXT.md` §14.
+
+### 12.10 embedded-build note
+
+a bundle is a wasm artifact like an island, so §9's embedded Swift rules and the
+embedded-visible surface table apply to every member module it links. the member types
+compile against the narrowed `StyleDecl`/`CSSProperty` twins, and no member can use
+`ElementAttribute.style`, `View.style(_:CSSLength)`, `dynamicStyle`, `minifyCSS`,
+`DocumentManifest` or `IslandDescriptor` — see §9 for the exact subset.

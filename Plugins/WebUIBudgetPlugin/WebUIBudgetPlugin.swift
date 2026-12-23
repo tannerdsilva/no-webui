@@ -788,6 +788,15 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// the same numbers, pinned entry-for-entry by
     /// `Tests/WebUIBuildTests/IslandBudgetPluginPinsTests.swift`.
     ///
+    /// bundle artifacts are read from the manifest's `bundles[]` and reported in their
+    /// own section: a present-but-unreadable manifest or an entry without
+    /// product/artifact is a breach (fail-closed), an absent manifest yields no
+    /// bundles, and a declared artifact that is not on disk is a `missing` row rather
+    /// than a breach (the same rule the island scan applies). a bundle's closure drops
+    /// every product module (bundle glue is not a capability module) and sums its
+    /// member capability modules deduped; the bundle row adds
+    /// `· bundle <name> · members: <…>`.
+    ///
     /// measured 2026-12-22 at HEAD 45e3b31 (eight shipped stripped islands, schema-2
     /// manifest with bundles: []): canva 513,750 · chart 649,196 · counter 354,419 ·
     /// editor 650,449 · signature 393,617 · validate 353,140 · width-probe 310,568 ·

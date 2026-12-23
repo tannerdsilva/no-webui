@@ -4,10 +4,21 @@ import Foundation
 // MARK: - the islands manifest
 //
 // `.build/wasm-islands/IslandsManifest.json` is the build record `plugin wasm-island`
-// leaves behind: one entry per prebuilt capability island, naming the artifact, its
-// sha-256, its gzip twin and the export set it was gated on. the host build consumes that
-// record instead of cross-building anything — this file reads it, verifies every byte
-// against the digests it declares, and emits the table a host mounts.
+// leaves behind: one entry per prebuilt capability island — and, since schema 2, one per
+// prebuilt app bundle — naming the artifact, its sha-256, its gzip twin and the export
+// set it was gated on. the host build consumes that record instead of cross-building
+// anything — this file reads it, verifies every byte against the digests it declares,
+// and emits the table a host mounts.
+//
+// schema 1 (islands only) and schema 2 (`bundles` beside `islands`) are both read; a
+// newer schema is refused by number rather than half-read. one name owns one route
+// across `islands ∪ every bundle's members` — the reader refuses a collision even when
+// a hand-written manifest carries both, while the plugin's manifest *writer* shadows a
+// standalone entry whose name a bundle member owns (the bundle member wins the name and
+// the route). the emitter keeps one `WebUIIslandAssets.islands` row per capability
+// name: a bundle member row shares the bundle's asset, answers at the bundle's alias
+// and maps to the bundle's hashed route in `urls`; `all` lists each artifact's
+// hashed+alias pair once, however many member rows share it.
 //
 // a *missing* manifest is not an error here: a fresh clone has not cross-built an island
 // yet and must still build (the plugin then embeds an empty table). the release gate is
@@ -292,6 +303,12 @@ public enum WebUIIslandsError: Error, CustomStringConvertible {
 /// (`/__assets/webui-<name>.<sha8>.wasm`) is immutable for a year; the alias
 /// (`/__assets/webui-<name>.wasm`) carries the same bytes with `no-store`, so a page
 /// rendered by an older build still resolves its wasm instead of 404ing.
+///
+/// a bundle member is a row like any other in `islands`: its `asset` is the bundle's
+/// shared `WebUIAsset`, `hashedPath` the bundle's hashed route, and its `aliasPath` the
+/// bundle's alias (an internal `aliasRouteName` names the bundle); `urls` maps the
+/// member to the bundle's hashed route and `all` lists each artifact's hashed+alias pair
+/// once. a manifest with `bundles: []` takes the legacy emission byte-for-byte.
 public enum WebUIIslandAssetsBuilder {
 
 	/// one island's place in the emitted table.

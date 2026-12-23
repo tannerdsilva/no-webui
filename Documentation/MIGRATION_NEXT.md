@@ -482,9 +482,9 @@ the island plugin accepts `--shared-module <Module>` (repeatable) and reads
 
 the built-in shared modules are always shared; a declared or flagged module joins
 them, and a capability module may not depend on another capability module.
-`--all` is the default build (every executable target ending in `Island`, sorted);
-`--product <Product>[=<name>]` narrows and can override the manifest name;
-`--sdk <id>`, `--output <path>` and `--no-strip` are unchanged. a consumer
+`--all` is the default build (every executable target ending in `Island` or `Bundle`,
+sorted — §14); `--product <Product>[=<name>]` narrows and can override the manifest
+name; `--sdk <id>`, `--output <path>` and `--no-strip` are unchanged. a consumer
 package declares its extra shared modules in `webui-islands.json` or passes the
 flag.
 
@@ -1301,6 +1301,144 @@ struct MigrationNextR2Shell: View {
     }
 }
 ```
+
+## 14. hardening round 2 (Wave C): per-island → app bundle
+
+round 2's wave C adds **app bundles**: one executable product, one `.wasm`, one fetch,
+one instantiation, one linear memory, N capability members. per-island mode is
+unchanged and stays valid — no existing island target, `IslandView`, `WebUIIslandAssets`
+or `RuntimeConfig.islandURLs` call site changes — so this section is a migration an
+app with several islands *may* take, not a break. the full contract is
+`Documentation/ISLANDS.md` §12.
+
+### 14.1 four products + four entry files → one `@main` bundle
+
+before — one product and one `Main.swift` per island, one artifact each, and the
+product-name ↔ `Island.name` agreement rule:
+
+```swift,illustrative="before — one product and Main.swift per island; the package manifest is not shown"
+// Sources/SpecBeamCurveIsland/Main.swift
+import WebUIClientRuntime
+import SpecCapabilities
+
+@main
+struct SpecBeamCurveIsland {
+	static func main() { IslandEntry.run(BeamCurveIsland.self) }
+}
+// … three more targets: SpecLoadStepIsland, SpecSectionSpecIsland, SpecChartIsland
+```
+
+```swift,illustrative="before — Package.swift target manifest fragment: one executable target per island"
+.executableTarget(
+	name: "SpecBeamCurveIsland",
+	dependencies: [
+		.product(name: "WebUIClientRuntime", package: "no-webui"),
+		"SpecCapabilities",
+	]
+),
+// … plus SpecLoadStepIsland, SpecSectionSpecIsland, SpecChartIsland
+```
+
+after — one type in one file, no per-island `Main.swift` and no `main.swift` at all:
+
+```swift,illustrative="after — one @main IslandBundle lists the island types; no main.swift"
+// Sources/SpecAppBundle/SpecAppBundle.swift — the whole client side
+import WebUIClientRuntime
+import SpecCapabilities
+import WebUIChartSpec
+
+@main
+struct SpecAppBundle: IslandBundle {
+	static var islands: IslandList {
+		BeamCurveIsland.self
+		LoadStepIsland.self
+		SectionSpecIsland.self
+		ChartIsland.self
+	}
+}
+```
+
+```swift,illustrative="after — Package.swift target manifest fragment: one bundle executable target"
+.executableTarget(
+	name: "SpecAppBundle",
+	dependencies: [
+		.product(name: "WebUIClientRuntime", package: "no-webui"),
+		"SpecCapabilities",
+		.product(name: "WebUIChartSpec", package: "no-webui"),
+	]
+),
+```
+
+- the bundle target's name ends in `Bundle`, so `wasm-island` discovers it beside the
+  `*Island` targets; `@main` works with no `main.swift` because the `IslandBundle`
+  extension supplies `static func main()` (`IslandEntry.run(Self.self)`).
+- a bundle may list `Island` and `InteractiveIsland` members (both the `Input ==
+  String` doors) and `ClientFeature` members (§14.3). the page mount
+  (`IslandView(Type.self, input:)`), the emitted region markup, `WebUIIslandAssets.all`
+  / `.urls` and `RuntimeConfig.islandURLs` are unchanged — the host keeps its two
+  lines.
+- the name agreement rule moves: the plugin derives the **bundle** name from the product
+  (`SpecAppBundle` → `spec-app`, or `--product SpecAppBundle=<name>`), and each
+  member's name is its own `static let name = "…"` literal — the build-time name audit
+  refuses a computed `static var name`, a non-literal expression or a duplicate. a
+  single-island product keeps the product-name derivation it had.
+- **`Island.argsStyle`:** a member whose `data-webui-args` object is the payload itself
+  (the validate-style structured payload) adds `static let argsStyle: IslandArgsStyle =
+  .wholeArgs` beside `static let name`; `.envelope` is the default and needs nothing. a
+  single-island product keeps `IslandEntry.runArgs`.
+- an `InteractiveIsland` keeps its `State`/`reduce` and its own per-region table;
+  nothing about interactive authoring moves.
+
+### 14.2 manifest and build changes
+
+- `wasm-island --all` now discovers `*Bundle` targets too and builds one artifact per
+  bundle (`-DWEBUI_BUNDLE`, plus `-DWEBUI_CLIENT_ABI` when the union grant is non-empty
+  and `-DWEBUI_CLIENT_WORKER` when any member grants `.worker`), in its own scratch
+  shape `.build/wasm-island-scratch/<sdk>/bundle`.
+- `IslandsManifest.json` is **schema 2**: `bundles: [{name, product, artifact, bytes,
+  sha256, gzip, gzipBytes, gzipSha256, exports, sdk, stripped, members}]` beside
+  `islands`. the reader accepts schema 1 and 2; the writer always writes `bundles` (`[]`
+  when there is no bundle target). one name owns one route across `islands ∪ members`.
+- `--bundle` runs only the bundles, `--no-bundles` runs only the islands; `--product
+  <Product>` accepts either kind; `--product <Product>=<name>` overrides the manifest
+  name.
+- the audits follow the bundle: graph r2′ requires every module in the bundle's closure
+  to declare an `Island`/`InteractiveIsland`/`ClientFeature` (else declare it shared via
+  `webui-islands.json` / `--shared-module`), the symbol audit's owner set is the bundle
+  closure, the export audit requires `wire (5) ∪ abiSurface(union grant) ∪
+  {webui_bundle_info}` exactly (no custom `@_expose`), the import audit checks every
+  `webui_*` import against the union grant, and the name audit records `members`.
+- the generated `WebUIIslandAssets` gains one row per bundle member: the member name
+  maps to the bundle's hashed route (`urls`), its `asset` is the bundle's shared
+  `WebUIAsset`, and `aliasPath` is the bundle's alias. `all` lists each artifact's
+  hashed+alias pair once. a manifest with `bundles: []` emits the legacy table.
+- `swift package plugin budget` judges a bundle by floor + allowance over its deduped
+  member capability modules (the bundle's own glue module is excluded); a fixture bundle
+  whose members dedupe to the fixtures module carries an `islandCeilings` override.
+  `swift package --disable-sandbox plugin gate smoke` now checks the smoke bundle's
+  alias and hashed route, and `node designer/bundle-probe.mjs` is the dual-engine gate
+  (one fetch/one instance, memory ceiling, N regions, dispatch, missing-capability
+  unmapped, trap recovery/quarantine, per-island preserved).
+- **the shadow rule.** a repo may keep the standalone islands beside the bundle: the
+  writer omits a standalone `islands[]` entry whose name a bundle member owns (the
+  bundle member wins the name and the route), while `--all` still builds and audits
+  every island product. the reader stays strict — a hand-written manifest carrying both
+  is refused.
+- **the proof in this repo.** `WebUISmokeBundle` (one file, no `main.swift`) hosts
+  `CounterIsland`, `WidthProbeIsland` and `ValidateIsland`: its members shadow those
+  three standalone names, leaving 5 islands + 1 bundle (`smoke`) in the shipped
+  manifest while all 8 island products still build as the per-island regression surface.
+
+### 14.3 client features (new) — `ClientFeature` and `dom_apply`
+
+a bundle may also list a `ClientFeature` — a member with no region, addressed by
+`webui_event(channel, ptr, len)` / `webui_frame(now)` and returning a `FeatureOutcome`
+(`.handled`, `.ops([DOMApplyOp])`, or `.reply([UInt8])`); a feature's `render` is never
+called. it is additive — no island declaration changes. claim dedicated `channels:
+[Int32]` (a channel you claim shadows that island channel by design), declare
+`capabilities` with `.domOps` if it emits `dom_apply`, and keep `static let name = "…"`
+literal for the name audit. a new client behaviour inside a bundle costs its own code
+only. see `Documentation/ISLANDS.md` §12.6.
 
 ## provenance
 

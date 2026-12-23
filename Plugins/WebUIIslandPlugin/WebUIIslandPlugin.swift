@@ -72,6 +72,17 @@ import PackagePlugin
 /// `bundles` is always written (empty when the package has no `*Bundle` target) so the
 /// reader's schema-2 root key set is stable.
 ///
+/// **the shadow rule.** a repo can host a bundle beside the standalone islands whose
+/// names it owns: the manifest *writer* omits a standalone `islands[]` entry whose
+/// `name` any bundle member owns (the bundle member wins the name and the route). the
+/// filter runs after the merge on `--all` runs and on single-product runs alike, so a
+/// `--product <Island>` rebuild cannot re-add a shadowed name while the bundle entry
+/// exists; every island product is still built and audited (the per-island regression
+/// surface). the *reader* stays strict — a hand-written manifest carrying both is
+/// refused (one name → one route across `islands ∪ every bundle's members`).
+/// `WebUISmokeBundle` shadows `counter`, `width-probe` and `validate`, so this repo's
+/// manifest is 5 islands + 1 bundle.
+///
 /// ## the bundle product
 ///
 /// a `*Bundle` executable target hosts one artifact for several capability members

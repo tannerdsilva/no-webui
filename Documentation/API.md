@@ -30,6 +30,14 @@ was deleted (no extension default exists). a custom view conforms by
 implementing `render(into:)` (or by composing through `body`). see
 `Documentation/MIGRATION_2_0.md` for the 2.0 flip.
 
+the region-observation doors (`beginRegion(_:) -> Int`, `endRegion(_:from:)`,
+`renderDigest -> RenderDigest`) are public on both builds, with one narrowing:
+the host records each region's hash into the buffer's region store, while the
+**embedded** build records no regions — `endRegion` keeps only the mark
+precondition (`precondition(mark >= 0 && mark <= storage.count)`) and
+`renderDigest` is `RenderDigest(regions: [:])`. no island reads a digest, so the
+embedded no-op changes no rendered bytes. (`Documentation/ISLANDS.md` §9.)
+
 ### ViewBuilder
 
 `@ViewBuilder` is the framework's one result builder, and its product is one
@@ -183,7 +191,7 @@ stays on the icon/trusted path.
 | presence | `.flag(PresenceAttribute)` — emitted bare, no `=` |
 | data and wiring | `.data(name: String, value: String)`, `.wire(Wire)` |
 | behaviors | `.behavior(name: String, value: String)` — the behavior vocabulary's entry; build it through `.behavior(_:)` / `.attribute(_:)`, never by hand |
-| inline style | `.style(CSSProperty, String)` — one inline declaration, the deliberate single-declaration door |
+| inline style | `.style(CSSProperty, String)` — one inline declaration, the deliberate single-declaration door. host-only (`#if !hasFeature(Embedded)` — the embedded build has no `.style` case) |
 | typed identity | `.idToken(IDToken)`, `.scopedID(ElementID)`, `.forToken(IDToken)`, `.scopedFor(ElementID)`, `.scopedBehavior(name: String, local: ElementID)`, `.anchorID(String)`, `.testHook(String)` — no existential in the bag; the spelling derives at the render door |
 | typed style | `.styled(Style)` — the class token, nothing inline; `.sheetClass(String)` — a sheet-declared class, stored resolved; `.styleToken(StyleToken)`; `.staticClass(StaticString)`; `.staticSheetClass(StaticString)` |
 | typed control | `.inputType(InputKind)` — a `<input>`'s `type=`; `.buttonType(Button.ButtonType)` — a `<button>`'s |
@@ -444,7 +452,7 @@ the 10.0 doors fold a declaration into a harvested rule instead of writing
 | `.height(_ length: CSSLength)` | `style="height:<length>"` |
 | `.cornerRadius(_ token: RadiusToken)` | `border-radius: var(--radius-...)` as a harvested rule |
 | `.border(_ token: ColorToken, width: Int = 1)` | `border: <width>px solid var(--color-...)` as a harvested rule |
-| `.style(_ property: CSSProperty, _ length: CSSLength)` | `style="<property>:<length>"` — one declaration whose value is a typed length |
+| `.style(_ property: CSSProperty, _ length: CSSLength)` | `style="<property>:<length>"` — one declaration whose value is a typed length. host-only (`#if !hasFeature(Embedded)` — not available in an island build) |
 | `.styled(_ style: Style)` | the whole `Style` as one harvested class rule (the 10.0 door) |
 | `.class(_ name: String)` | `class="..."` — **replaces** classes the view already emits (the later value wins in the attribute merge; `.class` on a `VStack`/`WebUICard` drops its `vstack`/`card__body` classes). wrap the view in `Div(class:)` to add one |
 | `.disabled(_ condition: Bool = true)` | bare `disabled`; `false` returns the view unchanged. the same bytes as `.flag(.disabled, when:)` |
@@ -736,7 +744,7 @@ client-mode pages flip with one argument:
 | `CSSMediaQuery`, `CSSKeyframes`, `CSSFontFace` | at-rule renderers (`CSSKeyframes` takes `[(String, [StyleDecl])]`, `CSSFontFace` takes `[StyleDecl]`) |
 | `CSSWritable` | the byte sink: `writeCSS(into buffer: inout [UInt8])`. `StyleDecl`, `Space`, `CSSLength`, every value vocabulary, `Style`, `CSSRule`, `CSSStylesheet`, `CSSMediaQuery` and `CSSKeyframes` (not `CSSFontFace`) and `RawCSSValue` conform; `foldCSSHash(into:)` is the default token fold over exactly those bytes |
 | `LayoutStyles` | layout sheet: `.vstack/.hstack/.zstack/.zstack > */.spacer/.scrollview/.grid` + spacing/alignment classes via `.complete` |
-| `minifyCSS(_ css: String) -> String` | strips `/* */` comments, trims lines, drops blank lines — applied to shipped page css |
+| `minifyCSS(_ css: String) -> String` | strips `/* */` comments, trims lines, drops blank lines — applied to shipped page css. host-only (`#if !hasFeature(Embedded)`) and host **build tooling** (`WebUITool`, `WebUIBuild`, the asset emitter), not island-authoring API; an island artifact never links it |
 
 ### Utilities
 
@@ -782,8 +790,9 @@ fetched lazily by a page that declares the capability. the authoring contract is
 
 | Type | Members | Description |
 |---|---|---|
-| `Island` | `associatedtype Input`, `associatedtype Styles: StyleScope = EmptyStyleScope`, `static var name: String`, `static var resizes: Bool`, `static var handle: IslandHandle`, `static func body(_ input: Input, width: Int?) -> ViewNode` | the capability contract. `Input: IslandPayloadEncodable & IslandPayloadDecodable` defaults to `String`, and the default rides the engine's `{"input": …}` json envelope. `name` wires to the grant (`/__assets/webui-<name>.wasm` is fetched only for a granted name); `body` is the same Swift on both sides — it compiles into the wasm's `webui_render_region` export and runs server-side for the region's first-render fallback. `Styles` declares every rule the island can address, including branches only the hydrated artifact reaches. `handle` is the identity as a value, derived from `name`/`capabilities`/`resizes` by default |
+| `Island` | `associatedtype Input`, `associatedtype Styles: StyleScope = EmptyStyleScope`, `static var name: String`, `static var resizes: Bool`, `static var argsStyle: IslandArgsStyle`, `static var handle: IslandHandle`, `static func body(_ input: Input, width: Int?) -> ViewNode` | the capability contract. `Input: IslandPayloadEncodable & IslandPayloadDecodable` defaults to `String`, and the default rides the engine's `{"input": …}` json envelope. `name` wires to the grant (`/__assets/webui-<name>.wasm` is fetched only for a granted name); `body` is the same Swift on both sides — it compiles into the wasm's `webui_render_region` export and runs server-side for the region's first-render fallback. `Styles` declares every rule the island can address, including branches only the hydrated artifact reaches. `argsStyle` (`.envelope` by default, or `.wholeArgs`) picks the mount door a bundle member uses — see the `IslandArgsStyle` row. `handle` is the identity as a value, derived from `name`/`capabilities`/`resizes` by default |
 | `InteractiveIsland` | `associatedtype State: Sendable`, `associatedtype Action: DecodableAction`, `func initialState(from:) -> State`, `func reduce(_:action:)`, `func body(_ state: State, width: Int?) -> ViewNode` | a region that holds client-side state per region and steps it locally: `reduce` is the only mutation door, and a click tagged `.islandAction(_:)` reduces and re-paints that one region through the artifact's `webui_dispatch_event` export — no websocket frame, no server round trip |
+| `IslandArgsStyle` | `.envelope` (default), `.wholeArgs` | how a bundle member's `data-webui-args` object maps onto a string island's `body` input: a single-island product picks the door with `IslandEntry.run` (`{input, width}` envelope) or `IslandEntry.runArgs` (the whole args object is the payload); a bundle member has no per-product `main`, so the choice lives on the type (`static var argsStyle`) |
 | `IslandView<I>` | `init(_ type: I.Type, input: String)` / `init(_ type: I.Type, input: I.Input)`, each with a static and an interactive overload | mounts the region; renders the engine's mount point (`data-webui-island="<I.name>"`, `data-webui-island-resize` when `I.resizes`, and an escaped `data-webui-args` envelope) plus the server-rendered fallback |
 
 declaring an `IslandView<I>` is the whole wiring: the mount records an
@@ -809,10 +818,48 @@ event identity from (`WebUIClientRuntime.TypedIslandEntry.install(_:handle:rende
 
 build every island product with
 `swift package --disable-sandbox plugin wasm-island --all` — it cross-builds each
-`*Island` target, gzips it, audits the graph/symbols/exports and writes
-`.build/wasm-islands/IslandsManifest.json`; the `WebUIEmbedPlugin` build tool then
-generates `WebUIIslandAssets` for every target that depends on `WebUIServer`. see
-`Documentation/ISLANDS.md` §5 and `Documentation/ARCHITECTURE.md` layer 5.
+`*Island` target (and each `*Bundle` target, §12), gzips it, audits the
+graph/symbols/exports and writes `.build/wasm-islands/IslandsManifest.json`; the
+`WebUIEmbedPlugin` build tool then generates `WebUIIslandAssets` for every target that
+depends on `WebUIServer`. see `Documentation/ISLANDS.md` §6 and
+`Documentation/ARCHITECTURE.md` layer 5.
+
+#### app bundles — `IslandBundle` and `ClientFeature` (`WebUIClientRuntime`)
+
+an **app bundle** is one executable product (`*Bundle`) hosting several capability
+members behind the same five wire exports: one artifact, one fetch, one instantiation,
+one linear memory, N capabilities. `WebUI` does not re-export `WebUIClientRuntime`, so a
+bundle product imports it directly. the authoring surface is one `@main` type (no
+`main.swift`):
+
+```swift,illustrative="bundle product imports the runtime; not host library-compilable"
+import WebUIClientRuntime
+
+@main
+struct SpecAppBundle: IslandBundle {
+	static var islands: IslandList {
+		BeamCurveIsland.self
+		ChartIsland.self
+	}
+}
+```
+
+| Type | Members | Description |
+|---|---|---|
+| `IslandBundle` | `@IslandBundleBuilder static var islands: IslandList`, `static var capabilities: ClientCapabilities`; extension `static func main()` | one artifact registering several members. `capabilities` defaults to the union of every member's grant (override it for a wider artifact grant); `main()` is `IslandEntry.run(Self.self)`, so `@main` needs no `main.swift`. `Island`/`InteractiveIsland`/`IslandBundle` are disjoint protocols, so the `IslandEntry.run` overloads stay unambiguous |
+| `IslandList` / `IslandMember` | `IslandList.members: [IslandMember]`, `.empty`; `IslandMember.name`, `.resizes`, `.isInteractive`, `.grant`, `.channels: [Int32]`, `.isFeature` | the builder's product and the type-erased registration it holds; the render/dispatch/event/frame closures are `package` — a consumer reads the metadata and never builds a member by hand |
+| `IslandBundleBuilder` | `buildExpression<I: Island>(_) where I.Input == String`, `buildExpression<I: InteractiveIsland>(_) where I.Input == String`, `buildExpression<F: ClientFeature>(_)`, `buildBlock`, `buildOptional`, `buildEither(first:)`, `buildEither(second:)`, `buildLimitedAvailability` | the result builder: each expression is an island *type* (`CounterIsland.self`). a typed island has no arm yet (string doors only); a duplicate runtime name keeps the first declaration |
+| `BundleRegistry` | `install(_:)`, `member(named:)`, `register(region:member:)` / `member(forRegion:)`, `register(channel: String, member:)` / `member(forChannel: String)`, `register(channel: Int32, member:)` / `member(forChannel: Int32)`, `infoJSON` | the routing tables installed once by the bundle entry: member name → member, region → the member that last rendered it, and the event-channel tables (the `Int32` feature table is consulted before the island walk). `infoJSON` is the compact deterministic `webui_bundle_info` payload (`{"schema":1,"islands":[{"name":…,"resizes":…,"grants":[…]}]}`) |
+| `IslandEntry.run<B: IslandBundle>(_:)` | static, `IslandEntry` extension | installs the bundle's members as the artifact's capability table; when the union grant is non-empty it installs the client ABI once and wires its event/frame hooks to `BundleRegistry`. on a host build this is a no-op |
+| `ClientFeature` | `static var name: String` (a `static let name = "…"` literal), `static var capabilities: ClientCapabilities` (default `[]`), `static var channels: [Int32]` (default `[]`), `static func handle(_:sink:) -> FeatureOutcome?`, `static func frame(_:sink:) -> FeatureOutcome?` (default `nil`) | a bundle member **without a region**, addressed by binary event channel (`webui_event`) and frame tick (`webui_frame`) rather than region; it never renders markup. add the type to an `IslandBundle.islands` list |
+| `FeatureEvent` / `FeatureOutcome` | `FeatureEvent.channel: Int32`, `.payload: [UInt8]` (owned copy), `.isEmpty`, `init(channel:payload:)`, `init(channel:pointer:length:)`; `FeatureOutcome.handled`, `.ops([DOMApplyOp])`, `.reply([UInt8])`, `.encodedOps: [UInt8]?` | one binary host event and a feature's answer: `.handled`/`nil` answer `0`, `.ops` encodes a version-1 `dom_apply` frame and hands it to `sink.applyDOMOps`, `.reply` writes bytes into the module frame buffer (the frame pointer on wasm; the byte count on a host build) |
+| `DOMApply` / `DOMApplyOp` / `DOMApplyVersion` | `DOMApply.encode(_:version:) -> [UInt8]` (default `.v2`), `DOMApply.decode(_:)`; `DOMApplyOp` 14 cases | the `dom_apply` binary codec: v1 opcodes 1–11 (`replace`, `append`, `text`, `morph`, `setAttr`, `removeAttr`, `setStyle`, `toggleClass`, `setProp`, `reorder`, `remove`) and v2 12–14 (`focus`, `scroll`, `dispatch`); a v1 frame refuses a v2 opcode. `ClientFeature`'s `.ops` always encodes v1 (the engine decoder reads v1) |
+| `webui_bundle_info` | new wasm export, `#if WEBUI_BUNDLE` | writes `BundleRegistry.infoJSON` into the frame buffer and returns its pointer (`webui_frame_len` gives the length). compiled only for a bundle product; the export audit requires it exactly for a bundle artifact, and the engine loader reads it to learn the member set (fail-closed: an unlisted requested name stays `unmapped`) |
+| `IslandsManifest.Bundle` / `IslandsManifest.bundles` (`WebUIBuild`) | `Bundle.name`, `.product`, `.artifact`, `.bytes`, `.sha256`, `.gzip`, `.gzipBytes`, `.gzipSha256`, `.exports`, `.sdk`, `.stripped`, `.members`; `bundles: [Bundle]` | the schema-2 manifest's bundle record and list (`IslandsManifest.supportedSchema == 2`, reader accepts 1 and 2; `bundles` required on schema 2, refused on schema 1). one name owns one route across `islands ∪ every bundle's members`; `WebUIIslandAssets` emits one row per member sharing the bundle asset and the bundle's alias/route |
+
+the full authoring, plugin/audit, loader, budget and probe contract is
+`Documentation/ISLANDS.md` §12; the per-island → bundle migration is
+`Documentation/MIGRATION_NEXT.md` §14.
 
 ## the compile-time surface (WebUIWire)
 
@@ -828,7 +875,8 @@ seeding); this section is the reference for the landed spelling.
 | Type | Shape | Description |
 |---|---|---|
 | `Style` | `init(_ declarations: [StyleDecl], branches: [StyleRuleBranch] = [])`; `token`, `declarations`, `branches`, `overriding(_:) -> Style`, `subscript(property:) -> StyleDecl?` | one declared style: a flat list of typed declarations plus the scopes they ride, addressed by a hash of its canonical css bytes. `overriding` replaces the declaration that names the same property **in place** (and appends one the style does not declare); the subscript reads a declaration back by the css property it names |
-| `StyleDecl` | `property`, `value`, `cssProperty`; 106 cases and 109 typed factories (`static func` declarations across 85 names), `set(_:_:)`, `raw(_ property: CSSProperty, _ value: String) -> StyleDecl`, `rawIfValid(_:_:) -> StyleDecl?`, `names(_:)`, `namesSameProperty(as:)` | one css declaration, as a closed sum with no `String` in it — one case per property, each carrying the typed value (stride ≤ 24 bytes, pinned by `ContractC5InvariantsTests`). the factories are closed value vocabularies (`DisplayValue`, `FlexDirectionValue`, `FlexWrapValue`, `AlignItemsValue`, `AlignSelfValue`, `JustifyContentValue`, `OverflowValue`, `TextAlignValue`, `TextTransformValue`, `PositionValue`, `FontStyleValue`, `UserSelectValue`, `BoxOrientValue`, `BoxSizingValue`, `CursorValue`, `TouchActionValue`, `WhiteSpaceValue`, `FlexShorthand`, `BorderWidth`, `GridTemplate`, `TransformValue`, `ClipPathValue`, `OutlineValue`, `CSSColor`, `CSSColorSpace`, `FontVariantNumericValue`, `WordBreakValue`, `OverflowWrapValue`, `TextOverflowValue`, `TextDecorationValue`, `ObjectFitValue`, `PointerEventsValue`, `BorderStyleValue`, `PlaceItemsValue`, `ResizeValue`, `BorderCollapseValue`, `TransitionEasing`, `FilterValue`, `Transition`, `CSSColorStop`, `CSSImage`); `property`/`value` are projections of `writeProperty(into:)`/`writeValue(into:)`; `rawIfValid` returns `nil` when the property is not a css name or the value carries `{`, `}`, `;`, `/*` or `</style` |
+| `StyleDecl` | `property`, `value`, `cssProperty`; 106 cases and 109 typed factories (`static func` declarations across 85 names), `set(_:_:)`, `raw(_ property: CSSProperty, _ value: String) -> StyleDecl`, `rawIfValid(_:_:) -> StyleDecl?`, `names(_:)`, `namesSameProperty(as:)` | one css declaration, as a closed sum with no `String` in it — one case per property, each carrying the typed value (stride ≤ 24 bytes, pinned by `ContractC5InvariantsTests`). **host-only** (`#if !hasFeature(Embedded)`): the embedded build compiles `EmbeddedStyleDecl` behind `typealias StyleDecl` — a `property:value;` byte pair with **31** public factories (`background`, `color`, `fontSize`, `fontWeight`, `fontFamily`, `gap(_: Space)`, `gap(_: CSSLength)`, `padding(vertical:horizontal:)`, `marginInlineEnd`, `marginInlineStart`, `width`, `height`, `minWidth`, `minHeight`, `display`, `flex`, `flexDirection`, `flexWrap`, `alignItems`, `justifyContent`, `overflow`, `position`, `border`, `borderTop`, `borderBottom`, `cornerRadius`, `cursor`, `touchAction`, `outline`, `raw(.custom(…))`, `rawIfValid`) plus `names`/`namesSameProperty`/`writeHash`/`writeCSS` — against the host enum's 106 cases and 110 public factories. an island using a host factory fails the wasm build (see `Documentation/ISLANDS.md` §9). the factories are closed value vocabularies (`DisplayValue`, `FlexDirectionValue`, `FlexWrapValue`, `AlignItemsValue`, `AlignSelfValue`, `JustifyContentValue`, `OverflowValue`, `TextAlignValue`, `TextTransformValue`, `PositionValue`, `FontStyleValue`, `UserSelectValue`, `BoxOrientValue`, `BoxSizingValue`, `CursorValue`, `TouchActionValue`, `WhiteSpaceValue`, `FlexShorthand`, `BorderWidth`, `GridTemplate`, `TransformValue`, `ClipPathValue`, `OutlineValue`, `CSSColor`, `CSSColorSpace`, `FontVariantNumericValue`, `WordBreakValue`, `OverflowWrapValue`, `TextOverflowValue`, `TextDecorationValue`, `ObjectFitValue`, `PointerEventsValue`, `BorderStyleValue`, `PlaceItemsValue`, `ResizeValue`, `BorderCollapseValue`, `TransitionEasing`, `FilterValue`, `Transition`, `CSSColorStop`, `CSSImage`); `property`/`value` are projections of `writeProperty(into:)`/`writeValue(into:)`; `rawIfValid` returns `nil` when the property is not a css name or the value carries `{`, `}`, `;`, `/*` or `</style` |
+| `CSSProperty` | host: a 60-case `enum` naming every css property (`cssProperty` stays total); embedded: `public struct EmbeddedCSSProperty` behind `typealias CSSProperty` with `rawValue: String` and `static func custom(_:)` only | the property vocabulary a `StyleDecl`/`Transition` names. **host-only** enum (`#if !hasFeature(Embedded)`); the embedded twin is what an island's `StyleDecl.raw(.custom(…))` and typed catalogs see |
 | `StyleToken` | `cssClass: String` (`w-` + 8 base36), `hash: UInt64` | the class a style's rule is addressed by; minted only by the style vocabulary |
 | `StyleRuleBranch` | `.state(StyleState)`, `.child(SelectorTarget)`, `.descendant(SelectorTarget)`, `.media(String)`, `.container(String)`, `.scoped(_ scope: StyleRuleBranch, declarations: [StyleDecl])` | one scoped branch. the five plain cases carry a selector scope, **not** a declaration list: the compiler re-emits the style's own declarations inside every branch. `.scoped` carries its own list, which is how a media-only override ships the delta — the style then has no base rule, and its declarations fold into the branch's `canonicalText` so two overrides that differ only in a value mint different tokens |
 | `SelectorTarget` | `.any`, `.tag(Tag)`, `.style(Style)`, `.sheet(_ token: some SheetClassToken)`, `.attribute(AttributeSelector)` | what a branch selects, as a value |
@@ -908,7 +956,7 @@ the declarations the sheet's raw rules needed, all typed and all host-only:
 | `.elementID(_ id: ElementID)` | `View`, `ViewNode` | `id="<id.domID>"`, folded into the render scope — a label/control pair's local identity |
 | `.testHook(_ hook: some TestHook)` | `View`, `ViewNode` | `data-testid="<hook.testID>"` beside the opaque id |
 | `.anchor(_ target: some AnchorScope)` | `View`, `ViewNode` | `id="<slug>"` — the readable `#fragment` identity |
-| `.dynamicStyle(_ property: CSSProperty, _ value: String)` | `View`, `ViewNode` | one inline declaration: the deliberate escape hatch for a value no class can name |
+| `.dynamicStyle(_ property: CSSProperty, _ value: String)` | `View`, `ViewNode` | one inline declaration: the deliberate escape hatch for a value no class can name. host-only (`#if !hasFeature(Embedded)` — not available in an island build) |
 
 the style modifiers that fold are `.padding()`/`.padding(_: Space)`,
 `.background(_: ColorToken)`, `.foregroundStyle(_: ColorToken)`,
@@ -1027,10 +1075,10 @@ the string policy and nothing merges into it.
 
 | Type | Shape | Description |
 |---|---|---|
-| `DocumentManifest` | `styles: [Style]`, `compiledStyles: CompiledStyleSheet`, `islands: [IslandDescriptor]`, `usesIcons: Bool`, `usesDesignSystem: Bool` | what one render walk recorded: styles deduped by token in first-seen cascade order, the compiled sheet, island mounts in first-seen order, and the two framework-markup flags |
+| `DocumentManifest` | `styles: [Style]`, `compiledStyles: CompiledStyleSheet`, `islands: [IslandDescriptor]`, `usesIcons: Bool`, `usesDesignSystem: Bool` | what one render walk recorded: styles deduped by token in first-seen cascade order, the compiled sheet, island mounts in first-seen order, and the two framework-markup flags. **host-only** (`#if !hasFeature(Embedded)`) — the embedded build has no manifest type and the embedded walk takes none |
 | `RenderedBody` | `markup: UnsafeMarkup`, `manifest: DocumentManifest`; `init(markup:manifest:)` (manifest defaults empty); `inPageRegion() -> RenderedBody` | one rendered body and the document facts the same walk harvested, in one value — the typed door a render pass (`HostedDocument.renderedBody`, a scene loop) hands its document. `UnsafeMarkup.trusted` is public, so this is a typed wrapper (the manifest travels with the bytes), not a capability. deliberately **not** a `View`: `WebUIDocument(rendered:)` reads the manifest this value carries while a `@ViewBuilder` body would drop it, so the rendered door is the one document spelling for a pre-rendered body; `inPageRegion()` wraps the bytes in `WebUIServer.pageRegion` unless they already carry it. host-gated beside the manifest it carries |
-| `ViewNode.render(into:harvesting:)` | `func render(into buffer: inout HTMLBuffer, harvesting manifest: inout DocumentManifest?)` | the fused walk: write the bytes and record what was written. a `nil` manifest is the wasm path — no optional traffic, no harvest |
-| `IslandDescriptor` | `init(name:entryURL:capabilities:resizes:)`; `assetURL(for:)` | one island mount: the grant name, the artifact url (defaults to `/__assets/webui-<name>.wasm`), the hostcall capability set and the resize flag |
+| `ViewNode.render(into:harvesting:)` | `func render(into buffer: inout HTMLBuffer, harvesting manifest: inout DocumentManifest?)` | the fused walk: write the bytes and record what was written (styles, island mounts, flags). **host-only** (`#if !hasFeature(Embedded)`) — the embedded build takes no manifest at all: it has the non-harvesting `render(into:)` / `renderChunk`, and the harvesting overloads (`render(into:harvesting:)`, `render(into:seedScope:harvesting:)`, `renderChunk(harvesting:)`) exist only on the host, so there is no "`nil` manifest" wasm path to pass |
+| `IslandDescriptor` | `init(name:entryURL:capabilities:resizes:)`; `assetURL(for:)` | one island mount: the grant name, the artifact url (defaults to `/__assets/webui-<name>.wasm`), the hostcall capability set and the resize flag. **host-only** (`#if !hasFeature(Embedded)`) |
 | `Island.Styles` / `InteractiveIsland.Styles` | `associatedtype Styles: StyleScope = EmptyStyleScope` | the island's closed style catalog; `IslandView` reads it once and wraps the mount node in a `styleScope` catalog |
 
 the walk is the replacement for the deleted bytes scans: `declaredIslandNames`

@@ -5,7 +5,9 @@ import FoundationNetworking
 import PackagePlugin
 
 // `gate` — one verb, two self-contained gates: `smoke` (served-asset byte
-// integrity, page signatures, CSP, interactive-component count) and
+// integrity, page signatures, CSP, interactive-component count, and the smoke
+// bundle's artifact — its alias and the manifest-pinned hashed route — with the
+// three bundle-backed island regions resolved through the bundle url) and
 // `fullstack-smoke` (live WebSocket round-trips through
 // designer/fullstack-smoke.mjs). each one spawns the WebUISmokeTest server
 // (bind() requires the sandbox to be disabled), checks it over loopback, then
@@ -48,6 +50,15 @@ struct WebUIGatePlugin: CommandPlugin {
 	/// returns whether every check passed, so the release ladder can treat a
 	/// failing rung exactly like a failing command. `Diagnostics.error` still
 	/// fires on failure, so invoking `gate smoke` itself keeps exiting non-zero.
+	///
+	/// the page's three fixture island regions (counter, width-probe, validate)
+	/// are served from the one smoke bundle: the check fetches the bundle's alias
+	/// `/__assets/webui-smoke.wasm` (as `application/wasm`), fetches the
+	/// manifest-pinned hashed route and requires it byte-identical to the alias,
+	/// and asserts the page's published `islandURLs` resolves the three regions
+	/// through the bundle's hashed url (no shadowed standalone route named). an
+	/// absent bundle artifact or a missing `bundles[]` entry for `smoke` is a
+	/// named skip — the engine's documented degrade path — never a failure.
 	private func smoke(context: PluginContext, arguments: [String]) async throws -> Bool {
 		var extractor = ArgumentExtractor(arguments)
 		let port = extractor.extractOption(named: "port").first ?? "9123"
