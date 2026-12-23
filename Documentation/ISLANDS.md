@@ -1267,7 +1267,7 @@ the wire already carries — no protocol change, one additive export:
 | export | single-island behavior (unchanged) | bundle behavior |
 |---|---|---|
 | `webui_render_region(ptr, len)` | `IslandEntry.render(argsJSON)` | under `WEBUI_BUNDLE` the raw envelope reaches `BundleRegistry.render(envelope:)` → `member(named:)` → the member's `render(argsJSON)` (the interactive region spliced as before); an unknown name answers `0` (the engine leaves the region server-rendered = `unmapped`) |
-| `webui_dispatch_event(ptr, len)` | `IslandEntry.dispatch(region, action, value)` | `BundleRegistry.dispatch(region:action:value:)` — `region → member` filled by the last render of that region (region ids are engine-minted and page-unique); an unknown region, or a member with no dispatch, answers `0` |
+| `webui_dispatch_event(ptr, len)` | `IslandEntry.dispatch(region, action, value)` | `BundleRegistry.dispatch(region:action:value:)` — `region → member` filled by the last render of that region (region ids are the region element's DOM id — its `id` when it carries one, else the engine mints `rN` and stamps it on the element, so the key is page-unique); an unknown region, or a member with no dispatch, answers `0` |
 | `webui_input_ptr` / `webui_frame_ptr` / `webui_frame_len` | unchanged | unchanged — one shared 64 KB input buffer and one 256 KB frame buffer for the whole bundle (the frame is written and consumed synchronously per call) |
 | `webui_bundle_info() -> Int` *(new, `#if WEBUI_BUNDLE`)* | not compiled | writes the registry's json into the frame buffer and returns its pointer (`webui_frame_len` gives the length) |
 | client ABI 8 (`webui_alloc` … `webui_worker_exec`) | as today when the grant is non-empty | installed **once** when the union grant is non-empty; the event/frame hooks walk the registry; a bundle installs no worker hook |
@@ -1355,7 +1355,7 @@ owns — the bundle member wins the name and the route. the filter runs after th
 on both `--all` and single-product runs, so `--product WebUICounterIsland` cannot
 re-add a shadowed name while the bundle entry exists. the reader stays strict (a
 hand-written manifest carrying both is refused). the repo ships `WebUISmokeBundle`
-(members `counter`, `width-probe`, `validate`), so its manifest is **5 islands + 1
+(members `counter`, `smoke-dom-action`, `validate`, `width-probe`), so its manifest is **5 islands + 1
 bundle** — `canva-workspace`, `chart`, `editor`, `signature`, `workspaces` plus `smoke`
 — while all eight island products are still built and pinned as the per-island
 regression surface.
@@ -1505,6 +1505,10 @@ struct TableSortFeature: ClientFeature {
   element with no id), so the feature can address the region with a `dom_apply` op.
   a link-sink event still reaches the module on its own channel (9/10/11/12); a
   channel the engine does not produce is driven only through the client ABI.
+- a feature rides a sibling island member's mount: the engine fetches a bundle by a
+  region member's name (`[data-webui-island]`), so a bundle whose members are all
+  features is never fetched on its own. give the bundle at least one island member
+  (the smoke bundle's `smoke-dom-action` rides `counter`/`validate`/`width-probe`).
 - **routing by channel, not region.** the registry keeps an `Int32` feature channel
   table behind the typed `register(channel: FeatureChannel, member:)` /
   `member(forChannel: FeatureChannel)` doors (and the `Int32` and `String` seams),
