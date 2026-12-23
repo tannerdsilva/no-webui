@@ -155,7 +155,10 @@ struct RenderedBodyHostTests {
 			runtimeConfig: RuntimeConfig(renderToken: token.value)
 		).markup.html
 		// the prior document with the manifest's other facts folded by hand:
-		// the island grant in the config and the wasm CSP source.
+		// the island grant in the config, the wasm CSP source and the
+		// manifest-derived client feature (`.islands`, since the walked
+		// manifest mounts one — a pre-rendered body forwards its manifest so
+		// ClientAssets.resolved inserts it, C5-B-F1).
 		let folded = HTMLDocument(
 			title: "Plain Prior",
 			body: { Div(id: WebUIServer.pageRegion) { Raw(UnsafeMarkup.trusted(body)) } },
@@ -165,7 +168,8 @@ struct RenderedBodyHostTests {
 				capabilities: ["probe"],
 				islandURLs: ["probe": "/__assets/webui-probe.wasm"]
 			),
-			contentSecurityPolicyCapabilities: [.wasm]
+			contentSecurityPolicyCapabilities: [.wasm],
+			clientFeatures: [.islands]
 		).markup.html
 
 		#expect(prior.contains(css), "the prior document carried the compiled sheet verbatim")

@@ -514,6 +514,11 @@ public struct WebUIDocument: View {
 			title: title,
 			body: body,
 			bodyNode: nil,
+			// a pre-rendered body has no walk in HTMLDocument: forward the
+			// manifest this document harvested so the client features (.islands
+			// and the manifest's declared features), the wasm csp grant and the
+			// framework-markup diagnostics resolve exactly as a typed body's.
+			bodyManifest: manifest,
 			styles: CSSStylesheet([]),
 			rawStyles: rawStyles,
 			styleSheets: styleSheets,

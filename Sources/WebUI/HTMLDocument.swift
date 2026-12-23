@@ -52,6 +52,15 @@ public struct HTMLDocument: Sendable, BufferRendering {
     /// render time (the render context is active then, so a component's ids and
     /// handlers mint correctly), and `body` stays the empty markup in that case.
     private(set) public var bodyNode: ViewNode?
+    /// the manifest a pre-rendered body arrived with (the walk facts a caller
+    /// already harvested — `WebUIDocument` forwards its own). a nil `bodyNode`
+    /// has no render walk, so this answers the client-feature resolution, the
+    /// csp capability grant and the framework-markup diagnostics the walk
+    /// would have recorded (`.islands` for a mount, the manifest's client
+    /// features, the wasm grant). the harvested styles stay with the caller:
+    /// the pre-rendered body already emitted them from the same manifest, so
+    /// `styleBlockBytes` keeps reading the walk's manifest only.
+    package let bodyManifest: DocumentManifest?
     public let styles: CSSStylesheet
     public let rawStyles: [String]
     /// Host-defined ``StyleSheet``s, emitted after every other css so their
@@ -428,6 +437,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         title: String = "WebUI",
         body: UnsafeMarkup,
         bodyNode: ViewNode?,
+        bodyManifest: DocumentManifest? = nil,
         styles: CSSStylesheet = CSSStylesheet([]),
         rawStyles: [String] = [],
         styleSheets: [StyleSheet] = [],
@@ -462,6 +472,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         self.title = title
         self.body = body
         self.bodyNode = bodyNode
+        self.bodyManifest = bodyManifest
         self.styles = styles
         self.rawStyles = rawStyles
         self.styleSheets = styleSheets
@@ -822,6 +833,14 @@ public struct HTMLDocument: Sendable, BufferRendering {
         let resolved = resolveBody()
         let bodyMarkup = resolved.markup
         let manifest = resolved.manifest
+        // the walk facts: a typed body's own walk manifest, else the manifest
+        // a pre-rendered body arrived with. the style block below keeps the
+        // walk manifest only (a pre-rendered body already emitted its harvested
+        // styles from the same manifest); every other fact — client features
+        // (.islands, manifest.features), the wasm csp grant, framework-markup
+        // diagnostics — reads the resolved facts so a pre-rendered body folds
+        // exactly like a typed one.
+        let walkFacts = manifest ?? bodyManifest
         let boot = resolvedBoot()
         let styleTag: String
         // the inline `<style>` block's css bytes; empty when the page ships no
@@ -832,7 +851,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         let cspValue = effectiveCSP(
             nonce: nonce,
             clientMode: boot,
-            manifest: manifest,
+            manifest: walkFacts,
             bodyMarkup: bodyMarkup
         )
         // the boot head (webui-config meta + engine/chamber scripts) is
@@ -840,7 +859,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         // the typed head sits after the raw one and before the boot markup: it
         // needs the render nonce, which does not exist until now.
         let features = ClientAssets.resolved(
-            manifest: manifest,
+            manifest: walkFacts,
             declared: clientFeatures,
             bodyMarkup: bodyMarkup
         )
@@ -910,7 +929,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         // warns unconditionally rather than only in debug builds. a typed body's
         // facts come from the walk; a pre-rendered body — which has no walk — is
         // tokenized, the same answer the public `diagnostics(body:…)` door gives.
-        let usesFrameworkMarkup = manifest.map { $0.usesIcons || $0.usesDesignSystem }
+        let usesFrameworkMarkup = walkFacts.map { $0.usesIcons || $0.usesDesignSystem }
             ?? Self.markupCarriesFrameworkClass(bodyMarkup)
         for diagnostic in Self.diagnostics(
             usesFrameworkMarkup: usesFrameworkMarkup,
