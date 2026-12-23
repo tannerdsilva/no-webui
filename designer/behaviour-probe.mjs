@@ -974,12 +974,9 @@ if (!clipboardGranted) {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(150);
 
-  // the one main-asset change (`closeLayer`'s `data-open` branch) is reachable
-  // only while the panel is still in the engine's layer list. a fresh page whose
-  // FIRST gesture is focus has not run the outside-click pass that prunes
-  // off-screen layers, so there the panel is the registered top layer and the
-  // engine's escape closes it through `closeLayer` (the binder's own listener
-  // then finds it already closed).
+  // the combo binder owns its own Escape and outside click (filter.js): a fresh
+  // page whose FIRST gesture is focus opens the panel and the field's own
+  // Escape handler clears `data-open` — no engine layer stack is involved.
   const freshPage = await context.newPage();
   await freshPage.goto(BASE + "/behaviour", { waitUntil: "domcontentloaded" });
   await freshPage.waitForTimeout(900);
@@ -993,9 +990,9 @@ if (!clipboardGranted) {
     live: Array.from(document.querySelectorAll("[data-dismiss]")).filter((el) => el.getClientRects().length > 0).length,
   }));
   if (freshOpen && !freshClosed.open && freshClosed.live === 0) {
-    ok("data-open: on a page whose first gesture is focus, the registered layer's Escape clears data-open (closeLayer's branch)");
+    ok("data-open: on a page whose first gesture is focus, the combo binder's own Escape clears data-open (no layer stack)");
   } else {
-    bad(`data-open: the fresh-page layer Escape left ${JSON.stringify({ freshOpen, freshClosed })}`);
+    bad(`data-open: the fresh-page combo Escape left ${JSON.stringify({ freshOpen, freshClosed })}`);
   }
   await freshPage.close();
 }
@@ -1003,12 +1000,13 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 // 10f. the drawer's open state. it is one surface with two forms, split at the
 //      860px breakpoint the navbar collapses at: at 600px the closed drawer is
-//      off-canvas and `data-open` is the layer (scrim, focus entry, Escape and
-//      its own close control); at 1200px it is the static rail and the toggle
-//      cannot move it. the drawer page is its own tab so the always-rendered
+//      off-canvas and `data-open` is the state (scrim, focus entry and its own
+//      close control — the engine's dismiss stack is retired, so Escape leaves
+//      it open); at 1200px it is the static rail and the toggle cannot move it.
+//      the drawer page is its own tab so the always-rendered
 //      rail never changes the main page's "no layer on screen" measurements,
 //      and the closed drawer doubles as the layer-ordering witness: with it
-//      shut, Escape must reach an unrelated open layer.
+//      shut, Escape must reach no layer at all.
 // ---------------------------------------------------------------------------
 {
   const drawerPage = await context.newPage();
@@ -1113,19 +1111,22 @@ if (!clipboardGranted) {
   await drawerPage.click(H("fx-drawer-open"));
   await drawerSettled(() => ({ ok: byHook("fx-drawer").hasAttribute("data-open") }));
   await drawerPage.keyboard.press("Escape");
-  const byEscape = await drawerSettled(() => {
+  await drawerPage.waitForTimeout(300);
+  const byEscape = await drawerPage.evaluate(() => {
     const root = byHook("fx-drawer");
+    const panel = root.querySelector(".drawer__panel");
+    const active = document.activeElement;
     return {
-      ok: !root.hasAttribute("data-open") && getComputedStyle(root).display === "none" && hookOf(document.activeElement) === "fx-drawer-open",
+      ok: root.hasAttribute("data-open") && getComputedStyle(root).display !== "none" && !!panel && panel.contains(active),
       open: root.hasAttribute("data-open"),
-      focus: hookOf(document.activeElement) || null,
+      display: getComputedStyle(root).display,
+      focus: hookOf(active) || null,
+      inside: !!panel && panel.contains(active),
     };
   });
-  if (byEscape && byEscape.ok) ok("data-open: Escape on the panel closes the drawer through the dismiss stack and returns focus to the toggle");
-  else bad(`data-open: Escape on the drawer panel left ${JSON.stringify(byEscape)}`);
+  if (byEscape && byEscape.ok) ok("data-open: Escape leaves a data-open drawer open (the dismiss stack retired; the drawer's own controls close it)");
+  else bad(`data-open: Escape on the open drawer left ${JSON.stringify(byEscape)}`);
 
-  await drawerPage.click(H("fx-drawer-open"));
-  await drawerSettled(() => ({ ok: byHook("fx-drawer").hasAttribute("data-open") }));
   await drawerPage.click(H("fx-drawer") + " .drawer__close");
   const byClose = await drawerSettled(() => {
     const root = byHook("fx-drawer");
@@ -1138,8 +1139,9 @@ if (!clipboardGranted) {
   if (byClose && byClose.ok) ok("data-drawer-toggle: the drawer's own close control shuts it and returns focus to the host toggle");
   else bad(`data-drawer-toggle: the close control left ${JSON.stringify(byClose)}`);
 
-  // layer ordering: the drawer is closed, so its panel must not be the layer
-  // Escape reaches — the layer the reader opened is.
+  // the retired stack: layer-a is a plain server-rendered DismissStack div; the
+  // engine keeps no layers, so Escape leaves it in place and the closed drawer
+  // stays shut — only a native popover/dialog path owns Escape now.
   await drawerPage.evaluate(() => byHook("open-a").click());
   await drawerPage.waitForTimeout(500);
   const layerBefore = await drawerPage.evaluate(() => ({
@@ -1151,12 +1153,15 @@ if (!clipboardGranted) {
   const layerAfter = await drawerPage.evaluate(() => ({
     layer: !!byHook("layer-a"),
     open: byHook("fx-drawer").hasAttribute("data-open"),
+    popovers: document.querySelectorAll(":popover-open").length,
   }));
-  if (layerBefore.layer && !layerBefore.open && !layerAfter.layer && !layerAfter.open) {
-    ok("data-dismiss: with the drawer closed, Escape closes the open layer and leaves the drawer shut (the closed drawer never takes the key)");
+  if (layerBefore.layer && !layerBefore.open && layerAfter.layer && !layerAfter.open && layerAfter.popovers === 0) {
+    ok("data-dismiss: Escape leaves a plain data-dismiss div in place and the closed drawer shut (no layer stack; a native popover owns Escape)");
   } else {
     bad(`data-dismiss: the closed-drawer Escape left ${JSON.stringify({ layerBefore, layerAfter })}`);
   }
+  await drawerPage.evaluate(() => { const control = byHook("close-a"); if (control) { control.click(); } });
+  await drawerPage.waitForTimeout(400);
 
   await drawerPage.setViewportSize({ width: 1200, height: 800 });
   await drawerPage.waitForTimeout(300);
@@ -1371,52 +1376,108 @@ if (!clipboardGranted) {
 }
 
 
+// the native popover probe scaffold: a `<button popovertarget>` and its
+// `<div popover>` panel inside a 1px `overflow:hidden` clip box, which a
+// top-layer element escapes. built in the page because the smoke fixture still
+// renders the retired markup, and rebuilt after the §21 reload.
+const ensurePopProbe = (target) => target.evaluate(() => {
+  if (document.getElementById("pop-probe-host")) { return true; }
+  const host = document.createElement("div");
+  host.id = "pop-probe-host";
+  host.style.cssText = "position:fixed;left:8px;top:8px;width:1px;height:1px;overflow:hidden;";
+  for (const [triggerID, panelID, label] of [
+    ["pop-probe-trigger", "pop-probe-panel", "a"],
+    ["pop-probe-trigger-b", "pop-probe-panel-b", "b"],
+  ]) {
+    const box = document.createElement("div");
+    box.style.cssText = "width:1px;height:1px;overflow:hidden;";
+    const trigger = document.createElement("button");
+    trigger.id = triggerID;
+    trigger.type = "button";
+    trigger.setAttribute("popovertarget", panelID);
+    trigger.textContent = "open probe popover " + label;
+    const panel = document.createElement("div");
+    panel.id = panelID;
+    panel.setAttribute("popover", "");
+    panel.textContent = "probe popover " + label + " body";
+    box.appendChild(trigger);
+    box.appendChild(panel);
+    host.appendChild(box);
+  }
+  const sync = document.createElement("div");
+  sync.id = "pop-probe-sync";
+  sync.style.cssText = "position:fixed;left:8px;bottom:8px;width:1px;height:1px;overflow:hidden;";
+  host.appendChild(sync);
+  document.body.appendChild(host);
+  return true;
+});
+const popRead = (target, panelID) => target.evaluate((id) => {
+  const panel = document.getElementById(id);
+  if (!panel) { return { exists: false, open: false, dataOpen: false, topLayer: false, hit: null }; }
+  const rect = panel.getBoundingClientRect();
+  let hit = null;
+  let topLayer = false;
+  if (rect.width > 0 && rect.height > 0) {
+    hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    topLayer = !!hit && (hit === panel || panel.contains(hit));
+  }
+  return {
+    exists: true,
+    open: panel.matches(":popover-open"),
+    dataOpen: panel.hasAttribute("data-open"),
+    topLayer,
+    hit: hit ? (hit.id || hit.tagName) : null,
+  };
+}, panelID);
+const popTrigger = (target, triggerID) => target.evaluate((id) => {
+  const trigger = document.getElementById(id);
+  if (trigger) { trigger.click(); }
+  return !!trigger;
+}, triggerID);
+
 // ---------------------------------------------------------------------------
-// 14. data-dismiss — one LIFO stack; Escape closes the topmost, an outside
-//     click closes the topmost, and closing dispatches the layer's own control.
+// 14. native popover — `<div popover>` + `<button popovertarget>`: the browser
+//     owns the open state (`:popover-open`), the top layer, light dismiss and
+//     Escape. the engine writes no `data-open`, keeps no layer stack and no
+//     observer; only the server-state boot sync (§25) calls showPopover().
 // ---------------------------------------------------------------------------
 {
-  await page.click(H("open-a"));
-  await page.waitForTimeout(400);
-  await page.click(H("open-b"));
-  await page.waitForTimeout(400);
-  const opened = await page.evaluate(() => ({
-    children: Array.from(document.querySelectorAll(`${H("layers")} > *`)).map((el) => hookOf(el)),
-    hasA: !!byHook("layer-a"),
-    hasB: !!byHook("layer-b"),
-  }));
-  await page.evaluate(() => {
-    window.__closeAClicks = 0;
-    byHook("close-a").addEventListener("click", () => { window.__closeAClicks++; });
-  });
-  await page.keyboard.press("Escape");
-  await page.waitForTimeout(450);
-  const afterFirst = await page.evaluate(() => ({
-    hasA: !!byHook("layer-a"),
-    hasB: !!byHook("layer-b"),
-  }));
-  await page.keyboard.press("Escape");
-  await page.waitForTimeout(450);
-  const afterSecond = await page.evaluate(() => ({
-    hasA: !!byHook("layer-a"),
-    clicks: window.__closeAClicks,
-  }));
-  if (opened.hasA && opened.hasB && opened.children[0] === "layer-b") {
-    ok("data-dismiss: two visible layers stack (the later-opened layer is first in the document)");
+  await ensurePopProbe(page);
+  const atStart = await popRead(page, "pop-probe-panel");
+  await popTrigger(page, "pop-probe-trigger");
+  await page.waitForTimeout(150);
+  const opened = await popRead(page, "pop-probe-panel");
+  if (atStart.exists && !atStart.open && opened.open && !opened.dataOpen) {
+    ok("popover: a <button popovertarget> opens its <div popover> panel natively (:popover-open set, no data-open written)");
   } else {
-    bad(`data-dismiss: layer stack was ${JSON.stringify(opened)}`);
+    bad(`popover: the trigger left at-start=${JSON.stringify(atStart)} opened=${JSON.stringify(opened)}`);
   }
-  if (!afterFirst.hasB && afterFirst.hasA) ok("data-dismiss: Escape closes the TOPMOST layer, not the last in document order (LIFO)");
-  else bad(`data-dismiss: after the first Escape ${JSON.stringify(afterFirst)}`);
-  if (!afterSecond.hasA && afterSecond.clicks === 1) ok("data-dismiss: the second Escape closes the next layer through its own close control");
-  else bad(`data-dismiss: after the second Escape ${JSON.stringify(afterSecond)}`);
+  if (opened.open && opened.topLayer) {
+    ok(`popover: the open panel is in the top layer and escapes its overflow:hidden 1px clip box (elementFromPoint hit ${opened.hit})`);
+  } else {
+    bad(`popover: the open panel was not in the top layer (${JSON.stringify(opened)})`);
+  }
 
-  await page.click(H("open-a"));
-  await page.waitForTimeout(400);
-  await page.click(H("outside"));
-  await page.waitForTimeout(450);
-  if (!(await exists(H("layer-a")))) ok("data-dismiss: a click outside the topmost layer closes it");
-  else bad("data-dismiss: an outside click left the layer open");
+  await page.mouse.click(10, 300);
+  await page.waitForTimeout(200);
+  const dismissed = await popRead(page, "pop-probe-panel");
+  if (opened.open && !dismissed.open) {
+    ok("popover: a click outside the open panel light-dismisses it (native)");
+  } else {
+    bad(`popover: the outside click left ${JSON.stringify(dismissed)}`);
+  }
+
+  await popTrigger(page, "pop-probe-trigger");
+  await page.waitForTimeout(150);
+  const reopened = await popRead(page, "pop-probe-panel");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+  const escaped = await popRead(page, "pop-probe-panel");
+  if (reopened.open && !escaped.open) {
+    ok("popover: Escape closes the open panel (native)");
+  } else {
+    bad(`popover: Escape left reopened=${JSON.stringify(reopened)} escaped=${JSON.stringify(escaped)}`);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1595,44 +1656,43 @@ if (!clipboardGranted) {
     bad(`data-reading-keys: PageUp/ArrowUp produced ${fromEnd} -> ${afterPageUp} -> ${afterArrow}`);
   }
 
-  // a layer's Escape is the reader's first intent: open layer A programmatically
-  // so focus stays on the reader, then press Escape. the layer must close and
-  // the reader must not move.
-  await page.evaluate(() => byHook("open-a").click());
-  await page.waitForTimeout(500);
+  // a native popover's Escape is the reader's first intent: open the probe
+  // panel while focus stays on the reader, then press Escape. the browser
+  // closes the popover and the reader must not move (the binder's Escape guard
+  // asks `:popover-open`, not a layer list).
   await page.focus(H("reader"));
+  await popTrigger(page, "pop-probe-trigger");
+  await page.waitForTimeout(150);
   const beforeLayer = await page.evaluate(() => {
     const el = byHook("reader");
     el.scrollTop = 40;
-    return { top: el.scrollTop, layer: !!byHook("layer-a") };
+    const panel = document.getElementById("pop-probe-panel");
+    return { top: el.scrollTop, open: !!panel && panel.matches(":popover-open") };
   });
   await page.keyboard.press("Escape");
-  await page.waitForTimeout(500);
-  const afterLayer = await page.evaluate(() => ({
-    top: byHook("reader").scrollTop,
-    layer: !!byHook("layer-a"),
-  }));
-  if (beforeLayer.layer && !afterLayer.layer && afterLayer.top === beforeLayer.top) {
-    ok("data-reading-keys: with a layer open, Escape closes the layer and does NOT move the reader");
+  await page.waitForTimeout(250);
+  const afterLayer = await page.evaluate(() => {
+    const panel = document.getElementById("pop-probe-panel");
+    return { top: byHook("reader").scrollTop, open: !!panel && panel.matches(":popover-open") };
+  });
+  if (beforeLayer.open && !afterLayer.open && afterLayer.top === beforeLayer.top) {
+    ok("data-reading-keys: with a native popover open, Escape closes the popover and does NOT move the reader");
   } else {
-    bad(`data-reading-keys: layer Escape produced before ${JSON.stringify(beforeLayer)}, after ${JSON.stringify(afterLayer)}`);
+    bad(`data-reading-keys: popover Escape produced before ${JSON.stringify(beforeLayer)}, after ${JSON.stringify(afterLayer)}`);
   }
 
-  // the fixture no longer renders a permanently-visible dismiss layer (the
-  // combo panel is open-stateful now), so "a layer keeps the key" is the block
-  // above: layer-a was open, focus was on the reader, and Escape closed the
-  // layer without moving the reader. this pins the consequence of that pass:
-  // the stack is empty, so the next Escape reaches the reader and returns it to
+  // the popover is closed now. this pins the consequence: with no native
+  // popover on screen, the next Escape reaches the reader and returns it to
   // the live tail — the no-layer branch, on the main page, not only on `bare`.
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
   const afterNoLayer = await page.evaluate(() => ({
     top: byHook("reader").scrollTop,
     max: byHook("reader").scrollHeight - byHook("reader").clientHeight,
-    live: Array.from(document.querySelectorAll("[data-dismiss]")).filter((el) => el.getClientRects().length > 0).length,
+    live: document.querySelectorAll(":popover-open").length,
   }));
   if (afterNoLayer.live === 0 && afterNoLayer.max > 0 && afterNoLayer.top >= afterNoLayer.max - 2) {
-    ok(`data-reading-keys: with no layer on screen, Escape returns the reader to the live tail (${afterNoLayer.top}/${afterNoLayer.max})`);
+    ok(`data-reading-keys: with no popover on screen, Escape returns the reader to the live tail (${afterNoLayer.top}/${afterNoLayer.max})`);
   } else {
     bad(`data-reading-keys: the no-layer Escape on the main page left ${JSON.stringify(afterNoLayer)}`);
   }
@@ -1647,7 +1707,7 @@ if (!clipboardGranted) {
     return {
       top: el.scrollTop,
       max: el.scrollHeight - el.clientHeight,
-      layers: document.querySelectorAll("[data-dismiss]").length,
+      layers: document.querySelectorAll(":popover-open").length,
     };
   });
   await barePage.keyboard.press("Escape");
@@ -2457,7 +2517,10 @@ if (!clipboardGranted) {
   if (cardPatched) ok("residue/card: the card rename round-tripped through .refresh");
   else bad("residue/card: the card region did not carry the new title");
 
-  // session menus: two layers, Escape closes the topmost (LIFO).
+  // session menus: the server-rendered DismissStack menus. the engine's dismiss
+  // stack retired in WA-11 (no layer list, no Escape/outside-click ordering), so
+  // Escape leaves both menus in place; each menu's own close control still
+  // routes its close event and patches the menu out.
   await rp.click(H("res-open-a"));
   await rp.waitForTimeout(250);
   await rp.click(H("res-open-b"));
@@ -2467,14 +2530,27 @@ if (!clipboardGranted) {
   const afterFirst = await rp.evaluate(() => ({
     a: !!byHook("res-menu-a"),
     b: !!byHook("res-menu-b"),
+    popovers: document.querySelectorAll(":popover-open").length,
   }));
   await rp.keyboard.press("Escape");
   await rp.waitForTimeout(300);
-  const afterSecond = await rp.evaluate(() => ({ a: !!byHook("res-menu-a") }));
-  if (afterFirst.a && !afterFirst.b && !afterSecond.a) {
-    ok("residue/menus: Escape closed the topmost layer first, then the next (LIFO)");
+  const afterSecond = await rp.evaluate(() => ({
+    a: !!byHook("res-menu-a"),
+    b: !!byHook("res-menu-b"),
+  }));
+  await rp.click(H("res-menu-a-close"));
+  await rp.waitForTimeout(350);
+  await rp.click(H("res-menu-b-close"));
+  await rp.waitForTimeout(350);
+  const closedByControls = await rp.evaluate(() => ({
+    a: !!byHook("res-menu-a"),
+    b: !!byHook("res-menu-b"),
+  }));
+  if (afterFirst.a && afterFirst.b && afterFirst.popovers === 0 && afterSecond.a && afterSecond.b &&
+      !closedByControls.a && !closedByControls.b) {
+    ok("residue/menus: Escape leaves the DismissStack menus in place (no layer stack) and each menu's own close control patches it out");
   } else {
-    bad(`residue/menus: after first ${JSON.stringify(afterFirst)}, after second ${JSON.stringify(afterSecond)}`);
+    bad(`residue/menus: after first ${JSON.stringify(afterFirst)}, after second ${JSON.stringify(afterSecond)}, after controls ${JSON.stringify(closedByControls)}`);
   }
 
   // disclosures: native details toggle, and open state survives a refresh.
@@ -2682,125 +2758,134 @@ if (!clipboardGranted) {
 }
 
 // ---------------------------------------------------------------------------
-// 25. popover: a server-armed one-render latch. the trigger's click arms the
-//     latch and the render that answers consumes it, so the panel is open for
-//     exactly one render. a second click on the same trigger must close the
-//     panel AND never reach the server (its counter stays put) — otherwise the
-//     latch re-arms and the panel re-states. Escape, an outside click and the
-//     second trigger keep their engine paths.
+// 25. native popover: the server-state boot sync. the kernel's popover bridge
+//     watches the `data-popover` marker (bare on the panel, or `=<panel-id>` on
+//     another element) and maps it onto `showPopover()`/`hidePopover()` on boot
+//     and on every after-patch sweep; a panel the bridge never opened is left
+//     alone, and a missing `showPopover` degrades without throwing. the retired
+//     machinery (layer stack, data-dismiss registry, data-open observer) is gone
+//     from the served kernel.
 // ---------------------------------------------------------------------------
 {
-  const popRead = (side) => page.evaluate((which) => {
-    const panel = byHook("fx-pop-panel-" + which);
-    const clicks = byHook("fx-pop-clicks-" + which);
-    return {
-      open: !!panel && panel.hasAttribute("data-open"),
-      serial: panel ? panel.getAttribute("data-open") : null,
-      clicks: (clicks ? clicks.textContent : "").trim(),
-    };
-  }, side);
-  const countOf = (text) => {
-    const hit = /: (\d+)\s*$/.exec(text || "");
-    return hit ? Number(hit[1]) : null;
+  const kernel = await page.evaluate(async () => {
+    const res = await fetch("/ui/webui-kernel.js");
+    return { status: res.status, text: await res.text() };
+  });
+  const retired = ["popoverWatch", "onPopoverMutation", "scanOpened", "openPopoverLayers",
+    "openerPending", "OPENER_TTL", "onDocClick", "onPopoverClick", "topLayer", "closeLayer",
+    "dismissGate", "dismissEls", "MutationObserver", "data-open"];
+  const present = retired.filter((token) => kernel.text.includes(token));
+  if (kernel.status === 200 && present.length === 0 && kernel.text.includes("showPopover") && kernel.text.includes("data-popover")) {
+    ok(`popover: the served kernel carries the native boot sync (showPopover + data-popover) and none of the retired machinery (${kernel.text.length} B)`);
+  } else {
+    bad(`popover: the served kernel still carries retired machinery: ${JSON.stringify({ status: kernel.status, present })}`);
+  }
+
+  await ensurePopProbe(page);
+  await page.evaluate(() => {
+    const sync = document.getElementById("pop-probe-sync");
+    function panel(id, bare) {
+      const el = document.createElement("div");
+      el.id = id;
+      el.setAttribute("popover", "manual");
+      if (bare) { el.setAttribute("data-popover", ""); }
+      el.textContent = "server state " + id;
+      return el;
+    }
+    function marker(id, panelID) {
+      const el = document.createElement("span");
+      el.id = id;
+      el.setAttribute("data-popover", panelID);
+      return el;
+    }
+    sync.appendChild(panel("pop-sync-bare", true));
+    sync.appendChild(panel("pop-sync-named", false));
+    sync.appendChild(marker("pop-sync-named-marker", "pop-sync-named"));
+    return true;
+  });
+  const patchNow = async () => {
+    await page.evaluate(() => { const control = byHook("patch"); if (control) { control.click(); } });
+    await page.waitForTimeout(500);
   };
+  const syncRead = (id) => page.evaluate((panelID) => {
+    const el = document.getElementById(panelID);
+    return { exists: !!el, open: !!el && el.matches(":popover-open"), marker: !!el && el.hasAttribute("data-popover") };
+  }, id);
 
-  const baseA = countOf((await popRead("a")).clicks);
-  await page.click(H("fx-pop-trigger-a"));
-  const first = await settled(() => {
-    const panel = byHook("fx-pop-panel-a");
-    const clicks = (byHook("fx-pop-clicks-a")?.textContent || "").trim();
-    return { ok: !!panel && panel.hasAttribute("data-open"), open: !!panel && panel.hasAttribute("data-open"), serial: panel?.getAttribute("data-open") ?? null, clicks };
+  await patchNow();
+  const bare = await syncRead("pop-sync-bare");
+  if (bare.exists && bare.open && bare.marker) {
+    ok("popover: an after-patch sweep opens a panel carrying the bare data-popover server-state marker (showPopover)");
+  } else {
+    bad(`popover: the bare marker panel after a patch was ${JSON.stringify(bare)}`);
+  }
+
+  const named = await syncRead("pop-sync-named");
+  if (named.exists && named.open && !named.marker) {
+    ok('popover: a data-popover="<panel-id>" marker on another element opens the paired panel (showPopover)');
+  } else {
+    bad(`popover: the paired-id marker left ${JSON.stringify(named)}`);
+  }
+
+  await page.evaluate(() => {
+    const el = document.getElementById("pop-sync-bare");
+    if (el) { el.removeAttribute("data-popover"); }
+    return true;
   });
-  if (first?.ok && countOf(first.clicks) === baseA + 1) {
-    ok(`popover: the trigger's click arms the server's latch and the render opens the panel (data-open="${first.serial}", ${first.clicks})`);
+  await patchNow();
+  const cleared = await syncRead("pop-sync-bare");
+  if (bare.open && !cleared.open) {
+    ok("popover: removing the marker and patching hides the panel the bridge opened (hidePopover)");
   } else {
-    bad(`popover: after the first click the panel was ${JSON.stringify(first)}, expected data-open present and ${baseA + 1} clicks`);
+    bad(`popover: the cleared marker left ${JSON.stringify(cleared)}`);
   }
 
-  // the contract: the second click closes the panel and the server never hears
-  // it. the sample has to HOLD for a window, not be true once: the engine's
-  // outside-click pass removes `data-open` synchronously, and a broken run
-  // re-opens the panel with a fresh serial a few milliseconds later when the
-  // server's answer lands. so poll past the patch's arrival and fail the
-  // moment the panel re-opens or the counter moves.
-  const beforeSecond = await popRead("a");
-  await page.click(H("fx-pop-trigger-a"));
-  let second = { ok: false, open: null, serial: null, clicks: beforeSecond.clicks };
-  const secondDeadline = Date.now() + 1200;
-  while (Date.now() < secondDeadline) {
-    const now = await popRead("a");
-    second = { ok: !now.open && now.clicks === beforeSecond.clicks, open: now.open, serial: now.serial, clicks: now.clicks };
-    if (!second.ok) break;
-    await page.waitForTimeout(60);
-  }
-  if (second.ok) {
-    ok(`popover: a second click on the trigger closes the panel and the server never hears it (${second.clicks}, held for 1.2 s)`);
-  } else {
-    bad(`popover: the second click left ${JSON.stringify(second)}, expected data-open absent and ${JSON.stringify(beforeSecond.clicks)} held for 1.2 s — a moved counter means the event reached the server`);
-  }
-
-  // Escape keeps its engine path: the panel is on the dismiss stack, and the
-  // close is client-side (no counter moves).
-  const escapeOpen = await (async () => {
-    await page.click(H("fx-pop-trigger-a"));
-    return settled(() => ({ ok: !!document.querySelector(`${H("fx-pop-panel-a")}[data-open]`) }));
-  })();
-  const beforeEscape = await popRead("a");
-  await page.keyboard.press("Escape");
-  const escaped = await settled(() => {
-    const panel = byHook("fx-pop-panel-a");
-    const clicks = (byHook("fx-pop-clicks-a")?.textContent || "").trim();
-    return { ok: !!panel && !panel.hasAttribute("data-open"), open: !!panel && panel.hasAttribute("data-open"), clicks };
+  await page.evaluate(() => {
+    const a = document.getElementById("pop-sync-named");
+    if (a) { a.removeAttribute("data-popover"); a.id = "pop-sync-gone"; }
+    const m = document.getElementById("pop-sync-named-marker");
+    if (m) { m.removeAttribute("data-popover"); }
+    return true;
   });
-  if (escapeOpen?.ok && escaped?.ok && escaped.clicks === beforeEscape.clicks) {
-    ok(`popover: Escape closes the open panel through the dismiss stack and the counter stays at ${escaped.clicks}`);
+  await patchNow();
+
+  // two auto popovers share one group: opening the second closes the first.
+  await popTrigger(page, "pop-probe-trigger");
+  await page.waitForTimeout(150);
+  await popTrigger(page, "pop-probe-trigger-b");
+  await page.waitForTimeout(200);
+  const groupA = await popRead(page, "pop-probe-panel");
+  const groupB = await popRead(page, "pop-probe-panel-b");
+  if (!groupA.open && groupB.open) {
+    ok("popover: two auto popovers share one group — opening the second closes the first (native mutual exclusion)");
   } else {
-    bad(`popover: after Escape ${JSON.stringify(escaped)} (opened=${JSON.stringify(escapeOpen)}, before=${JSON.stringify(beforeEscape.clicks)}), expected the panel closed and the counter unchanged`);
+    bad(`popover: the auto group left a=${JSON.stringify(groupA)} b=${JSON.stringify(groupB)}`);
   }
 
-  // an outside click keeps its engine path too.
-  const outsideOpen = await (async () => {
-    await page.click(H("fx-pop-trigger-a"));
-    return settled(() => ({ ok: !!document.querySelector(`${H("fx-pop-panel-a")}[data-open]`) }));
-  })();
-  const beforeOutside = await popRead("a");
-  await page.click(H("outside"));
-  const outside = await settled(() => {
-    const panel = byHook("fx-pop-panel-a");
-    const clicks = (byHook("fx-pop-clicks-a")?.textContent || "").trim();
-    return { ok: !!panel && !panel.hasAttribute("data-open"), open: !!panel && panel.hasAttribute("data-open"), clicks };
+  // forced fallback: a panel whose showPopover/hidePopover are missing must not
+  // throw, must stay closed, and must keep its marker for CSS.
+  await page.evaluate(() => {
+    const sync = document.getElementById("pop-probe-sync");
+    const el = document.createElement("div");
+    el.id = "pop-sync-fallback";
+    el.setAttribute("popover", "manual");
+    el.setAttribute("data-popover", "");
+    el.textContent = "fallback";
+    el.showPopover = undefined;
+    el.hidePopover = undefined;
+    sync.appendChild(el);
+    return true;
   });
-  if (outsideOpen?.ok && outside?.ok && outside.clicks === beforeOutside.clicks) {
-    ok(`popover: an outside click closes the open panel and the counter stays at ${outside.clicks}`);
-  } else {
-    bad(`popover: after the outside click ${JSON.stringify(outside)} (opened=${JSON.stringify(outsideOpen)}, before=${JSON.stringify(beforeOutside.clicks)})`);
-  }
-
-  // opening the second trigger closes the first (mutual exclusion), and only
-  // the second trigger's counter moves.
-  const exclusionOpen = await (async () => {
-    await page.click(H("fx-pop-trigger-a"));
-    return settled(() => ({ ok: !!document.querySelector(`${H("fx-pop-panel-a")}[data-open]`) }));
-  })();
-  const beforeBoth = { a: await popRead("a"), b: await popRead("b") };
-  await page.click(H("fx-pop-trigger-b"));
-  const exclusion = await settled(() => {
-    const a = byHook("fx-pop-panel-a");
-    const b = byHook("fx-pop-panel-b");
-    const ca = (byHook("fx-pop-clicks-a")?.textContent || "").trim();
-    const cb = (byHook("fx-pop-clicks-b")?.textContent || "").trim();
-    return {
-      ok: !!a && !!b && !a.hasAttribute("data-open") && b.hasAttribute("data-open"),
-      a: { open: !!a && a.hasAttribute("data-open"), clicks: ca },
-      b: { open: !!b && b.hasAttribute("data-open"), clicks: cb },
-    };
+  const errorsBefore = pageErrors.length;
+  await patchNow();
+  const fallback = await page.evaluate(() => {
+    const el = document.getElementById("pop-sync-fallback");
+    return { exists: !!el, open: !!el && el.matches(":popover-open"), marker: !!el && el.hasAttribute("data-popover") };
   });
-  const moved = exclusion && exclusion.a.clicks === beforeBoth.a.clicks &&
-    countOf(exclusion.b.clicks) === countOf(beforeBoth.b.clicks) + 1;
-  if (exclusionOpen?.ok && exclusion?.ok && moved) {
-    ok(`popover: opening the second trigger closes the first (mutual exclusion; ${exclusion.a.clicks}, ${exclusion.b.clicks})`);
+  if (fallback.exists && !fallback.open && fallback.marker && pageErrors.length === errorsBefore) {
+    ok("popover: forced fallback — without showPopover/hidePopover the bridge does nothing, never throws, and leaves the data-popover marker for CSS");
   } else {
-    bad(`popover: mutual exclusion left ${JSON.stringify(exclusion)} (before ${JSON.stringify(beforeBoth)})`);
+    bad(`popover: the forced fallback left ${JSON.stringify(fallback)} (new page errors: ${JSON.stringify(pageErrors.slice(errorsBefore))})`);
   }
 }
 

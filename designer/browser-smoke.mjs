@@ -1742,9 +1742,10 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
 //    role and the engine's marker, so every read below is an attribute, a
 //    `tabIndex`, or an `id` resolution on the live DOM after the bind pass —
 //    never a substring of the served html. the fixture renders the region
-//    `hidden` (so an always-open popover never joins the page's dismiss stack),
-//    which is exactly why the roving row polls: the bind pass still stamps the
-//    tab stop on an unreachable subtree.
+//    `hidden` (the retired dismiss stack used to count an always-open popover
+//    as a layer; the WA-11 engine keeps no layers and the panel is not a native
+//    `popover` element), which is exactly why the roving row polls: the bind
+//    pass still stamps the tab stop on an unreachable subtree.
 {
   const HP = `${BASE}/behaviour`;
   const hp = await browser.newPage();

@@ -492,12 +492,15 @@ struct JSMinifyTests {
 		// the retired dnd shard), the C4-D bundle loader in the islands
 		// driver (url-keyed cache + webui_bundle_info validation), the
 		// C4-K-fix islands driver (member `channels` → mod.featureChannels,
-		// channel-16 action delivery, boot webui_frame tick), and the WA-10
+		// channel-16 action delivery, boot webui_frame tick), the WA-10
 		// native <dialog> retirement (the 70-a11y-core modal trap deleted, the
-		// dialog bridge moved into 00-boot-config.js). the totals
+		// dialog bridge moved into 00-boot-config.js), and the WA-11 native
+		// popover retirement (the 70-a11y-core layer stack + the 80 dismiss
+		// registry/data-open observer deleted, the popover boot sync added in
+		// 00-boot-config.js). the totals
 		// only prove the assembled bytes are the live set; individual
 		// invariants above are the contract.
-		#expect(rawTotal == 404_513, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 310_340, "assembled minified payload bytes: \(minifiedTotal)")
+		#expect(rawTotal == 400_234, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 307_090, "assembled minified payload bytes: \(minifiedTotal)")
 	}
 }

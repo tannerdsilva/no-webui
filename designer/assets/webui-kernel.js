@@ -64,6 +64,7 @@ window.WebUIEngine = (function () {
   }
 
   var dialogBridge = null;
+  var popoverBridge = null;
 
   function nativeDialogSpec(el) {
     var node = el;
@@ -182,6 +183,75 @@ window.WebUIEngine = (function () {
     }
 
     return { bind: bind, sync: sync };
+  }
+
+  function createPopoverBridge(log) {
+    function warn(el, e) {
+      log.warn('native popover failed on ' + (el.id ? '#' + el.id : el.tagName) + ': ' + e);
+    }
+
+    var managed = [];
+
+    function supports(el) {
+      return typeof el.showPopover === 'function' && typeof el.hidePopover === 'function';
+    }
+
+    function isOpen(el) {
+      try { return el.matches(':popover-open'); } catch (e) { return false; }
+    }
+
+    function namedByMarker(el) {
+      if (!el.id) { return false; }
+      var markers = document.querySelectorAll('[data-popover]');
+      for (var i = 0; i < markers.length; i++) {
+        if (markers[i] !== el && markers[i].getAttribute('data-popover') === el.id) { return true; }
+      }
+      return false;
+    }
+
+    function serverOpen(el) {
+      return el.hasAttribute('data-popover') || namedByMarker(el);
+    }
+
+    function drop(el) {
+      var at = managed.indexOf(el);
+      if (at >= 0) { managed.splice(at, 1); }
+      el.__webuiPopover = false;
+    }
+
+    function syncPanel(el) {
+      if (!el || el.nodeType !== 1 || !el.hasAttribute('popover')) { return; }
+      if (el.closest && el.closest('[data-webui-island]')) { return; }
+      if (!supports(el)) { return; }
+      if (serverOpen(el)) {
+        el.__webuiPopover = true;
+        if (managed.indexOf(el) < 0) { managed.push(el); }
+        if (!isOpen(el)) {
+          try { el.showPopover(); } catch (e) { warn(el, e); }
+        }
+        return;
+      }
+      if (isOpen(el) && el.__webuiPopover) {
+        try { el.hidePopover(); } catch (e2) { warn(el, e2); }
+      }
+      drop(el);
+    }
+
+    function sync() {
+      for (var k = managed.length - 1; k >= 0; k--) {
+        var tracked = managed[k];
+        if (!tracked || !tracked.isConnected) { managed.splice(k, 1); continue; }
+        if (serverOpen(tracked)) { continue; }
+        if (isOpen(tracked) && supports(tracked)) {
+          try { tracked.hidePopover(); } catch (e) { warn(tracked, e); }
+        }
+        drop(tracked);
+      }
+      var list = document.querySelectorAll('[popover]');
+      for (var j = 0; j < list.length; j++) { syncPanel(list[j]); }
+    }
+
+    return { sync: sync };
   }
 
   function createLogger(level) {
@@ -323,6 +393,7 @@ window.WebUIEngine = (function () {
     var behaviors = createBehaviors(log, stateStore, function (id, t, d) { return eventDelegator.sendEvent(id, t, d); });
     eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors, router);
     dialogBridge = createDialogBridge(log, function (id, t, d) { return eventDelegator.sendEvent(id, t, d); });
+    popoverBridge = createPopoverBridge(log);
     router.attachTransport(eventDelegator.sendNavigate);
 
     wsClient.reset(config);
@@ -337,6 +408,7 @@ window.WebUIEngine = (function () {
     beforePatchHooks.push(behaviors.capture);
     afterPatchHooks.push(behaviors.restore);
     afterPatchHooks.push(function (nodes) { if (dialogBridge) { dialogBridge.sync(nodes); } });
+    afterPatchHooks.push(function () { if (popoverBridge) { popoverBridge.sync(); } });
     afterPatchHooks.push(function () { updateStatusMirrors(_statusState); });
     wsClient.connect();
 
@@ -344,6 +416,7 @@ window.WebUIEngine = (function () {
       ensureStatus();
       behaviors.apply(document);
       if (dialogBridge) { dialogBridge.sync(document); }
+      if (popoverBridge) { popoverBridge.sync(); }
       if (config && config.capabilities && config.capabilities.indexOf('offline') !== -1 && navigator.serviceWorker) {
         navigator.serviceWorker.register('/ui/webui-shell.js', { scope: '/' }).catch(function () { });
       }
@@ -473,6 +546,7 @@ window.WebUIEngine = (function () {
     bootSettled = false;
     readyFired = false;
     dialogBridge = null;
+    popoverBridge = null;
     instance = null;
   }
 
@@ -3186,102 +3260,6 @@ window.WebUIEngine = (function () {
 
   var instance = null;
 
-    var layers = [];
-    var dismissEls = [];
-    var dismissWatch = null;
-    function fire(el) {
-      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    }
-
-    function isControl(el) {
-      var tag = el.tagName;
-      return tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || tag === 'SELECT' ||
-        tag === 'TEXTAREA' || el.getAttribute('role') === 'button';
-    }
-
-    function onScreen(el) {
-      return !!el.isConnected && el.getClientRects().length > 0;
-    }
-
-    function topLayer() {
-      var live = [];
-      for (var i = 0; i < layers.length; i++) { if (onScreen(layers[i])) { live.push(layers[i]); } }
-      layers = live;
-      return live.length ? live[live.length - 1] : null;
-    }
-
-    function layerIndex(el) {
-      for (var i = 0; i < layers.length; i++) { if (layers[i] === el) { return i; } }
-      return -1;
-    }
-
-    function addLayer(el) {
-      if (layerIndex(el) === -1) { layers.push(el); }
-    }
-
-    function dropLayer(el) {
-      var at = layerIndex(el);
-      if (at !== -1) { layers.splice(at, 1); }
-    }
-
-    function openHolder(el) {
-      if (el.hasAttribute('data-open')) { return el; }
-      return el.closest ? el.closest('[data-open]') : null;
-    }
-
-    function drawerHolder(el) {
-      var up = el.parentElement;
-      while (up && up !== document.documentElement) {
-        if (up.id) {
-          var toggles = up.querySelectorAll('[data-drawer-toggle]');
-          for (var i = 0; i < toggles.length; i++) {
-            if (toggles[i].getAttribute('data-drawer-toggle') === up.id) { return up; }
-          }
-        }
-        up = up.parentElement;
-      }
-      return null;
-    }
-
-    function dismissGate(el) {
-      var open = openHolder(el);
-      if (open) { return { open: true }; }
-      if (drawerHolder(el)) { return { open: false }; }
-      return null;
-    }
-
-    function watchDismiss() {
-      if (dismissWatch || typeof MutationObserver !== 'function') { return; }
-      dismissWatch = new MutationObserver(syncDismiss);
-      dismissWatch.observe(document, { attributes: true, subtree: true, attributeFilter: ['data-open'] });
-    }
-
-    function syncDismiss() {
-      for (var i = 0; i < dismissEls.length; i++) {
-        var el = dismissEls[i];
-        if (!el.isConnected) { continue; }
-        var gate = dismissGate(el);
-        if (!gate) {
-          if (el.__webuiArmed) { dropLayer(el); }
-          continue;
-        }
-        if (gate.open) { el.__webuiArmed = true; addLayer(el); }
-        else if (el.__webuiArmed) { dropLayer(el); }
-      }
-    }
-
-    function closeLayer(el) {
-      if (el.hasAttribute('data-open')) { el.removeAttribute('data-open'); return; }
-      var holder = el.closest ? el.closest('[data-open]') : null;
-      if (holder) { holder.removeAttribute('data-open'); return; }
-      if (el.tagName === 'DETAILS') { el.open = false; return; }
-      fire(el.querySelector('button[data-dismiss], a[data-dismiss], [role=button][data-dismiss]') || el);
-    }
-    function escape(e) {
-      var top = topLayer();
-      if (top) { closeLayer(top); return; }
-    }
-
   function createBehaviors(log, stateStore, sendEvent) {
     var followMemo = {};
     var scrollMemo = {};
@@ -3326,6 +3304,9 @@ window.WebUIEngine = (function () {
       }
     }
 
+    function nativeLayerOpen() {
+      try { return !!document.querySelector(':popover-open'); } catch (e) { return false; }
+    }
 
     function followReverse(el) {
       try {
@@ -3373,7 +3354,7 @@ window.WebUIEngine = (function () {
         else if (e.key === 'Home') { el.scrollTop = 0; }
         else if (e.key === 'End') { el.scrollTop = el.scrollHeight; }
         else if (e.key === 'Escape') {
-          if (topLayer()) { return; }
+          if (nativeLayerOpen()) { return; }
           el.scrollTop = el.scrollHeight;
         } else { handled = false; }
         if (handled) { e.preventDefault(); }
@@ -3427,15 +3408,6 @@ window.WebUIEngine = (function () {
       if (k !== 'Enter' && k !== ' ' && k !== 'Spacebar') { return; }
       noteOpener(e.target);
     }
-
-    BEHAVIORS['data-dismiss'] = function (el) {
-      if (isControl(el)) { return; }
-      if (!el.__webuiDismiss) { el.__webuiDismiss = true; dismissEls.push(el); }
-      var gate = dismissGate(el);
-      if (gate && gate.open) { el.__webuiArmed = true; addLayer(el); }
-      else if (!gate && onScreen(el)) { addLayer(el); }
-      watchDismiss();
-    };
 
     BEHAVIORS['data-dialog'] = function (el) {
       if (el.tagName !== 'DIALOG') { return; }
@@ -3495,6 +3467,12 @@ window.WebUIEngine = (function () {
       return null;
     }
 
+    function fireDismissControl(el) {
+      var control = el.querySelector ? el.querySelector('button[data-dismiss], a[data-dismiss], [role=button][data-dismiss]') : null;
+      var target = control || el;
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    }
+
     BEHAVIORS['data-toast-expire'] = function (el) {
       if (el.__webuiExpire) { clearTimeout(el.__webuiExpire); el.__webuiExpire = null; }
       var ms = parseInt(el.getAttribute('data-toast-expire') || '', 10);
@@ -3507,7 +3485,7 @@ window.WebUIEngine = (function () {
           var targetId = el.id || '';
           sendEvent(spec.component, spec.event, targetId ? { targetId: targetId } : {});
         } else {
-          closeLayer(el);
+          fireDismissControl(el);
         }
         if (el.isConnected && el.parentNode) { el.parentNode.removeChild(el); }
       }, ms);
@@ -3845,106 +3823,22 @@ window.WebUIEngine = (function () {
       if (target && target.focus) { try { target.focus(); } catch (e) { } }
     }
 
-    function onDocClick(e) {
-      if (e.target && e.target.closest && e.target.closest('[data-drawer-toggle]')) { return; }
-      var top = topLayer();
-      if (top && !top.contains(e.target)) { closeLayer(top); }
-    }
-
-    var OPENER_TTL = 2000;
-    var openerPending = null;
-    var popoverWatch = null;
-
-    function clickControl(target) {
-      if (!target || !target.closest) { return null; }
-      return target.closest('button, a, [role=button], [data-component-id]');
-    }
-
-    function openPopoverLayers() {
-      return document.querySelectorAll('[data-open][data-dismiss]:not(button):not(a):not(input):not(select):not(textarea):not([role=button])');
-    }
-
-    function sameOpener(rec, hit, target) {
-      if (!rec) { return false; }
-      var component = hit.getAttribute('data-component-id') || '';
-      if (rec.node === hit) { return true; }
-      if (rec.id && rec.id === hit.id) { return true; }
-      if (rec.component && rec.component === component) { return true; }
-      if (component && rec.component && component !== rec.component) { return false; }
-      return !!(rec.node && rec.node.contains && rec.node.contains(target));
-    }
-
-    function scanOpened(node) {
-      if (!node || node.nodeType !== 1) { return; }
-      var list = node.hasAttribute('data-open') ? [node] : [];
-      var inner = node.querySelectorAll('[data-open]');
-      for (var i = 0; i < inner.length; i++) { list.push(inner[i]); }
-      for (var j = 0; j < list.length; j++) {
-        var el = list[j].hasAttribute('data-dismiss') ? list[j] : (list[j].closest ? list[j].closest('[data-dismiss]') : null);
-        if (!el || !el.hasAttribute('data-open') || el.__webuiOpener) { continue; }
-        if (!openerPending) { return; }
-        if (Date.now() - openerPending.at > OPENER_TTL) { openerPending = null; return; }
-        el.__webuiOpener = openerPending;
-        openerPending = null;
-      }
-    }
-
-    function onPopoverMutation(records) {
-      for (var i = 0; i < records.length; i++) {
-        var rec = records[i];
-        if (rec.type === 'attributes') {
-          if (rec.target.hasAttribute('data-open')) { scanOpened(rec.target); }
-          else { rec.target.__webuiOpener = null; }
-          continue;
-        }
-        for (var j = 0; j < rec.addedNodes.length; j++) { scanOpened(rec.addedNodes[j]); }
-      }
-    }
-
-    function onPopoverClick(e) {
-      var hit = clickControl(e.target);
-      if (!hit) { return; }
-      var list = openPopoverLayers();
-      for (var i = 0; i < list.length; i++) {
-        if (!sameOpener(list[i].__webuiOpener, hit, e.target)) { continue; }
-        list[i].removeAttribute('data-open');
-        openerPending = null;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        return;
-      }
-      openerPending = {
-        node: hit,
-        id: hit.id || '',
-        component: hit.getAttribute ? (hit.getAttribute('data-component-id') || '') : '',
-        at: Date.now()
-      };
-    }
-
     function mount() {
       if (mounted) { return; }
       mounted = true;
-      document.addEventListener('click', onDocClick);
       document.addEventListener('click', onOpenerClick, true);
       document.addEventListener('keydown', onOpenerKey, true);
-      document.addEventListener('click', onPopoverClick, true);
       document.addEventListener('dragstart', dndOnDragStart, true);
       document.addEventListener('dragover', dndOnDragOver, false);
       document.addEventListener('dragleave', dndOnDragLeave, false);
       document.addEventListener('drop', dndOnDrop, false);
       document.addEventListener('dragend', dndOnDragEnd, true);
-      if (typeof MutationObserver === 'function') {
-        popoverWatch = new MutationObserver(onPopoverMutation);
-        popoverWatch.observe(document, { attributes: true, childList: true, subtree: true, attributeFilter: ['data-open'] });
-      }
     }
 
     function destroy() {
       if (mounted) {
-        document.removeEventListener('click', onDocClick);
         document.removeEventListener('click', onOpenerClick, true);
         document.removeEventListener('keydown', onOpenerKey, true);
-        document.removeEventListener('click', onPopoverClick, true);
         document.removeEventListener('dragstart', dndOnDragStart, true);
         document.removeEventListener('dragover', dndOnDragOver, false);
         document.removeEventListener('dragleave', dndOnDragLeave, false);
@@ -3954,11 +3848,6 @@ window.WebUIEngine = (function () {
       mounted = false;
       dndClear();
       dragItem = null;
-      if (popoverWatch) { popoverWatch.disconnect(); popoverWatch = null; }
-      openerPending = null;
-      layers = [];
-      dismissEls = [];
-      if (dismissWatch) { dismissWatch.disconnect(); dismissWatch = null; }
       followMemo = {};
       scrollMemo = {};
       openMemo = {};
@@ -3972,7 +3861,7 @@ window.WebUIEngine = (function () {
       apply: applyAll,
       capture: capture,
       restore: restore,
-      escape: escape,
+      escape: function () { },
       destroy: destroy,
     };
   }

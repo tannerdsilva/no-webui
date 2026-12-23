@@ -64,6 +64,7 @@ window.WebUIEngine = (function () {
   }
 
   var dialogBridge = null;
+  var popoverBridge = null;
 
   function nativeDialogSpec(el) {
     var node = el;
@@ -182,6 +183,75 @@ window.WebUIEngine = (function () {
     }
 
     return { bind: bind, sync: sync };
+  }
+
+  function createPopoverBridge(log) {
+    function warn(el, e) {
+      log.warn('native popover failed on ' + (el.id ? '#' + el.id : el.tagName) + ': ' + e);
+    }
+
+    var managed = [];
+
+    function supports(el) {
+      return typeof el.showPopover === 'function' && typeof el.hidePopover === 'function';
+    }
+
+    function isOpen(el) {
+      try { return el.matches(':popover-open'); } catch (e) { return false; }
+    }
+
+    function namedByMarker(el) {
+      if (!el.id) { return false; }
+      var markers = document.querySelectorAll('[data-popover]');
+      for (var i = 0; i < markers.length; i++) {
+        if (markers[i] !== el && markers[i].getAttribute('data-popover') === el.id) { return true; }
+      }
+      return false;
+    }
+
+    function serverOpen(el) {
+      return el.hasAttribute('data-popover') || namedByMarker(el);
+    }
+
+    function drop(el) {
+      var at = managed.indexOf(el);
+      if (at >= 0) { managed.splice(at, 1); }
+      el.__webuiPopover = false;
+    }
+
+    function syncPanel(el) {
+      if (!el || el.nodeType !== 1 || !el.hasAttribute('popover')) { return; }
+      if (el.closest && el.closest('[data-webui-island]')) { return; }
+      if (!supports(el)) { return; }
+      if (serverOpen(el)) {
+        el.__webuiPopover = true;
+        if (managed.indexOf(el) < 0) { managed.push(el); }
+        if (!isOpen(el)) {
+          try { el.showPopover(); } catch (e) { warn(el, e); }
+        }
+        return;
+      }
+      if (isOpen(el) && el.__webuiPopover) {
+        try { el.hidePopover(); } catch (e2) { warn(el, e2); }
+      }
+      drop(el);
+    }
+
+    function sync() {
+      for (var k = managed.length - 1; k >= 0; k--) {
+        var tracked = managed[k];
+        if (!tracked || !tracked.isConnected) { managed.splice(k, 1); continue; }
+        if (serverOpen(tracked)) { continue; }
+        if (isOpen(tracked) && supports(tracked)) {
+          try { tracked.hidePopover(); } catch (e) { warn(tracked, e); }
+        }
+        drop(tracked);
+      }
+      var list = document.querySelectorAll('[popover]');
+      for (var j = 0; j < list.length; j++) { syncPanel(list[j]); }
+    }
+
+    return { sync: sync };
   }
 
   function createLogger(level) {
@@ -323,6 +393,7 @@ window.WebUIEngine = (function () {
     var behaviors = createBehaviors(log, stateStore, function (id, t, d) { return eventDelegator.sendEvent(id, t, d); });
     eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors, router);
     dialogBridge = createDialogBridge(log, function (id, t, d) { return eventDelegator.sendEvent(id, t, d); });
+    popoverBridge = createPopoverBridge(log);
     router.attachTransport(eventDelegator.sendNavigate);
 
     wsClient.reset(config);
@@ -337,6 +408,7 @@ window.WebUIEngine = (function () {
     beforePatchHooks.push(behaviors.capture);
     afterPatchHooks.push(behaviors.restore);
     afterPatchHooks.push(function (nodes) { if (dialogBridge) { dialogBridge.sync(nodes); } });
+    afterPatchHooks.push(function () { if (popoverBridge) { popoverBridge.sync(); } });
     afterPatchHooks.push(function () { updateStatusMirrors(_statusState); });
     wsClient.connect();
 
@@ -344,6 +416,7 @@ window.WebUIEngine = (function () {
       ensureStatus();
       behaviors.apply(document);
       if (dialogBridge) { dialogBridge.sync(document); }
+      if (popoverBridge) { popoverBridge.sync(); }
       if (config && config.capabilities && config.capabilities.indexOf('offline') !== -1 && navigator.serviceWorker) {
         navigator.serviceWorker.register('/ui/webui-shell.js', { scope: '/' }).catch(function () { });
       }
@@ -473,6 +546,7 @@ window.WebUIEngine = (function () {
     bootSettled = false;
     readyFired = false;
     dialogBridge = null;
+    popoverBridge = null;
     instance = null;
   }
 

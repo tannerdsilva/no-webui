@@ -31,7 +31,8 @@ import WebUIWire
 // unique tokens, 47 `AttributeRepresentable` conformers (46 C2 §2.4 rows plus
 // `DropPassthroughAttribute`, C1 §8 item 4), 11 feature modules (3 active
 // capability modules `islands`/`extensions`/`upload` plus 8 retired feature
-// rows), 8 core partials, 15 core binders, 18 scope tokens whose only carrier
+// rows), 8 core partials, 16 core binders (`data-dismiss` retired with the
+// WA-11 dismiss stack), 18 scope tokens whose only carrier
 // was the legacy flat engine (`designer/assets/webui-engine*.js`, deleted by
 // WA-05 / W3-C2-SERVE and asserted retired from every active source).
 
@@ -372,7 +373,7 @@ struct ClientFeatureCensusTests {
 			#expect(!core.source.contains("// attrs:"), "\(core.file) declares an // attrs: line — core is not a module")
 		}
 		let coreBinders = Set(Self.binders(in: coreSource))
-		#expect(coreBinders.count == 17)
+		#expect(coreBinders.count == 16)
 		for binder in coreBinders {
 			#expect(scopeOf[binder] == "core", "core binds \(binder), classified into \(scopeOf[binder] ?? "nothing")")
 		}
@@ -411,13 +412,14 @@ struct ClientFeatureCensusTests {
 			#expect(!activeTokens.contains(token), "\(token) was retired with the flat engine (W3-C2-SERVE) and must not re-enter active JS")
 		}
 
-		// the core engine reads two shard-owned tokens: the forms-owned
-		// `data-drawer-toggle` (the outside-click drawer guard) and the
-		// a11yExt-owned `data-focus-into` (the focus-on-appear precedence —
-		// `data-focus-into` wins when both sit on the same element).
+		// the core engine reads one shard-owned token: the a11yExt-owned
+		// `data-focus-into` (the focus-on-appear precedence — it wins when both
+		// sit on the same element). WA-11 removed the forms-owned
+		// `data-drawer-toggle` read (the outside-click drawer guard retired with
+		// the dismiss stack).
 		let coreRead = Self.dataTokens(in: coreSource).intersection(scopeOf.keys)
 		let coreReadMisclassified = coreRead.filter { scopeOf[$0] != "core" }
-		#expect(coreReadMisclassified == ["data-drawer-toggle", "data-focus-into"],
+		#expect(coreReadMisclassified == ["data-focus-into"],
 			"scope tokens the core source reads but the scope file does not classify core: \(coreReadMisclassified.sorted())")
 	}
 
@@ -442,8 +444,12 @@ struct ClientFeatureCensusTests {
 		}
 
 		// every data-token a JS module reads or registers resolves to a scope
-		// row, except one carve-out: `data-bind-` is the prefix
-		// `'data-bind-' + kind` builds the four scope rows from.
+		// row, except two carve-outs: `data-bind-` is the prefix `'data-bind-' +
+		// kind` builds the four scope rows from, and `data-popover` is the
+		// native popover boot-sync marker (`NativePrimitiveHook.popoverSync`) the
+		// WA-11 kernel driver reads — it is not a component-emitted scope token,
+		// and `client-features.txt` (outside this slice's fence) does not carry
+		// it yet; an unknown lookup answers `.core` and pulls no bytes.
 		var jsTokens = Set<String>()
 		for module in try Self.featureModules() {
 			jsTokens.formUnion(module.attrs)
@@ -454,7 +460,7 @@ struct ClientFeatureCensusTests {
 			jsTokens.formUnion(Self.dataTokens(in: core.source))
 		}
 		let unresolved = jsTokens.subtracting(scopeOf.keys)
-		#expect(unresolved == ["data-bind-"],
+		#expect(unresolved == ["data-bind-", "data-popover"],
 			"JS tokens with no scope row: \(unresolved.sorted())")
 		let prefixes = unresolved.filter { $0.hasSuffix("-") }
 		#expect(prefixes == ["data-bind-"])
@@ -463,7 +469,8 @@ struct ClientFeatureCensusTests {
 			#expect(!expanded.isEmpty, "prefix \(prefix) names no scope row")
 		}
 		let payloadKeys = unresolved.subtracting(prefixes)
-		#expect(payloadKeys.isEmpty, "every JS-read payload token resolves to a scope row")
+		#expect(payloadKeys == ["data-popover"],
+			"every JS-read payload token resolves to a scope row except the native popover boot-sync marker")
 
 		// unknown lookups answer `.core` and never pull bytes.
 		let unknown = "data-census-unknown"

@@ -117,7 +117,7 @@ struct ModularEngineAssemblyTests {
 		#expect(onDisk.count == 8)
 
 		let joined = try Self.diskJoinedCore()
-		#expect(joined.utf8.count == 146_885, "the eight frozen partials join to 146,885 bytes")
+		#expect(joined.utf8.count == 142_606, "the eight frozen partials join to 142,606 bytes")
 		let kernelSource = try String(contentsOf: Self.kernelFile, encoding: .utf8)
 		#expect(kernelSource == joined, "webui-kernel.js must be the partials joined with `\\n` in lexicographic order")
 		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
@@ -185,6 +185,38 @@ struct ModularEngineAssemblyTests {
 		#expect(served.contains("showModal"), "the served kernel lost the native showModal promotion")
 		#expect(assembled.contains("data-dialog"), "the assembled kernel lost the data-dialog bridge")
 		#expect(!served.contains("querySelectorAll('.modal-overlay')"), "the served kernel still scans .modal-overlay")
+	}
+
+	// MARK: - the retired popover machinery
+
+	@Test("the retired popover machinery is gone from the served kernel bytes")
+	func retiredPopoverMachineryIsGoneFromTheServedKernel() throws {
+		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
+		let served = WebUIAssets.kernel
+		// the hand-rolled popover machinery (WA-11): the layer stack, the dismiss
+		// registry/gate/watch, the Escape/outside-click close, the data-open scan
+		// and its MutationObserver, the opener-pending toggle. the native popover
+		// attribute + the boot sync replace it; none of these tokens may survive
+		// in the served bytes. `data-dismiss` stays (the toast expiry fallback
+		// fires the toast's own close control by that selector).
+		for token in ["popoverWatch", "onPopoverMutation", "scanOpened", "openPopoverLayers",
+		              "openerPending", "OPENER_TTL", "onDocClick", "onPopoverClick",
+		              "sameOpener", "clickControl", "topLayer", "closeLayer",
+		              "dismissGate", "dismissEls", "dismissWatch", "addLayer", "dropLayer",
+		              "layerIndex", "openHolder", "drawerHolder", "syncDismiss", "watchDismiss",
+		              "data-open"] {
+			#expect(!assembled.contains(token), "assembled kernel carries the retired popover token `\(token)`")
+			#expect(!served.contains(token), "WebUIAssets.kernel carries the retired popover token `\(token)`")
+		}
+		#expect(!assembled.contains("MutationObserver"), "the assembled kernel still builds a MutationObserver")
+		for token in ["data-popover", "showPopover", "hidePopover"] {
+			#expect(assembled.contains(token), "the assembled kernel lost the native popover boot sync token `\(token)`")
+			#expect(served.contains(token), "the served kernel lost the native popover boot sync token `\(token)`")
+		}
+		for token in ["openerMemo", "focusMemo", "restoreRemovedOpener"] {
+			#expect(assembled.contains(token), "the assembled kernel lost the kept focus-return token `\(token)`")
+			#expect(served.contains(token), "the served kernel lost the kept focus-return token `\(token)`")
+		}
 	}
 
 	// MARK: - prose guard on assembled bytes
