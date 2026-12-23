@@ -216,6 +216,29 @@ struct InteractiveIslandHostTests {
 		#expect(refused == nil)
 	}
 
+	@Test("a declared length at or above Int32.max decodes as nil without trapping")
+	func declaredLengthHighBitRefused() {
+		// 'WUI1' + version 1 + schema 0 + declared 0xFFFFFFFF (12 header bytes, no
+		// payload). the bounds check compares UInt32 before any Int conversion, so
+		// a wasm32 island (32-bit Int) cannot trap on the length word.
+		var bytes: [UInt8] = [0x57, 0x55, 0x49, 0x31, 0x00, 0x01, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF]
+		let maxRefused: SchemaProbe? = IslandEnvelope.decode(Data(bytes).base64EncodedString())
+		#expect(maxRefused == nil)
+		bytes[8] = 0x00
+		bytes[9] = 0x00
+		bytes[10] = 0x00
+		bytes[11] = 0x80
+		let highRefused: SchemaProbe? = IslandEnvelope.decode(Data(bytes).base64EncodedString())
+		#expect(highRefused == nil)
+		let mounted: (payload: SchemaProbe, width: Int?)? = IslandEnvelope.decodeMount(
+			"{\"frame\":\"\(Data(bytes).base64EncodedString())\"}")
+		#expect(mounted == nil)
+		// the control: a well-formed frame still decodes through the UInt32 path.
+		let good = IslandEnvelope.encode(SchemaProbe(value: 7))
+		let decoded: SchemaProbe? = IslandEnvelope.decode(good)
+		#expect(decoded == SchemaProbe(value: 7))
+	}
+
 	// MARK: the recording sink
 
 	@Test("every host door has an inert default")

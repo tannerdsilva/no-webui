@@ -134,6 +134,44 @@ struct JSMinifyTests {
 		        exact: "function f(){return\nx;}", proseCleanSource: false),
 	]
 
+	/// Annex B html-like line comments: `<!--` anywhere a token can start and
+	/// `-->` at the start of a line (after a line terminator). a classic script
+	/// treats both as line comments, so the minifier must strip them instead of
+	/// re-emitting them as code tokens (`a<!--b` means `a` + comment, not
+	/// `a < !--b`).
+	static let annexBCommentHazards: [Hazard] = [
+		Hazard("annex b close comment at line start",
+		        "var a = 1;\n--> legacy close\nvar b = 2;",
+		        exact: "var a=1;var b=2;", proseCleanSource: false),
+		Hazard("annex b open comment at line start",
+		        "<!-- legacy open\nvar a = 1;",
+		        exact: "var a=1;", proseCleanSource: false),
+		Hazard("annex b open comment after code on the line",
+		        "var d = a<!--b;",
+		        exact: "var d=a", proseCleanSource: false),
+		Hazard("reviewer corpus: both html-like comments and the trailing open",
+		        "var a = 1;\n--> this is a legacy HTML close comment\nvar b = 2;\n<!-- another legacy comment\nvar c = 3;\nvar d = a<!--b;",
+		        exact: "var a=1;var b=2;var c=3;var d=a", proseCleanSource: false),
+		Hazard("annex b close comment with leading whitespace",
+		        "var a = 1;\n   --> spaced close\nvar b = 2;",
+		        exact: "var a=1;var b=2;", proseCleanSource: false),
+		Hazard("annex b close comment after a block comment newline",
+		        "var a = 1; /*\n*/ --> close\nvar b = 2;",
+		        exact: "var a=1;var b=2;", proseCleanSource: false),
+		Hazard("html-like close mid-line is two operators, not a comment",
+		        "var x = 1;-->y;",
+		        exact: "var x=1;-- >y;"),
+		Hazard("html-like close at input start is a line comment",
+		        "-->x;",
+		        exact: "", proseCleanSource: false),
+		Hazard("html-like markers inside a string are literal text",
+		        "var s = \"<!-- x -->\";",
+		        exact: "var s=\"<!-- x -->\";"),
+		Hazard("html-like markers inside a template are literal text",
+		        "var t = `a <!-- b --> c`;",
+		        exact: "var t=`a <!-- b --> c`;"),
+	]
+
 	/// unicode identifiers/numbers, CRLF, empty input, and comment-only input.
 	static let miscHazards: [Hazard] = [
 		Hazard("unicode identifiers", "const café = 1; let 😀x = 2;", exact: "const café=1;let 😀x=2;"),
@@ -149,7 +187,7 @@ struct JSMinifyTests {
 
 	static var allHazards: [Hazard] {
 		regexDivisionHazards + stringHazards + templateHazards + asiHazards
-			+ tokenAdjacencyHazards + commentHazards + miscHazards
+			+ tokenAdjacencyHazards + commentHazards + annexBCommentHazards + miscHazards
 	}
 
 	// MARK: - invariants
@@ -264,6 +302,33 @@ struct JSMinifyTests {
 		for hazard in Self.commentHazards { try Self.check(hazard) }
 	}
 
+	@Test("annex b html-like comments")
+	func annexBComments() throws {
+		for hazard in Self.annexBCommentHazards { try Self.check(hazard) }
+	}
+
+	@Test("a comment inside a template hole is copied verbatim; the prose guard rejects it on both sides")
+	func templateHoleCommentSurvives() throws {
+		let source = "var v = `x${a /* c */}y`;"
+		let minified = try JSMinify.minify(source)
+		#expect(minified == "var v=`x${a /* c */}y`;", "the hole bytes are copied verbatim: \(String(reflecting: minified))")
+		#expect(!ProseGuard.findings(in: source, language: .javaScript).isEmpty,
+		        "the source guard must report a hole comment before minify")
+		#expect(!ProseGuard.findings(in: minified, language: .javaScript).isEmpty,
+		        "the output guard must report a hole comment so it cannot ship")
+		#expect(try JSMinify.tokens(source) == JSMinify.tokens(minified),
+		        "the hole stays one template token on both sides")
+
+		// an Annex B comment inside a hole is skipped by the scanner (so the hole
+		// closes at the right brace) and its bytes ride the template token
+		// verbatim; the output guard reports them.
+		let annexBSource = "var t = `a${x<!--c\n} b`;"
+		let annexBMinified = try JSMinify.minify(annexBSource)
+		#expect(annexBMinified == "var t=`a${x<!--c\n} b`;", "hole bytes are verbatim: \(String(reflecting: annexBMinified))")
+		#expect(!ProseGuard.findings(in: annexBSource, language: .javaScript).isEmpty)
+		#expect(!ProseGuard.findings(in: annexBMinified, language: .javaScript).isEmpty)
+	}
+
 	@Test("unicode identifiers and numbers, CRLF, empty and comment-only input")
 	func unicodeCRLFAndEmpty() throws {
 		for hazard in Self.miscHazards { try Self.check(hazard) }
@@ -287,6 +352,65 @@ struct JSMinifyTests {
 			#expect(try JSMinify.minify(minified) == minified, "\(hazard.name): not idempotent")
 			#expect(ProseGuard.findings(in: minified, language: .javaScript).isEmpty,
 			        "\(hazard.name): ProseGuard findings in output")
+		}
+	}
+
+	// MARK: - independent output check
+
+	/// the `node` binary on PATH, when present: an independent parser judges the
+	/// emitted bytes, so a shared lexer bug (the token-equivalence check runs the
+	/// same lexer on both sides) cannot hide. `.enabled(if:)` keeps a minimal CI
+	/// image without node green.
+	static let nodePath: String? = {
+		let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/local/bin:/usr/bin:/bin"
+		for dir in path.split(separator: ":") {
+			let candidate = "\(dir)/node"
+			if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
+		}
+		return nil
+	}()
+
+	static var nodeAvailable: Bool { nodePath != nil }
+	static let nodeUnavailable: Comment = "node is not on PATH — the independent parser check is skipped"
+
+	/// parseable classic-script inputs: the Annex B corpus plus every shipped
+	/// payload (valid scripts only: `return /re/` at top level is not a valid
+	/// script, so not every hazard is parseable).
+	static func parseableScripts() throws -> [(name: String, source: String)] {
+		var out: [(name: String, source: String)] = [
+			("annex-b corpus",
+			 "var a = 1;\n--> this is a legacy HTML close comment\nvar b = 2;\n<!-- another legacy comment\nvar c = 3;\nvar d = a<!--b;\n"),
+			("template hole", "var t = `a${b /* c */ + 1} d`;\n"),
+		]
+		for payload in try shippedPayloads() { out.append((payload.name, payload.source)) }
+		return out
+	}
+
+	@Test("node --check accepts every minified parseable script (independent parser)",
+	      .enabled(if: nodeAvailable, nodeUnavailable))
+	func nodeAcceptsMinifiedOutput() throws {
+		let node = try #require(Self.nodePath)
+		let dir = FileManager.default.temporaryDirectory
+			.appendingPathComponent("jsmin-node-\(UUID().uuidString)")
+		try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: dir) }
+		for (name, source) in try Self.parseableScripts() {
+			let minified = try JSMinify.minify(source)
+			let file = dir.appendingPathComponent(
+				name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: " ", with: "_") + ".js")
+			try minified.write(to: file, atomically: true, encoding: .utf8)
+			let process = Process()
+			process.executableURL = URL(fileURLWithPath: node)
+			process.arguments = ["--check", file.path]
+			let pipe = Pipe()
+			process.standardError = pipe
+			process.standardOutput = pipe
+			try process.run()
+			let data = pipe.fileHandleForReading.readDataToEndOfFile()
+			process.waitUntilExit()
+			let message = String(decoding: data, as: UTF8.self)
+			#expect(process.terminationStatus == 0,
+			        "\(name): node --check rejected the minified output: \(message)")
 		}
 	}
 
@@ -508,7 +632,12 @@ struct JSMinifyTests {
 		// popover focus-on-appear pass).
 		// the totals only prove the assembled bytes are the live set;
 		// individual invariants above are the contract.
-		#expect(rawTotal == 371_740, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 286_214, "assembled minified payload bytes: \(minifiedTotal)")
+		// re-measured 2026-12-23 (WA-HR1-fix): the kernel gained the shared
+		// sanitizer policy (HTML_BLOCKED_TAGS + tagRefused/attrNameRefused/
+		// attrValueRefused, the 1 MiB cap and id16 in the binary decoder) and the
+		// islands driver dropped its raw innerHTML fallback (-103 source bytes):
+		// payloads 15, raw 371,740 -> 372,687, minified 286,214 -> 286,919.
+		#expect(rawTotal == 372_687, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 286_919, "assembled minified payload bytes: \(minifiedTotal)")
 	}
 }

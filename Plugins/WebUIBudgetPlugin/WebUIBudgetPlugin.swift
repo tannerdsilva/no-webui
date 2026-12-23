@@ -630,7 +630,15 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // (the `CommandPalette` focus fix); measured 109,278 raw / 28,233 gz /
         // 24,554 br. ceilings move to the smallest hundred strictly above each
         // measurement — 109,300 / 28,300 / 24,600.
-        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 109_300, gz: 28_300, br: 24_600),
+        // re-pinned 2026-12-23 (WA-HR1-fix): the kernel gains the shared
+        // sanitizer policy (HTML_BLOCKED_TAGS + tagRefused / attrNameRefused /
+        // attrValueRefused, used by sanitizeFragment, setAttrOp and
+        // applyBinding 'attr'), the shared STYLE_URL check on inline style
+        // attributes, the 1 MiB frame cap and the id16 reader / strict utf-8 /
+        // force<=2 refusals in the binary decoder; measured 110,051 raw /
+        // 28,496 gz / 24,744 br. ceilings move to the smallest hundred strictly
+        // above each measurement — 110,100 / 28,500 / 24,800.
+        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 110_100, gz: 28_500, br: 24_800),
         // WA-05: the retired flat `webui-engine-ext.js` row is renamed to the
         // anchor fallback row (its replacement) with the OLD numbers kept as a
         // loose stopgap — the 127 B placeholder passes trivially. WA-21 owns the
@@ -799,6 +807,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// measurement — the islands raw ceiling moves 43,300 -> 38,300 (43,300 was
     /// the base-1aade53 43,279 measurement), gz 9,100 and br 8,200 hold. the
     /// other rows keep their base-1aade53 measurements and ceilings.
+    /// re-pinned 2026-12-23 (WA-HR1-fix): the islands driver dropped its raw
+    /// `innerHTML` fallback and now refuses (unmapped) when the morph host is
+    /// absent; measured 38,144 raw / 8,976 gz / 8,092 br. every ceiling is the
+    /// smallest hundred strictly above its measurement — 38,200 / 9,000 / 8,100.
     private static let clientModuleCeilings: [ClientModuleCeiling] = [
         ClientModuleCeiling(name: "a11y-ext", raw: 7_800, gz: 2_300, br: 2_000),
         // retired 2026-12-23 (WA-12): the anchor shard is deleted; the row stays
@@ -818,7 +830,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // clear-on-submit, the inline-edit phases, the autogrow rows fallback
         // and the native drawer invoker).
         ClientModuleCeiling(name: "forms", raw: 0, gz: 0, br: 0),
-        ClientModuleCeiling(name: "islands", raw: 38_300, gz: 9_100, br: 8_200),
+        ClientModuleCeiling(name: "islands", raw: 38_200, gz: 9_000, br: 8_100),
         ClientModuleCeiling(name: "selection", raw: 6_400, gz: 1_800, br: 1_500),
         ClientModuleCeiling(name: "split", raw: 5_600, gz: 1_600, br: 1_400),
         // retired 2026-12-23 (WA-15): the table shard is deleted; the row stays

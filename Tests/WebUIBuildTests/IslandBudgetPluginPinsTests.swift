@@ -104,18 +104,19 @@ struct IslandBudgetPluginPinsTests {
 	@Test("the client:islands ceilings are the smallest hundred above the measured fragment")
 	func clientIslandsCeilingsRePinned() throws {
 		let plugin = try Self.source(Self.pluginPath)
-		#expect(plugin.contains("ClientModuleCeiling(name: \"islands\", raw: 38_300, gz: 9_100, br: 8_200),"))
-		#expect(plugin.contains("re-pinned 2026-12-23 (C6-B): re-measured 38,212 raw / 9,018 gz / 8,130 br"))
-		// measured 38,212 raw / 9,018 gz / 8,130 br -> smallest hundred strictly above.
-		let raw = 38_212
-		let gz = 9_018
-		let br = 8_130
+		#expect(plugin.contains("ClientModuleCeiling(name: \"islands\", raw: 38_200, gz: 9_000, br: 8_100),"))
+		#expect(plugin.contains("re-pinned 2026-12-23 (WA-HR1-fix): the islands driver dropped its raw"))
+		#expect(plugin.contains("absent; measured 38,144 raw / 8,976 gz / 8,092 br"))
+		// measured 38,144 raw / 8,976 gz / 8,092 br -> smallest hundred strictly above.
+		let raw = 38_144
+		let gz = 8_976
+		let br = 8_092
 		let rawCeiling = (raw / 100 + 1) * 100
 		let gzCeiling = (gz / 100 + 1) * 100
 		let brCeiling = (br / 100 + 1) * 100
-		#expect(rawCeiling == 38_300)
-		#expect(gzCeiling == 9_100)
-		#expect(brCeiling == 8_200)
+		#expect(rawCeiling == 38_200)
+		#expect(gzCeiling == 9_000)
+		#expect(brCeiling == 8_100)
 	}
 
 	// MARK: - the computed ceiling machinery

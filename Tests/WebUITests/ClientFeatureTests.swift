@@ -633,6 +633,22 @@ struct ClientFeatureTests {
 			// an op list the codec refuses applies nothing and touches no sink
 			#expect(FeatureRuntime.apply(.ops([]), sink: &sink) == 0)
 			#expect(sink.applyCalls == 1)
+
+			// the documented v2 deferral: an op list carrying a v2 opcode
+			// (focus/scroll/dispatch) has no v1 encoding, so `.ops` answers 0 and
+			// the sink is never called. v2 stays reachable only through the
+			// explicit `DOMApply.encode(_:version: .v2)` door.
+			let v2Ops: [DOMApplyOp] = [
+				.focus(id: "out", start: 0, end: 1, flags: .select),
+				.dispatch(id: "out", event: "go", detail: ""),
+			]
+			#expect(FeatureOutcome.ops(v2Ops).encodedOps == nil, "a v2 op list must not encode as v1")
+			#expect(FeatureRuntime.apply(.ops(v2Ops), sink: &sink) == 0)
+			#expect(sink.applyCalls == 1, "a refused v2 op list must not reach the sink")
+			// the same ops encode when the caller asks for version 2 explicitly
+			let v2Frame = try DOMApply.encode(v2Ops, version: .v2)
+			#expect(v2Frame.first == 2)
+			#expect(try DOMApply.decode(v2Frame) == v2Ops)
 		}
 	}
 

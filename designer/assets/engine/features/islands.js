@@ -492,15 +492,11 @@
 
   function islandApplyHTML(el, html) {
     if (!el) { return false; }
+    if (!_islandMorph) { islandState(el, 'unmapped'); return false; }
     var fragmentId = el.id || islandRegionID(el);
-    var saved = _islandMorph ? _islandMorph.saveState(el) : null;
-    if (_islandMorph) {
-      _islandMorph.morphInto(el, html);
-    } else {
-      while (el.firstChild) { el.removeChild(el.firstChild); }
-      el.innerHTML = html;
-    }
-    if (_islandMorph && saved) { _islandMorph.restoreState(el, saved, fragmentId); }
+    var saved = _islandMorph.saveState(el);
+    _islandMorph.morphInto(el, html);
+    if (saved) { _islandMorph.restoreState(el, saved, fragmentId); }
     islandState(el, 'mounted');
     return true;
   }

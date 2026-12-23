@@ -210,6 +210,7 @@
       }
       if (kind === 'attr') {
         var attribute = bindValue(value);
+        if (attrNameRefused(el, name) || attrValueRefused(name, attribute)) { return; }
         if (!attribute) { el.removeAttribute(name); return; }
         if (el.getAttribute(name) !== attribute) { el.setAttribute(name, attribute); }
         return;

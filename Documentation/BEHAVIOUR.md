@@ -464,7 +464,7 @@ control.
 | file open | `data-webui-open` | **probe-only at this tree** (same `probe-media` module): presence on a control that opens a file into a drop zone; `data-open-into` names the zone (a selector; absent, the nearest `[data-upload-into]` ancestor); the picked `File` goes to `window.WebUIEngine.upload.file(zone, file)` when the upload shard registered it, else the zone's own `<input type=file>` is clicked; `data-open-state` records `opened`, `fallback`, `cancelled`, `unavailable` (written) |
 | upload (state) | `data-webui-upload-state` | a tray row's state: `uploading`, `done`, `error`, `cancelled` (engine-written) |
 | `BindText` | `data-bind-text` | the client-state path whose value becomes the element's text content. bound once at bind time with the current value, then on every write to exactly that path — a `state` frame or a write through the engine's state store (`stateStore.set`) updates the node in place, with no fragment patch and no re-render. the path is dotted (`user.name`) and read through the store's prototype-denying lookup, so `__proto__`/`constructor`/`prototype` resolve to nothing |
-| `BindAttr` | `data-bind-attr` | `attribute:path` — the attribute the binder writes from that state path. an empty state value removes the attribute (no stale `title=""`). several pairs may ride one attribute, comma-separated (`title:user.name,aria-label:user.label`), because an element carries only one `data-bind-attr` |
+| `BindAttr` | `data-bind-attr` | `attribute:path` — the attribute the binder writes from that state path. an empty state value removes the attribute (no stale `title=""`). several pairs may ride one attribute, comma-separated (`title:user.name,aria-label:user.label`), because an element carries only one `data-bind-attr`. the binder refuses `on*` names, `srcdoc`, the `object` `data` attribute, unsafe `href`/`src`/`action`/`formaction`/`xlink:href` urls and inline-style `url(javascript|vbscript)` values — a state value never writes them |
 | `BindStyle` | `data-bind-style` | `property:path` — one inline-style property (`color`, `--meter-fill`) written from that state path; an empty value removes the property, so the element's own stylesheet rule is in charge again. comma-separated pairs allowed |
 | `BindClass` | `data-bind-class` | `class:path` — a truthy state adds the class token, a falsy one removes it. `false`, `0`, `""` and the strings `"false"`/`"0"` are falsy, because a `state` frame carries strings and `"false"` must not read as a set class. comma-separated pairs allowed |
 
@@ -623,24 +623,57 @@ applies.
 allowlist.** `sanitizeFragment(html, el)` parses `html` with
 `Range.createContextualFragment` anchored on the target element (so the browser
 builds a detached fragment in that element's context), collects every element in
-it — including the contents of `<template>` elements, recursively — and then:
+it — including the contents of `<template>` elements, recursively — and then
+applies one shared element/attribute policy (the helpers `tagRefused`,
+`attrNameRefused`, `attrValueRefused` in the kernel):
 
-- removes every `<script>` element;
-- removes every attribute whose name matches `/^on/i`;
-- for `href`, `src`, `action`, `formaction` and `xlink:href`, sets the value to
-  `""` when it is not a safe url. a url is unsafe when, after stripping control
-  characters (`U+0000`–`U+001F`, `U+007F`) and trimming spaces, it matches
-  `/^(javascript|data|vbscript):/i`.
+- **removes, with the whole subtree**: `script` in any namespace and any case
+  (`localName`, so an `<svg><script>` or `<math><script>` is caught too),
+  `iframe`, `object`, `embed`, `base`, `meta` and `link`;
+- **removes the attribute**: any name matching `/^on/i`, `srcdoc`, and the
+  `data` attribute on an `object` element;
+- **for `href`, `src`, `action`, `formaction` and `xlink:href`**: sets the value
+  to `""` when it is not a safe url. a url is unsafe when, after stripping
+  control characters (`U+0000`–`U+001F`, `U+007F`) and trimming spaces, it
+  matches `/^(javascript|data|vbscript):/i`;
+- **for inline `style`**: removes the attribute when its value matches
+  `url(javascript:…)` or `url(vbscript:…)` (the same check `setStyle` uses).
 
 any other element or attribute survives — that is the denylist's consequence and
-why server markup must still be authored from typed views. the surgical ops have
-their own refusals: `setAttr` refuses `on*` names, `srcdoc` and unsafe url values
-(warn, no write); `setStyle` refuses a value containing
-`url(javascript:…)`/`url(vbscript:…)`; `setProp` accepts only the allow-list
-(`value`, `checked`, `disabled`, `readOnly`, `selected`, `hidden`, `open`,
-`textContent`, `scrollTop`, `scrollLeft`, `indeterminate`, `muted`, `volume`,
-`currentTime`); `toggleClass` refuses a whitespace class; `reorder` skips ids
-that are not children of the target.
+why server markup must still be authored from typed views. the surgical ops and
+the state-binding door reuse the same guards: `setAttr` refuses `on*` names,
+`srcdoc`, `object data` and unsafe url/style values (warn, no write); `setStyle`
+refuses a value containing `url(javascript:…)`/`url(vbscript:…)`; `setProp`
+accepts only the allow-list (`value`, `checked`, `disabled`, `readOnly`,
+`selected`, `hidden`, `open`, `textContent`, `scrollTop`, `scrollLeft`,
+`indeterminate`, `muted`, `volume`, `currentTime`); `toggleClass` refuses a
+whitespace class; `reorder` skips ids that are not children of the target; and
+`applyBinding 'attr'` (the `data-bind-attr` writer) refuses the same attribute
+names and url/style values before `setAttribute` — a state value can never
+install an `onclick`, a `srcdoc` or a `javascript:` href. the hostile corpus is
+exercised in a real browser by `designer/sanitizer-probe.mjs` (chromium +
+webkit) and pinned in `SanitizerPolicyTests`.
+
+**the binary `dom_apply` applier** (`fragmentPatcher.binary` /
+`islandDomApply`) decodes version-1 frames only: opcodes 1–11 (`replace`,
+`append`, `text`, `morph`, `setAttr`, `removeAttr`, `setStyle`, `toggleClass`,
+`setProp`, `reorder`, `remove`). version 2 adds `focus`/`scroll`/`dispatch`
+(12–14); the Swift codec encodes them when asked (`DOMApply.encode(_:version:)`
+defaults to `.v1`), but the engine does not decode a v2 frame — a documented
+deferral: a v2 frame handed to the engine is refused as malformed and applies
+nothing. the decoder enforces the same caps as the Swift codec: 1024 ops, 256
+**utf-8 bytes** per id (not UTF-16 chars), 1 MiB per frame (inside the decoder,
+not only at the island memory door), strict utf-8 (no U+FFFD substitution), a
+`toggleClass` force byte of 0/1/2 only, the `dispatch` event-name grammar, and
+no trailing bytes.
+
+**shipped js comments:** the classic-script html-like comments (Annex B) — `<!--`
+anywhere a token can start and `-->` at the start of a line (first line
+included) — are line comments to the browser, the minifier and the prose guard
+alike: `JSMinify` strips them, and `ProseGuard` reports them on the source and on
+the minified output. a comment inside a template `${ … }` hole is copied
+verbatim by the minifier (the hole is a nested expression the emitter does not
+rewrite) and fails the prose guard on both sides, so it cannot ship.
 
 **the wrapper-id post-condition:** a `replace` re-parses the fragment and
 re-stamps the target id. if the replacement root's `id` differs from the target
@@ -725,7 +758,10 @@ the four `data-bind-*` behaviors read the client state store, not the fragment
 wire. a `state` frame (`WSOutgoing.state`) writes one path; every node bound to
 that path updates in place. a fragment patch that inserts or replaces a bound
 node re-establishes its binding in the same bind pass every other behavior
-runs in, so a streamed row and a boot-time row behave alike. inside an island
+runs in, so a streamed row and a boot-time row behave alike. the `'attr'`
+binding routes through the sanitizer's shared attribute guards (see the
+fragment sanitizer above): `onclick`, `srcdoc`, `javascript:` hrefs and style
+urls from a state frame are refused before `setAttribute`. inside an island
 region they are inert, like every other behavior (§19.1).
 
 ## engine-owned surfaces (not behavior vocabulary)

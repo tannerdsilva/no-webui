@@ -18,6 +18,12 @@ import WebUIWire
 // pure swift over `[Unicode.Scalar]`: no Foundation, no regex engine, no npm. the
 // scanner is a single left-to-right pass (longest-match punctuators, a lookahead for
 // regex-vs-division, a brace stack for template holes), so time is O(n) in the input.
+//
+// classic script payloads also admit the Annex B html-like line comments: `<!--`
+// anywhere a token can start and `-->` at the start of a line (after a line
+// terminator). the lexer treats both as line comments, so they are stripped like
+// `//` rather than re-emitted as code tokens; ProseGuard reports them on the
+// source and on the output.
 
 public enum JSMinify {
 
@@ -397,6 +403,9 @@ public enum JSMinify {
 		mutating func lex() throws -> [Token] {
 			var tokens: [Token] = []
 			var pendingLineTerminator = false
+			// true until a token is produced on the current line; `-->` is an
+			// Annex B line comment at line start (the first line included).
+			var atLineStart = true
 			// true per open `(`: a control paren (`if (…)`, `while (…)`, …) may be followed
 			// by a regex statement; an expression paren is always division.
 			var parenStack: [Bool] = []
@@ -411,11 +420,29 @@ public enum JSMinify {
 					let c = scalars[i]
 					if JSMinify.isLineTerminator(c) {
 						pendingLineTerminator = true
+						atLineStart = true
 						advance()
 						continue
 					}
 					if JSMinify.isWhitespace(c) {
 						advance()
+						continue
+					}
+					// Annex B html-like comments: `<!--` opens a line comment
+					// anywhere, `-->` at line start (the first line included).
+					if c == "<", peek(1) == "!", peek(2) == "-", peek(3) == "-" {
+						advance()
+						advance()
+						advance()
+						advance()
+						while !isAtEnd, !JSMinify.isLineTerminator(scalars[i]) { advance() }
+						continue
+					}
+					if atLineStart, c == "-", peek(1) == "-", peek(2) == ">" {
+						advance()
+						advance()
+						advance()
+						while !isAtEnd, !JSMinify.isLineTerminator(scalars[i]) { advance() }
 						continue
 					}
 					if c == "/", let n = peek(1) {
@@ -438,7 +465,10 @@ public enum JSMinify {
 									closed = true
 									break
 								}
-								if JSMinify.isLineTerminator(scalars[i]) { pendingLineTerminator = true }
+								if JSMinify.isLineTerminator(scalars[i]) {
+									pendingLineTerminator = true
+									atLineStart = true
+								}
 								advance()
 							}
 							if !closed {
@@ -530,6 +560,7 @@ public enum JSMinify {
 					regexContext: context
 				)
 				pendingLineTerminator = false
+				atLineStart = false
 				tokens.append(token)
 				prev = token
 			}
@@ -738,22 +769,44 @@ public enum JSMinify {
 			}
 		}
 
-		/// advance past a `${ … }` hole, leaving `i` just after the matching `}`. v1 copies
-		/// the hole's bytes verbatim as part of the template token; the scan still tracks
-		/// nested braces, strings, templates, comments and regexes so nothing inside the
-		/// hole can end the template early.
+		/// advance past a `${ … }` hole, leaving `i` just after the matching `}`. the
+		/// hole's bytes are copied verbatim into the template token, so a comment
+		/// inside a hole survives minification: that is deliberate (the hole is a
+		/// nested expression the emitter does not rewrite) and safe because ProseGuard
+		/// runs on both the source and the minified output, so a hole comment fails
+		/// the build gate on either side. the scan still tracks nested braces,
+		/// strings, templates, comments (including the Annex B html-like forms) and
+		/// regexes so nothing inside the hole can end the template early.
 		mutating func skipHole(startLine: Int, startColumn: Int) throws {
 			var depth = 1
 			var context = RegexContext.strong
+			var atLineStart = false
 			while true {
 				guard !isAtEnd else {
 					throw Failure.unterminatedTemplate(line: startLine, column: startColumn)
 				}
 				let c = scalars[i]
 				if JSMinify.isLineTerminator(c) || JSMinify.isWhitespace(c) {
+					if JSMinify.isLineTerminator(c) { atLineStart = true }
 					advance()
 					continue
 				}
+				if c == "<", peek(1) == "!", peek(2) == "-", peek(3) == "-" {
+					advance()
+					advance()
+					advance()
+					advance()
+					while !isAtEnd, !JSMinify.isLineTerminator(scalars[i]) { advance() }
+					continue
+				}
+				if atLineStart, c == "-", peek(1) == "-", peek(2) == ">" {
+					advance()
+					advance()
+					advance()
+					while !isAtEnd, !JSMinify.isLineTerminator(scalars[i]) { advance() }
+					continue
+				}
+				atLineStart = false
 				if c == "`" {
 					_ = try scanTemplate()
 					context = .never
@@ -784,6 +837,7 @@ public enum JSMinify {
 								closed = true
 								break
 							}
+							if JSMinify.isLineTerminator(scalars[i]) { atLineStart = true }
 							advance()
 						}
 						if !closed {

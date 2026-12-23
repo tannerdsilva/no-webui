@@ -47,6 +47,44 @@ struct ProseGuardTests {
 		#expect(findings.first?.line == 1)
 	}
 
+	// MARK: Annex B html-like comments
+
+	@Test("an Annex B `<!--` comment is found anywhere a token can start")
+	func annexBOpenComment() {
+		let js = "var a = 1;\nvar d = a<!-- legacy comment\nvar b = 2;\n"
+		let findings = ProseGuard.findings(in: js, language: .javaScript)
+		#expect(findings.count == 1)
+		#expect(findings.first?.line == 2)
+		#expect(findings.first?.text.hasPrefix("<!--") == true)
+		#expect(findings.first?.text.contains("legacy comment") == true)
+	}
+
+	@Test("an Annex B `-->` comment is found only at line start")
+	func annexBCloseComment() {
+		let js = "var a = 1;\n  --> legacy close\nvar b = 2;\n"
+		let findings = ProseGuard.findings(in: js, language: .javaScript)
+		#expect(findings.count == 1)
+		#expect(findings.first?.line == 2)
+		#expect(findings.first?.text.hasPrefix("-->") == true)
+		// mid-line `-->` is two operators, not a comment
+		#expect(ProseGuard.findings(in: "var x = 1;-->y;\n", language: .javaScript).isEmpty)
+	}
+
+	@Test("html-like comment markers inside strings and templates are not comments")
+	func annexBMarkersInLiterals() {
+		#expect(ProseGuard.findings(in: "var s = \"<!-- x -->\";\n", language: .javaScript).isEmpty)
+		#expect(ProseGuard.findings(in: "var t = `a <!-- b --> c`;\n", language: .javaScript).isEmpty)
+	}
+
+	@Test("an Annex B comment does not shift the line number of the next finding")
+	func annexBLineNumbers() {
+		let js = "<!-- one\nvar a = 1;\n// two\nvar b = 2;\n"
+		let findings = ProseGuard.findings(in: js, language: .javaScript)
+		#expect(findings.count == 2)
+		#expect(findings.first?.line == 1)
+		#expect(findings.last?.line == 3)
+	}
+
 	@Test("a regex literal's slashes are not a comment")
 	func regexLiteral() {
 		let js = "var re = /a\\/b/;\nvar x = 1;\n"

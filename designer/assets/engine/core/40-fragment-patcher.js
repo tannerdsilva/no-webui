@@ -934,8 +934,6 @@
       delete pending[id];
     }
 
-    var URL_ATTRS = ['href', 'src', 'action', 'formaction', 'xlink:href'];
-
     function sanitizeFragment(html, el) {
       var range = document.createRange();
       range.selectNode(el);
@@ -949,20 +947,20 @@
       }
       for (var i = 0; i < offenders.length; i++) {
         var node = offenders[i];
-        if (node.tagName === 'SCRIPT') {
-          node.parentNode.removeChild(node);
+        if (tagRefused(node)) {
+          if (node.parentNode) { node.parentNode.removeChild(node); }
           continue;
         }
         var attrs = node.attributes;
         for (var j = attrs.length - 1; j >= 0; j--) {
           var name = attrs[j].name;
-          if (/^on/i.test(name)) {
+          if (attrNameRefused(node, name)) {
             node.removeAttribute(name);
             continue;
           }
-          var lower = name.toLowerCase();
-          if (URL_ATTRS.indexOf(lower) !== -1 && !isSafeUrl(node.getAttribute(name))) {
-            node.setAttribute(name, '');
+          if (attrValueRefused(name, node.getAttribute(name))) {
+            if (String(name).toLowerCase() === 'style') { node.removeAttribute(name); }
+            else { node.setAttribute(name, ''); }
           }
         }
       }
@@ -1239,7 +1237,7 @@
     }
 
     function decodeBinaryOps(bytes) {
-      if (!bytes || bytes.length < 3 || bytes[0] !== 1) { return null; }
+      if (!bytes || bytes.length < 3 || bytes.length > 1048576 || bytes[0] !== 1) { return null; }
       var count = readU16LE(bytes, 1);
       if (count < 1 || count > 1024) { return null; }
       var at = 3;
@@ -1262,25 +1260,39 @@
         at += 4;
         return value;
       }
+      function utf8(start, length) {
+        try {
+          return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(start, start + length));
+        } catch (e) {
+          return null;
+        }
+      }
       function string16() {
         var length = u16();
-        if (length < 0 || length > 65536 || at + length > bytes.length) { return null; }
-        var text = new TextDecoder().decode(bytes.subarray(at, at + length));
+        if (length < 0 || at + length > bytes.length) { return null; }
+        var text = utf8(at, length);
+        at += length;
+        return text;
+      }
+      function id16() {
+        var length = u16();
+        if (length <= 0 || length > 256 || at + length > bytes.length) { return null; }
+        var text = utf8(at, length);
         at += length;
         return text;
       }
       function string32() {
         var length = u32();
         if (length < 0 || length > 1048576 || at + length > bytes.length) { return null; }
-        var text = new TextDecoder().decode(bytes.subarray(at, at + length));
+        var text = utf8(at, length);
         at += length;
         return text;
       }
       for (var i = 0; i < count; i++) {
         var code = u8();
         if (code < 0) { return null; }
-        var id = string16();
-        if (id === null || id.length === 0 || id.length > 256) { return null; }
+        var id = id16();
+        if (id === null) { return null; }
         var op = { code: code, id: id };
         if (code === 1 || code === 2 || code === 4) {
           op.html = string32();
@@ -1292,7 +1304,8 @@
               op.before = null;
             } else {
               if (at + beforeLength > bytes.length) { return null; }
-              op.before = new TextDecoder().decode(bytes.subarray(at, at + beforeLength));
+              op.before = utf8(at, beforeLength);
+              if (op.before === null) { return null; }
               at += beforeLength;
             }
           }
@@ -1309,14 +1322,14 @@
         } else if (code === 8) {
           op.name = string16();
           var force = u8();
-          if (op.name === null || force < 0) { return null; }
+          if (op.name === null || force < 0 || force > 2) { return null; }
           op.force = force === 2 ? undefined : force === 1;
         } else if (code === 10) {
           var orderCount = u16();
           if (orderCount < 0 || orderCount > 4096) { return null; }
           op.order = [];
           for (var k = 0; k < orderCount; k++) {
-            var childId = string16();
+            var childId = id16();
             if (childId === null) { return null; }
             op.order.push(childId);
           }
@@ -1387,10 +1400,8 @@
     function setAttrOp(id, name, value) {
       var el = surgicalTarget(id);
       if (!el) { return null; }
-      if (/^on/i.test(name)) { log.warn('setAttr refused event handler "' + name + '" on #' + id); return null; }
-      var lower = String(name).toLowerCase();
-      if (lower === 'srcdoc') { log.warn('setAttr refused srcdoc on #' + id); return null; }
-      if (URL_ATTRS.indexOf(lower) !== -1 && !isSafeUrl(value)) { log.warn('setAttr refused an unsafe url in ' + name + ' on #' + id); return null; }
+      if (attrNameRefused(el, name)) { log.warn('setAttr refused ' + name + ' on #' + id); return null; }
+      if (attrValueRefused(name, value)) { log.warn('setAttr refused an unsafe ' + name + ' on #' + id); return null; }
       el.setAttribute(name, value);
       return el;
     }
@@ -1405,7 +1416,7 @@
     function setStyleOp(id, name, value) {
       var el = surgicalTarget(id);
       if (!el) { return null; }
-      if (/url\s*\(\s*['"]?\s*(javascript|vbscript):/i.test(value)) { log.warn('setStyle refused an unsafe url on #' + id); return null; }
+      if (STYLE_URL.test(value)) { log.warn('setStyle refused an unsafe url on #' + id); return null; }
       try { el.style.setProperty(name, value); } catch (e) { log.warn('setStyle failed on #' + id + ': ' + e); return null; }
       return el;
     }
@@ -1488,4 +1499,23 @@
   }
   function isSafeUrl(url) {
     return !UNSAFE_PROTOCOLS.test(stripUrlControlChars(url));
+  }
+  var HTML_BLOCKED_TAGS = { script: 1, iframe: 1, object: 1, embed: 1, base: 1, meta: 1, link: 1 };
+  var URL_ATTRS = ['href', 'src', 'action', 'formaction', 'xlink:href'];
+  var STYLE_URL = /url\s*\(\s*['"]?\s*(javascript|vbscript):/i;
+
+  function tagRefused(node) {
+    return !!HTML_BLOCKED_TAGS[String(node.localName || node.tagName || '').toLowerCase()];
+  }
+
+  function attrNameRefused(el, name) {
+    var lower = String(name).toLowerCase();
+    if (lower === 'srcdoc' || /^on/i.test(lower)) { return true; }
+    return lower === 'data' && !!el && String(el.tagName || '').toUpperCase() === 'OBJECT';
+  }
+
+  function attrValueRefused(name, value) {
+    var lower = String(name).toLowerCase();
+    if (URL_ATTRS.indexOf(lower) !== -1) { return !isSafeUrl(value); }
+    return lower === 'style' && STYLE_URL.test(String(value));
   }

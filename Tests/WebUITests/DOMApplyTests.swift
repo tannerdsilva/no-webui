@@ -158,7 +158,7 @@ struct DOMApplyTests {
 			.focus(id: "field", start: nil, end: nil, flags: DOMFocusFlags(rawValue: 0)),
 			.focus(id: "field", start: 0, end: 0, flags: DOMFocusFlags(rawValue: 0x03)),
 		]
-		let bytes = try DOMApply.encode(ops)
+		let bytes = try DOMApply.encode(ops, version: .v2)
 		#expect(try DOMApply.decode(bytes) == ops)
 		#expect(ops[0].opcode == 12)
 		#expect(ops[0].targetID == "field")
@@ -171,7 +171,7 @@ struct DOMApplyTests {
 			.scroll(id: "pane", top: 0, left: 0, smooth: false),
 			.scroll(id: "pane", top: 120.25, left: 33.125, smooth: true),
 		]
-		let bytes = try DOMApply.encode(ops)
+		let bytes = try DOMApply.encode(ops, version: .v2)
 		#expect(try DOMApply.decode(bytes) == ops)
 		#expect(ops[0].opcode == 13)
 	}
@@ -182,7 +182,7 @@ struct DOMApplyTests {
 			.dispatch(id: "panel", event: "webui-open", detail: "{\"n\":1}"),
 			.dispatch(id: "panel", event: "go", detail: ""),
 		]
-		let bytes = try DOMApply.encode(ops)
+		let bytes = try DOMApply.encode(ops, version: .v2)
 		#expect(try DOMApply.decode(bytes) == ops)
 		#expect(ops[0].opcode == 14)
 		#expect(DOMApply.isValidEventName("webui:open") == false)
@@ -194,7 +194,7 @@ struct DOMApplyTests {
 			.dispatch(id: "panel", event: "abcXYZ019_-", detail: "d"),
 			.dispatch(id: "panel", event: "a", detail: ""),
 		]
-		let bytes = try DOMApply.encode(ops)
+		let bytes = try DOMApply.encode(ops, version: .v2)
 		#expect(try DOMApply.decode(bytes) == ops)
 		#expect(DOMApply.isValidEventName("abcXYZ019_-"))
 		#expect(!DOMApply.isValidEventName(""))
@@ -252,7 +252,7 @@ struct DOMApplyTests {
 			0x02, 0x00, 0x67, 0x6F,
 			0x01, 0x00, 0x00, 0x00, 0x78,
 		]
-		let encoded = try DOMApply.encode(ops)
+		let encoded = try DOMApply.encode(ops, version: .v2)
 		#expect(encoded == expected)
 		#expect(try DOMApply.decode(expected) == ops)
 	}
@@ -300,9 +300,38 @@ struct DOMApplyTests {
 			.scroll(id: "a", top: 0, left: 0, smooth: false),
 			.dispatch(id: "a", event: "go", detail: "x"),
 		]
-		let bytes = try DOMApply.encode(ops)
+		let bytes = try DOMApply.encode(ops, version: .v2)
 		#expect(bytes[0] == 2)
 		#expect(try DOMApply.decode(bytes) == ops)
+	}
+
+	@Test("the default encode version is 1 — the only version the engine applies")
+	func defaultEncodeVersionIsV1() throws {
+		let ops: [DOMApplyOp] = [
+			.replace(id: "a", html: "<p>x</p>"),
+			.setAttr(id: "a", name: "title", value: "t"),
+		]
+		let bytes = try DOMApply.encode(ops)
+		#expect(bytes[0] == 1, "default encode emitted version \\(bytes[0])")
+		#expect(try DOMApply.decode(bytes) == ops)
+		#expect(try ops.encode() == bytes, "the array sugar default must match DOMApply.encode")
+		// a v2 opcode is refused by the v1 default (the documented v2 deferral)
+		expectReason(.opcodeNotInVersion(opcode: 12, version: 1)) {
+			_ = try DOMApply.encode([.focus(id: "a", start: nil, end: nil, flags: DOMFocusFlags(rawValue: 0))])
+		}
+		// v2 stays reachable on request and round-trips through the swift codec
+		let v2 = try DOMApply.encode([.dispatch(id: "a", event: "go", detail: "x")], version: .v2)
+		#expect(v2[0] == 2)
+	}
+
+	@Test("version 2 decodes and re-encodes through the explicit version door")
+	func v2ExplicitRoundTrip() throws {
+		let ops: [DOMApplyOp] = [
+			.focus(id: "a", start: 0, end: 2, flags: .select),
+			.scroll(id: "a", top: 1.5, left: -2.0, smooth: true),
+			.dispatch(id: "a", event: "go", detail: "x"),
+		]
+		#expect(try DOMApply.decode(try DOMApply.encode(ops, version: .v2)) == ops)
 	}
 
 	@Test("both versions refuse opcode 0 and 15+")
@@ -469,7 +498,7 @@ struct DOMApplyTests {
 	func badDispatchEventName() throws {
 		for name in ["", "a b", "a.b", "a:b", "a/b", "é", "a\n"] {
 			expectReason(.invalidEventName(name)) {
-				_ = try DOMApply.encode([.dispatch(id: "a", event: name, detail: "")])
+				_ = try DOMApply.encode([.dispatch(id: "a", event: name, detail: "")], version: .v2)
 			}
 		}
 		// decode: event16 "a b"
@@ -551,12 +580,12 @@ struct DOMApplyTests {
 	@Test("focus selection bounds and scroll flag bits are refused")
 	func fieldBounds() throws {
 		expectReason(.selectionOutOfRange) {
-			_ = try DOMApply.encode([.focus(id: "a", start: -1, end: nil, flags: .select)])
+			_ = try DOMApply.encode([.focus(id: "a", start: -1, end: nil, flags: .select)], version: .v2)
 		}
 		expectReason(.selectionOutOfRange) {
 			_ = try DOMApply.encode([
 				.focus(id: "a", start: nil, end: Int(DOMApply.focusNoneSentinel), flags: .select),
-			])
+			], version: .v2)
 		}
 		// scroll flags with an unknown bit set
 		expectReason(.invalidFlags(0x02)) {

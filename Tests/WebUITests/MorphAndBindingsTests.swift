@@ -330,9 +330,14 @@ struct MorphAndBindingsTests {
 	func surgicalOpsRefuseBypasses() throws {
 		let engine = WebUIAssets.kernel
 		let setAttr = try Self.functionBody(named: "setAttrOp", in: engine)
-		#expect(setAttr.contains("/^on/i"), "setAttr must refuse on* handlers: \(setAttr)")
-		#expect(setAttr.contains("isSafeUrl("), "setAttr must refuse unsafe urls: \(setAttr)")
-		#expect(setAttr.contains("srcdoc"), "setAttr must refuse srcdoc: \(setAttr)")
+		#expect(setAttr.contains("attrNameRefused("), "setAttr must route the shared attribute-name guard: \(setAttr)")
+		#expect(setAttr.contains("attrValueRefused("), "setAttr must route the shared attribute-value guard: \(setAttr)")
+		let nameGuard = try Self.functionBody(named: "attrNameRefused", in: engine)
+		#expect(nameGuard.contains("/^on/i"), "the shared attribute guard must refuse on* handlers: \(nameGuard)")
+		#expect(nameGuard.contains("srcdoc"), "the shared attribute guard must refuse srcdoc: \(nameGuard)")
+		let valueGuard = try Self.functionBody(named: "attrValueRefused", in: engine)
+		#expect(valueGuard.contains("isSafeUrl("), "the shared value guard must refuse unsafe urls: \(valueGuard)")
+		#expect(valueGuard.contains("STYLE_URL"), "the shared value guard must refuse a style url(): \(valueGuard)")
 		let setProp = try Self.functionBody(named: "setPropOp", in: engine)
 		#expect(setProp.contains("PROP_NAMES"), "setProp must be allow-listed: \(setProp)")
 		#expect(!setProp.contains("innerHTML"), "setProp must not reach innerHTML")

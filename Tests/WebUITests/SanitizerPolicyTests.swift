@@ -1,0 +1,197 @@
+import Foundation
+import Testing
+import WebUI
+import WebUIBuild
+
+// the sanitizer's shared policy, pinned at the source level; the behavioural
+// half is `designer/sanitizer-probe.mjs` (chromium + webkit), which drives the
+// same hostile corpus through the real kernel in a browser. this suite pins the
+// payload list the probe must carry (so the two cannot drift) plus the policy
+// helpers every door routes through: the fragment sanitizer, the surgical
+// `setAttr`/`setStyle` ops, the binary `dom_apply` applier and the state
+// `applyBinding 'attr'` path.
+//
+// prove-it-fails: dropping `tagRefused` from `sanitizeFragment`, or the
+// `attrNameRefused` call from `applyBinding`, turns the matching pin red.
+
+@Suite("sanitizer policy")
+struct SanitizerPolicyTests {
+	private static let packageRoot = FrozenSurface.packageRoot()
+
+	private static func read(_ relative: String) throws -> String {
+		try String(contentsOf: packageRoot.appendingPathComponent(relative), encoding: .utf8)
+	}
+
+	/// the hostile payload list, verbatim from `designer/sanitizer-probe.mjs`.
+	/// each entry must appear in the probe source (the browser gate) and the
+	/// policy pins below name the shape it exercises.
+	static let hostilePayloads: [(name: String, payload: String)] = [
+		("html script", #"<script>window.__xss="html-script"</script>"#),
+		("svg-namespace script", #"<svg><script>window.__xss="svg-clone"</script></svg>"#),
+		("mathml-namespace script", #"<math><script>window.__xss="mathml"</script></math>"#),
+		("template script", #"<template><script>window.__xss="template"</script></template>"#),
+		("iframe srcdoc", #"<iframe srcdoc="<script>parent.__xss='srcdoc'</script>"></iframe>"#),
+		("object data", #"<object data="data:text/html,<script>parent.__xss='object-data'</script>"></object>"#),
+		("embed", #"<embed src="data:text/html,<script>parent.__xss='embed'</script>">"#),
+		("base href", #"<base href="https://evil.example/">"#),
+		("meta refresh", #"<meta http-equiv="refresh" content="0;url=https://evil.example/">"#),
+		("link stylesheet", #"<link rel="stylesheet" href="https://evil.example/x.css">"#),
+		("on* attributes", #"<div onclick="window.__xss='onclick'" onmouseover="window.__xss='over'">x</div>"#),
+		("javascript href", #"<a href="javascript:void(window.__xss='href')">x</a>"#),
+		("data img src", #"<img src="data:text/html,<script>parent.__xss='img'</script>">"#),
+		("vbscript href", #"<a href="vbscript:msgbox(1)">x</a>"#),
+		("svg xlink:href", #"<svg><a xlink:href="javascript:void(window.__xss='xlink')"><text>x</text></a></svg>"#),
+		("style url javascript", #"<div style="background:url(javascript:alert(1))">x</div>"#),
+	]
+
+	// MARK: - the probe carries the pinned corpus
+
+	@Test("the browser probe carries every pinned hostile payload")
+	func probeCarriesHostileCorpus() throws {
+		let probe = try Self.read("designer/sanitizer-probe.mjs")
+		#expect(probe.contains("chromium") && probe.contains("webkit"), "the probe must run both engines")
+		for entry in Self.hostilePayloads {
+			#expect(probe.contains(entry.payload), "designer/sanitizer-probe.mjs lost the `\(entry.name)` payload")
+		}
+		// the probe also drives the binary applier, the morph path and the binding
+		for needle in ["fragmentPatcher.binary", "morphInto", "__pushState", "window.__xss"] {
+			#expect(probe.contains(needle), "designer/sanitizer-probe.mjs lost `\(needle)`")
+		}
+	}
+
+	// MARK: - the shared element/attribute policy
+
+	@Test("the shared element denylist covers every script-bearing and document-changing tag")
+	func elementDenylist() throws {
+		let kernel = WebUIAssets.kernel
+		let denylist = try JSMinify.minify(
+			"var HTML_BLOCKED_TAGS = { script: 1, iframe: 1, object: 1, embed: 1, base: 1, meta: 1, link: 1 };")
+		#expect(kernel.contains(denylist), "the shared element denylist lost a tag")
+		// case-insensitive, every namespace: tagRefused reads localName first
+		let guardBody = try Self.functionBody(named: "tagRefused", in: kernel)
+		#expect(guardBody.contains("localName"), "the element guard must read localName (svg/mathml script is lowercase): \(guardBody)")
+		#expect(guardBody.contains("toLowerCase"), "the element guard must be case-insensitive: \(guardBody)")
+		#expect(guardBody.contains("HTML_BLOCKED_TAGS["), "the element guard must consult the denylist: \(guardBody)")
+		// the old case-sensitive tagName === 'SCRIPT' check is gone
+		#expect(!kernel.contains("==='SCRIPT'") && !kernel.contains("===\"SCRIPT\""),
+		        "the case-sensitive SCRIPT check must not survive in the served kernel")
+	}
+
+	@Test("the shared attribute policy refuses srcdoc, on* and object data by name and unsafe values by value")
+	func attributePolicy() throws {
+		let kernel = WebUIAssets.kernel
+		let nameGuard = try Self.functionBody(named: "attrNameRefused", in: kernel)
+		#expect(nameGuard.contains("/^on/i"), "the name guard must refuse on* handlers: \(nameGuard)")
+		#expect(nameGuard.contains("srcdoc"), "the name guard must refuse srcdoc: \(nameGuard)")
+		#expect(nameGuard.contains("OBJECT"), "the name guard must refuse the object data attribute: \(nameGuard)")
+		let valueGuard = try Self.functionBody(named: "attrValueRefused", in: kernel)
+		#expect(valueGuard.contains("isSafeUrl("), "the value guard must refuse unsafe urls: \(valueGuard)")
+		#expect(valueGuard.contains("STYLE_URL"), "the value guard must refuse a style url(): \(valueGuard)")
+		#expect(kernel.contains(try JSMinify.minify(
+			"var URL_ATTRS = ['href', 'src', 'action', 'formaction', 'xlink:href'];")),
+		        "the url-attribute list must cover href/src/action/formaction/xlink:href")
+		#expect(kernel.contains(try JSMinify.minify(
+			"var STYLE_URL = /url\\s*\\(\\s*['\"]?\\s*(javascript|vbscript):/i;")),
+		        "the style url check must cover javascript: and vbscript:")
+	}
+
+	@Test("every door routes through the shared helpers")
+	func everyDoorUsesSharedHelpers() throws {
+		let kernel = WebUIAssets.kernel
+		let sanitize = try Self.functionBody(named: "sanitizeFragment", in: kernel)
+		#expect(sanitize.contains("tagRefused(node)"), "sanitizeFragment must strip the denylisted elements: \(sanitize)")
+		#expect(sanitize.contains("attrNameRefused(node,name)"), "sanitizeFragment must strip refused attribute names: \(sanitize)")
+		#expect(sanitize.contains("attrValueRefused(name,"), "sanitizeFragment must check attribute values: \(sanitize)")
+
+		let setAttr = try Self.functionBody(named: "setAttrOp", in: kernel)
+		#expect(setAttr.contains("attrNameRefused(") && setAttr.contains("attrValueRefused("),
+		        "setAttr must reuse the shared guards: \(setAttr)")
+		let setStyle = try Self.functionBody(named: "setStyleOp", in: kernel)
+		#expect(setStyle.contains("STYLE_URL"), "setStyle must reuse the shared style url check: \(setStyle)")
+
+		// applyBinding 'attr' (data-bind-attr) is the state-binding door: it must
+		// refuse on*/srcdoc/unsafe urls before setAttribute.
+		let applyBinding = try Self.functionBody(named: "applyBinding", in: kernel)
+		#expect(applyBinding.contains("attrNameRefused(el,name)"), "applyBinding attr must reuse the name guard: \(applyBinding)")
+		#expect(applyBinding.contains("attrValueRefused(name,attribute)"), "applyBinding attr must reuse the value guard: \(applyBinding)")
+		let guardCall = try #require(applyBinding.range(of: "attrNameRefused(el,name)"))
+		let writeCall = try #require(applyBinding.range(of: "el.setAttribute(name,attribute)"))
+		#expect(guardCall.lowerBound < writeCall.lowerBound, "the guard must run before the attribute write")
+	}
+
+	// MARK: - the binary applier is sanitized and its decoder mirrors the Swift codec
+
+	@Test("the JS dom_apply decoder mirrors the Swift caps")
+	func decoderParityPins() throws {
+		let kernel = WebUIAssets.kernel
+		let decode = try Self.functionBody(named: "decodeBinaryOps", in: kernel)
+		#expect(decode.contains("bytes.length>1048576"), "the 1 MiB cap must live inside applyBinaryOps' decode: \(decode)")
+		#expect(decode.contains("fatal:true"), "utf-8 decode must be fatal (no U+FFFD replacement): \(decode)")
+		#expect(decode.contains("force>2"), "toggleClass force above 2 must be refused: \(decode)")
+		#expect(decode.contains("function id16("), "ids must decode through their own byte-length reader: \(decode)")
+		let idReader = try Self.functionBody(named: "id16", in: kernel)
+		#expect(idReader.contains("length>256"), "the id limit is 256 utf-8 bytes: \(idReader)")
+		#expect(idReader.contains("length<=0"), "an empty id must be refused: \(idReader)")
+		#expect(!decode.contains("id.length>256"), "the id limit must not be measured in UTF-16 chars: \(decode)")
+	}
+
+	// MARK: - the islands driver has no raw innerHTML write
+
+	@Test("the islands driver never writes raw innerHTML and refuses without the morph host")
+	func islandsDriverHasNoInnerHTMLWrite() throws {
+		let islands = try Self.read("designer/assets/engine/features/islands.js")
+		#expect(!islands.contains("innerHTML"), "islands.js must not touch innerHTML (it writes no raw html): \(islands.contains("innerHTML"))")
+		let applyHTML = try Self.functionBody(named: "islandApplyHTML", in: islands)
+		#expect(applyHTML.contains("if (!_islandMorph) { islandState(el, 'unmapped'); return false; }"),
+		        "islandApplyHTML must refuse (unmapped) when the morph host is absent: \(applyHTML)")
+		#expect(applyHTML.contains("_islandMorph.morphInto(el, html)"), "the morph host must be the only write path: \(applyHTML)")
+		guard let guardRange = applyHTML.range(of: "if (!_islandMorph)"),
+		      let morphRange = applyHTML.range(of: "_islandMorph.morphInto(") else {
+			Issue.record("islandApplyHTML lost its guard or morph call: \(applyHTML)")
+			return
+		}
+		#expect(guardRange.lowerBound < morphRange.lowerBound, "the guard must run before the morph")
+	}
+
+	private static func functionBody(named name: String, in source: String) throws -> String {
+		guard let declaration = source.range(of: "function \(name)(") else {
+			throw PinError.missing("`function \(name)`")
+		}
+		guard let open = source[declaration.upperBound...].firstIndex(of: "{") else {
+			throw PinError.missing("the body of `\(name)`")
+		}
+		var depth = 0
+		var quote: Character?
+		var index = open
+		while index < source.endIndex {
+			let character = source[index]
+			if let active = quote {
+				if character == "\\" {
+					index = source.index(after: index)
+					if index < source.endIndex { index = source.index(after: index) }
+					continue
+				}
+				if character == active { quote = nil }
+			} else if character == "\"" || character == "'" || character == "`" {
+				quote = character
+			} else if character == "{" {
+				depth += 1
+			} else if character == "}" {
+				depth -= 1
+				if depth == 0 { return String(source[source.index(after: declaration.upperBound)...index]) }
+			}
+			index = source.index(after: index)
+		}
+		throw PinError.missing("the closing brace of `\(name)`")
+	}
+
+	enum PinError: Error, CustomStringConvertible {
+		case missing(String)
+
+		var description: String {
+			switch self {
+			case .missing(let what): return "the source is missing \(what)"
+			}
+		}
+	}
+}

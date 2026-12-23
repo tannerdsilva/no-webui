@@ -232,7 +232,13 @@ public enum DOMApply {
 	/// throws when the op list or any field violates the contract (empty or
 	/// oversized id, invalid event name, version-1 frame carrying a version-2
 	/// op, frame over 1 MiB), so a frame that encodes always decodes.
-	public static func encode(_ ops: [DOMApplyOp], version: DOMApplyVersion = .v2) throws(DOMApplyError) -> [UInt8] {
+	///
+	/// the default is version 1, the only version the engine's host decoder
+	/// applies (opcodes 1–11). version 2 adds `focus`/`scroll`/`dispatch` (12–14)
+	/// and is encoded only when a caller asks for it; the engine does not decode
+	/// a v2 frame yet — that host side is a documented deferral (a v2 frame is
+	/// refused as malformed, applying nothing).
+	public static func encode(_ ops: [DOMApplyOp], version: DOMApplyVersion = .v1) throws(DOMApplyError) -> [UInt8] {
 		guard !ops.isEmpty else {
 			throw DOMApplyError(reason: .opCountOutOfRange(0), offset: 0)
 		}
@@ -624,7 +630,11 @@ public enum DOMApply {
 
 public extension Array where Element == DOMApplyOp {
 	/// encode this op list as a `dom_apply` frame.
-	func encode(version: DOMApplyVersion = .v2) throws(DOMApplyError) -> [UInt8] {
+	///
+	/// the default is version 1, matching ``DOMApply/encode(_:version:)``: the
+	/// engine's host decoder applies v1 only, so a v2 frame (opcodes 12–14) is
+	/// the documented deferral.
+	func encode(version: DOMApplyVersion = .v1) throws(DOMApplyError) -> [UInt8] {
 		try DOMApply.encode(self, version: version)
 	}
 }

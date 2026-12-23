@@ -21,6 +21,11 @@
 // comment and reported; build the pattern from a string when that comes up.
 // false positives are otherwise structurally impossible, and every comment that
 // opens in code position is reported.
+//
+// classic scripts also admit two html-like comments (Annex B): `<!--` opens a
+// line comment anywhere a token can start, and `-->` opens one at the start of
+// a line (only whitespace, comments or a line terminator before it). both are
+// reported here so prose cannot ride them past the build gate.
 #if !hasFeature(Embedded) // host-only: ProseGuard is the build's prose gate, never an island path
 package enum ProseGuard {
 
@@ -70,6 +75,9 @@ package enum ProseGuard {
 			var holes: [Int] = []
 			var i = 0
 			var line = 1
+			/// false once any code character has been consumed on the current
+			/// line; `-->` only opens a comment at line start.
+			var lineHasCode = false
 
 			func previousSignificant(_ at: Int) -> Character? {
 				var j = at - 1
@@ -81,15 +89,32 @@ package enum ProseGuard {
 				let c = chars[i]
 				switch modes[modes.count - 1] {
 				case .code:
-					if c == "\n" { line += 1; i += 1; continue }
-					if language == .javaScript, c == "/", i + 1 < chars.count, chars[i + 1] == "/" {
-						record(chars, from: i, line: line, block: false)
+					if c == "\n" { line += 1; lineHasCode = false; i += 1; continue }
+					if language == .javaScript,
+					   c == "<", i + 3 < chars.count, chars[i + 1] == "!", chars[i + 2] == "-", chars[i + 3] == "-" {
+						record(chars, from: i, delimiter: 4, label: "<!--", line: line)
 						modes.append(.lineComment)
+						lineHasCode = true
+						i += 4
+						continue
+					}
+					if language == .javaScript, !lineHasCode,
+					   c == "-", i + 2 < chars.count, chars[i + 1] == "-", chars[i + 2] == ">" {
+						record(chars, from: i, delimiter: 3, label: "-->", line: line)
+						modes.append(.lineComment)
+						lineHasCode = true
+						i += 3
+						continue
+					}
+					if language == .javaScript, c == "/", i + 1 < chars.count, chars[i + 1] == "/" {
+						record(chars, from: i, delimiter: 2, label: "//", line: line)
+						modes.append(.lineComment)
+						lineHasCode = true
 						i += 2
 						continue
 					}
 					if c == "/", i + 1 < chars.count, chars[i + 1] == "*" {
-						record(chars, from: i, line: line, block: true)
+						record(chars, from: i, delimiter: 2, label: "/*", line: line)
 						modes.append(.blockComment)
 						i += 2
 						continue
@@ -107,11 +132,12 @@ package enum ProseGuard {
 							else if r == "/", !inClass { i += 1; break }
 							i += 1
 						}
+						lineHasCode = true
 						continue
 					}
-					if c == "\"" { modes.append(.doubleQuote); i += 1; continue }
-					if c == "'" { modes.append(.singleQuote); i += 1; continue }
-					if c == "`", language == .javaScript { modes.append(.template); i += 1; continue }
+					if c == "\"" { modes.append(.doubleQuote); lineHasCode = true; i += 1; continue }
+					if c == "'" { modes.append(.singleQuote); lineHasCode = true; i += 1; continue }
+					if c == "`", language == .javaScript { modes.append(.template); lineHasCode = true; i += 1; continue }
 					if c == "{", !holes.isEmpty { holes[holes.count - 1] += 1; i += 1; continue }
 					if c == "}", !holes.isEmpty {
 						holes[holes.count - 1] -= 1
@@ -122,6 +148,7 @@ package enum ProseGuard {
 						i += 1
 						continue
 					}
+					if !c.isWhitespace { lineHasCode = true }
 					i += 1
 				case .singleQuote, .doubleQuote:
 					let quote: Character = modes[modes.count - 1] == .doubleQuote ? "\"" : "'"
@@ -141,7 +168,7 @@ package enum ProseGuard {
 					}
 					i += 1
 				case .lineComment:
-					if c == "\n" { modes.removeLast() }
+					if c == "\n" { modes.removeLast(); line += 1; lineHasCode = false }
 					i += 1
 				case .blockComment:
 					if c == "*", i + 1 < chars.count, chars[i + 1] == "/" {
@@ -149,22 +176,22 @@ package enum ProseGuard {
 						i += 2
 						continue
 					}
-					if c == "\n" { line += 1 }
+					if c == "\n" { line += 1; lineHasCode = false }
 					i += 1
 				}
 			}
 			return findings
 		}
 
-		private mutating func record(_ chars: [Character], from: Int, line: Int, block: Bool) {
-			let start = from + 2
+		private mutating func record(_ chars: [Character], from: Int, delimiter: Int, label: String, line: Int) {
+			let start = from + delimiter
 			let end = min(chars.count, start + 96)
 			let body = String(chars[start..<end])
 			let firstLine = body.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)[0]
 			var trimmed = Substring(firstLine)
 			while let f = trimmed.first, f == " " || f == "\t" { trimmed = trimmed.dropFirst() }
 			while let l = trimmed.last, l == " " || l == "\t" { trimmed = trimmed.dropLast() }
-			findings.append(Finding(line: line, text: (block ? "/* " : "// ") + trimmed))
+			findings.append(Finding(line: line, text: label + " " + trimmed))
 		}
 	}
 }

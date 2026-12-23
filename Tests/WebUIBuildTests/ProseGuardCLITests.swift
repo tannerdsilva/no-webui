@@ -38,6 +38,24 @@ struct ProseGuardCLITests {
 		#expect(result.out.contains("prose would ship"), "the failure quotes the prose: \(result.out)")
 	}
 
+	@Test("an Annex B html-like comment in a js payload fails the build, naming file and line",
+	      .enabled(if: toolAvailable))
+	func annexBProseFailsBuild() throws {
+		let dir = try scratch()
+		defer { try? FileManager.default.removeItem(atPath: dir) }
+		try write(":root {\n\t--alpha: 1;\n}\n", to: dir + "/in.css")
+		try write("var a = 1;\n<!-- prose would ship\nvar b = 2;\n", to: dir + "/in.js")
+
+		let result = try runTool([
+			"--css-input", dir + "/in.css",
+			"--js-input", dir + "/in.js",
+			"--output", dir + "/out.swift",
+		])
+		#expect(result.status != 0, "an Annex B comment is prose and must fail the build: \(result.out)")
+		#expect(result.out.contains("in.js:2:"), "the failure names file and line: \(result.out)")
+		#expect(result.out.contains("prose would ship"), "the failure quotes the prose: \(result.out)")
+	}
+
 	@Test("a `//` inside a string does not fail the build",
 	      .enabled(if: toolAvailable))
 	func urlInStringBuilds() throws {

@@ -87,12 +87,13 @@ public enum IslandEnvelope {
 		if let schemaVersion, frameSchema != schemaVersion { return nil }
 		let declared = UInt32(bytes[8]) << 24 | UInt32(bytes[9]) << 16
 			| UInt32(bytes[10]) << 8 | UInt32(bytes[11])
-		guard Int(declared) == bytes.count - headerByteCount else { return nil }
+		guard let framePayloadCount = UInt32(exactly: bytes.count - headerByteCount),
+		      declared == framePayloadCount else { return nil }
 		return bytes.withUnsafeBytes { raw -> T? in
 			guard let base = raw.baseAddress else { return nil }
 			let payload = UnsafeRawBufferPointer(
 				start: base.advanced(by: headerByteCount),
-				count: Int(declared)
+				count: bytes.count - headerByteCount
 			)
 			return T(islandDecode: payload)
 		}

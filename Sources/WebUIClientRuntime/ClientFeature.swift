@@ -98,7 +98,9 @@ public enum FeatureOutcome: Sendable, Equatable {
 	/// the engine's binary decoder reads version 1 only, so a v2 opcode
 	/// (`focus`/`scroll`/`dispatch`) is refused by the encoder: an op list
 	/// carrying one answers `0` (nothing applies, the sink is never called).
-	/// v1 opcodes 1–11 apply normally.
+	/// v1 opcodes 1–11 apply normally. this is the documented v2 deferral: the
+	/// v2 opcodes exist in the Swift codec but the frozen kernel host applies
+	/// v1 frames only (a v2 frame handed to the engine is refused as malformed).
 	case ops([DOMApplyOp])
 	/// reply bytes placed in the module frame buffer; the door answers the
 	/// frame pointer (and the byte count on a host build, which has no frame
