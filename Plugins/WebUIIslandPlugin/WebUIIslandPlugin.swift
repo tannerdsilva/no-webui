@@ -135,8 +135,10 @@ import PackagePlugin
 ///   `--no-unicode-free`.
 ///
 /// the artifact is audited on its unstripped name section (`llvm-nm`, beside the
-/// foreign and lean-symbol audits, before stripping): the lean-symbol audit applies its
-/// conditional 24th rule, `unicode-table` (C1-D), when `unicodeFree` is true — every
+/// foreign and lean-symbol audits, before stripping): the lean-symbol audit's table
+/// is 26 rows — 25 host-only mangled-type rows plus the conditional `unicode-table`
+/// row (C1-D, the 26th and last) — and it applies the conditional row only when
+/// `unicodeFree` is true: every
 /// `_swift_stdlib_*` symbol, `$es32_swift_stdlib_*`, `stringCompareSlow`, `normalizedHash`
 /// and `hasNormalizationBoundary` is forbidden (`IslandUnicodeAudit` in `WebUIBuild` is the
 /// canonical table the rule row carries; this plugin mirrors it and the tests pin the two
@@ -145,6 +147,10 @@ import PackagePlugin
 /// line and the remedy; a missing `llvm-nm` or an empty listing fails closed naming the
 /// product too. a non-opted-in product skips the unicode-table rule (its summary line says
 /// `unicode-free skipped`) and carries the tables as before.
+/// the plugin also mirrors the 25 host-only rows (`leanHostOnlyRules`) as a fail-closed
+/// cross-check, so a `WebUITool` built before a rule existed cannot let a symbol through;
+/// the summary line states the arithmetic (`(26 rules: 25 host-only + 1 unicode-free
+/// skipped|enforced)`).
 /// the `swiftUnicodeDataTables` linked-library setting stays on `WebUIWire` (the linker
 /// only extracts referenced archive members, so it is inert when unreferenced), and an
 /// opted-in product builds in its own scratch shape (`plain-unicode-free`,
@@ -1202,6 +1208,12 @@ struct WebUIIslandPlugin: CommandPlugin {
 	/// missing `llvm-nm` or an empty name listing fails naming the product
 	/// instead of taking the SKIPPED path, which is reserved for products
 	/// that did not opt in.
+	///
+	/// the table is 26 rows (25 host-only + the conditional `unicode-table`
+	/// row). the plugin mirrors both halves — ``leanHostOnlyRules`` for the
+	/// host-only rows and ``unicodeFreeForbiddenPrefixes``/``Substrings`` for the
+	/// conditional one — so a symbol either mirror forbids fails closed naming the
+	/// product even when the invoked `WebUITool` skipped the row (C6-B).
 	private func auditLeanSymbols(
 		artifact: String,
 		product: String,
@@ -1279,6 +1291,18 @@ struct WebUIIslandPlugin: CommandPlugin {
 				throw WebUIIslandError.artifactViolation("lean-symbol audit FAILED for \(product): \(missed.count) unicode-table symbol(s)")
 			}
 		}
+		// the 25 host-only rows are mirrored too (C6-B): a `WebUITool` built before
+		// a row existed would skip it, so the pinned mirror fails a host-only symbol
+		// the tool let through instead of shipping it. measured zero in every
+		// unstripped artifact at HEAD d63cb23.
+		let missedHostOnly = Self.leanHostOnlyViolations(in: listing)
+		guard missedHostOnly.isEmpty else {
+			print("WebUIIsland: lean-symbol audit FAILED for \(product): \(missedHostOnly.count) host-only symbol(s) (the audit tool skipped a host-only rule)")
+			for symbol in missedHostOnly.prefix(8) {
+				print("  host-only: \(symbol)")
+			}
+			throw WebUIIslandError.artifactViolation("lean-symbol audit FAILED for \(product): \(missedHostOnly.count) host-only symbol(s)")
+		}
 	}
 
 	/// the unicode-table symbol families (C1-C). a command plugin cannot import
@@ -1319,6 +1343,80 @@ struct WebUIIslandPlugin: CommandPlugin {
 			guard parts.count == 3 else { continue }
 			let symbol = String(parts[2])
 			if Self.isUnicodeTableSymbol(symbol) { hits.insert(symbol) }
+		}
+		return hits.sorted()
+	}
+
+	// MARK: the host-only lean-rule mirror (C6-B)
+
+	/// one host-only lean-symbol row mirrored from `WebUIBuild/LeanSymbolAudit.swift`:
+	/// the rule name (for the same-module abbreviation) and its mangled nominal-type
+	/// prefix.
+	private struct LeanHostOnlyRule {
+		let name: String
+		let prefix: String
+	}
+
+	/// the 25 host-only rows of the lean-symbol table (C6-B closed the C2-F table
+	/// gaps: `CascadeLayer` and `ClassNameAudit`, both measured zero in every
+	/// unstripped artifact at HEAD d63cb23). a command plugin cannot import
+	/// `WebUIBuild`, so the table is mirrored here and pinned byte-for-byte against
+	/// `LeanSymbolAuditReport.rules` by `IslandUnicodeOptInTests`; it is the
+	/// plugin-side cross-check that fails a symbol the invoked `WebUITool` skipped.
+	/// the module is not carried — the match runs on the token below the `$e` head,
+	/// so the WebUIServer row (`DocumentAttributes`) matches like the WebUIWire rows.
+	private static let leanHostOnlyRules: [LeanHostOnlyRule] = [
+		LeanHostOnlyRule(name: "DiffExclusion", prefix: "$e9WebUIWire13DiffExclusion"),
+		LeanHostOnlyRule(name: "StyleCompiler", prefix: "$e9WebUIWire13StyleCompiler"),
+		LeanHostOnlyRule(name: "ProseGuard", prefix: "$e9WebUIWire10ProseGuard"),
+		LeanHostOnlyRule(name: "DocumentAttributes", prefix: "$e11WebUIServer18DocumentAttributes"),
+		LeanHostOnlyRule(name: "FragmentOp", prefix: "$e9WebUIWire10FragmentOp"),
+		LeanHostOnlyRule(name: "FragmentUpdate", prefix: "$e9WebUIWire14FragmentUpdate"),
+		LeanHostOnlyRule(name: "WSIncoming", prefix: "$e9WebUIWire10WSIncoming"),
+		LeanHostOnlyRule(name: "WSOutgoing", prefix: "$e9WebUIWire10WSOutgoing"),
+		LeanHostOnlyRule(name: "WSMessageError", prefix: "$e9WebUIWire14WSMessageError"),
+		LeanHostOnlyRule(name: "Keymap", prefix: "$e9WebUIWire6Keymap"),
+		LeanHostOnlyRule(name: "RawRenderSite", prefix: "$e9WebUIWire13RawRenderSite"),
+		LeanHostOnlyRule(name: "CSSRule", prefix: "$e9WebUIWire7CSSRule"),
+		LeanHostOnlyRule(name: "CSSRuleBuilder", prefix: "$e9WebUIWire14CSSRuleBuilder"),
+		LeanHostOnlyRule(name: "StyleDecl", prefix: "$e9WebUIWire9StyleDecl"),
+		LeanHostOnlyRule(name: "CSSProperty", prefix: "$e9WebUIWire11CSSProperty"),
+		LeanHostOnlyRule(name: "DocumentManifest", prefix: "$e9WebUIWire16DocumentManifest"),
+		LeanHostOnlyRule(name: "IslandDescriptor", prefix: "$e9WebUIWire16IslandDescriptor"),
+		LeanHostOnlyRule(name: "parseOpeningTag", prefix: "$e9WebUIWire15parseOpeningTag"),
+		LeanHostOnlyRule(name: "parseAttributeString", prefix: "$e9WebUIWire20parseAttributeString"),
+		LeanHostOnlyRule(name: "serializeAttr", prefix: "$e9WebUIWire13serializeAttr"),
+		LeanHostOnlyRule(name: "mergedAttributeText", prefix: "$e9WebUIWire19mergedAttributeText"),
+		LeanHostOnlyRule(name: "trimmingHTMLWhitespace", prefix: "$e9WebUIWire22trimmingHTMLWhitespace"),
+		LeanHostOnlyRule(name: "writeMergedAttributes", prefix: "$e9WebUIWire10HTMLBufferV21writeMergedAttributes"),
+		LeanHostOnlyRule(name: "CascadeLayer", prefix: "$e9WebUIWire12CascadeLayer"),
+		LeanHostOnlyRule(name: "ClassNameAudit", prefix: "$e9WebUIWire14ClassNameAudit"),
+	]
+
+	/// whether one `llvm-nm` symbol names a host-only lean type: the same
+	/// predicate as `LeanSymbolRule.matches` for a mangled-type row — the
+	/// module-qualified token anywhere in the symbol (a merged or specialized name
+	/// spells it mid-symbol, the C1-B ProseGuard lesson), or the same-module
+	/// abbreviation `AA<len><name>` a wire function's signature spells.
+	private static func isLeanHostOnlySymbol(_ symbol: String) -> Bool {
+		for rule in leanHostOnlyRules {
+			let token = rule.prefix.hasPrefix("$e") ? String(rule.prefix.dropFirst(2)) : rule.prefix
+			if symbol.contains(token) { return true }
+			if symbol.contains("AA\(rule.name.count)\(rule.name)") { return true }
+		}
+		return false
+	}
+
+	/// the host-only lean symbols in one `llvm-nm --defined-only` listing,
+	/// deduplicated and sorted (the plugin-side mirror of the enforced host-only
+	/// rows).
+	private static func leanHostOnlyViolations(in listing: String) -> [String] {
+		var hits: Set<String> = []
+		for line in listing.split(whereSeparator: { $0.isNewline }) {
+			let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+			guard parts.count == 3 else { continue }
+			let symbol = String(parts[2])
+			if Self.isLeanHostOnlySymbol(symbol) { hits.insert(symbol) }
 		}
 		return hits.sorted()
 	}

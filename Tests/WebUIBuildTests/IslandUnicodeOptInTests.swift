@@ -242,6 +242,39 @@ struct IslandUnicodeOptInTests {
 		#expect(plugin.contains("return unicodeFreeForbiddenSubstrings.contains(where: { name.contains($0) })"))
 	}
 
+	@Test("the plugin mirrors the 25 host-only lean rules byte-for-byte")
+	func pluginMirrorsHostOnlyLeanRules() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		let hostOnly = LeanSymbolAuditReport.rules.filter {
+			!$0.isFamily && $0.tier == .enforced && $0.scope == .all
+		}
+		#expect(hostOnly.count == 25)
+		let tab = String(UnicodeScalar(9))
+		let indent = tab + tab
+		let block = "private static let leanHostOnlyRules: [LeanHostOnlyRule] = [\n"
+			+ hostOnly.map {
+				indent + "LeanHostOnlyRule(name: \"\($0.name)\", prefix: \"\($0.prefix)\"),"
+			}.joined(separator: "\n")
+			+ "\n" + tab + "]"
+		#expect(plugin.contains(block))
+		// C6-B closed the C2-F table gaps: both rows carry their real mangled
+		// lengths (12 and 14) in the model table and in the plugin mirror.
+		#expect(hostOnly.contains { $0.name == "CascadeLayer" && $0.prefix == "$e9WebUIWire12CascadeLayer" })
+		#expect(hostOnly.contains { $0.name == "ClassNameAudit" && $0.prefix == "$e9WebUIWire14ClassNameAudit" })
+		#expect(block.contains("LeanHostOnlyRule(name: \"CascadeLayer\", prefix: \"$e9WebUIWire12CascadeLayer\"),"))
+		#expect(block.contains("LeanHostOnlyRule(name: \"ClassNameAudit\", prefix: \"$e9WebUIWire14ClassNameAudit\"),"))
+		// the mirror predicate + the fail-closed cross-check wiring.
+		#expect(plugin.contains("private struct LeanHostOnlyRule {"))
+		#expect(plugin.contains("private static func isLeanHostOnlySymbol(_ symbol: String) -> Bool"))
+		#expect(plugin.contains("private static func leanHostOnlyViolations(in listing: String) -> [String]"))
+		#expect(plugin.contains("let missedHostOnly = Self.leanHostOnlyViolations(in: listing)"))
+		#expect(plugin.contains("the audit tool skipped a host-only rule"))
+		// the usage header states the 26-row arithmetic.
+		#expect(plugin.contains("is 26 rows — 25 host-only mangled-type rows plus the conditional `unicode-table`"))
+		#expect(plugin.contains("(26 rules: 25 host-only + 1 unicode-free\n/// skipped|enforced)"))
+		#expect(!plugin.contains("24th rule"))
+	}
+
 	// MARK: - source access
 
 	private static let pluginPath = "Plugins/WebUIIslandPlugin/WebUIIslandPlugin.swift"

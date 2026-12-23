@@ -20,6 +20,14 @@ import Foundation
 // (e.g. `renderChunk(... AA16DocumentManifest ...)`). It deliberately does not
 // match `appendStyleDeclaration`, which contains the substring "StyleDecl" but
 // is an ordinary wire function present in every island.
+//
+// the token is a *substring* of the symbol, not a prefix, on purpose: a merged
+// or specialized symbol can spell the type mid-name (`$es23_ContiguousArray…D9WebUIWire9StyleDecl…`)
+// and the C1-B leak that motivated the ProseGuard fence was exactly such a
+// merged name (`WebUIWire.ProseGuard.Finding` emitted for a product that had
+// dropped JSONParser). the mangled length digits are part of the token: a
+// length-13 `CascadeLayer` spelling would match nothing, and the table carries
+// the real lengths (`12CascadeLayer`, `14ClassNameAudit`, C6-B).
 
 /// whether a host-only prefix fails the build today or is waiting on a child.
 public enum LeanSymbolTier: Sendable, Equatable {
@@ -141,7 +149,7 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 
 	// MARK: - the prefix table
 
-	/// the one lean-symbol table, 24 rows: 23 host-only mangled-type rows
+	/// the one lean-symbol table, 26 rows: 25 host-only mangled-type rows
 	/// (scope `.all`) plus the unicode-table family row (scope `.unicodeFree`,
 	/// C1-D, enforced only for a product that opted into the unicode-free
 	/// contract). enforced rows must appear
@@ -151,14 +159,24 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 	/// IslandDescriptor), and C2-C split the html-string re-parse/serialize
 	/// family out of embedded while keeping the typed element-bag fold
 	/// (`mergeAttributes`/`mergeSmallBag`/`appendClassList`/`appendParsed`) —
-	/// the deferred tier is empty.
+	/// the deferred tier is empty. C6-B closed the C2-F table gaps:
+	/// `CascadeLayer` and `ClassNameAudit` join the host-only rows.
 	///
 	/// measured with `llvm-nm --defined-only` on all 8 unstripped artifacts
 	/// after the C2-C html-string split: every row is enforced and every
 	/// enforced row measures zero mangled symbols (`no symbol at 7e6f1fb`
 	/// records the pre-existing rows; the C2-A/C2-B/C2-C rows carry their
-	/// clearing slice). the C2-C rows are the string helpers only: the typed
-	/// bag fold they once fed is a retained island contract and has no row.
+	/// clearing slice; the C6-B rows measured zero in the 8 islands and the
+	/// smoke bundle at HEAD d63cb23). the C2-C rows are the string helpers
+	/// only: the typed bag fold they once fed is a retained island contract and
+	/// has no row.
+	///
+	/// the ProseGuard row is the tripwire for a *merged* name: the type itself
+	/// is compile-time protected by its `#if !hasFeature(Embedded)` fence in the
+	/// wire leaf, so the only way it reaches an artifact is a merged or
+	/// specialized symbol spelling it mid-name (C1-B found exactly that). the
+	/// match is the mangled token substring plus the same-module `AA` form,
+	/// never a bare keyword.
 	public static let rules: [LeanSymbolRule] = [
 		// enforced — must appear zero times in every island artifact.
 		// `no symbol at 7e6f1fb`: the type is already fenced/dead-stripped at
@@ -323,7 +341,26 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 			tier: .enforced,
 			note: "C2-C html-string split; typed-bag fold (mergeAttributes/mergeSmallBag/appendClassList/appendParsed) retained"
 		),
-		// C1-D: the unicode-table family (the 24th row). the match set is
+		// C6-B closed the C2-F table gaps: both are host-only nominal types in
+		// the wire leaf (`WebUIWire/CascadeLayer.swift` and
+		// `WebUIWire/AttributeVocabulary.swift`) and measured zero in all 8
+		// unstripped artifacts and the smoke bundle at HEAD d63cb23. the
+		// mangled lengths are the real ones — `CascadeLayer` is 12 characters
+		// and `ClassNameAudit` is 14 (the folded-forward C2-F note spelled both
+		// 13, which matches nothing).
+		LeanSymbolRule(
+			name: "CascadeLayer",
+			prefix: "$e9WebUIWire12CascadeLayer",
+			tier: .enforced,
+			note: "measured zero at HEAD d63cb23 (8 islands + bundle); C6-B table closure (C2-F nit)"
+		),
+		LeanSymbolRule(
+			name: "ClassNameAudit",
+			prefix: "$e9WebUIWire14ClassNameAudit",
+			tier: .enforced,
+			note: "measured zero at HEAD d63cb23 (8 islands + bundle); C6-B table closure (C2-F nit)"
+		),
+		// C1-D: the unicode-table family (the 26th row, table-last). the match set is
 		// `IslandUnicodeAudit`'s prefixes + substrings — not copied literals —
 		// and the row is enforced only for a product that opted into the
 		// unicode-free contract (`scope: .unicodeFree`). a product that did not
@@ -343,7 +380,7 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 		),
 	]
 
-	/// the enforced rows of the table: 23 host-only rows (scope `.all`) plus
+	/// the enforced rows of the table: 25 host-only rows (scope `.all`) plus
 	/// the unicode-table row (scope `.unicodeFree`, enforced only when the
 	/// audit runs with `unicodeFree: true`).
 	public static var enforcedRules: [LeanSymbolRule] {
@@ -435,7 +472,7 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 		let pending = counts.keys.sorted().map { "\($0): \(counts[$0] ?? 0)" }.joined(separator: ", ")
 		var summary = "lean-symbol audit: \(product) — \(defined) defined, \(enforced.count) enforced violation(s), \(deferred.count) deferred pending"
 		if !pending.isEmpty { summary += " (\(pending))" }
-		// the rule-count / conditional note: 24 rows = 23 host-only + 1
+		// the rule-count / conditional note: 26 rows = 25 host-only + 1
 		// unicode-table row, and the unicode row ran (enforced) or was skipped.
 		let unicodeRows = Self.rules.filter { $0.scope == .unicodeFree }
 		let hostOnlyRows = Self.rules.count - unicodeRows.count

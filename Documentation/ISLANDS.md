@@ -833,20 +833,34 @@ exports. every violation fails the build that produced it:
   active toolchain, `xcrun`, or the installed toolchains.
 - **lean-symbol audit** (on the unstripped artifact, beside the symbol audit). the rule
   table lives in `Sources/WebUIBuild/LeanSymbolAudit.swift`
-  (`LeanSymbolAuditReport.rules`) and has **24 rows**: 23 host-only mangled-type prefixes
+  (`LeanSymbolAuditReport.rules`) and has **26 rows**: 25 host-only mangled-type prefixes
   (`DiffExclusion`, `StyleCompiler`, `ProseGuard`, `DocumentAttributes`, the `WS*` codecs,
   `Keymap`, `CSSRule`/`CSSRuleBuilder`, `StyleDecl`/`CSSProperty`,
   `DocumentManifest`/`IslandDescriptor`, the C2-C html-string helpers `parseOpeningTag`/
   `parseAttributeString`/`serializeAttr`/`mergedAttributeText`/
-  `trimmingHTMLWhitespace`/`writeMergedAttributes`), each applied to every island and
+  `trimmingHTMLWhitespace`/`writeMergedAttributes`, and the C6-B table-gap rows
+  `CascadeLayer` and `ClassNameAudit`), each applied to every island and
   bundle artifact, plus one **conditional** row, `unicode-table` (scope
   `.unicodeFree`), applied only to a product that opted into the unicode-free contract —
   see "the unicode-free opt-in" below. an enforced hit prints `lean-symbol violation:
   <symbol> (module <module>) in <product>` — or `(rule unicode-table)` for the
   conditional row — and fails the build; the summary line ends with the rule count and
-  whether the conditional row ran (`(24 rules: 23 host-only + 1 unicode-free
+  whether the conditional row ran (`(26 rules: 25 host-only + 1 unicode-free
   skipped|enforced)`). deferred rows print pending and name the child that clears them;
-  the deferred tier is empty.
+  the deferred tier is empty. the mangled lengths are part of the token — `CascadeLayer`
+  is 12 characters and `ClassNameAudit` is 14 (`$e9WebUIWire12CascadeLayer`,
+  `$e9WebUIWire14ClassNameAudit`); a wrong length matches nothing. the match is the
+  mangled token as a **substring** plus the same-module `AA<len><name>` abbreviation,
+  never a bare keyword (`appendStyleDeclaration` contains `StyleDecl` and must not trip;
+  a merged or specialized symbol spelling the type mid-name must). `ProseGuard`'s row is
+  the tripwire for exactly that: the type is compile-time protected by its
+  `#if !hasFeature(Embedded)` fence, so the only way it reaches an artifact is a merged
+  name (C1-B found `WebUIWire.ProseGuard.Finding` emitted that way); `minifyCSS` is
+  compile-time protected the same way and is not a table row (a free function with no
+  nominal type to match), and `JSONValue`/`JSONParser` are capability-owned (validate
+  keeps them). the island plugin mirrors the 25 host-only rows and the unicode-table
+  oracle and fails a symbol the invoked `WebUITool` skipped (the mirror is pinned
+  byte-for-byte by `IslandUnicodeOptInTests`).
 - **export audit** (on the artifact that ships). the surface must equal the shape its
   grant and closure require, exactly (see "the export audit" above).
 - **import audit**. every `webui_*` import must be declared and covered by the
@@ -888,8 +902,9 @@ hook for future `#if` fences.
 
 before stripping, the verb audits the artifact's unstripped name section
 (`llvm-nm --defined-only`) against the unicode-table symbol families — `IslandUnicodeAudit`
-in `Sources/WebUIBuild` is the pure oracle. the lean-symbol audit's conditional 24th rule
-`unicode-table` (§6, "building — `wasm-island`") carries its two lists verbatim
+in `Sources/WebUIBuild` is the pure oracle. the lean-symbol audit's conditional
+`unicode-table` rule (the 26th and last row of the 26-row table — 25 host-only rows + this
+one — §6, "building — `wasm-island`") carries its two lists verbatim
 (`IslandUnicodeAudit.forbiddenPrefixes` + `forbiddenSubstrings`) and is applied only for
 an opted-in product (`WebUITool wasm --lean-audit --unicode-free`); the plugin mirrors the
 same two arrays as a fail-closed cross-check, pinned byte-for-byte in sync by
@@ -1117,21 +1132,25 @@ the capability got bigger" — it judged the chart engine and the width probe by
 number — so the model is now **floor + allowance** (§12.7 is the bundle-facing
 reference; `Sources/WebUIBuild/IslandBudgetModel.swift` is the arithmetic):
 
-- the **floor** is the smallest shipped island — `WebUIWidthProbeIsland` at 310,568 B
-  stripped — and its ceiling is the smallest hundred strictly above, **310,600**.
+- the **floor** is the smallest shipped island — `WebUIWidthProbeIsland` at 310,600 B
+  stripped at HEAD `d63cb23` — and the floor *is* the definition: its ceiling is that
+  measurement, **310,600**, so the width probe's computed ceiling equals the floor with
+  0 B of headroom by design (never padded).
 - each non-shared capability module carries a pinned **allowance**: its measured delta
   over the floor, rounded to the smallest hundred strictly above (`WebUIChartSpec`
   338,700, `WebUIWorkspaces` 304,100, `WebUICanvaWorkspace` 203,200, `WebUISignaturePad`
   83,100, `WebUICounterIsland` 43,900, `WebUIValidateIsland` 42,600, `WebUIEditorIsland`
-  35,900, plus zero rows for the fixture and product modules so the table is
-  fail-closed).
+  35,900, plus zero rows for `WebUIIslandFixtures`, `WebUISmokeFeatures` and the product
+  modules so the table is fail-closed).
 - an artifact's **computed ceiling** is `floor ceiling + Σ allowances` of the deduped
   closure modules; a bundle's closure drops every product module and sums its member
   capability modules once. an unlisted closure module with no override is an `UNPINNED`
   breach naming the module.
 - the per-artifact **overrides** (`islandCeilings`, including `WebUISmokeBundle.wasm`)
-  stay for the transition and win over the computed ceiling; every pin is set to the
-  smallest hundred strictly above its measurement and is re-pinned once at C6-B. the
+  are re-pinned at C6-B to the smallest hundred strictly above each measurement (five
+  island overrides equal their computed ceiling; the editor's 650,500 is 100 B tighter
+  than its computed 650,600 because its two allowances round up; the smoke bundle's
+  override, 472,200, is still what judges it) and win over the computed ceiling. the
   pins are regression tripwires, not size targets.
 
 **the `ViewNode` walk is the floor, not an accident.** 5.0's unified `Island.body ->
@@ -1694,28 +1713,41 @@ allowance** (§8 is the author-facing summary; `Plugins/WebUIBudgetPlugin` is th
 `Sources/WebUIBuild/IslandBudgetModel.swift` the arithmetic and the pin test asserts
 the two tables match entry for entry):
 
-- `islandFloorMeasured = 310_568` (the smallest island, `WebUIWidthProbeIsland`),
-  `islandFloorCeiling = 310_600` (the smallest hundred strictly above).
-- `islandModuleAllowances` — 13 rows, each a non-shared closure module's measured delta
+- `islandFloorMeasured = 310_600` (the smallest island, `WebUIWidthProbeIsland`, at
+  HEAD `d63cb23`), `islandFloorCeiling = 310_600` — the floor *is* the definition, so
+  the width probe's computed ceiling equals the floor (0 B of headroom by design, never
+  padded).
+- `islandModuleAllowances` — 14 rows, each a non-shared closure module's measured delta
   over the floor pinned to the smallest hundred strictly above: `WebUIChartSpec`
   338,700 · `WebUIWorkspaces` 304,100 · `WebUICanvaWorkspace` 203,200 ·
   `WebUISignaturePad` 83,100 · `WebUICounterIsland` 43,900 · `WebUIValidateIsland`
   42,600 · `WebUIEditorIsland` 35,900 · zero rows for `WebUIIslandFixtures`,
-  `WebUIWidthProbeIsland`, `WebUIChartIsland`, `WebUICanvaWorkspaceIsland`,
-  `WebUISignatureIsland`, `WebUIWorkspacesIsland`. an unlisted closure module with no
-  override is an **UNPINNED** breach naming the module (fail-closed).
-- `islandCeilings` — the per-artifact overrides stay for the transition (7 rows,
-  `WebUISmokeBundle.wasm` 472,200 among them, re-pinned at C4-K-fix); an override wins
-  over the computed ceiling; every pin is the smallest hundred strictly above its
-  measurement and is re-pinned once at C6-B.
+  `WebUISmokeFeatures`, `WebUIWidthProbeIsland`, `WebUIChartIsland`,
+  `WebUICanvaWorkspaceIsland`, `WebUISignatureIsland`, `WebUIWorkspacesIsland`.
+  `WebUISmokeFeatures` is the C6-B row: a bundle's feature module cannot be measured
+  apart from the one bundle artifact (a stripped bundle has no per-module attribution),
+  so its row is 0 and the closure reports no `unknown` module. an unlisted closure
+  module with no override is an **UNPINNED** breach naming the module (fail-closed).
+- `islandCeilings` — the per-artifact overrides (7 rows: the six heavy islands plus
+  `WebUISmokeBundle.wasm` 472,200), re-pinned at C6-B to the smallest hundred strictly
+  above each HEAD `d63cb23` measurement: chart 649,300 · counter 354,500 · canva 513,800
+  · workspaces 614,700 · editor 650,500 · signature 393,700 (five equal their computed
+  floor + allowance ceiling; the editor's computed is 650,600 because its two
+  allowances round up, so its override is 100 B tighter); `WebUISmokeBundle.wasm`
+  472,200 (measured 472,180) is still the effective pin. validate 353,200 and
+  width-probe 310,600 carry no override. an override wins over the computed ceiling.
 - **computed ceiling** = `islandCeilings[artifact] ?? islandFloorCeiling + Σ
   islandModuleAllowances[m]` over the deduped sorted closure modules. an island's
   closure keeps its own executable module and drops other products and shared modules;
   a bundle's closure drops **every** product module (bundle glue is not a capability
   module) and sums its member capability modules once. `WebUISmokeBundle.wasm`'s
-  closure dedupes to `{WebUIIslandFixtures: 0, WebUISmokeFeatures}` (the feature module
-  has no allowance row, so it is reported `unknown`) → computed 310,600, so its
-  override (472,200) is the effective pin.
+  closure dedupes to `{WebUIIslandFixtures: 0, WebUISmokeFeatures: 0}` → computed
+  310,600 = floor 310,600 + WebUIIslandFixtures 0 + WebUISmokeFeatures 0 (no `unknown`
+  module, C6-B), so its override (472,200) is the effective pin.
+- **client modules** — the eleven generated client fragments carry their own raw/gz/br
+  ceilings (`clientModuleCeilings`); `client:islands` is re-pinned at C6-B from the
+  measured 38,212 raw / 9,018 gz / 8,130 br to the smallest hundred strictly above
+  each: 38,300 / 9,100 / 8,200 (raw came down from the base-`1aade53` 43,300 pin).
 - the report's island row pins `per-file ≤ <pin> = floor <floor> + <module> <pin> …` or
   `per-file ≤ <override> override (computed <n> = floor …)`; a new **bundles** section
   lists each manifest `bundles[]` artifact with its verdict, the pinned components and

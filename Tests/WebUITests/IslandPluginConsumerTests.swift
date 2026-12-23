@@ -148,11 +148,14 @@ struct IslandPluginConsumerTests {
 			"$e9WebUIWire19mergedAttributeText",
 			"$e9WebUIWire22trimmingHTMLWhitespace",
 			"$e9WebUIWire10HTMLBufferV21writeMergedAttributes",
+			// C6-B closed the C2-F table gaps (mangled lengths 12 and 14).
+			"$e9WebUIWire12CascadeLayer",
+			"$e9WebUIWire14ClassNameAudit",
 		] {
 			#expect(audit.contains("\"\(prefix)\""), "lean-symbol table is missing prefix \(prefix)")
 		}
-		// 24 enforced rows: the 23 host-only prefixes above + the unicode-table row
-		#expect(Self.occurrences(of: "tier: .enforced,", in: audit) == 24)
+		// 26 enforced rows: the 25 host-only prefixes above + the unicode-table row
+		#expect(Self.occurrences(of: "tier: .enforced,", in: audit) == 26)
 		#expect(!audit.contains("tier: .deferred(owner: \"C2-A\")"))
 		#expect(!audit.contains("tier: .deferred(owner: \"C2-B\")"))
 		#expect(!audit.contains("tier: .deferred(owner:"))
