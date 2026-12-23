@@ -87,6 +87,87 @@ private struct BundleCounterIsland: InteractiveIsland {
 	}
 }
 
+/// a versioned-frame payload: one string, encoded through the wire's `String`
+/// payload layout so the frame's bytes are a real `WUI1` frame.
+private struct BundleTypedPayload: IslandPayloadEncodable, IslandPayloadDecodable, Equatable {
+	var text: String
+
+	init(text: String) {
+		self.text = text
+	}
+
+	func islandEncode(count: inout Int) {
+		text.islandEncode(count: &count)
+	}
+
+	@discardableResult
+	func islandEncode(_: UnsafeMutableRawPointer.Type, destination: UnsafeMutableRawPointer) -> UnsafeMutableRawPointer {
+		text.islandEncode(UnsafeMutableRawPointer.self, destination: destination)
+	}
+
+	init?(islandDecode buffer: UnsafeRawBufferPointer) {
+		guard let text = String(islandDecode: buffer) else { return nil }
+		self.text = text
+	}
+}
+
+/// a static typed island: `Input` is a versioned-frame payload, so only the
+/// typed builder arm accepts it.
+private struct BundleTypedIsland: Island {
+	typealias Input = BundleTypedPayload
+	static let name = "bundle-typed"
+	static var resizes: Bool { true }
+
+	static func body(_ input: BundleTypedPayload, width: Int?) -> ViewNode {
+		let measured = width.map(String.init) ?? "nil"
+		return Raw(UnsafeMarkup.trusted(
+			"<t data-text=\"\(input.text)\" data-width=\"\(measured)\">\(input.text)</t>"
+		)).viewNode
+	}
+}
+
+/// one `inc` verb for the typed counter.
+private struct BundleTypedAction: DecodableAction {
+	static let family = "bundle-typed"
+
+	init?(parts: [ActionPart]) {
+		guard let verb = parts.first?.decoded, verb == "inc" else { return nil }
+	}
+}
+
+/// an interactive typed island: a typed frame seeds the region, the same
+/// region table answers dispatch, host events and the frame tick.
+private struct BundleTypedCounterIsland: InteractiveIsland {
+	typealias Input = BundleTypedPayload
+	static let name = "bundle-typed-counter"
+	static var resizes: Bool { true }
+	static var capabilities: ClientCapabilities { .input }
+
+	struct State: Sendable, Equatable {
+		var text: String
+		var count: Int
+	}
+
+	static func initialState(from input: BundleTypedPayload) -> State {
+		State(text: input.text, count: 0)
+	}
+
+	static func reduce(_ state: inout State, action: BundleTypedAction) {
+		state.count += 1
+	}
+
+	static func body(_ state: State, width: Int?) -> ViewNode {
+		let measured = width.map(String.init) ?? "nil"
+		return Raw(UnsafeMarkup.trusted(
+			"<u data-text=\"\(state.text)\" data-count=\"\(state.count)\" data-width=\"\(measured)\">\(state.count)</u>"
+		)).viewNode
+	}
+
+	static func handle(_ event: HostEvent, state: inout State, host: inout some HostSink) {
+		if case .timer = event { state.count += 10 }
+	}
+}
+
 // MARK: - bundles
 
 /// two members, one static and one interactive, with distinct grants.
@@ -180,11 +261,29 @@ private struct EscapingBundle: IslandBundle {
 	}
 }
 
+/// a typed bundle: one static typed member and one interactive typed member,
+/// both carried as `WUI1` frames.
+private struct TypedProbeBundle: IslandBundle {
+	static var islands: IslandList {
+		BundleTypedIsland.self
+		BundleTypedCounterIsland.self
+	}
+}
+
 // MARK: - the suite
 
 @Suite("island bundle", .serialized)
 struct IslandBundleTests {
 	private static let probeHTML = "<b data-input=\"hi\" data-width=\"300\">hi</b>"
+
+	/// a typed mount's args object: the armored `WUI1` frame plus an
+	/// optional engine-measured width.
+	private static func typedArgs(_ text: String, width: Int? = nil) -> String {
+		let frame = IslandEnvelope.encode(BundleTypedPayload(text: text))
+		var fields = ["\"frame\":\"\(frame)\""]
+		if let width { fields.append("\"width\":\(width)") }
+		return "{" + fields.joined(separator: ",") + "}"
+	}
 
 	// MARK: the builder
 
@@ -237,6 +336,78 @@ struct IslandBundleTests {
 			#expect(step == "<u data-count=\"5\">5</u>")
 			#expect(counter.dispatch?("r1", "nope~inc", nil) == nil)
 			#expect(counter.dispatch?("r9", "bundle-counter~inc", nil) == nil)
+		}
+	}
+
+	// MARK: the typed members (C5-C-fix)
+
+	@Test("the builder accepts typed islands and picks the string arm for a string island")
+	func builderCollectsTypedMembers() {
+		BundleRegistryTestLock.withLock {
+			let list = TypedProbeBundle.islands
+			#expect(list.members.map(\.name) == ["bundle-typed", "bundle-typed-counter"])
+			#expect(list.members.map(\.isInteractive) == [false, true])
+			#expect(list.members.map(\.resizes) == [true, true])
+			#expect(list.members.map(\.grant) == [ClientCapabilities(), .input])
+			#expect(TypedProbeBundle.capabilities == [.input])
+			// a string island still picks the `I.Input == String` arm: its mount
+			// is the `{input, width}` envelope, not a typed frame
+			#expect(ProbeBundle.islands.members[0].render("{\"input\":\"hi\",\"width\":300}") == Self.probeHTML)
+			#expect(ProbeBundle.islands.members[1].render("{\"input\":\"4\",\"region\":\"r1\"}") == "<u data-count=\"4\">4</u>")
+		}
+	}
+
+	@Test("a typed static member renders through the versioned frame and degrades to empty")
+	func typedStaticMemberRender() {
+		BundleRegistryTestLock.withLock {
+			let probe = TypedProbeBundle.islands.members[0]
+			#expect(probe.render(Self.typedArgs("hi", width: 300))
+				== "<t data-text=\"hi\" data-width=\"300\">hi</t>")
+			// no measured width yet: `resizes` is true, so the width is nil
+			#expect(probe.render(Self.typedArgs("hi")) == "<t data-text=\"hi\" data-width=\"nil\">hi</t>")
+			// a malformed frame, a string mount envelope and junk all degrade to
+			// the empty html (the engine keeps the server-rendered fallback)
+			#expect(probe.render("{\"frame\":\"not-a-frame\"}") == "")
+			#expect(probe.render("{\"input\":\"hi\",\"width\":300}") == "")
+			#expect(probe.render("not json") == "")
+			#expect(probe.render("") == "")
+			#expect(probe.dispatch == nil, "a static typed member answers no dispatch")
+		}
+	}
+
+	@Test("a typed interactive member renders, dispatches, handles a host event and ticks")
+	func typedInteractiveMemberDoors() throws {
+		try BundleRegistryTestLock.withLock {
+			BundleRegistry.install(TypedProbeBundle.islands)
+
+			// the typed static member routes by name through the registry too
+			let staticEnvelope = "{\"name\":\"bundle-typed\",\"args\":\(Self.typedArgs("x", width: 480)),\"region\":\"r9\"}"
+			#expect(BundleRegistry.render(envelope: staticEnvelope)
+				== "<t data-text=\"x\" data-width=\"480\">x</t>")
+			#expect(BundleRegistry.member(forRegion: "r9") == nil)
+
+			let envelope = "{\"name\":\"bundle-typed-counter\",\"args\":\(Self.typedArgs("go", width: 640)),\"region\":\"r1\"}"
+			#expect(BundleRegistry.render(envelope: envelope)
+				== "<u data-text=\"go\" data-count=\"0\" data-width=\"640\">0</u>")
+			#expect(BundleRegistry.member(forRegion: "r1")?.name == "bundle-typed-counter")
+			#expect(BundleRegistry.dispatch(region: "r1", action: "bundle-typed~inc", value: nil)
+				== "<u data-text=\"go\" data-count=\"1\" data-width=\"640\">1</u>")
+
+			let counter = try #require(BundleRegistry.member(named: "bundle-typed-counter"))
+			let timer = HostEvent.timer(slot: 1).encode()
+			let consumed = timer.withUnsafeBytes { raw in
+				counter.handleEvent?(EventChannel.timer.rawValue, raw.baseAddress, raw.count) ?? 0
+			}
+			#expect(consumed == 1, "the typed member's host-event door steps its region table")
+			#expect(BundleRegistry.dispatch(region: "r1", action: "bundle-typed~inc", value: nil)
+				== "<u data-text=\"go\" data-count=\"12\" data-width=\"640\">12</u>",
+				"the timer event added 10 to the region state")
+			#expect(counter.renderHost?(42) == 1, "the frame tick repaints the live region")
+
+			// a malformed frame degrades to the empty html and seeds no region
+			let bad = "{\"name\":\"bundle-typed-counter\",\"args\":{\"frame\":\"AAAA\"},\"region\":\"r8\"}"
+			#expect(BundleRegistry.render(envelope: bad) == "")
+			#expect(BundleRegistry.dispatch(region: "r8", action: "bundle-typed~inc", value: nil) == nil)
 		}
 	}
 

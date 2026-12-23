@@ -40,9 +40,12 @@ import PackagePlugin
 /// `type (path:line)`), never guessed.
 ///
 /// a **bundle** product (`*Bundle`) has **no** agreement rule: its members are the
-/// closure's literal `static let name` names (`auditIslandNames`, literal + uniqueness
-/// only) and the bundle's own manifest name is the product-derived route name
-/// (`WebUISmokeBundle` → `smoke`, which matches no member name).
+/// types its `IslandBundle` conformer's `static var islands: IslandList { … }` list
+/// declares (`auditIslandNames`, literal + uniqueness only), each resolved through its
+/// `static let name` literal (or the `IslandHandle` indirection) in the closure, and
+/// the bundle's own manifest name is the product-derived route name (`WebUISmokeBundle`
+/// → `smoke`, which matches no member name). a closure conformer the islands list
+/// omits is not a member and is never reported.
 ///
 /// the sdk is auto-detected from `swift sdk list` (the highest `*_wasm-embedded` id), and
 /// every sdk builds in its own scratch root, `.build/wasm-island-scratch/<sdk>`, so two
@@ -169,11 +172,17 @@ import PackagePlugin
 /// - export audit: `wire ∪ abiSurface(union grant) ∪ {webui_bundle_info}` exactly — no
 ///   per-app `@_expose`;
 /// - import audit: every `webui_*` import covered by the union grant;
-/// - name audit: every `Island`/`InteractiveIsland`/`ClientFeature` conformer in the
-///   closure must carry a unique `static let name = "…"` literal; the manifest records
-///   those names as `members` (the runtime `webui_bundle_info` must equal them). the
-///   audit is literal + uniqueness only — the bundle's own manifest name is the
-///   product-derived route name and must agree with **no** `Island.name`.
+/// - name audit: the bundle's `members` are the types its `IslandBundle` conformer's
+///   `static var islands: IslandList { … }` list declares (`Type.self` expressions, read
+///   from the product target's source); each declared type must resolve to an
+///   `Island`/`InteractiveIsland`/`ClientFeature` conformer in the bundle's closure and
+///   carry a unique readable `static let name = "…"` literal (or the `IslandHandle`
+///   indirection); the manifest records those names as `members` (the runtime
+///   `webui_bundle_info` is emitted from the same list, so it equals them). a closure
+///   conformer the islands list omits is **not** a member (no over-report); a body that
+///   is not a simple type list (an `if`, a helper call) falls back to the closure scan
+///   and says so. the audit is literal + uniqueness only — the bundle's own manifest
+///   name is the product-derived route name and must agree with **no** `Island.name`.
 ///
 /// ## the capability grant and its audit (D5)
 ///
@@ -477,8 +486,8 @@ struct WebUIIslandPlugin: CommandPlugin {
 			capabilities = try declaredCapabilities(product: product, package: context.package)
 		}
 		// the name audit runs before the cross-build: the manifest's member list is
-		// derived from the closure's `static let name` literals, so a duplicate or an
-		// unreadable name fails here instead of after minutes of compilation.
+		// the bundle's declared islands list (`auditIslandNames`), so an unreadable
+		// name or a duplicate fails here instead of after minutes of compilation.
 		let members = isBundle
 			? try auditIslandNames(product: product, package: context.package)
 			: []
@@ -822,8 +831,8 @@ struct WebUIIslandPlugin: CommandPlugin {
 	}
 
 	/// one bundle product's record: the island entry's fields plus the member names
-	/// the closure's island declarations carry (the runtime `webui_bundle_info` must
-	/// equal them).
+	/// the bundle's declared islands list names (the runtime `webui_bundle_info` is
+	/// emitted from the same list, so it equals them).
 	private struct BundleEntry {
 		let name: String
 		let product: String
@@ -1717,6 +1726,10 @@ struct WebUIIslandPlugin: CommandPlugin {
 		let typeName: String
 		let bodyOpenIndex: Int
 		let bodyCloseIndex: Int
+		/// every protocol the declaration's conformance list names — the bundle
+		/// declared-list scan reads `IslandBundle` and the conformer scan the
+		/// island/feature protocols.
+		let conformances: [String]
 	}
 
 	/// parse one declaration header (`keyword Type <generics> : conformances where … {`)
@@ -1885,7 +1898,8 @@ struct WebUIIslandPlugin: CommandPlugin {
 			conformer: conformer,
 			typeName: typeName,
 			bodyOpenIndex: openToken,
-			bodyCloseIndex: closeToken
+			bodyCloseIndex: closeToken,
+			conformances: conformances
 		)
 	}
 
@@ -1951,27 +1965,223 @@ struct WebUIIslandPlugin: CommandPlugin {
 		return found
 	}
 
-	/// the name audit: every island declaration in the bundle's dependency closure
-	/// must carry a unique `static let name = "…"` literal (the builder's members are
-	/// `Island`/`InteractiveIsland` conformers' static names). returns the sorted
-	/// member names — the manifest's `members`; the runtime `webui_bundle_info` must
-	/// equal them.
+	/// one `IslandBundle` conformer's declared member list, read from its
+	/// `static var islands: IslandList { … }` body. `types` is nil when the
+	/// body is not a simple list of `[Module.]Type.self` expressions (an `if`,
+	/// a helper call, a computed member) — the name audit then falls back to
+	/// the closure scan and says so.
+	private struct DeclaredBundleIslands {
+		let bundleType: String
+		let path: String
+		let line: Int
+		let types: [String]?
+	}
+
+	/// every `IslandBundle` conformer's declared islands list found in one file.
+	///
+	/// reuses the conformer scan's declaration walker (masked comments/strings,
+	/// brace depth), so a nested, commented or string-embedded declaration is
+	/// never read. the list is the `Type.self` expressions directly in the
+	/// `static var islands` body; anything else in the body (an `if`, a call, a
+	/// member reference) reads as nil — the not-a-simple-list fallback.
+	private static func declaredBundleIslands(in text: String, path: String) -> [DeclaredBundleIslands] {
+		let characters = Array(text)
+		let structure = maskedStructure(characters)
+		let tokens = sourceTokens(characters, structure: structure)
+		let keywords: Set<String> = ["struct", "enum", "class", "extension", "actor"]
+		let modifiers: Set<String> = [
+			"public", "internal", "fileprivate", "private", "package", "open",
+			"final", "indirect", "nonisolated", "distributed",
+		]
+		var found: [DeclaredBundleIslands] = []
+		var index = 0
+		while index < tokens.count {
+			let token = tokens[index]
+			guard token.depth == 0, !token.isString, keywords.contains(token.text),
+			      isDeclarationHead(tokens, at: index, modifiers: modifiers),
+			      let parsed = parseDeclaration(
+					tokens: tokens,
+					keywordIndex: index,
+					characters: characters,
+					structure: structure,
+					path: path
+			      ),
+			      parsed.conformances.contains("IslandBundle")
+			else {
+				index += 1
+				continue
+			}
+			found.append(DeclaredBundleIslands(
+				bundleType: parsed.typeName,
+				path: path,
+				line: tokens[index].line,
+				types: islandsTypeList(
+					tokens: tokens,
+					bodyOpenIndex: parsed.bodyOpenIndex,
+					bodyCloseIndex: parsed.bodyCloseIndex
+				)
+			))
+			index = parsed.bodyCloseIndex + 1
+		}
+		return found
+	}
+
+	/// whether a token is an identifier spelling (`Foo`, `_Foo2`).
+	private static func isIdentifier(_ token: SourceToken) -> Bool {
+		guard !token.isString, let first = token.text.first, first.isLetter || first == "_" else { return false }
+		return token.text.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
+	}
+
+	/// the `Type.self` names a `static var islands: IslandList { … }` body lists,
+	/// or nil when the body is not a flat list of type expressions (an `if`, a
+	/// helper call, a computed member, no `islands` property at all).
+	private static func islandsTypeList(tokens: [SourceToken], bodyOpenIndex: Int, bodyCloseIndex: Int) -> [String]? {
+		let bodyDepth = tokens[bodyOpenIndex].depth + 1
+		var j = bodyOpenIndex + 1
+		while j < bodyCloseIndex {
+			let t = tokens[j]
+			guard t.depth == bodyDepth, !t.isString, t.text == "static",
+			      j + 2 < bodyCloseIndex,
+			      !tokens[j + 1].isString, tokens[j + 1].text == "var",
+			      !tokens[j + 2].isString, tokens[j + 2].text == "islands"
+			else {
+				j += 1
+				continue
+			}
+			// the property body opens at the next `{` on the declaration.
+			var k = j + 3
+			while k < bodyCloseIndex, tokens[k].text != "{", tokens[k].depth == bodyDepth { k += 1 }
+			guard k < bodyCloseIndex, tokens[k].text == "{" else { return nil }
+			let propertyDepth = tokens[k].depth + 1
+			var types: [String] = []
+			var cursor = k + 1
+			while cursor < bodyCloseIndex {
+				let cursorToken = tokens[cursor]
+				if cursorToken.text == "}", cursorToken.depth == propertyDepth - 1 { break }
+				guard cursorToken.depth == propertyDepth, isIdentifier(cursorToken) else { return nil }
+				var typeName = cursorToken.text
+				var probe = cursor + 1
+				var closed = false
+				while probe + 1 < bodyCloseIndex, tokens[probe].depth == propertyDepth, tokens[probe].text == "." {
+					let next = tokens[probe + 1]
+					guard next.depth == propertyDepth, !next.isString else { return nil }
+					if next.text == "self" {
+						closed = true
+						probe += 2
+						break
+					}
+					guard isIdentifier(next) else { return nil }
+					typeName = next.text
+					probe += 2
+				}
+				guard closed else { return nil }
+				types.append(typeName)
+				cursor = probe
+			}
+			return types
+		}
+		return nil
+	}
+
+	/// the name audit: a bundle's manifest `members` are the member types the
+	/// bundle declares — the `Type.self` expressions in its `IslandBundle`
+	/// conformer's `static var islands: IslandList { … }` body — not every
+	/// conformer in the module closure. each declared type resolves to its
+	/// `Island`/`InteractiveIsland`/`ClientFeature` conformer in the bundle's
+	/// dependency closure (the scan also reads dependency-target modules, so a
+	/// framework-declared island such as `WebUIChartSpec`'s `ChartIsland`
+	/// resolves) and must carry a readable `static let name = "…"` literal or
+	/// the `IslandHandle` indirection; duplicate names fail naming both
+	/// declarations. a closure conformer the islands list omits is NOT a member
+	/// (no over-report): the runtime `webui_bundle_info` is emitted from the
+	/// same builder list, so the manifest `members` equal it by construction.
+	///
+	/// a bundle whose `islands` body is not a flat list of type expressions (an
+	/// `if`, a helper call, no `islands` property) falls back to the closure
+	/// scan — every conformer in the closure is a member — and the audit says so.
 	private func auditIslandNames(product: String, package: Package) throws -> [String] {
 		guard let target = Self.rootTarget(named: product, in: package) else { return [] }
+		// the declared member list, from the product target's own sources.
+		var declaredTypes: [String] = []
+		var declaredSites: [String] = []
+		var complexList = false
+		var bundleConformers = 0
+		if let bundleTarget = Self.sourceTarget(named: target.name, in: package) {
+			for file in bundleTarget.sourceFiles where file.url.path.hasSuffix(".swift") {
+				guard let text = try? String(contentsOfFile: file.url.path, encoding: .utf8) else { continue }
+				for declaration in Self.declaredBundleIslands(in: text, path: file.url.path) {
+					bundleConformers += 1
+					declaredSites.append("\(declaration.bundleType) (\(declaration.path):\(declaration.line))")
+					if let types = declaration.types {
+						declaredTypes.append(contentsOf: types)
+					} else {
+						complexList = true
+					}
+				}
+			}
+		}
+		// the conformers of the bundle's dependency closure, and the name scopes
+		// the `IslandHandle` indirection resolves through.
 		var found: [IslandConformer] = []
+		var scopes: [String: IslandNameScope] = [:]
 		for module in Self.moduleClosure(of: target).sorted() {
 			guard let moduleTarget = Self.sourceTarget(named: module, in: package) else { continue }
-			found.append(contentsOf: Self.conformers(in: moduleTarget))
-		}
-		var byName: [String: [String]] = [:]
-		for conformer in found {
-			guard let name = conformer.name, !name.isEmpty else {
-				print("  name audit: \(conformer.path):\(conformer.line) \(conformer.typeName) has no readable static let name literal")
-				throw WebUIIslandError.artifactViolation(
-					"\(product): island \(conformer.typeName) (\(conformer.path):\(conformer.line)) does not declare a readable `static let name = \"…\"` literal — the bundle's manifest members are derived from the closure's name literals"
-				)
+			for file in moduleTarget.sourceFiles where file.url.path.hasSuffix(".swift") {
+				guard let text = try? String(contentsOfFile: file.url.path, encoding: .utf8) else { continue }
+				found.append(contentsOf: Self.conformers(in: text, path: file.url.path))
+				Self.mergeNameScopes(Self.nameScopes(in: text, path: file.url.path), into: &scopes)
 			}
-			byName[name, default: []].append("\(conformer.typeName) (\(conformer.path):\(conformer.line))")
+		}
+
+		var byName: [String: [String]] = [:]
+		let useDeclared = bundleConformers > 0 && !complexList
+		if useDeclared {
+			var byType: [String: [IslandConformer]] = [:]
+			for conformer in found { byType[conformer.typeName, default: []].append(conformer) }
+			for typeName in declaredTypes {
+				guard let matches = byType[typeName], !matches.isEmpty else {
+					print("  name audit: declared member \(typeName) is not an Island/InteractiveIsland/ClientFeature conformer in \(product)'s closure")
+					throw WebUIIslandError.artifactViolation(
+						"\(product): the bundle's declared islands list names \(typeName), which is not an Island, InteractiveIsland or ClientFeature conformer in its dependency closure — list a conformer type or drop it from `static var islands`"
+					)
+				}
+				guard matches.count == 1 else {
+					let sites = matches.map { "\($0.path):\($0.line)" }.joined(separator: ", ")
+					print("  name audit: declared member \(typeName) matches \(matches.count) conformers in the closure: \(sites)")
+					throw WebUIIslandError.artifactViolation(
+						"\(product): the bundle's declared member \(typeName) matches more than one conformer in its dependency closure (\(sites)) — a declared member must name one type"
+					)
+				}
+				let conformer = matches[0]
+				let name: String
+				if let literal = conformer.name, !literal.isEmpty {
+					name = literal
+				} else if let computed = Self.resolveComputedIslandName(conformer, scopes: scopes) {
+					name = computed.value
+				} else {
+					print("  name audit: \(conformer.path):\(conformer.line) \(conformer.typeName) has no readable static let name literal")
+					throw WebUIIslandError.artifactViolation(
+						"\(product): declared member \(conformer.typeName) (\(conformer.path):\(conformer.line)) does not declare a readable `static let name = \"…\"` literal — the bundle's manifest members are derived from the declared islands list"
+					)
+				}
+				byName[name, default: []].append("\(conformer.typeName) (\(conformer.path):\(conformer.line))")
+			}
+		} else {
+			print("WebUIIsland: name audit: \(product) has no simple declared islands list (\(bundleConformers == 0 ? "no IslandBundle conformer in the product target" : "the islands body is not a flat type list")) — falling back to the closure scan")
+			for conformer in found {
+				let name: String
+				if let literal = conformer.name, !literal.isEmpty {
+					name = literal
+				} else if let computed = Self.resolveComputedIslandName(conformer, scopes: scopes) {
+					name = computed.value
+				} else {
+					print("  name audit: \(conformer.path):\(conformer.line) \(conformer.typeName) has no readable static let name literal")
+					throw WebUIIslandError.artifactViolation(
+						"\(product): island \(conformer.typeName) (\(conformer.path):\(conformer.line)) does not declare a readable `static let name = \"…\"` literal — the bundle's manifest members are derived from the closure's name literals"
+					)
+				}
+				byName[name, default: []].append("\(conformer.typeName) (\(conformer.path):\(conformer.line))")
+			}
 		}
 		let duplicates = byName.filter { $0.value.count > 1 }
 		guard duplicates.isEmpty else {
@@ -1979,11 +2189,15 @@ struct WebUIIslandPlugin: CommandPlugin {
 				print("  name audit: duplicate island name '\(name)': \(entries.joined(separator: ", "))")
 			}
 			throw WebUIIslandError.artifactViolation(
-				"\(product): duplicate Island.name among the closure's island declarations: \(duplicates.keys.sorted()) — one name owns one route"
+				"\(product): duplicate Island.name among the bundle's declared members: \(duplicates.keys.sorted()) — one name owns one route"
 			)
 		}
 		let members = byName.keys.sorted()
-		print("WebUIIsland: name audit: \(members.count) member(s) [\(members.joined(separator: ", "))]")
+		if useDeclared {
+			print("WebUIIsland: name audit: \(members.count) member(s) [\(members.joined(separator: ", "))] (declared islands list: \(declaredSites.joined(separator: ", ")))")
+		} else {
+			print("WebUIIsland: name audit: \(members.count) member(s) [\(members.joined(separator: ", "))]")
+		}
 		return members
 	}
 

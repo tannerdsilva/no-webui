@@ -164,6 +164,29 @@ extension IslandMember {
 		)
 	}
 
+	/// a static typed island's member: the mount args' versioned `WUI1` frame
+	/// (`IslandEnvelope.decodeMount`) is the whole input, `body(payload,
+	/// width:)` rendered to html.
+	///
+	/// the same door `IslandEntry.run<I, P>` installs for a single-island
+	/// artifact; a frame that does not decode returns the empty html, which
+	/// the engine reads as "keep the server-rendered fallback".
+	init<I: Island, P: IslandPayloadEncodable & IslandPayloadDecodable>(island _: I.Type) where I.Input == P {
+		self.init(
+			name: I.name,
+			resizes: I.resizes,
+			isInteractive: false,
+			grant: I.capabilities,
+			render: { argsJSON in
+				guard let mount: (payload: P, width: Int?) = IslandEnvelope.decodeMount(argsJSON) else {
+					return ""
+				}
+				let width = I.resizes ? mount.width : nil
+				return I.body(mount.payload, width: width).markup.html
+			}
+		)
+	}
+
 	/// an interactive string island's member: one region table per member, the
 	/// renderer seeding a region from its mount input and the dispatch and
 	/// binary host doors stepping that region's state.
@@ -180,6 +203,43 @@ extension IslandMember {
 				return regions.render(
 					region: mount?.region ?? "",
 					input: mount?.input ?? "",
+					width: width
+				)
+			},
+			dispatch: { region, action, value in
+				regions.dispatch(region: region, wireAction: action, value: value)
+			},
+			handleEvent: { channel, pointer, length in
+				regions.handle(channel: channel, pointer: pointer, length: length)
+			},
+			renderHost: { nowMilliseconds in
+				regions.renderHost(nowMilliseconds: nowMilliseconds)
+			}
+		)
+	}
+
+	/// an interactive typed island's member: the same region table and the
+	/// same render/dispatch/event/frame doors as the string member, with the
+	/// versioned frame as the whole input (mirrors `IslandEntry.installTypedDoors`).
+	///
+	/// a frame that does not decode returns the empty html, as the single-island
+	/// typed door does; the region is not seeded, so a later dispatch for it is
+	/// a no-op and the engine keeps the server-rendered fallback.
+	init<I: InteractiveIsland, P: IslandPayloadEncodable & IslandPayloadDecodable>(interactive _: I.Type) where I.Input == P {
+		let regions = InteractiveRegionTable<I>()
+		self.init(
+			name: I.name,
+			resizes: I.resizes,
+			isInteractive: true,
+			grant: I.capabilities,
+			render: { argsJSON in
+				guard let mount: (payload: P, width: Int?) = IslandEnvelope.decodeMount(argsJSON) else {
+					return ""
+				}
+				let width = I.resizes ? mount.width : nil
+				return regions.render(
+					region: IslandEnvelopeScanner.region(argsJSON),
+					input: mount.payload,
 					width: width
 				)
 			},
@@ -249,8 +309,12 @@ extension IslandMember {
 /// protocol: a feature is a bundle member without a region, addressed by
 /// channel.
 ///
-/// the island arms are the string doors (`Input == String`): a typed island
-/// has no builder arm yet and is reported as a gap rather than guessed at.
+/// each island door has a string arm (`Input == String`: the engine's
+/// `{input, width}` mount envelope) and a typed arm (`Input` a
+/// `IslandPayloadEncodable & IslandPayloadDecodable` payload: the versioned
+/// `WUI1` frame is the whole input). `String` satisfies the payload bound, so
+/// the string arm is the more constrained (`I.Input == String`) match and
+/// wins for a string island; a typed island only matches the typed arm.
 @resultBuilder
 public enum IslandBundleBuilder {
 	/// a static string island.
@@ -258,8 +322,21 @@ public enum IslandBundleBuilder {
 		IslandList(members: [IslandMember(island: I.self)])
 	}
 
+	/// a static typed island: the mount args' versioned frame is the whole
+	/// input (`IslandEnvelope.decodeMount`).
+	public static func buildExpression<I: Island, P: IslandPayloadEncodable & IslandPayloadDecodable>(_ type: I.Type) -> IslandList where I.Input == P {
+		IslandList(members: [IslandMember(island: I.self)])
+	}
+
 	/// an interactive string island.
 	public static func buildExpression<I: InteractiveIsland>(_ type: I.Type) -> IslandList where I.Input == String {
+		IslandList(members: [IslandMember(interactive: I.self)])
+	}
+
+	/// an interactive typed island: the mount args' versioned frame is the
+	/// whole input, and the member's region table seeds from the decoded
+	/// payload.
+	public static func buildExpression<I: InteractiveIsland, P: IslandPayloadEncodable & IslandPayloadDecodable>(_ type: I.Type) -> IslandList where I.Input == P {
 		IslandList(members: [IslandMember(interactive: I.self)])
 	}
 

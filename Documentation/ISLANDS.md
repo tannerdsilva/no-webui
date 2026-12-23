@@ -1323,7 +1323,7 @@ struct SpecAppBundle: IslandBundle {
 | `IslandBundle` | `@IslandBundleBuilder static var islands: IslandList { get }`, `static var capabilities: ClientCapabilities { get }`. extension defaults: `capabilities` is the union of every member's grant; `static func main()` is `IslandEntry.run(Self.self)` |
 | `IslandList` | `members: [IslandMember]`, `static let empty`; the builder is its only constructor |
 | `IslandMember` | public metadata `name`, `resizes`, `isInteractive`, `grant`, `channels: [FeatureChannel]`, `isFeature: Bool`; the render/dispatch/handleEvent/renderHost closures are `package` |
-| `IslandBundleBuilder` | `@resultBuilder`: `buildExpression<I: Island>(_) where I.Input == String`, `buildExpression<I: InteractiveIsland>(_) where I.Input == String`, `buildExpression<F: ClientFeature>(_)`, `buildBlock(_: IslandList...)`, `buildOptional`, `buildEither(first:)`, `buildEither(second:)`, `buildLimitedAvailability` |
+| `IslandBundleBuilder` | `@resultBuilder`: `buildExpression<I: Island>(_) where I.Input == String`, `buildExpression<I: Island, P: IslandPayloadEncodable & IslandPayloadDecodable>(_) where I.Input == P`, `buildExpression<I: InteractiveIsland>(_) where I.Input == String`, `buildExpression<I: InteractiveIsland, P: IslandPayloadEncodable & IslandPayloadDecodable>(_) where I.Input == P`, `buildExpression<F: ClientFeature>(_)`, `buildBlock(_: IslandList...)`, `buildOptional`, `buildEither(first:)`, `buildEither(second:)`, `buildLimitedAvailability`. each island door has a string arm (`Input == String`, the `{input, width}` mount envelope) and a typed arm (the versioned `WUI1` frame is the whole input); `String` satisfies the payload bound, so the more constrained `== String` arm wins for a string island, and a typed island only matches the typed arm |
 | `BundleRegistry` | `install(_:)`, `member(named:)`, `register(region:member:)` / `member(forRegion:)`, `register(channel: String, member:)` / `member(forChannel: String)` (string seam), `register(channel: FeatureChannel, member:)` / `member(forChannel: FeatureChannel)` (typed feature table), `register(channel: Int32, member:)` / `member(forChannel: Int32)` (the `Int32` seam beside it), `infoJSON` |
 | `IslandEntry.run<B: IslandBundle>(_:)` | installs every member as the artifact's capability table (and, when the union grant is non-empty, installs the client ABI once with event/frame hooks walking the registry) |
 
@@ -1335,12 +1335,18 @@ notes:
   are disjoint protocols, so `IslandEntry.run(MyIsland.self)` and
   `IslandEntry.run(MyBundle.self)` stay unambiguous; on a host build `main()` is a
   no-op, as the single-island `run` overloads are.
-- **the builder arms are the string doors** (`Input == String`): a static island
-  renders `body(input, width:)`, an interactive island gets its own
-  `InteractiveRegionTable` and answers render, dispatch, binary host-event and frame
-  doors from it. a typed island (`IslandPayloadEncodable` input) has no builder arm
-  yet, and `WorkerCompute` / the sync-room join are not wired for bundle members —
-  string render/dispatch plus the ABI event/frame hooks only (a reported gap).
+- **the builder arms are the string doors and the typed doors**: a string island
+  (`Input == String`) renders `body(input, width:)` from the engine's `{input, width}`
+  mount envelope; a typed island (`Input: IslandPayloadEncodable & IslandPayloadDecodable`,
+  `@IslandPayload`) decodes the mount args' versioned `WUI1` frame with
+  `IslandEnvelope.decodeMount` — the frame is the whole input, as in §5 — and renders
+  `body(payload, width: I.resizes ? mount.width : nil)`; a frame that does not decode
+  renders the empty html (the engine keeps the server-rendered fallback). an interactive
+  island (either door) gets its own `InteractiveRegionTable` and answers render,
+  dispatch, binary host-event and frame doors from it, with the typed member reading its
+  region id from the same mount args. `WorkerCompute` / the sync-room join are not wired
+  for bundle members — render/dispatch plus the ABI event/frame hooks only (a reported
+  gap).
 - **`Island.argsStyle`** picks the mount door (below): `.envelope` by default, or
   `.wholeArgs` for an island whose `data-webui-args` object is the payload itself.
 - **a feature's channels are typed and defaulted.** `ClientFeature.channels` is
@@ -1350,16 +1356,27 @@ notes:
   `channels` list gets exactly those. `FeatureChannel` is a `RawRepresentable`
   `Int32` vocabulary in `WebUIWire`: `.domAction` is 16 (the first value past the
   engine's `EventChannel` 1…15) and `.custom(_:)` is the escape hatch.
-- **the name audit is a build-time rule**: every `Island`/`InteractiveIsland`/
-  `ClientFeature` conformer in the bundle's dependency closure must carry a top-level
-  `static let name = "…"` **literal**; a computed `static var name`, a non-literal
-  expression or a name declared in another extension is refused naming type/file:line,
-  and duplicate names fail naming both declarations. declare the literal on the type.
+- **the name audit is a build-time rule** and its member set is the bundle's declared
+  islands list: the `Type.self` expressions in the `IslandBundle` conformer's
+  `static var islands: IslandList { … }` body (read from the product target's source)
+  are the members. each declared type must resolve to exactly one
+  `Island`/`InteractiveIsland`/`ClientFeature` conformer in the bundle's dependency
+  closure (dependency-target modules resolve too, so a framework-declared island like
+  `WebUIChartSpec`'s `ChartIsland` works) and carry a top-level
+  `static let name = "…"` **literal** — or the `IslandHandle` indirection
+  (`static var name: String { X.handle.name }`) the interactive islands use. a computed
+  name, a non-literal expression or a missing/unreadable name is refused naming
+  type/file:line; a declared type that is not a conformer is refused naming it;
+  duplicate names fail naming both declarations. a closure conformer the islands list
+  omits is **not** a member (no over-report) — the manifest `members` are the declared
+  list (sorted), and the runtime `webui_bundle_info` is emitted from the same builder
+  list so it equals them. a bundle whose `islands` body is not a flat list of `Type.self`
+  expressions (an `if`, a helper call, no `islands` property) falls back to the closure
+  scan — every conformer in the closure is then a member — and the audit prints that it
+  did.
 - at runtime a duplicate member name keeps the first declaration (the registry refuses
   to let a later one hijack a route) and an empty name is never registered; `install`
-  clears the region and channel tables first. the plugin's name scan records every
-  conformer in the closure as the manifest `members`, so list every conformer the
-  closure declares.
+  clears the region and channel tables first.
 
 #### `Island.argsStyle` — the door lives on the type
 
@@ -1459,7 +1476,7 @@ bundle audits (the per-island audits are unchanged; there is no per-app allowlis
 | symbol audit | every defined symbol's module ∈ shared ∪ the bundle's closure; foreign is any other island/bundle product's closure minus the bundle's own |
 | export audit | `wire (5) ∪ abiSurface(union grant) ∪ {webui_bundle_info}` exactly; missing/extra fails; a bundle may not add a per-app `@_expose`; the closure must link `WebUIClientRuntime` (island-shaped) |
 | import audit | every `webui_*` import covered by the union grant (or `.any`); a feature importing `webui_core.dom_apply` therefore requires `.domOps` in the union |
-| name audit | every conformer in the closure carries a unique `static let name = "…"` literal; computed/missing/duplicate is refused naming type/file:line (or both declarations); the sorted member names become the manifest `members` and the runtime `webui_bundle_info` must equal them |
+| name audit | the members are the types the bundle's `IslandBundle` conformer's `static var islands: IslandList { … }` list declares (`Type.self` expressions). each declared type must resolve to one `Island`/`InteractiveIsland`/`ClientFeature` conformer in the closure (dependency-target modules included) and carry a unique readable `static let name = "…"` literal (or the `IslandHandle` indirection); a computed/missing/duplicate name is refused naming type/file:line (or both declarations), and a declared type that is not a conformer fails naming it. the sorted declared member names become the manifest `members`, and the runtime `webui_bundle_info` is emitted from the same builder list so it equals them. a closure conformer the list omits is NOT a member (no over-report); a non-flat `islands` body falls back to the closure scan and says so |
 
 **manifest schema 2** — `.build/wasm-islands/IslandsManifest.json` is
 `{schema: 2, sdk, islands: […], bundles: [{name, product, artifact, bytes, sha256,
@@ -1716,7 +1733,9 @@ the two tables match entry for entry):
   (the builder binds it to `FeatureChannel.domAction`, 16), so the union grant is
   `[domOps]`: the artifact builds with `-DWEBUI_CLIENT_ABI`, exports the five wire
   doors + the seven ABI doors + `webui_bundle_info` + `_start`/`memory` (15 exports),
-  and its members are `counter`, `smoke-dom-action`, `validate`, `width-probe` (4). its
+  and its members are `counter`, `smoke-dom-action`, `validate`, `width-probe` (4) —
+  exactly the types the `islands` body lists (the name audit reads the declared list, not
+  every conformer in the closure). its
   derived manifest name is `smoke`. the shadow rule leaves 5 islands + 1 bundle in the
   shipped manifest while all eight island products still build.
 - `SmokeHost` serves `WebUIIslandAssets.all` (the deduped list: five standalone pairs

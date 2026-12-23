@@ -95,16 +95,33 @@ struct IslandBundlePluginPinsTests {
 		#expect(plugin.contains("capabilities: capabilities,"))
 	}
 
-	@Test("the name audit scans the closure's island declarations for unique static let name literals")
+	@Test("the name audit reads the bundle's declared islands list and resolves each member's name")
 	func bundleNameAudit() throws {
 		let plugin = try Self.source(Self.pluginPath)
+		// C5-C-fix: the member set is the bundle's DECLARED islands list (the
+		// `IslandBundle` conformer's `static var islands` body), not every
+		// conformer in the module closure.
 		#expect(plugin.contains("private func auditIslandNames(product: String, package: Package) throws -> [String]"))
+		#expect(plugin.contains("private struct DeclaredBundleIslands"))
+		#expect(plugin.contains("private static func declaredBundleIslands(in text: String, path: String) -> [DeclaredBundleIslands]"))
+		#expect(plugin.contains("private static func islandsTypeList(tokens: [SourceToken], bodyOpenIndex: Int, bodyCloseIndex: Int) -> [String]?"))
+		#expect(plugin.contains("parsed.conformances.contains(\"IslandBundle\")"))
+		#expect(plugin.contains("if let bundleTarget = Self.sourceTarget(named: target.name, in: package) {"))
+		#expect(plugin.contains("let useDeclared = bundleConformers > 0 && !complexList"))
+		#expect(plugin.contains("has no simple declared islands list"))
+		#expect(plugin.contains("falling back to the closure scan"))
+		// each declared member must resolve to exactly one conformer in the closure
+		#expect(plugin.contains("is not an Island/InteractiveIsland/ClientFeature conformer in \\(product)'s closure"))
+		#expect(plugin.contains("matches more than one conformer in its dependency closure"))
+		#expect(plugin.contains("declared member \\(conformer.typeName) (\\(conformer.path):\\(conformer.line)) does not declare a readable `static let name ="))
+		// the conformer scan is the resolution table (dependency-target modules too)
 		#expect(plugin.contains("for module in Self.moduleClosure(of: target).sorted() {"))
 		#expect(plugin.contains("private static func conformers(in text: String, path: String) -> [IslandConformer]"))
 		#expect(plugin.contains("private static func conformers(in target: SwiftSourceModuleTarget) -> [IslandConformer]"))
 		#expect(plugin.contains("let protocols: Set<String> = [\"Island\", \"InteractiveIsland\", \"ClientFeature\"]"))
-		#expect(plugin.contains("duplicate Island.name among the closure's island declarations"))
+		#expect(plugin.contains("duplicate Island.name among the bundle's declared members"))
 		#expect(plugin.contains("name audit: \\(members.count) member(s)"))
+		#expect(plugin.contains("(declared islands list: \\(declaredSites.joined(separator: \", \")))"))
 		#expect(plugin.contains("members: members"))
 		// the scan is lexical: comments/strings masked, brace depth tracked
 		#expect(plugin.contains("private static func maskedStructure(_ characters: [Character]) -> [Character]"))
@@ -112,6 +129,9 @@ struct IslandBundlePluginPinsTests {
 		// the name audit runs before the cross-build
 		#expect(plugin.contains("let members = isBundle"))
 		#expect(plugin.contains("? try auditIslandNames(product: product, package: context.package)"))
+		// the closure-omitted over-report is gone: the declared path walks the
+		// declared types, never the closure's conformer list as members.
+		#expect(plugin.contains("for typeName in declaredTypes {"))
 	}
 
 	// MARK: - no bundle name-agreement rule (C5-A)
@@ -140,7 +160,7 @@ struct IslandBundlePluginPinsTests {
 		#expect(!plugin.contains("members.contains(name)"))
 		// the bundle name audit stays literal + uniqueness only
 		#expect(plugin.contains("does not declare a readable `static let name = \\\"…\\\"` literal"))
-		#expect(plugin.contains("duplicate Island.name among the closure's island declarations"))
+		#expect(plugin.contains("duplicate Island.name among the bundle's declared members"))
 		// the usage header states both rules
 		#expect(plugin.contains("a **bundle** product (`*Bundle`) has **no** agreement rule"))
 		#expect(plugin.contains("must agree with **no** `Island.name`"))
