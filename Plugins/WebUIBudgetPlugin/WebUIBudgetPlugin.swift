@@ -759,6 +759,12 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// this gate's convention. the aggregate ratchet keeps its seven-surface
     /// shape through W2 (engineExt still counted); W3-C2-SERVE drops the
     /// engineExt row and folds the modules into the aggregate.
+    /// re-pinned 2026-12-22 (C4-K-fix): the islands driver gained the feature
+    /// channel read (`webui_bundle_info` member `channels` → `mod.featureChannels`),
+    /// the channel-16 action delivery (`islandDeliverFeatureAction`) and the boot
+    /// frame tick (`islandBootFeatureFrame`); measured 38,212 raw / 9,018 gz /
+    /// 8,130 br — raw and gz hold, brotli moves to the smallest hundred strictly
+    /// above (8,200).
     private static let clientModuleCeilings: [ClientModuleCeiling] = [
         ClientModuleCeiling(name: "a11y-ext", raw: 7_800, gz: 2_300, br: 2_000),
         ClientModuleCeiling(name: "anchor", raw: 24_800, gz: 5_800, br: 5_100),
@@ -766,7 +772,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         ClientModuleCeiling(name: "extensions", raw: 17_000, gz: 4_400, br: 3_900),
         ClientModuleCeiling(name: "filter", raw: 8_300, gz: 2_100, br: 1_800),
         ClientModuleCeiling(name: "forms", raw: 6_900, gz: 2_000, br: 1_700),
-        ClientModuleCeiling(name: "islands", raw: 43_300, gz: 9_100, br: 8_000),
+        ClientModuleCeiling(name: "islands", raw: 43_300, gz: 9_100, br: 8_200),
         ClientModuleCeiling(name: "selection", raw: 6_400, gz: 1_800, br: 1_500),
         ClientModuleCeiling(name: "split", raw: 5_600, gz: 1_600, br: 1_400),
         ClientModuleCeiling(name: "table", raw: 2_600, gz: 1_000, br: 800),
@@ -1053,14 +1059,16 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // moved from the host onto the artifact; nothing was added. ceilings move to the
         // smallest hundred strictly above the measurement, per this gate's own rule.
         "WebUISignatureIsland.wasm": 454_900,
-        // `WebUISmokeBundle.wasm` — the in-repo bundle fixture (C4-G): one artifact hosting
-        // counter, width-probe and validate (union grant empty, closure module
-        // WebUIIslandFixtures carries a 0 allowance, so the computed ceiling is floor-only
-        // 310,600 while the artifact itself is larger). measured 430,026 B stripped /
-        // 177,414 B gz at C4-G (base HEAD e8729f6); the override is the smallest hundred
-        // strictly above the measurement per this gate's own rule: 430,100. re-pinned once
-        // at C6-B like every other override row.
-        "WebUISmokeBundle.wasm": 430_100,
+        // `WebUISmokeBundle.wasm` — the in-repo bundle fixture (C4-G, extended by
+        // C4-K-fix): one artifact hosting counter, width-probe, validate and the
+        // smoke DOM-action feature (union grant [domOps], closure modules
+        // WebUIIslandFixtures: 0 and WebUISmokeFeatures with no allowance row, so
+        // the computed ceiling is floor-only 310,600 while the artifact itself is
+        // larger). measured 472,180 B stripped / 194,814 B gz at C4-K-fix (base
+        // HEAD b88aa59); the override is the smallest hundred strictly above the
+        // measurement per this gate's own rule: 472,200. re-pinned once at C6-B
+        // like every other override row.
+        "WebUISmokeBundle.wasm": 472_200,
     ]
 
     /// the budget of one artifact: the floor ceiling plus the allowances of the

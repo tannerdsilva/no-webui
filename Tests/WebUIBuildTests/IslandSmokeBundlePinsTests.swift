@@ -23,31 +23,52 @@ struct IslandSmokeBundlePinsTests {
 		let target = try #require(Self.targetBlock(in: manifest))
 		#expect(target.contains("\"WebUIClientRuntime\","))
 		#expect(target.contains("\"WebUIIslandFixtures\","))
+		#expect(target.contains("\"WebUISmokeFeatures\","))
+		// the feature module is a target of its own (runtime + wire; no product).
+		#expect(manifest.contains(".target(\n            name: \"WebUISmokeFeatures\",\n            dependencies: [\n                \"WebUIClientRuntime\",\n                \"WebUIWire\",\n            ]\n        ),"))
 		// the target is an executable target whose name ends in Bundle (the plugin's
 		// discovery predicate and the budget model's product predicate).
 		#expect(IslandBudgetModel.isProductTargetName("WebUISmokeBundle"))
 	}
 
-	@Test("@main struct WebUISmokeBundle: IslandBundle lists counter, width-probe and validate")
+	@Test("@main struct WebUISmokeBundle: IslandBundle lists counter, width-probe, validate and the smoke feature")
 	func smokeBundleDeclaration() throws {
 		let source = try Self.source(Self.sourcePath)
 		#expect(source.contains("import WebUIClientRuntime"))
 		#expect(source.contains("import WebUIIslandFixtures"))
+		#expect(source.contains("import WebUISmokeFeatures"))
 		#expect(source.contains("@main"))
 		#expect(source.contains("struct WebUISmokeBundle: IslandBundle {"))
 		#expect(source.contains("static var islands: IslandList {"))
-		// declaration order is the builder order: counter, width-probe, validate.
+		// declaration order is the builder order: counter, width-probe, validate, then
+		// the smoke DOM-action feature (C4-K-fix).
 		let counter = try #require(source.range(of: "CounterIsland.self"))
 		let width = try #require(source.range(of: "WidthProbeIsland.self"))
 		let validate = try #require(source.range(of: "ValidateIsland.self"))
+		let feature = try #require(source.range(of: "SmokeDomActionFeature.self"))
 		#expect(counter.lowerBound < width.lowerBound)
 		#expect(width.lowerBound < validate.lowerBound)
+		#expect(validate.lowerBound < feature.lowerBound)
 		// the `IslandBundle` extension owns main(); the fixture carries no wasi plumbing,
 		// no bespoke export and no separate main.swift beside the @main type.
 		#expect(!source.contains("static func main"))
 		#expect(!source.contains("@_expose"))
 		let mainSwift = Self.packageRoot.appendingPathComponent("Sources/WebUISmokeBundle/main.swift")
 		#expect(!FileManager.default.fileExists(atPath: mainSwift.path))
+	}
+
+	@Test("the smoke feature declares name + .domOps and NO channels (the builder binds .domAction)")
+	func smokeFeatureDeclaration() throws {
+		let source = try Self.source("Sources/WebUISmokeFeatures/SmokeDomActionFeature.swift")
+		#expect(source.contains("public enum SmokeDomActionFeature: ClientFeature {"))
+		#expect(source.contains("public static let name = \"smoke-dom-action\""))
+		#expect(source.contains("public static var capabilities: ClientCapabilities { [.domOps] }"))
+		#expect(!source.contains("static let channels"), "the feature must take the builder's .domAction default")
+		#expect(source.contains("public static func handle("))
+		#expect(source.contains("public static func frame("))
+		#expect(source.contains(".setAttr(id: request.region, name: \"data-feature-action\", value: request.action)"))
+		#expect(source.contains("AnchorTarget(\"smoke-chart\")"))
+		#expect(source.contains(".setAttr(id: frameTarget.idToken, name: \"data-feature-frame\", value: \"1\")"))
 	}
 
 	// MARK: - the shadow rule
@@ -91,10 +112,10 @@ struct IslandSmokeBundlePinsTests {
 		let bundle = try #require(manifest.bundles.first)
 		#expect(bundle.name == "smoke")
 		#expect(bundle.product == "WebUISmokeBundle")
-		#expect(bundle.members == ["counter", "validate", "width-probe"])
+		#expect(bundle.members == ["counter", "smoke-dom-action", "validate", "width-probe"])
 		let owners = manifest.islands.map(\.name) + bundle.members
-		#expect(owners.count == 8)
-		#expect(Set(owners).count == 8)
+		#expect(owners.count == 9)
+		#expect(Set(owners).count == 9)
 		// the shadowed standalone artifacts remain in the out dir — the per-island
 		// regression surface (anatomy pins) is unchanged; only the manifest row is gone.
 		let artifacts = Self.packageRoot

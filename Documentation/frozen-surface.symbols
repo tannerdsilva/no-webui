@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-23: 12236 symbols across 12 modules.
+# re-measured 2026-12-23: 12241 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -1636,6 +1636,11 @@ EventData.touch()
 EventData.transition()
 EventData.value
 EventData.wheel()
+FeatureChannel
+FeatureChannel.custom(_:)
+FeatureChannel.domAction
+FeatureChannel.init(rawValue:)
+FeatureChannel.rawValue
 FenwickTree
 FenwickTree.add(_:at:)
 FenwickTree.count

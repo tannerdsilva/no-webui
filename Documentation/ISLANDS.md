@@ -1193,9 +1193,9 @@ struct SpecAppBundle: IslandBundle {
 |---|---|
 | `IslandBundle` | `@IslandBundleBuilder static var islands: IslandList { get }`, `static var capabilities: ClientCapabilities { get }`. extension defaults: `capabilities` is the union of every member's grant; `static func main()` is `IslandEntry.run(Self.self)` |
 | `IslandList` | `members: [IslandMember]`, `static let empty`; the builder is its only constructor |
-| `IslandMember` | public metadata `name`, `resizes`, `isInteractive`, `grant`, `channels: [Int32]`, `isFeature: Bool`; the render/dispatch/handleEvent/renderHost closures are `package` |
+| `IslandMember` | public metadata `name`, `resizes`, `isInteractive`, `grant`, `channels: [FeatureChannel]`, `isFeature: Bool`; the render/dispatch/handleEvent/renderHost closures are `package` |
 | `IslandBundleBuilder` | `@resultBuilder`: `buildExpression<I: Island>(_) where I.Input == String`, `buildExpression<I: InteractiveIsland>(_) where I.Input == String`, `buildExpression<F: ClientFeature>(_)`, `buildBlock(_: IslandList...)`, `buildOptional`, `buildEither(first:)`, `buildEither(second:)`, `buildLimitedAvailability` |
-| `BundleRegistry` | `install(_:)`, `member(named:)`, `register(region:member:)` / `member(forRegion:)`, `register(channel: String, member:)` / `member(forChannel: String)` (string seam), `register(channel: Int32, member:)` / `member(forChannel: Int32)` (feature table), `infoJSON` |
+| `BundleRegistry` | `install(_:)`, `member(named:)`, `register(region:member:)` / `member(forRegion:)`, `register(channel: String, member:)` / `member(forChannel: String)` (string seam), `register(channel: FeatureChannel, member:)` / `member(forChannel: FeatureChannel)` (typed feature table), `register(channel: Int32, member:)` / `member(forChannel: Int32)` (the `Int32` seam beside it), `infoJSON` |
 | `IslandEntry.run<B: IslandBundle>(_:)` | installs every member as the artifact's capability table (and, when the union grant is non-empty, installs the client ABI once with event/frame hooks walking the registry) |
 
 notes:
@@ -1214,6 +1214,13 @@ notes:
   string render/dispatch plus the ABI event/frame hooks only (a reported gap).
 - **`Island.argsStyle`** picks the mount door (below): `.envelope` by default, or
   `.wholeArgs` for an island whose `data-webui-args` object is the payload itself.
+- **a feature's channels are typed and defaulted.** `ClientFeature.channels` is
+  `[FeatureChannel]` (default `[]`); the builder binds a `.domOps` feature that
+  declares no channels to `FeatureChannel.domAction` (16), the channel the engine
+  delivers every `data-island-action` dispatch on. a feature with an explicit
+  `channels` list gets exactly those. `FeatureChannel` is a `RawRepresentable`
+  `Int32` vocabulary in `WebUIWire`: `.domAction` is 16 (the first value past the
+  engine's `EventChannel` 1…15) and `.custom(_:)` is the escape hatch.
 - **the name audit is a build-time rule**: every `Island`/`InteractiveIsland`/
   `ClientFeature` conformer in the bundle's dependency closure must carry a top-level
   `static let name = "…"` **literal**; a computed `static var name`, a non-literal
@@ -1265,10 +1272,13 @@ the wire already carries — no protocol change, one additive export:
 | `webui_bundle_info() -> Int` *(new, `#if WEBUI_BUNDLE`)* | not compiled | writes the registry's json into the frame buffer and returns its pointer (`webui_frame_len` gives the length) |
 | client ABI 8 (`webui_alloc` … `webui_worker_exec`) | as today when the grant is non-empty | installed **once** when the union grant is non-empty; the event/frame hooks walk the registry; a bundle installs no worker hook |
 
-- the `webui_bundle_info` payload is `{"schema":1,"islands":[{"name":…,"resizes":…,"grants":[…]},…]}`:
+- the `webui_bundle_info` payload is `{"schema":1,"islands":[{"name":…,"resizes":…,"grants":[…],"channels":[…]},…]}`:
   compact json, `JSONString.quote` escaping, no trailing newline, members sorted by
   name (deterministic, independent of declaration order), `grants` the canonical
-  capability names in bit order; the empty table is `{"schema":1,"islands":[]}`.
+  capability names in bit order, `channels` each member's feature-channel wire numbers
+  (empty `[]` for an island or a channel-less feature); the empty table is
+  `{"schema":1,"islands":[]}`. the schema stays `1`: `channels` is an additive field,
+  and the loader reads it into `mod.featureChannels`.
 - the export is declared in `Sources/WebUIClientRuntime/IslandEntry.swift` beside the
   five wire exports, inside `#if os(WASI)` + `#if WEBUI_BUNDLE`. the plugin defines
   `WEBUI_BUNDLE` for every bundle product and the export audit requires
@@ -1281,7 +1291,10 @@ the wire already carries — no protocol change, one additive export:
   features run their frame hook), OR'd.
 - region routing: an interactive member records its region only on its own render; a
   feature member never owns a region and an envelope naming a feature answers `nil`
-  (export `0`).
+  (export `0`). the region key is the region element's DOM id when it carries one
+  (its `id` attribute) and an engine-minted `rN` that the engine stamps onto the
+  element when it does not, so a feature's `dom_apply` op can address the region by
+  the `region` its action request carries.
 
 ### 12.3 building — plugin discovery, defines, audits, manifest schema 2
 
@@ -1388,9 +1401,11 @@ path and adds:
    `webui_bundle_info` (and is not a kernel), the loader calls it, reads
    `webui_frame_len`, bounds-checks the pointer + length against
    `memory.buffer.byteLength`, decodes and parses `{schema, islands:[{name, resizes,
-   grants}]}`. `mod.members = {name: {resizes, grants}}` (first declaration wins on a
-   duplicate), `mod.capabilities = [member names]`, `mod.names = capabilities` (the
-   set the record serves). a non-bundle island skips this: `mod.capabilities = [name]`,
+   grants, channels}]}`. `mod.members = {name: {resizes, grants, channels}}` (first
+   declaration wins on a duplicate), `mod.capabilities = [member names]`,
+   `mod.names = capabilities` (the set the record serves), and `mod.featureChannels`
+   is the set of every member's channel wire numbers (`{rawValue: true}`, empty when
+   no member declares one). a non-bundle island skips this: `mod.capabilities = [name]`,
    `mod.members = null`.
 3. **fail-closed validation.** a non-object payload, `schema != 1`, a non-array
    `islands`, or an entry with a missing/empty/non-string name — and any
@@ -1423,13 +1438,31 @@ path and adds:
      bundle dead and every member region unmapped; a reload recovers.
 6. the render/dispatch/mount shapes are unchanged (`islandRender` still sends
    `{name, args, region}`; `dispatchIslandAction` and `islandMount` look up
-   `islandModules[name]`); the Swift side routes by member name and region.
+   `islandModules[name]`); the Swift side routes by member name and region. the
+   region key is the region element's DOM id when it carries one, else an engine-minted
+   `rN` that the engine stamps onto the element (so the region key always resolves as
+   a DOM id for a feature's `dom_apply` op).
+7. **feature delivery and the boot frame tick (C4-K-fix).** when `mod.featureChannels`
+   holds channel `16` (`.domAction`) and the module exports `webui_event`,
+   `dispatchIslandAction` delivers the action request to the module after the island's
+   `webui_dispatch_event` result is patched: the same `{region, action, value}` json
+   bytes are rewritten into the shared input buffer (`webui_input_ptr`, bounds-checked)
+   and `webui_event(16, ptr, len)` is invoked; the reply is ignored (the feature's
+   `.ops` outcome reaches the DOM through the feature's `dom_apply` sink, and
+   `kernelStats().domApply` climbs). a trap takes the usual `recoverThen` path; a
+   kernel module keeps its own `kernelDispatch` path. after reading bundle info for a
+   module with any feature channel, the loader schedules one `webui_frame(now)` tick
+   (`requestAnimationFrame`, so a feature's `frame(_:sink:)` runs once at mount);
+   further ticks are the feature's own to request through `webui_core.request_frame`,
+   whose Swift wrappers are `WebUICore.requestFrame()` and
+   `HostSink.requestFrame()` (the production `WasmHostSink` forwards to it). the
+   link-sink channels (9/10/11/12) keep reaching the module's `webui_event` as before.
 
 ### 12.6 client features — `ClientFeature` and `dom_apply`
 
 a `ClientFeature` is a bundle member **without a region**: where an island owns a
 rendered region and answers `webui_render_region` / `webui_dispatch_event`, a feature
-owns one or more binary event channels and answers `webui_event(channel, ptr, len)` and
+owns binary event channels and answers `webui_event(channel, ptr, len)` and
 `webui_frame(now)`. it never renders markup — the builder registers a member whose
 `render` is the empty string, `isFeature = true`, `resizes = false`, `isInteractive =
 false`. the protocol lives in `Sources/WebUIClientRuntime/ClientFeature.swift`:
@@ -1441,33 +1474,49 @@ import WebUIWire
 struct TableSortFeature: ClientFeature {
 	static let name = "table-sort"
 	static var capabilities: ClientCapabilities { [.domOps] }
-	static let channels: [Int32] = [40]
+	// no channel declaration: a .domOps feature defaults to FeatureChannel.domAction
 
 	static func handle(_ event: FeatureEvent, sink: inout some HostSink) -> FeatureOutcome? {
-		let target = String(decoding: event.payload, as: UTF8.self)
-		return .ops([.text(id: target, text: "sorted")])
+		return .ops([.reorder(id: event.text, childIDs: ["row-2", "row-1"])])
 	}
 }
 ```
 
 | type | shape |
 |---|---|
-| `ClientFeature` | `static var name: String` (a `static let name = "…"` literal — the name audit reads it), `static var capabilities: ClientCapabilities` (default `[]`), `static var channels: [Int32]` (default `[]`), `static func handle(_ event: FeatureEvent, sink: inout some HostSink) -> FeatureOutcome?`, `static func frame(_ nowMilliseconds: Double, sink: inout some HostSink) -> FeatureOutcome?` (default `nil`) |
-| `FeatureEvent` | `channel: Int32`, `payload: [UInt8]` (an owned copy — no pointer escapes the call), `isEmpty`; `init(channel:payload:)`, `init(channel:pointer:length:)` (nil pointer or non-positive length → empty) |
+| `ClientFeature` | `static var name: String` (a `static let name = "…"` literal — the name audit reads it), `static var capabilities: ClientCapabilities` (default `[]`), `static var channels: [FeatureChannel]` (default `[]`), `static func handle(_ event: FeatureEvent, sink: inout some HostSink) -> FeatureOutcome?`, `static func frame(_ nowMilliseconds: Double, sink: inout some HostSink) -> FeatureOutcome?` (default `nil`) |
+| `FeatureChannel` | (`WebUIWire`) `RawRepresentable` over `Int32`, `Hashable`, `Sendable`: `rawValue`, `init(rawValue:)`, `static let domAction` (16), `static func custom(_ rawValue: Int32)` |
+| `FeatureEvent` | `channel: Int32`, `featureChannel: FeatureChannel`, `payload: [UInt8]` (an owned copy — no pointer escapes the call), `text: String` (lenient utf-8 decoded through `IslandUTF8.decodeReplacingInvalid`), `isEmpty`; `init(channel:payload:)`, `init(channel:pointer:length:)` (nil pointer or non-positive length → empty) |
 | `FeatureOutcome` | `.handled`, `.ops([DOMApplyOp])`, `.reply([UInt8])`, `encodedOps: [UInt8]?` (the version-1 frame for `.ops`) |
 
+- **channels are typed, and the common case declares none.** `FeatureChannel` is the
+  vocabulary: `.domAction` is 16 (the first value past the engine's `EventChannel`
+  1…15) and `.custom(_:)` is the escape hatch for an advanced channel. the builder
+  binds a `.domOps` feature whose `channels` is empty to `[.domAction]`; a feature
+  that declares `static let channels: [FeatureChannel] = [.custom(40)]` gets exactly
+  that list (an explicit list is never widened). `FeatureEvent.channel` stays the wire
+  `Int32`; `event.featureChannel` is the typed spelling.
+- **the engine produces `.domAction`.** `webui_bundle_info` carries each member's
+  `channels`, the loader builds `mod.featureChannels`, and `dispatchIslandAction`
+  delivers every `data-island-action` dispatch on channel 16 to the region's module
+  after the island's own dispatch and patch: the `{region, action, value}` request json
+  is rewritten into the shared input buffer and handed to `webui_event(16, ptr, len)`.
+  `region` is the region element's DOM id (the engine stamps its minted `rN` onto an
+  element with no id), so the feature can address the region with a `dom_apply` op.
+  a link-sink event still reaches the module on its own channel (9/10/11/12); a
+  channel the engine does not produce is driven only through the client ABI.
 - **routing by channel, not region.** the registry keeps an `Int32` feature channel
-  table (`register(channel: Int32, member:)` / `member(forChannel: Int32)`, filled on
-  install from every member's `channels`, first declaration wins) beside the string
-  seam. `handleEvent` resolves that table first, then walks the non-feature members
-  (so the island channels 8/9/13 keep reaching islands); an unknown channel answers
-  `0`. region dispatch (`webui_dispatch_event`) never consults channels. declaring
-  `channels` is the only registration a feature needs.
-- a feature that claims a standard island channel (e.g. 8 action, 13 timer) shadows
-  that event for islands **by design** — claim dedicated channels.
-- `frame(_:sink:)` runs on the bundle's frame tick (`webui_frame(now)`) through
-  `renderHost`; the default returns `nil`, so a feature with no per-frame work pays
-  nothing.
+  table behind the typed `register(channel: FeatureChannel, member:)` /
+  `member(forChannel: FeatureChannel)` doors (and the `Int32` and `String` seams),
+  filled on install from every member's `channels`, first declaration wins.
+  `handleEvent` resolves that table first, then walks the non-feature members (so the
+  island channels 8/9/13 keep reaching islands); an unknown channel answers `0`.
+  region dispatch (`webui_dispatch_event`) never consults channels.
+- **the frame tick.** `frame(_:sink:)` runs on `webui_frame(now)` through
+  `renderHost`; the loader fires one tick at mount for a bundle with feature channels,
+  and further ticks come from the feature calling `webui_core.request_frame`
+  (`WebUICore.requestFrame()` / `HostSink.requestFrame()`). the default returns `nil`,
+  so a feature with no per-frame work pays nothing.
 - **outcomes**: `nil` and `.handled` both answer `0` (the no-reply case is spelled
   `.handled`, not `.none`, so the optional does not warn). `.ops` is encoded as a
   **version-1** `dom_apply` frame and applied through `sink.applyDOMOps`; `.reply`
@@ -1480,7 +1529,9 @@ struct TableSortFeature: ClientFeature {
   (`focus`, `scroll`, `dispatch`). `DOMApply.encode(_:version:)` (default `.v2`) and
   `DOMApply.decode(_:)`; a version-1 frame refuses a version-2 opcode. the feature
   runtime always encodes `.ops` as v1 — the engine's binary decoder reads version 1
-  only — and the layout matches the js `decodeBinaryOps` reader.
+  only — and the layout matches the js `decodeBinaryOps` reader. **`.ops` is v1-only**:
+  a v2 opcode (12–14) is refused by the encoder, so a v2 op answers `0` through `.ops`
+  (nothing applies, the sink is never called) until the engine decoder reads v2.
 - the import audit covers a feature like any member: `webui_core.dom_apply` requires
   `.domOps` in the bundle's union grant. declare the grant in a non-shared capability
   module in the canonical `static var capabilities: ClientCapabilities { [.domOps] }`
@@ -1504,16 +1555,17 @@ the two tables match entry for entry):
   `WebUISignatureIsland`, `WebUIWorkspacesIsland`. an unlisted closure module with no
   override is an **UNPINNED** breach naming the module (fail-closed).
 - `islandCeilings` — the per-artifact overrides stay for the transition (7 rows,
-  `WebUISmokeBundle.wasm` 430,100 among them); an override wins over the computed
-  ceiling; every pin is the smallest hundred strictly above its measurement and is
-  re-pinned once at C6-B.
+  `WebUISmokeBundle.wasm` 472,200 among them, re-pinned at C4-K-fix); an override wins
+  over the computed ceiling; every pin is the smallest hundred strictly above its
+  measurement and is re-pinned once at C6-B.
 - **computed ceiling** = `islandCeilings[artifact] ?? islandFloorCeiling + Σ
   islandModuleAllowances[m]` over the deduped sorted closure modules. an island's
   closure keeps its own executable module and drops other products and shared modules;
   a bundle's closure drops **every** product module (bundle glue is not a capability
   module) and sums its member capability modules once. `WebUISmokeBundle.wasm`'s
-  closure dedupes to `{WebUIIslandFixtures: 0}` → computed 310,600, so its override
-  (430,100) is the effective pin.
+  closure dedupes to `{WebUIIslandFixtures: 0, WebUISmokeFeatures}` (the feature module
+  has no allowance row, so it is reported `unknown`) → computed 310,600, so its
+  override (472,200) is the effective pin.
 - the report's island row pins `per-file ≤ <pin> = floor <floor> + <module> <pin> …` or
   `per-file ≤ <override> override (computed <n> = floor …)`; a new **bundles** section
   lists each manifest `bundles[]` artifact with its verdict, the pinned components and
@@ -1525,11 +1577,15 @@ the two tables match entry for entry):
 
 - `Sources/WebUISmokeBundle/WebUISmokeBundle.swift` is the in-repo bundle: `@main
   struct WebUISmokeBundle: IslandBundle` listing `CounterIsland.self`,
-  `WidthProbeIsland.self`, `ValidateIsland.self` in one file with no `main.swift`. its
-  union grant is empty, so it exports the five wire doors + `webui_bundle_info` and
-  installs no client ABI. its derived manifest name is `smoke`. the shadow rule leaves
-  5 islands + 1 bundle in the shipped manifest while all eight island products still
-  build.
+  `WidthProbeIsland.self`, `ValidateIsland.self` and `SmokeDomActionFeature.self` in
+  one file with no `main.swift`. the feature (`Sources/WebUISmokeFeatures/
+  SmokeDomActionFeature.swift`) is a `.domOps` feature that declares **no** channels
+  (the builder binds it to `FeatureChannel.domAction`, 16), so the union grant is
+  `[domOps]`: the artifact builds with `-DWEBUI_CLIENT_ABI`, exports the five wire
+  doors + the seven ABI doors + `webui_bundle_info` + `_start`/`memory` (15 exports),
+  and its members are `counter`, `smoke-dom-action`, `validate`, `width-probe` (4). its
+  derived manifest name is `smoke`. the shadow rule leaves 5 islands + 1 bundle in the
+  shipped manifest while all eight island products still build.
 - `SmokeHost` serves `WebUIIslandAssets.all` (the deduped list: five standalone pairs
   + the bundle hashed+alias pair once, beside `/ui/probe.css`). `gate smoke` checks the
   bundle alias `/__assets/webui-smoke.wasm` (served as `application/wasm`), its
@@ -1554,7 +1610,12 @@ the two tables match entry for entry):
   - **trap-recovery** — a one-shot trap re-instantiates the module and remounts every
     region; persistent traps (> 5) recover; a persistent trap with a refused
     re-instantiation marks the whole bundle dead and every member region unmapped; a
-    reload recovers.
+    reload recovers;
+  - **feature** — the smoke feature ran at boot (`data-feature-frame="1"` on
+    `#smoke-chart`, the loader's one `webui_frame` tick) and the counter click reached
+    it on channel 16 (`mod.featureChannels` carries `16`, the region element gains
+    `data-feature-action="counter~increment"`, `kernelStats().domApply` climbs by ≥ 1,
+    0 websocket frames).
   run it with `node designer/bundle-probe.mjs` (§11).
 
 ### 12.9 migrating a per-island package

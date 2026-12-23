@@ -69,13 +69,14 @@ struct IslandBudgetPluginPinsTests {
 			}
 			#expect(pin >= measured, "\(artifact): override \(pin) below measured \(measured)")
 		}
-		// the C4-G smoke bundle override: smallest hundred strictly above the measured
-		// 430,026 B artifact; its row comment names the floor-only computed ceiling.
-		#expect(entries["WebUISmokeBundle.wasm"] == 430_100)
-		#expect(IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"] == 430_026)
-		#expect(plugin.contains("\"WebUISmokeBundle.wasm\": 430_100,"))
-		#expect(plugin.contains("measured 430,026 B stripped /"))
-		#expect(plugin.contains("177,414 B gz"))
+		// the C4-K-fix smoke bundle override: smallest hundred strictly above the
+		// measured 472,180 B artifact; its row comment names the floor-only computed
+		// ceiling.
+		#expect(entries["WebUISmokeBundle.wasm"] == 472_200)
+		#expect(IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"] == 472_180)
+		#expect(plugin.contains("\"WebUISmokeBundle.wasm\": 472_200,"))
+		#expect(plugin.contains("measured 472,180 B stripped /"))
+		#expect(plugin.contains("194,814 B gz"))
 		#expect(plugin.contains("computed ceiling is floor-only"))
 		#expect(plugin.contains("private static let retiredArtifacts: Set<String> = [\"WebUIClient.wasm\"]"))
 	}

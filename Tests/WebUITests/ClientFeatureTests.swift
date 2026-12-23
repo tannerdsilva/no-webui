@@ -13,11 +13,12 @@ import WebUIWire
 // MARK: - conformers
 
 /// a feature that echoes its payload as reply bytes; an empty payload answers
-/// `.handled` (0). two channels, so the channel table is exercised on both.
+/// `.handled` (0). two explicit channels, so the channel table is exercised on
+/// both and the explicit list wins over the `.domOps` default.
 private struct FeatureEcho: ClientFeature {
 	static let name = "feature-echo"
 	static let capabilities: ClientCapabilities = [.domOps]
-	static let channels: [Int32] = [40, 41]
+	static let channels: [FeatureChannel] = [FeatureChannel(rawValue: 40), FeatureChannel(rawValue: 41)]
 
 	static func handle(_ event: FeatureEvent, sink: inout some HostSink) -> FeatureOutcome? {
 		guard !event.payload.isEmpty else { return .handled }
@@ -29,12 +30,11 @@ private struct FeatureEcho: ClientFeature {
 /// frame, naming its event channel and payload in the op's text.
 private struct FeatureOps: ClientFeature {
 	static let name = "feature-ops"
-	static var capabilities: ClientCapabilities { .domOps }
-	static let channels: [Int32] = [42]
+	static var capabilities: ClientCapabilities { [.domOps] }
+	static let channels: [FeatureChannel] = [FeatureChannel(rawValue: 42)]
 
 	static func handle(_ event: FeatureEvent, sink: inout some HostSink) -> FeatureOutcome? {
-		let text = String(decoding: event.payload, as: UTF8.self)
-		return .ops([.text(id: "feature-\(event.channel)", text: text)])
+		return .ops([.text(id: "feature-\(event.channel)", text: event.text)])
 	}
 }
 
@@ -42,17 +42,44 @@ private struct FeatureOps: ClientFeature {
 /// sink path a dom_apply feature uses.
 private struct FeatureDirectDom: ClientFeature {
 	static let name = "feature-direct-dom"
-	static var capabilities: ClientCapabilities { .domOps }
-	static let channels: [Int32] = [43]
+	static var capabilities: ClientCapabilities { [.domOps] }
+	static let channels: [FeatureChannel] = [FeatureChannel(rawValue: 43)]
 
 	static func handle(_ event: FeatureEvent, sink: inout some HostSink) -> FeatureOutcome? {
-		let text = String(decoding: event.payload, as: UTF8.self)
-		let ops: [DOMApplyOp] = [.text(id: "direct-out", text: text)]
+		let ops: [DOMApplyOp] = [.text(id: "direct-out", text: event.text)]
 		guard let frame = try? DOMApply.encode(ops, version: .v1) else { return nil }
 		let applied = frame.withUnsafeBytes { raw in
 			sink.applyDOMOps(raw.baseAddress, length: raw.count)
 		}
 		return applied != 0 ? .reply([1]) : nil
+	}
+}
+
+/// a `.domOps` feature that declares no `channels`: the builder binds it to
+/// `FeatureChannel.domAction` (16), the engine-delivered action channel.
+private struct FeatureDefaultChannel: ClientFeature {
+	static let name = "feature-default-channel"
+	static var capabilities: ClientCapabilities { [.domOps] }
+
+	static func handle(_ event: FeatureEvent, sink: inout some HostSink) -> FeatureOutcome? {
+		.handled
+	}
+}
+
+/// the `SmokeDomActionFeature` shape: parse the action request json from
+/// `event.text` and set `data-feature-action` on the region element, and
+/// stamp `data-feature-frame` on the boot frame tick.
+private struct FeatureDomAction: ClientFeature {
+	static let name = "feature-dom-action"
+	static var capabilities: ClientCapabilities { [.domOps] }
+
+	static func handle(_ event: FeatureEvent, sink: inout some HostSink) -> FeatureOutcome? {
+		guard let request = IslandDispatchRequest(json: event.text) else { return nil }
+		return .ops([.setAttr(id: request.region, name: "data-feature-action", value: request.action)])
+	}
+
+	static func frame(_ nowMilliseconds: Double, sink: inout some HostSink) -> FeatureOutcome? {
+		.ops([.setAttr(id: "smoke-chart", name: "data-feature-frame", value: "1")])
 	}
 }
 
@@ -84,7 +111,7 @@ private struct FeatureDefault: ClientFeature {
 /// the channel on install.
 private struct FeatureChannelShadow: ClientFeature {
 	static let name = "feature-shadow"
-	static let channels: [Int32] = [40]
+	static let channels: [FeatureChannel] = [FeatureChannel(rawValue: 40)]
 
 	static func handle(_ event: FeatureEvent, sink: inout some HostSink) -> FeatureOutcome? {
 		.reply([0xFF])
@@ -163,6 +190,13 @@ private struct DefaultFrameBundle: IslandBundle {
 	}
 }
 
+/// a bundle hosting only a `.domOps` feature with no channel declaration.
+private struct DefaultChannelBundle: IslandBundle {
+	static var islands: IslandList {
+		FeatureDefaultChannel.self
+	}
+}
+
 // MARK: - the recording sink
 
 /// a host sink that captures the `dom_apply` payload and answers a fixed
@@ -213,7 +247,7 @@ struct ClientFeatureTests {
 			#expect(echo.resizes == false)
 			#expect(echo.isInteractive == false)
 			#expect(echo.grant == .domOps)
-			#expect(echo.channels == [40, 41])
+			#expect(echo.channels == [FeatureChannel(rawValue: 40), FeatureChannel(rawValue: 41)])
 			#expect(echo.render("{\"input\":\"hi\"}") == "")
 			#expect(echo.dispatch == nil)
 			#expect(echo.renderHost != nil, "a feature's frame door is always wired")
@@ -260,7 +294,11 @@ struct ClientFeatureTests {
 			let members = MixedBundle.islands.members
 			#expect(members.map(\.name) == ["mixed-counter", "feature-echo", "feature-frame"])
 			#expect(members.map(\.isFeature) == [false, true, true])
-			#expect(members.map(\.channels) == [[], [40, 41], []])
+			#expect(members.map(\.channels) == [
+				[],
+				[FeatureChannel(rawValue: 40), FeatureChannel(rawValue: 41)],
+				[],
+			])
 		}
 	}
 
@@ -295,7 +333,7 @@ struct ClientFeatureTests {
 			BundleRegistry.install(ContestedChannelBundle.islands)
 			#expect(BundleRegistry.member(forChannel: 40)?.name == "feature-echo")
 			#expect(BundleRegistry.member(named: "feature-shadow") != nil)
-			#expect(BundleRegistry.member(named: "feature-shadow")?.channels == [40])
+			#expect(BundleRegistry.member(named: "feature-shadow")?.channels == [FeatureChannel(rawValue: 40)])
 
 			// the manual door rebinds and refuses an unknown member name
 			BundleRegistry.register(channel: 40, member: "feature-shadow")
@@ -303,6 +341,66 @@ struct ClientFeatureTests {
 			BundleRegistry.register(channel: 40, member: "nope")
 			#expect(BundleRegistry.member(forChannel: 40)?.name == "feature-shadow")
 		}
+	}
+
+	// MARK: the channel default and the typed seam
+
+	@Test("a .domOps feature with no channels defaults to .domAction (16)")
+	func defaultChannelBindsDomAction() {
+		BundleRegistryTestLock.withLock {
+			#expect(FeatureDefaultChannel.channels.isEmpty, "the feature declares no channels")
+			let member = DefaultChannelBundle.islands.members[0]
+			#expect(member.name == "feature-default-channel")
+			#expect(member.isFeature)
+			#expect(member.grant == .domOps)
+			#expect(member.channels == [.domAction])
+			#expect(member.channels.first?.rawValue == 16)
+
+			BundleRegistry.install(DefaultChannelBundle.islands)
+			#expect(BundleRegistry.member(forChannel: 16)?.name == "feature-default-channel")
+			#expect(BundleRegistry.member(forChannel: FeatureChannel.domAction)?.name == "feature-default-channel")
+			#expect(BundleRegistry.handleEvent(channel: 16, pointer: nil, length: 0) == 0,
+				"the channel routes to the feature's handle; .handled answers 0")
+
+			// a feature with no `.domOps` grant and no channels stays unbound
+			BundleRegistry.install(FrameOnlyBundle.islands)
+			#expect(BundleRegistry.member(forChannel: 16) == nil)
+			#expect(BundleRegistry.member(named: "feature-frame")?.channels.isEmpty == true)
+		}
+	}
+
+	@Test("explicit channels win over the .domOps default")
+	func explicitChannelsWinOverDefault() {
+		BundleRegistryTestLock.withLock {
+			#expect(FeatureEcho.channels == [FeatureChannel(rawValue: 40), FeatureChannel(rawValue: 41)])
+			let echo = FeatureOnlyBundle.islands.members[0]
+			#expect(echo.grant == .domOps)
+			#expect(echo.channels == [FeatureChannel(rawValue: 40), FeatureChannel(rawValue: 41)])
+			#expect(!echo.channels.contains(.domAction), "an explicit list is never widened by the default")
+
+			BundleRegistry.install(FeatureOnlyBundle.islands)
+			#expect(BundleRegistry.member(forChannel: 40)?.name == "feature-echo")
+			#expect(BundleRegistry.member(forChannel: FeatureChannel.domAction) == nil)
+			#expect(BundleRegistry.member(forChannel: FeatureChannel.custom(41))?.name == "feature-echo")
+			#expect(BundleRegistry.member(forChannel: FeatureChannel.custom(42))?.name == "feature-ops")
+
+			// the typed register overload rebinds and refuses an unknown member name
+			BundleRegistry.register(channel: .custom(44), member: "feature-echo")
+			#expect(BundleRegistry.member(forChannel: FeatureChannel(rawValue: 44))?.name == "feature-echo")
+			BundleRegistry.register(channel: .custom(44), member: "nope")
+			#expect(BundleRegistry.member(forChannel: FeatureChannel(rawValue: 44))?.name == "feature-echo")
+		}
+	}
+
+	@Test("FeatureChannel pins .domAction at 16 and custom keeps the raw number")
+	func featureChannelVocabulary() {
+		#expect(FeatureChannel.domAction.rawValue == 16)
+		#expect(FeatureChannel(rawValue: 16) == .domAction)
+		#expect(FeatureChannel.custom(40) == FeatureChannel(rawValue: 40))
+		#expect(FeatureChannel.custom(40).rawValue == 40)
+		#expect(FeatureChannel.custom(40) != FeatureChannel.domAction)
+		// the engine's EventChannel keeps 1...15; the feature vocabulary starts at 16
+		#expect(!EventChannel.allCases.map(\.rawValue).contains(FeatureChannel.domAction.rawValue))
 	}
 
 	// MARK: the event routing
@@ -462,6 +560,53 @@ struct ClientFeatureTests {
 		}
 	}
 
+	@Test("FeatureEvent.text decodes utf-8 leniently and featureChannel types the channel")
+	func featureEventTextAndChannel() {
+		let request = #"{"region":"r1","action":"counter~increment"}"#
+		let event = FeatureEvent(channel: FeatureChannel.domAction.rawValue, payload: Array(request.utf8))
+		#expect(event.featureChannel == .domAction)
+		#expect(event.channel == 16)
+		#expect(event.text == request)
+
+		let custom = FeatureEvent(channel: 40, payload: Array("hi".utf8))
+		#expect(custom.featureChannel == FeatureChannel(rawValue: 40))
+		#expect(custom.text == "hi")
+		#expect(FeatureEvent(channel: 16, payload: []).text.isEmpty)
+
+		// invalid utf-8 bytes become U+FFFD through IslandUTF8 (never a crash)
+		let torn = FeatureEvent(channel: 16, payload: [0xFF, 0x41])
+		#expect(torn.text == "\u{FFFD}A")
+	}
+
+	@Test("an action-request feature parses event.text into a dom_apply setAttr")
+	func featureActionRequestOps() throws {
+		try BundleRegistryTestLock.withLock {
+			let request = #"{"region":"r1","action":"counter~increment"}"#
+			let event = FeatureEvent(channel: FeatureChannel.domAction.rawValue, payload: Array(request.utf8))
+			var sink = RecordingHostSink(applied: 1)
+			let outcome = FeatureDomAction.handle(event, sink: &sink)
+			#expect(outcome == FeatureOutcome.ops([.setAttr(id: "r1", name: "data-feature-action", value: "counter~increment")]))
+			#expect(FeatureRuntime.apply(outcome, sink: &sink) == 1)
+			let decoded = try DOMApply.decode(sink.captured)
+			#expect(decoded == [.setAttr(id: "r1", name: "data-feature-action", value: "counter~increment")])
+
+			// a malformed request answers nil (nothing applies)
+			let bad = FeatureEvent(channel: 16, payload: Array("not json".utf8))
+			#expect(FeatureDomAction.handle(bad, sink: &sink) == nil)
+
+			// the frame tick emits the boot marker op
+			#expect(FeatureDomAction.frame(0, sink: &sink)
+				== FeatureOutcome.ops([.setAttr(id: "smoke-chart", name: "data-feature-frame", value: "1")]))
+
+			// the builder binds the channel-less .domOps feature to .domAction
+			struct DomActionBundle: IslandBundle {
+				static var islands: IslandList { FeatureDomAction.self }
+			}
+			#expect(DomActionBundle.islands.members[0].channels == [.domAction])
+			#expect(DomActionBundle.capabilities == [.domOps])
+		}
+	}
+
 	@Test("FeatureOutcome applies handled, ops and reply as documented")
 	func featureOutcomeBehavior() throws {
 		try BundleRegistryTestLock.withLock {
@@ -565,12 +710,17 @@ struct ClientFeatureTests {
 
 	// MARK: infoJSON
 
-	@Test("infoJSON includes a feature member with resizes false and its grant")
+	@Test("infoJSON includes a feature member with resizes false, its grant and channels")
 	func infoJSONIncludesFeature() {
 		BundleRegistryTestLock.withLock {
 			BundleRegistry.install(MixedBundle.islands)
 			#expect(BundleRegistry.infoJSON
-				== "{\"schema\":1,\"islands\":[{\"name\":\"feature-echo\",\"resizes\":false,\"grants\":[\"domOps\"]},{\"name\":\"feature-frame\",\"resizes\":false,\"grants\":[]},{\"name\":\"mixed-counter\",\"resizes\":false,\"grants\":[]}]}")
+				== "{\"schema\":1,\"islands\":[{\"name\":\"feature-echo\",\"resizes\":false,\"grants\":[\"domOps\"],\"channels\":[40,41]},{\"name\":\"feature-frame\",\"resizes\":false,\"grants\":[],\"channels\":[]},{\"name\":\"mixed-counter\",\"resizes\":false,\"grants\":[],\"channels\":[]}]}")
+
+			// a .domOps feature with no declaration serializes its default channel 16
+			BundleRegistry.install(DefaultChannelBundle.islands)
+			#expect(BundleRegistry.infoJSON
+				== "{\"schema\":1,\"islands\":[{\"name\":\"feature-default-channel\",\"resizes\":false,\"grants\":[\"domOps\"],\"channels\":[16]}]}")
 		}
 	}
 

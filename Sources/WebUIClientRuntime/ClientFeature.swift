@@ -12,12 +12,16 @@
 //     struct TableSortFeature: ClientFeature {
 //         static let name = "table-sort"
 //         static var capabilities: ClientCapabilities { [.domOps] }
-//         static let channels: [Int32] = [40]
 //
 //         static func handle(_ event: FeatureEvent, sink: inout some HostSink) -> FeatureOutcome? {
 //             // encode dom_apply ops and hand them to the host through the sink
 //         }
 //     }
+//
+// the common case declares no `channels`: the builder binds a `.domOps`
+// feature with no channels to `FeatureChannel.domAction` (16), the channel the
+// engine delivers every `data-island-action` dispatch on after the island
+// dispatch. a feature that overrides `channels` gets exactly those channels.
 //
 // a conformer declares `static let name = "literal"` so the bundle name audit
 // (the plugin's source scan) reads the same literal the runtime reports.
@@ -59,6 +63,23 @@ public struct FeatureEvent: Sendable, Equatable {
 
 	/// whether the event carried no payload bytes.
 	public var isEmpty: Bool { payload.isEmpty }
+
+	/// the channel as a ``FeatureChannel`` — the typed spelling of ``channel``.
+	public var featureChannel: FeatureChannel {
+		FeatureChannel(rawValue: channel)
+	}
+
+	/// the payload decoded as utf-8, invalid sequences replaced with U+FFFD.
+	///
+	/// the lenient decode goes through `IslandUTF8` (the island core's one
+	/// utf-8 scanner, which never touches the unicode normalization tables the
+	/// embedded runtime omits), so a feature author writes `event.text`
+	/// instead of spelling `String(decoding:as:)` at every call site.
+	public var text: String {
+		payload.withUnsafeBytes { raw in
+			IslandUTF8.decodeReplacingInvalid(raw)
+		}
+	}
 }
 
 // MARK: - the outcome
@@ -73,6 +94,11 @@ public enum FeatureOutcome: Sendable, Equatable {
 	/// binary `dom_apply` operations: the runtime encodes them as a version-1
 	/// frame and hands them to the sink's `applyDOMOps`, answering the host's
 	/// applied count.
+	///
+	/// the engine's binary decoder reads version 1 only, so a v2 opcode
+	/// (`focus`/`scroll`/`dispatch`) is refused by the encoder: an op list
+	/// carrying one answers `0` (nothing applies, the sink is never called).
+	/// v1 opcodes 1–11 apply normally.
 	case ops([DOMApplyOp])
 	/// reply bytes placed in the module frame buffer; the door answers the
 	/// frame pointer (and the byte count on a host build, which has no frame
@@ -109,7 +135,12 @@ public protocol ClientFeature: Sendable {
 	/// the binary event channels this feature owns. the registry binds each
 	/// channel to this member on install, so `webui_event(channel, …)` routes
 	/// here before the island walk.
-	static var channels: [Int32] { get }
+	///
+	/// the common case declares **no** channels: a `.domOps` feature with an
+	/// empty `channels` list is bound to `FeatureChannel.domAction` (16) by
+	/// the builder — the channel the engine delivers every `data-island-action`
+	/// dispatch on. a feature with an explicit list gets exactly those.
+	static var channels: [FeatureChannel] { get }
 
 	/// handle one binary host event on a channel this feature owns.
 	///
@@ -128,9 +159,10 @@ public extension ClientFeature {
 	/// no host door by default, as ``Island/capabilities`` is.
 	static var capabilities: ClientCapabilities { [] }
 
-	/// no owned channels by default: a feature that only acts on frame ticks
-	/// declares none.
-	static var channels: [Int32] { [] }
+	/// no declared channels by default: the builder binds a `.domOps` feature
+	/// to `FeatureChannel.domAction` (16); a feature that only acts on frame
+	/// ticks owns none.
+	static var channels: [FeatureChannel] { [] }
 
 	/// no per-frame work by default.
 	static func frame(_ nowMilliseconds: Double, sink: inout some HostSink) -> FeatureOutcome? { nil }

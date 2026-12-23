@@ -317,6 +317,18 @@ let package = Package(
                 "WebUIWire",
             ]
         ),
+        // the smoke bundle's client feature (C4-K-fix): a `.domOps` feature
+        // that declares no channel (bound to `FeatureChannel.domAction`), so
+        // the smoke bundle's union grant grants `.domOps` and the bundle
+        // proves the engine's action delivery and boot frame tick. a
+        // dependency of `WebUISmokeBundle` only — no product of its own.
+        .target(
+            name: "WebUISmokeFeatures",
+            dependencies: [
+                "WebUIClientRuntime",
+                "WebUIWire",
+            ]
+        ),
         // the probes and the benchmark in one binary: `--styled` (the
         // styled-element comparisons), `--cascade` (the W5.3 host-cascade pair),
         // `--event-deck` (the wave-4 deck) and `bench` (the render bench — µs,
@@ -379,13 +391,15 @@ let package = Package(
             ]
         ),
         // the in-repo bundle fixture (C4-G): one `IslandBundle` artifact over the
-        // three smoke fixtures. the `@main` type is the whole entry — the
-        // `IslandBundle` extension owns `main()`, so the target has no `main.swift`.
+        // three smoke fixtures plus the smoke DOM-action feature (C4-K-fix). the
+        // `@main` type is the whole entry — the `IslandBundle` extension owns
+        // `main()`, so the target has no `main.swift`.
         .executableTarget(
             name: "WebUISmokeBundle",
             dependencies: [
                 "WebUIClientRuntime",
                 "WebUIIslandFixtures",
+                "WebUISmokeFeatures",
             ]
         ),
         // arc b's proof product: a typed chart spec crosses the boundary as a

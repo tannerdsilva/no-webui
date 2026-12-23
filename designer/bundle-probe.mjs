@@ -36,6 +36,16 @@
 //                           refused re-instantiation mark the whole bundle dead
 //                           (every member region unmapped, the standalone chart
 //                           untouched) and a reload recovers
+//   8. feature            — the smoke bundle's `smoke-dom-action` ClientFeature
+//                           (C4-K-fix, a `.domOps` feature with NO channels
+//                           declaration — the builder binds FeatureChannel
+//                           .domAction, 16): the boot frame tick stamps
+//                           data-feature-frame="1" on #smoke-chart, the counter
+//                           click delivers the action request on channel 16 and
+//                           the feature's `.ops` frame sets
+//                           data-feature-action="counter~increment" on the
+//                           region element through dom_apply (kernelStats
+//                           domApply climbs), with 0 websocket frames
 //
 // the trap wrapper never patches the engine: an init script wraps
 // WebAssembly.instantiate and, for the module that exports webui_bundle_info
@@ -60,7 +70,7 @@ import { chromium, webkit } from "playwright";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MEMORY_CEILING = 67108864;
 const MEMORY_FLOOR = 1048576;
-const ALL_CHECKS = ["one-fetch", "memory-ceiling", "n-regions", "dispatch", "missing-capability", "per-island", "trap-recovery"];
+const ALL_CHECKS = ["one-fetch", "memory-ceiling", "n-regions", "dispatch", "missing-capability", "per-island", "trap-recovery", "feature"];
 const TRAP_INJECTION_NOTE = "addInitScript wraps WebAssembly.instantiate; only the module whose exports include webui_bundle_info is wrapped, and its exports copy's webui_dispatch_event / webui_render_region throw WebAssembly.RuntimeError while the mode flag is armed (oneshot: once; persistent: every call). mode 'persistent' + refuseInstantiate rejects the re-instantiation to exercise the engine's bundle-wide quarantine branch. the engine's own code is untouched.";
 
 let pass = 0;
@@ -192,6 +202,7 @@ function bundleProbeInit() {
 				msg: msg ? msg.textContent : null,
 				probeWidth: probe ? probe.getAttribute("data-probe-width") : null,
 				probeText: probe ? probe.textContent : null,
+				featureAction: el.getAttribute("data-feature-action"),
 				selected: !!el.querySelector(".chart__selection")
 			};
 		}
@@ -227,6 +238,7 @@ function bundleProbeInit() {
 				recoveries: mod.recoveries || 0,
 				names: (mod.names || []).slice(),
 				members: mod.members ? Object.keys(mod.members) : null,
+				featureChannels: mod.featureChannels ? Object.keys(mod.featureChannels) : [],
 				kernel: !!mod.kernel
 			};
 		}
@@ -234,10 +246,15 @@ function bundleProbeInit() {
 		var validateMod = graphics && typeof graphics.module === "function" ? graphics.module("validate") : null;
 		var widthMod = graphics && typeof graphics.module === "function" ? graphics.module("width-probe") : null;
 		var chartMod = graphics && typeof graphics.module === "function" ? graphics.module("chart") : null;
+		var featureFrameEl = document.querySelector("[data-feature-frame]");
 		return {
 			stats: engine && typeof engine.kernelStats === "function" ? engine.kernelStats() : null,
 			islandURLs: islandURLs,
 			capabilities: capabilities,
+			feature: {
+				frame: featureFrameEl ? featureFrameEl.getAttribute("data-feature-frame") : null,
+				frameId: featureFrameEl ? featureFrameEl.id : null
+			},
 			mods: { counter: modInfo("counter"), validate: modInfo("validate"), width: modInfo("width-probe"), chart: modInfo("chart") },
 			shared: {
 				counterValidate: !!counterMod && counterMod === validateMod,
@@ -339,6 +356,13 @@ async function runEngine(engineName, launcher) {
 			const r = snapshot && snapshot.regions;
 			return !!(r && r.counter && r.counter.state === "mounted" && r.raw && r.raw.state === "mounted" && r.width && r.width.state === "mounted" && r.typed && r.typed.state === "mounted");
 		}, null, { timeout: 20000 }).then(() => true).catch(() => false);
+		// the boot frame tick (C4-K-fix): the loader fires one webui_frame(now)
+		// after reading the bundle info for a module with feature channels; the
+		// feature's frame hook stamps data-feature-frame on #smoke-chart.
+		const featureBootOk = await page.waitForFunction(() => {
+			const snapshot = window.__bundleProbeRead && window.__bundleProbeRead();
+			return !!(snapshot && snapshot.feature && snapshot.feature.frame === "1");
+		}, null, { timeout: 5000 }).then(() => true).catch(() => false);
 
 		const readA = await read();
 		const islandURLs = readA.islandURLs || {};
@@ -469,6 +493,34 @@ async function runEngine(engineName, launcher) {
 			ok("dispatch", `counter click sent 0 websocket frames (window: click -> DOM; ${wsFrames.length} frame(s) total on the page, pings excluded)`);
 		} else {
 			bad("dispatch", `counter click sent ${counterFrames.length} websocket frame(s): ${JSON.stringify(counterFrames.slice(0, 3))}`);
+		}
+
+		// MARK: - 6a-feature. the ClientFeature received the action on channel 16
+		// and its version-1 dom_apply frame patched the region (C4-K-fix).
+		const featureBootFrame = readA.feature && readA.feature.frame;
+		const bundleChannels = readA.mods.counter && readA.mods.counter.featureChannels ? readA.mods.counter.featureChannels : [];
+		if (featureBootOk && featureBootFrame === "1" && readA.feature.frameId === "smoke-chart") {
+			ok("feature", `boot frame tick fired: data-feature-frame="${featureBootFrame}" on #${readA.feature.frameId} (one webui_frame tick at mount)`);
+		} else {
+			bad("feature", `boot frame tick missing: ${JSON.stringify({ featureBootOk, feature: readA.feature })}`);
+		}
+		if (bundleChannels.indexOf("16") !== -1 && readA.mods.counter && readA.mods.counter.members && readA.mods.counter.members.indexOf("smoke-dom-action") !== -1) {
+			ok("feature", `webui_bundle_info channels parsed: mod.featureChannels=${JSON.stringify(bundleChannels)} (default .domAction = 16 from a channel-less .domOps feature; 4 members)`);
+		} else {
+			bad("feature", `bundle feature channels missing: ${JSON.stringify({ mod: readA.mods.counter })}`);
+		}
+		const featureActionB = readB.regions.counter && readB.regions.counter.featureAction;
+		const domApplyBefore = readA.stats ? readA.stats.domApply : 0;
+		const domApplyAfter = readB.stats ? readB.stats.domApply : 0;
+		if (featureActionB === "counter~increment" && domApplyAfter > domApplyBefore) {
+			ok("feature", `counter click reached the feature on channel 16: data-feature-action="${featureActionB}" on the region; kernelStats.domApply ${domApplyBefore} -> ${domApplyAfter} (boot tick + handle ops applied through dom_apply)`);
+		} else {
+			bad("feature", `feature action not delivered/applied: ${JSON.stringify({ featureAction: featureActionB, domApplyBefore, domApplyAfter, counter: readB.regions.counter })}`);
+		}
+		if (featureActionB === "counter~increment" && counterFrames.length === 0) {
+			ok("feature", `the feature's .ops patch was local: ${counterFrames.length} websocket frames for the counter click window`);
+		} else {
+			bad("feature", `feature action frames: ${JSON.stringify({ featureAction: featureActionB, frames: counterFrames.slice(0, 3) })}`);
 		}
 
 		// MARK: - 6b. per-capability dispatch: validate input fill (local, 0 ws frames)

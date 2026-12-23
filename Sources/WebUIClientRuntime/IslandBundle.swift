@@ -95,7 +95,7 @@ public struct IslandMember: Sendable {
 	public let grant: ClientCapabilities
 
 	/// the binary event channels a client feature owns; empty for an island.
-	public let channels: [Int32]
+	public let channels: [FeatureChannel]
 
 	/// whether the member is a client feature — a bundle member without a
 	/// region, addressed by channel — rather than an island.
@@ -115,7 +115,7 @@ public struct IslandMember: Sendable {
 		resizes: Bool,
 		isInteractive: Bool,
 		grant: ClientCapabilities,
-		channels: [Int32] = [],
+		channels: [FeatureChannel] = [],
 		isFeature: Bool = false,
 		render: @escaping @Sendable (String) -> String,
 		dispatch: (@Sendable (String, String, String?) -> String?)? = nil,
@@ -205,13 +205,21 @@ extension IslandMember {
 	/// outcomes go through ``FeatureRuntime/apply(_:sink:)`` so an `.ops`
 	/// outcome is encoded and applied exactly as a feature that calls
 	/// `sink.applyDOMOps` directly.
+	///
+	/// the channel default is the law: a `.domOps` feature that declares no
+	/// ``ClientFeature/channels`` is bound to `FeatureChannel.domAction` (16),
+	/// the channel the engine delivers every `data-island-action` dispatch on.
+	/// a feature with explicit channels gets exactly those.
 	init<F: ClientFeature>(feature _: F.Type) {
+		let channels = F.channels.isEmpty && F.capabilities.contains(.domOps)
+			? [FeatureChannel.domAction]
+			: F.channels
 		self.init(
 			name: F.name,
 			resizes: false,
 			isInteractive: false,
 			grant: F.capabilities,
-			channels: F.channels,
+			channels: channels,
 			isFeature: true,
 			render: { _ in "" },
 			handleEvent: { channel, pointer, length in
@@ -233,8 +241,9 @@ extension IslandMember {
 
 /// the result builder that collects a bundle's islands.
 ///
-/// each expression is an island *type* — `CounterIsland.self` — and builds one
-/// member. `Island` and `InteractiveIsland` are disjoint protocols, so the two
+/// each expression is an island or feature *type* — `CounterIsland.self`,
+/// `TableSortFeature.self` — and builds one member. `Island` and
+/// `InteractiveIsland` are disjoint protocols, so the two
 /// `buildExpression` arms never compete for a conformer; a type conforming to
 /// both is refused at compile time. `ClientFeature` is a third disjoint
 /// protocol: a feature is a bundle member without a region, addressed by
@@ -321,8 +330,8 @@ public enum BundleRegistry {
 				members[member.name] = member
 				// a feature's channels bind on install; first declaration wins a
 				// contested channel, exactly as it wins a contested name
-				for channel in member.channels where featureChannels[channel] == nil {
-					featureChannels[channel] = member.name
+				for channel in member.channels where featureChannels[channel.rawValue] == nil {
+					featureChannels[channel.rawValue] = member.name
 				}
 			}
 		}
@@ -381,7 +390,8 @@ public enum BundleRegistry {
 		}
 
 		/// the `webui_bundle_info` payload: `schema`, then each member's name,
-		/// resize flag and grant names in canonical bit order.
+		/// resize flag, grant names in canonical bit order and feature channel
+		/// wire numbers (empty for an island or a feature with no channels).
 		var infoJSON: String {
 			var out = "{\"schema\":1,\"islands\":["
 			for (index, member) in orderedMembers.enumerated() {
@@ -394,6 +404,11 @@ public enum BundleRegistry {
 				for (grantIndex, grant) in member.grant.names.enumerated() {
 					if grantIndex > 0 { out += "," }
 					out += JSONString.quote(grant)
+				}
+				out += "],\"channels\":["
+				for (channelIndex, channel) in member.channels.enumerated() {
+					if channelIndex > 0 { out += "," }
+					out += String(channel.rawValue)
 				}
 				out += "]}"
 			}
@@ -455,8 +470,23 @@ public enum BundleRegistry {
 		tables.withLock { $0.member(forChannel: channel) }
 	}
 
+	/// bind a feature's typed `channel` to the member named `name`.
+	///
+	/// the typed spelling over ``register(channel: Int32, member:)``; an
+	/// unknown member name is refused.
+	public static func register(channel: FeatureChannel, member name: String) {
+		tables.withLock { $0.register(channel: channel.rawValue, member: name) }
+	}
+
+	/// the member bound to the typed `channel`, or `nil`.
+	public static func member(forChannel channel: FeatureChannel) -> IslandMember? {
+		tables.withLock { $0.member(forChannel: channel.rawValue) }
+	}
+
 	/// the `webui_bundle_info` payload, compact ascii json:
-	/// `{"schema":1,"islands":[{"name":…,"resizes":…,"grants":[…]},…]}`.
+	/// `{"schema":1,"islands":[{"name":…,"resizes":…,"grants":[…],"channels":[…]},…]}`.
+	/// `channels` carries each member's feature-channel wire numbers (empty
+	/// for an island); the engine loader reads it into `mod.featureChannels`.
 	public static var infoJSON: String {
 		tables.withLock { $0.infoJSON }
 	}

@@ -55,12 +55,14 @@ import PackagePlugin
 ///       "gzip": ".build/out/Products/Release-webassembly-wasm32/WebUISmokeBundle.wasm.gz",
 ///       "gzipBytes": 101234,
 ///       "gzipSha256": "<64 lowercase hex>",
-///       "exports": ["_start", "memory", "webui_bundle_info", "webui_dispatch_event",
-///                   "webui_frame_len", "webui_frame_ptr", "webui_input_ptr",
-///                   "webui_render_region"],
+///       "exports": ["_start", "memory", "webui_alloc", "webui_alloc_table",
+///                   "webui_boot", "webui_bundle_info", "webui_dispatch_event",
+///                   "webui_event", "webui_frame", "webui_frame_len",
+///                   "webui_frame_ptr", "webui_free", "webui_input_ptr",
+///                   "webui_pump", "webui_render_region"],
 ///       "sdk": "swift-6.4.4-RELEASE_wasm-embedded",
 ///       "stripped": true,
-///       "members": ["counter", "validate", "width-probe"]
+///       "members": ["counter", "smoke-dom-action", "validate", "width-probe"]
 ///     }
 ///   ]
 /// }
@@ -80,7 +82,8 @@ import PackagePlugin
 /// exists; every island product is still built and audited (the per-island regression
 /// surface). the *reader* stays strict — a hand-written manifest carrying both is
 /// refused (one name → one route across `islands ∪ every bundle's members`).
-/// `WebUISmokeBundle` shadows `counter`, `width-probe` and `validate`, so this repo's
+/// `WebUISmokeBundle` shadows `counter`, `width-probe` and `validate` beside the
+/// `smoke-dom-action` feature member (which owns no standalone route), so this repo's
 /// manifest is 5 islands + 1 bundle.
 ///
 /// ## the bundle product

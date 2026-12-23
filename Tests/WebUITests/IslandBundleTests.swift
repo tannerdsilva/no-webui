@@ -266,7 +266,7 @@ struct IslandBundleTests {
 			#expect(member?.render("{\"input\":\"x\"}") == "<b data-input=\"x\" data-width=\"nil\">x</b>",
 				"the first declaration keeps the name")
 			#expect(BundleRegistry.infoJSON
-				== "{\"schema\":1,\"islands\":[{\"name\":\"bundle-probe\",\"resizes\":true,\"grants\":[\"graphics\"]}]}")
+				== "{\"schema\":1,\"islands\":[{\"name\":\"bundle-probe\",\"resizes\":true,\"grants\":[\"graphics\"],\"channels\":[]}]}")
 		}
 	}
 
@@ -306,13 +306,13 @@ struct IslandBundleTests {
 		BundleRegistryTestLock.withLock {
 			BundleRegistry.install(ProbeBundle.islands)
 			#expect(BundleRegistry.infoJSON
-				== "{\"schema\":1,\"islands\":[{\"name\":\"bundle-counter\",\"resizes\":true,\"grants\":[\"input\"]},{\"name\":\"bundle-probe\",\"resizes\":true,\"grants\":[\"graphics\"]}]}")
+				== "{\"schema\":1,\"islands\":[{\"name\":\"bundle-counter\",\"resizes\":true,\"grants\":[\"input\"],\"channels\":[]},{\"name\":\"bundle-probe\",\"resizes\":true,\"grants\":[\"graphics\"],\"channels\":[]}]}")
 
 			// no grants serializes as an empty array, and declaration order does
 			// not move the list
 			BundleRegistry.install(PresentOptionalBundle.islands)
 			#expect(BundleRegistry.infoJSON
-				== "{\"schema\":1,\"islands\":[{\"name\":\"bundle-plain\",\"resizes\":false,\"grants\":[]},{\"name\":\"bundle-probe\",\"resizes\":true,\"grants\":[\"graphics\"]}]}")
+				== "{\"schema\":1,\"islands\":[{\"name\":\"bundle-plain\",\"resizes\":false,\"grants\":[],\"channels\":[]},{\"name\":\"bundle-probe\",\"resizes\":true,\"grants\":[\"graphics\"],\"channels\":[]}]}")
 
 			// the empty table is an empty island list
 			BundleRegistry.install(IslandList.empty)
@@ -326,7 +326,7 @@ struct IslandBundleTests {
 		BundleRegistryTestLock.withLock {
 			BundleRegistry.install(EscapingBundle.islands)
 			#expect(BundleRegistry.infoJSON
-				== "{\"schema\":1,\"islands\":[{\"name\":\"quote\\\"island\",\"resizes\":false,\"grants\":[]}]}")
+				== "{\"schema\":1,\"islands\":[{\"name\":\"quote\\\"island\",\"resizes\":false,\"grants\":[],\"channels\":[]}]}")
 		}
 	}
 

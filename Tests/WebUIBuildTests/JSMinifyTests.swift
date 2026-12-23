@@ -489,11 +489,13 @@ struct JSMinifyTests {
 		// S-B07 data-dialog kernel hook, the S-B08 kernel hooks
 		// (key-activate, submit-on-enter, toast-expire, focus-on-appear),
 		// the S-B09 kernel dnd port (data-reorder + data-drag-source moved off
-		// the retired dnd shard) and the C4-D bundle loader in the islands
-		// driver (url-keyed cache + webui_bundle_info validation). the totals
+		// the retired dnd shard), the C4-D bundle loader in the islands
+		// driver (url-keyed cache + webui_bundle_info validation) and the
+		// C4-K-fix islands driver (member `channels` → mod.featureChannels,
+		// channel-16 action delivery, boot webui_frame tick). the totals
 		// only prove the assembled bytes are the live set; individual
 		// invariants above are the contract.
-		#expect(rawTotal == 402_601, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 308_959, "assembled minified payload bytes: \(minifiedTotal)")
+		#expect(rawTotal == 404_835, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 310_687, "assembled minified payload bytes: \(minifiedTotal)")
 	}
 }

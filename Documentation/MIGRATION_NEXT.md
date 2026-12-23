@@ -1434,11 +1434,21 @@ struct SpecAppBundle: IslandBundle {
 a bundle may also list a `ClientFeature` — a member with no region, addressed by
 `webui_event(channel, ptr, len)` / `webui_frame(now)` and returning a `FeatureOutcome`
 (`.handled`, `.ops([DOMApplyOp])`, or `.reply([UInt8])`); a feature's `render` is never
-called. it is additive — no island declaration changes. claim dedicated `channels:
-[Int32]` (a channel you claim shadows that island channel by design), declare
-`capabilities` with `.domOps` if it emits `dom_apply`, and keep `static let name = "…"`
-literal for the name audit. a new client behaviour inside a bundle costs its own code
-only. see `Documentation/ISLANDS.md` §12.6.
+called. it is additive — no island declaration changes. channels are a typed
+vocabulary: `static var channels: [FeatureChannel]` defaults to `[]`, and the builder
+binds a `.domOps` feature with no channels to `FeatureChannel.domAction` (16) — the
+channel the engine delivers every `data-island-action` dispatch on to the region's
+module after the island dispatch (the `{region, action, value}` request json;
+`event.text` decodes it, `event.featureChannel` types the channel). a feature that
+needs another channel declares it explicitly (`static let channels: [FeatureChannel] =
+[.custom(40)]` or `.domAction`); the engine produces `.domAction` and the link-sink
+channels (9/10/11/12), while a `custom` channel must be driven through the client ABI.
+the loader also fires one `webui_frame(now)` tick at mount for a bundle with feature
+channels; further ticks call `WebUICore.requestFrame()` / `HostSink.requestFrame()`.
+declare `capabilities: [.domOps]` if it emits `dom_apply` (`.ops` stays version-1: a v2
+opcode answers `0`), and keep `static let name = "…"` literal for the name audit. a new
+client behaviour inside a bundle costs its own code only. see `Documentation/ISLANDS.md`
+§12.6.
 
 ## provenance
 

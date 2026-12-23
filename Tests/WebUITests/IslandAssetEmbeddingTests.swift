@@ -324,14 +324,16 @@ struct IslandAssetEmbeddingTests {
 		let bundle = try #require(manifest.bundles.first)
 		#expect(bundle.name == "smoke")
 		#expect(bundle.product == "WebUISmokeBundle")
-		#expect(bundle.members == ["counter", "validate", "width-probe"])
+		#expect(bundle.members == ["counter", "smoke-dom-action", "validate", "width-probe"])
 		#expect(bundle.members == bundle.members.sorted())
 		#expect(bundle.artifact.hasSuffix("WebUISmokeBundle.wasm"))
 		#expect(
 			bundle.exports.sorted()
 				== [
-					"_start", "memory", "webui_bundle_info", "webui_dispatch_event",
-					"webui_frame_len", "webui_frame_ptr", "webui_input_ptr", "webui_render_region",
+					"_start", "memory", "webui_alloc", "webui_alloc_table", "webui_boot",
+					"webui_bundle_info", "webui_dispatch_event", "webui_event", "webui_frame",
+					"webui_frame_len", "webui_frame_ptr", "webui_free", "webui_input_ptr",
+					"webui_pump", "webui_render_region",
 				]
 		)
 		for shadowed in ["counter", "validate", "width-probe"] {
@@ -515,13 +517,13 @@ struct IslandAssetEmbeddingTests {
 		let bundle = try #require(manifest.bundles.first)
 		let bundleRoute = "/__assets/webui-smoke.\(String(bundle.sha256.prefix(8))).wasm"
 
-		// one row per capability name: 5 standalone islands + the 3 bundle members.
-		#expect(receipts.count == 8)
+		// one row per capability name: 5 standalone islands + the 4 bundle members.
+		#expect(receipts.count == 9)
 		#expect(
 			receipts.map(\.name).sorted()
-				== ["canva-workspace", "chart", "counter", "editor", "signature", "validate", "width-probe", "workspaces"]
+				== ["canva-workspace", "chart", "counter", "editor", "signature", "smoke-dom-action", "validate", "width-probe", "workspaces"]
 		)
-		for member in ["counter", "validate", "width-probe"] {
+		for member in ["counter", "smoke-dom-action", "validate", "width-probe"] {
 			let receipt = try #require(receipts.first { $0.name == member })
 			#expect(receipt.path == bundleRoute, "\(member) must answer at the bundle's hashed route")
 			#expect(receipt.sha8 == String(bundle.sha256.prefix(8)))
@@ -531,10 +533,10 @@ struct IslandAssetEmbeddingTests {
 
 		// member rows share the one bundle asset and alias at the bundle's name.
 		#expect(source.contains("asset: bundleSmokeAsset,"))
-		#expect(source.components(separatedBy: "asset: bundleSmokeAsset,").count - 1 == 3)
+		#expect(source.components(separatedBy: "asset: bundleSmokeAsset,").count - 1 == 4)
 		#expect(source.contains("aliasRouteName: \"smoke\""))
-		#expect(source.components(separatedBy: "aliasRouteName: \"smoke\"").count - 1 == 3)
-		for member in ["counter", "validate", "width-probe"] {
+		#expect(source.components(separatedBy: "aliasRouteName: \"smoke\"").count - 1 == 4)
+		for member in ["counter", "smoke-dom-action", "validate", "width-probe"] {
 			#expect(!source.contains("aliasRouteName: \"\(member)\""))
 			#expect(source.contains("\"\(member)\": \"\(bundleRoute)\""))
 		}
@@ -550,7 +552,7 @@ struct IslandAssetEmbeddingTests {
 
 		// one payload constant for the bundle; the shadowed names carry none.
 		#expect(source.contains("bundleSmokeBytesBase64"))
-		for shadowed in ["counterBytesBase64", "widthProbeBytesBase64", "validateBytesBase64"] {
+		for shadowed in ["counterBytesBase64", "widthProbeBytesBase64", "validateBytesBase64", "smokeDomActionBytesBase64"] {
 			#expect(!source.contains(shadowed), "\(shadowed) must not be emitted for a bundle member")
 		}
 	}

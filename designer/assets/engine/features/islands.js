@@ -414,7 +414,11 @@
 
   function islandRegionID(el) {
     if (!el.__webuiIslandRegion) {
-      el.__webuiIslandRegion = 'r' + (++islandRegionSeq);
+      var key = el.id || ('r' + (++islandRegionSeq));
+      el.__webuiIslandRegion = key;
+      if (!el.id) {
+        try { el.setAttribute('id', key); } catch (e) { }
+      }
     }
     return el.__webuiIslandRegion;
   }
@@ -785,6 +789,36 @@
     return mounted;
   }
 
+  function islandDeliverFeatureAction(mod, payload) {
+    if (!mod || mod.dead || mod.poisoned || !mod.exports) { return 0; }
+    if (typeof mod.exports.webui_event !== 'function') { return 0; }
+    var pointerResult = islandInvoke(mod, 'webui_input_ptr', []);
+    if (pointerResult.trapped) { recoverThen(mod, function () { }); return 0; }
+    var pointer = pointerResult.value;
+    if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length)) { return 0; }
+    try {
+      new Uint8Array(mod.exports.memory.buffer, pointer, payload.length).set(payload);
+    } catch (error) {
+      return 0;
+    }
+    var delivered = islandInvoke(mod, 'webui_event', [16, pointer, payload.length]);
+    if (delivered.trapped) { recoverThen(mod, function () { }); return 0; }
+    return delivered.failed || delivered.missing ? 0 : 1;
+  }
+
+  function islandBootFeatureFrame(mod) {
+    if (!mod || mod.kernel || mod.dead || !mod.featureChannels) { return; }
+    var hasChannels = false;
+    for (var key in mod.featureChannels) {
+      if (Object.prototype.hasOwnProperty.call(mod.featureChannels, key)) { hasChannels = true; break; }
+    }
+    if (!hasChannels || !mod.exports || typeof mod.exports.webui_frame !== 'function') { return; }
+    islandFrameCallback(function () {
+      if (mod.dead || mod.poisoned) { return; }
+      islandInvoke(mod, 'webui_frame', [islandNow()]);
+    });
+  }
+
   function dispatchIslandAction(el, action, value) {
     var region = el.closest('[data-webui-island]');
     if (!region || region.getAttribute('data-webui-island-state') !== 'mounted') { return false; }
@@ -817,11 +851,16 @@
     }
     var outPointer = dispatchResult.value;
     var outLength = lengthResult.value;
-    if (!outPointer || outLength <= 0) { return false; }
-    var patched = islandPatch(region, mod, outPointer, outLength);
-    if (patched) { mod.trapsSinceSuccess = 0; }
-    if (islandOverCeiling(mod)) { islandBudgetExceeded(mod); return false; }
-    region.setAttribute('data-webui-island-memory', String(islandMemoryBytes(mod)));
+    var patched = false;
+    if (outPointer && outLength > 0) {
+      patched = islandPatch(region, mod, outPointer, outLength);
+      if (patched) { mod.trapsSinceSuccess = 0; }
+      if (islandOverCeiling(mod)) { islandBudgetExceeded(mod); return false; }
+      region.setAttribute('data-webui-island-memory', String(islandMemoryBytes(mod)));
+    }
+    if (mod.featureChannels && mod.featureChannels[16] && typeof mod.exports.webui_event === 'function') {
+      islandDeliverFeatureAction(mod, payload);
+    }
     return patched;
   }
 
@@ -864,21 +903,32 @@
     }
     var members = {};
     var capabilities = [];
+    var featureChannels = {};
     for (var i = 0; i < parsed.islands.length; i++) {
       var entry = parsed.islands[i];
       if (!entry || typeof entry.name !== 'string' || !entry.name) {
         throw new Error('webui_bundle_info member has no name');
       }
       if (Object.prototype.hasOwnProperty.call(members, entry.name)) { continue; }
+      var channels = [];
+      if (Array.isArray(entry.channels)) {
+        for (var c = 0; c < entry.channels.length; c++) {
+          var raw = Number(entry.channels[c]);
+          if (Number.isInteger(raw)) { channels.push(raw); }
+        }
+      }
       members[entry.name] = {
         resizes: !!entry.resizes,
-        grants: Array.isArray(entry.grants) ? entry.grants.filter(function (grant) { return typeof grant === 'string'; }) : []
+        grants: Array.isArray(entry.grants) ? entry.grants.filter(function (grant) { return typeof grant === 'string'; }) : [],
+        channels: channels
       };
+      for (var ch = 0; ch < channels.length; ch++) { featureChannels[channels[ch]] = true; }
       capabilities.push(entry.name);
     }
     mod.members = members;
     mod.capabilities = capabilities;
     mod.names = capabilities.slice();
+    mod.featureChannels = featureChannels;
   }
 
   function loadIsland(name) {
@@ -920,6 +970,7 @@
             recoveries: 0,
             pumpDrained: 0,
             members: null,
+            featureChannels: null,
             capabilities: [name]
           };
           return instantiateIsland(module, mod).then(function () {
@@ -936,7 +987,10 @@
             }
             return mod;
           }).then(function (built) {
-            if (built && !built.dead) { islandReadBundleInfo(built); }
+            if (built && !built.dead) {
+              islandReadBundleInfo(built);
+              islandBootFeatureFrame(built);
+            }
             return built;
           });
         });

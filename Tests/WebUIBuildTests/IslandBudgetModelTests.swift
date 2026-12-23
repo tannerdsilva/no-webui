@@ -78,18 +78,19 @@ struct IslandBudgetModelTests {
 			}
 			#expect(pin >= measured, "\(artifact): override \(pin) < measured \(measured)")
 		}
-		#expect(IslandBudgetModel.artifactOverrides["WebUISmokeBundle.wasm"] == 430_100)
+		#expect(IslandBudgetModel.artifactOverrides["WebUISmokeBundle.wasm"] == 472_200)
 	}
 
 	@Test("the smoke bundle override is the smallest hundred above its measurement and wins over the floor-only closure")
 	func smokeBundleOverride() {
 		// the smoke bundle's closure is the shared layer plus the fixtures module
-		// (allowance 0), so the computed ceiling is the floor-only 310,600 while the
-		// artifact is larger — the override is what the gate judges it by (C4-G).
+		// (allowance 0) and the feature module (no allowance row), so the computed
+		// ceiling is the floor-only 310,600 while the artifact is larger — the
+		// override is what the gate judges it by (re-pinned at C4-K-fix).
 		let measured = IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"]
-		#expect(measured == 430_026)
+		#expect(measured == 472_180)
 		let override = IslandBudgetModel.artifactOverrides["WebUISmokeBundle.wasm"]
-		#expect(override == 430_100)
+		#expect(override == 472_200)
 		#expect((measured ?? 0) / 100 * 100 + 100 == override)
 		#expect((override ?? 0) > (measured ?? 0))
 		// the bundle is not an island: it never enters the floor or the island table.
@@ -97,13 +98,16 @@ struct IslandBudgetModelTests {
 		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUISmokeBundle.wasm"] == nil)
 		let budget = IslandBudgetModel.budget(
 			artifact: "WebUISmokeBundle.wasm",
-			closure: ["WebUIIslandFixtures"]
+			closure: ["WebUIIslandFixtures", "WebUISmokeFeatures"]
 		)
 		#expect(budget.computedCeiling == IslandBudgetModel.floorCeiling)
 		#expect(budget.computedCeiling == 310_600)
-		#expect(budget.override == 430_100)
-		#expect(budget.ceiling == 430_100)
-		#expect(budget.pinned == "≤ 430100 override (computed 310600 = floor 310600 + WebUIIslandFixtures 0)")
+		// the feature module has no allowance row; the override covers it and the
+		// report still names it (fail-closed reporting, override precedence).
+		#expect(budget.unknownModules == ["WebUISmokeFeatures"])
+		#expect(budget.override == 472_200)
+		#expect(budget.ceiling == 472_200)
+		#expect(budget.pinned == "≤ 472200 override (computed 310600 = floor 310600 + WebUIIslandFixtures 0 + WebUISmokeFeatures unknown)")
 	}
 
 	// MARK: - floor + allowance arithmetic
