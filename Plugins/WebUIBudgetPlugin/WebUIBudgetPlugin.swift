@@ -776,33 +776,85 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// a capability island is a per-capability artifact; the ceiling is per file,
     /// and absence is reported rather than failed (islands are opt-in, d3/d6).
     ///
-    /// re-measured 2026-09-30: 164,670 stripped (WebUIValidateIsland) — the ~21% headroom
-    /// intact, so the pin did not move. it HAD been breaching at 7,168,189, and that was a
-    /// build-mode regression, not a size decision: the island was being cross-built with the
-    /// FULL wasm sdk, because the leaf had lost its embedded-cleanliness (`firstRange(of:)`
-    /// arriving with the attribute model, which the embedded stdlib does not carry) and the
-    /// embedded compile therefore failed. the plugin defaults to
-    /// `swift-6.4.0-RELEASE_wasm-embedded` now and the leaf is scalar-clean again; keep
-    /// island-bound code free of the APIs named in `WebUIIslandPlugin`'s doc comment.
+    /// the flat 400,000 per-file ceiling this replaces could not express "the floor
+    /// got leaner, the capability got bigger": it judged the chart engine and the
+    /// width probe by the same number. the model is now floor + allowance — an
+    /// artifact's ceiling is `islandFloorCeiling` + Σ allowances of the capability
+    /// modules its closure declares (`islandModuleAllowances`), deduped for a bundle's
+    /// member set. a closure module with no allowance entry and no `islandCeilings`
+    /// override is a breach naming the module (fail-closed). the pure arithmetic and
+    /// the canonical tables live in `Sources/WebUIBuild/IslandBudgetModel.swift`; this
+    /// plugin is a separate executable and cannot import the library, so it carries
+    /// the same numbers, pinned entry-for-entry by
+    /// `Tests/WebUIBuildTests/IslandBudgetPluginPinsTests.swift`.
     ///
-    /// re-pinned 2026-12-01 (`W7`): the unified `Island.body -> ViewNode` walk replaced
-    /// hand-built strings, and a rendered island now links the flat arena plus the shared
-    /// attribute model. measured per artifact (raw / gzip):
-    ///   width-probe 165,980/78,072 -> 345,877/144,529
-    ///   chart       167,818/79,049 -> 345,807/145,240
-    ///   validate    173,039/80,912 -> 353,515/147,235
-    ///   counter     —              -> 378,452/155,891 (first interactive island)
-    /// a probe rendering ONE `Raw` node still strips to 322,243, so the arena walk is the
-    /// floor: slimming the attribute path recovers at most ~56 KB, and getting back under
-    /// 200,000 would need a different embedded renderer, not a tweak. the ceiling moves to
-    /// 400,000 — ~6% above the largest measured artifact — so it still catches a regression
-    /// without pinning the design to string rendering.
-    private static let islandCeiling = 400_000
+    /// measured 2026-12-22 at HEAD 45e3b31 (eight shipped stripped islands, schema-2
+    /// manifest with bundles: []): canva 513,750 · chart 649,196 · counter 354,419 ·
+    /// editor 650,449 · signature 393,617 · validate 353,140 · width-probe 310,568 ·
+    /// workspaces 614,579 · total 3,839,718.
+    ///
+    /// the floor is the smallest island — the width probe, whose closure is the
+    /// shared leaf/runtime plus the fixtures module and its own executable module,
+    /// all pinned at 0 allowance. the floor ceiling is the smallest hundred strictly
+    /// above that measurement, per this gate's own rule: 310,600.
+    private static let islandFloorMeasured = 310_568
+    private static let islandFloorCeiling = 310_600
 
-    /// per-artifact island ceilings, each naming the measurement that moved it.
+    /// per-module allowances, derived by measurement at HEAD 45e3b31: each pin is the
+    /// module's measured delta over the floor (310,568 B), rounded to the smallest
+    /// hundred strictly above. an artifact's computed ceiling is the floor ceiling
+    /// plus the pins of the deduped closure modules (`islandBudget`).
     ///
-    /// the shared ceiling above stays the default so the lean islands keep their tight
-    /// guard. only an artifact whose *legitimate* size exceeds it gets an entry here.
+    ///   module                        measured delta over the floor            pin
+    ///   WebUIChartSpec                chart 649,196 − 310,568 = 338,628     338,700
+    ///   WebUIWorkspaces               workspaces 614,579 − 310,568 = 304,011 304,100
+    ///   WebUICanvaWorkspace           canva 513,750 − 310,568 = 203,182     203,200
+    ///   WebUISignaturePad             signature 393,617 − 310,568 = 83,049  83,100
+    ///   WebUICounterIsland            counter 354,419 − 310,568 = 43,851    43,900
+    ///   WebUIValidateIsland           validate 353,140 − 310,568 = 42,572   42,600
+    ///   WebUIEditorIsland             editor 650,449 − workspaces 614,579 = 35,870  35,900
+    ///   the remaining closure modules carry a measured delta of 0 and stay in the
+    ///   table so it is fail-closed: an unlisted closure module breaches naming it.
+    private static let islandModuleAllowances: [String: Int] = [
+        // chart 649,196 − floor 310,568 = 338,628 -> smallest hundred above
+        "WebUIChartSpec": 338_700,
+        // workspaces 614,579 − floor 310,568 = 304,011 -> smallest hundred above
+        "WebUIWorkspaces": 304_100,
+        // canva 513,750 − floor 310,568 = 203,182 -> smallest hundred above
+        "WebUICanvaWorkspace": 203_200,
+        // signature 393,617 − floor 310,568 = 83,049 -> smallest hundred above
+        "WebUISignaturePad": 83_100,
+        // counter 354,419 − floor 310,568 = 43,851 -> smallest hundred above
+        "WebUICounterIsland": 43_900,
+        // validate 353,140 − floor 310,568 = 42,572 -> smallest hundred above
+        "WebUIValidateIsland": 42_600,
+        // editor 650,449 − workspaces 614,579 = 35,870 (editor links WebUIWorkspaces,
+        // whose allowance carries the rest of the delta) -> smallest hundred above
+        "WebUIEditorIsland": 35_900,
+        // the fixtures module owns the width-probe body the floor is measured from
+        // (measured delta 0); the counter/validate fixture bodies dead-strip per
+        // product and their deltas ride the product executable modules above.
+        "WebUIIslandFixtures": 0,
+        // product modules whose own code is the floor itself or is inside the
+        // capability-module measurement above: named so the table stays fail-closed.
+        "WebUIWidthProbeIsland": 0,
+        "WebUIChartIsland": 0,
+        "WebUICanvaWorkspaceIsland": 0,
+        "WebUISignatureIsland": 0,
+        "WebUIWorkspacesIsland": 0,
+    ]
+
+    /// per-artifact island ceilings — the transitional overrides of the floor + allowance
+    /// model, each naming the measurement that moved it. an entry here wins over the
+    /// computed ceiling (`islandBudget`); the table is re-pinned once at C6-B.
+    ///
+    /// verified 2026-12-22 at HEAD 45e3b31 against the measured artifacts — every pin
+    /// stays at or above its measurement, so none moved (re-pin only a pin that falls
+    /// BELOW the measurement): chart 707,000 ≥ 649,196 · counter 414,300 ≥ 354,419 ·
+    /// canva 563,700 ≥ 513,750 · workspaces 674,600 ≥ 614,579 · editor 702,700 ≥
+    /// 650,449 · signature 454,900 ≥ 393,617. the computed ceilings (floor + closure
+    /// allowances) at the same HEAD are 649,300 / 354,500 / 513,800 / 614,700 / 650,600 /
+    /// 393,700; validate 353,200 and width-probe 310,600 carry no override.
     ///
     /// `WebUIChartIsland.wasm` — re-pinned 2026-12-05 (`C6`): the chart island now links the
     /// one unified engine (`WebUIChartSpec`: nine mark families, ticks/label formats, legend,
@@ -994,9 +1046,183 @@ struct WebUIBudgetPlugin: CommandPlugin {
         "WebUISignatureIsland.wasm": 454_900,
     ]
 
-    /// the ceiling that applies to one island artifact.
-    private static func islandCeiling(for artifact: String) -> Int {
-        islandCeilings[artifact] ?? islandCeiling
+    /// the budget of one artifact: the floor ceiling plus the allowances of the
+    /// capability modules its closure declares (deduped), or the per-artifact override
+    /// when one is pinned. `ceiling` is nil when a closure module has no allowance entry
+    /// and no override covers the artifact — the fail-closed case the report names.
+    private struct ArtifactBudget {
+        let unknownModules: [String]
+        /// `floor <floorCeiling> + <module> <pin> …`
+        let components: String
+        let computedCeiling: Int
+        let override: Int?
+        let ceiling: Int?
+
+        /// the report's pinned column: the effective ceiling and its components.
+        var pinned: String {
+            if let override {
+                return "≤ \(override) override (computed \(computedCeiling) = \(components))"
+            }
+            if let ceiling {
+                return "≤ \(ceiling) = \(components)"
+            }
+            return "UNPINNED — no allowance: \(unknownModules.joined(separator: ", ")) (\(components))"
+        }
+    }
+
+    /// the budget of one artifact over its deduped closure modules.
+    private static func islandBudget(
+        product: String,
+        artifact: String,
+        package: Package,
+        shared: Set<String>
+    ) -> ArtifactBudget {
+        let modules = budgetClosureModules(product: product, package: package, shared: shared)
+        var unknown: [String] = []
+        var components = "floor \(islandFloorCeiling)"
+        var total = islandFloorCeiling
+        for module in modules {
+            if let pin = islandModuleAllowances[module] {
+                total += pin
+                components += " + \(module) \(pin)"
+            } else {
+                unknown.append(module)
+                components += " + \(module) unknown"
+            }
+        }
+        let override = islandCeilings[artifact]
+        let ceiling: Int?
+        if let override {
+            ceiling = override
+        } else if unknown.isEmpty {
+            ceiling = total
+        } else {
+            ceiling = nil
+        }
+        return ArtifactBudget(
+            unknownModules: unknown,
+            components: components,
+            computedCeiling: total,
+            override: override,
+            ceiling: ceiling
+        )
+    }
+
+    // MARK: - capability closure (the shape the island plugin audits)
+
+    /// the built-in shared layer every island and bundle links — mirrors
+    /// `WebUIIslandPlugin.builtInSharedModules`; the budget plugin is a separate
+    /// executable and cannot import the island plugin, so the list is carried here and
+    /// pinned by `IslandBudgetPluginPinsTests`.
+    private static let builtInSharedModules: Set<String> = [
+        "WebUIWire", "WebUIClientRuntime", "WebUICanvas", "WebUISync", "WebUIDesignSystemMacros",
+    ]
+
+    /// the package-root `webui-islands.json` shared modules (`schema: 1`), if present.
+    /// a malformed file contributes nothing — the island plugin refuses it at build
+    /// time, and an unknown module on the budget side still fails closed.
+    private static func declaredSharedModules(in packageDir: URL) -> [String] {
+        let url = packageDir.appendingPathComponent("webui-islands.json")
+        guard FileManager.default.fileExists(atPath: url.path),
+              let data = FileManager.default.contents(atPath: url.path),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let schema = root["schema"] as? Int, schema == 1
+        else { return [] }
+        return (root["sharedModules"] as? [String]) ?? []
+    }
+
+    /// a product target is either an island or a bundle: an owner, never a capability
+    /// module. mirrors `WebUIIslandPlugin.isProductTargetName`.
+    private static func isProductTargetName(_ name: String) -> Bool {
+        name.hasSuffix("Island") || name.hasSuffix("Bundle")
+    }
+
+    /// every module name reachable from `root` through `.target` and `.product`
+    /// dependency edges. mirrors `WebUIIslandPlugin.moduleClosure(of:)`.
+    private static func moduleClosure(of root: Target) -> Set<String> {
+        var seen: Set<String> = []
+        var stack: [Target] = [root]
+        while let current = stack.popLast() {
+            guard seen.insert(current.name).inserted else { continue }
+            for dependency in current.dependencies {
+                switch dependency {
+                case .target(let target):
+                    stack.append(target)
+                case .product(let product):
+                    stack.append(contentsOf: product.targets)
+                @unknown default:
+                    break
+                }
+            }
+        }
+        return seen
+    }
+
+    /// the closure modules a product's budget sums allowances over: `closure(product)`
+    /// kept to this package's targets, minus the shared layer, deduped and sorted.
+    ///
+    ///   - an island keeps its own executable module (its own island code is real bytes:
+    ///     counter, validate and editor carry measurable deltas over the floor)
+    ///   - a bundle drops every product module: its own module is the bundle glue, not a
+    ///     capability, and no other product module can be linked into it
+    private static func budgetClosureModules(
+        product: String,
+        package: Package,
+        shared: Set<String>
+    ) -> [String] {
+        guard let target = package.targets.first(where: { $0.name == product }) else { return [] }
+        let rootNames = Set(package.targets.map(\.name))
+        let productNames = Set(package.targets.filter { isProductTargetName($0.name) }.map(\.name))
+        var modules = moduleClosure(of: target).intersection(rootNames).subtracting(shared)
+        if product.hasSuffix("Bundle") {
+            modules.subtract(productNames)
+        } else {
+            modules.subtract(productNames.subtracting([product]))
+        }
+        return modules.sorted()
+    }
+
+    // MARK: - the manifest's bundles[]
+
+    /// one `bundles[]` entry from `.build/wasm-islands/IslandsManifest.json`.
+    private struct ManifestBundle {
+        let name: String
+        let product: String
+        /// the artifact basename (`<product>.wasm`) — the key the island scan skips.
+        let artifact: String
+        let members: [String]
+    }
+
+    /// the manifest's `bundles[]` entries. an absent manifest yields no bundles; a
+    /// present-but-unreadable one yields an error string (fail-closed: its bundle
+    /// artifacts must not be silently scanned and judged as islands).
+    private static func manifestBundles(in packageDir: URL) -> (bundles: [ManifestBundle], error: String?) {
+        let url = packageDir
+            .appendingPathComponent(".build")
+            .appendingPathComponent("wasm-islands")
+            .appendingPathComponent("IslandsManifest.json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return ([], nil) }
+        guard let data = FileManager.default.contents(atPath: url.path),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let entries = root["bundles"] as? [[String: Any]]
+        else {
+            return ([], "IslandsManifest.json: unreadable or carries no bundles[] array at \(url.path)")
+        }
+        var bundles: [ManifestBundle] = []
+        for entry in entries {
+            guard let product = entry["product"] as? String,
+                  let artifact = entry["artifact"] as? String
+            else {
+                return ([], "IslandsManifest.json: a bundles[] entry names no product/artifact")
+            }
+            bundles.append(ManifestBundle(
+                name: entry["name"] as? String ?? product,
+                product: product,
+                artifact: URL(fileURLWithPath: artifact).lastPathComponent,
+                members: entry["members"] as? [String] ?? []
+            ))
+        }
+        return (bundles, nil)
     }
 
     /// artifacts the architecture has retired. if one is still on disk it is a stale
@@ -1250,31 +1476,96 @@ struct WebUIBudgetPlugin: CommandPlugin {
             }
         }
 
-        // islands: report every artifact, enforce the per-file ceiling on each.
+        // islands and bundles: report every artifact, enforce the computed ceiling
+        // (floor ceiling + the closure modules' allowances, or the per-artifact override).
         let islandDir = packageDir
             .appendingPathComponent(".build")
             .appendingPathComponent("out")
             .appendingPathComponent("Products")
             .appendingPathComponent("Release-webassembly-wasm32")
-        var islandRows: [(String, Int, String)] = []
+        let shared = Self.builtInSharedModules.union(Self.declaredSharedModules(in: packageDir))
+        let manifestBundles = Self.manifestBundles(in: packageDir)
+        if let error = manifestBundles.error {
+            breaches.append(error)
+        }
+        // bundle artifacts live in the same out dir as the islands; the manifest's
+        // bundles[] classifies them, so the island scan skips them and the bundle
+        // section judges them by their closure's deduped allowances.
+        var bundleByArtifact: [String: Self.ManifestBundle] = [:]
+        for bundle in manifestBundles.bundles {
+            bundleByArtifact[bundle.artifact] = bundle
+        }
+        var islandRows: [(String, Int, String, String)] = []
+        var bundleRows: [(String, Int, String, String)] = []
         if let entries = try? FileManager.default.contentsOfDirectory(
             at: islandDir, includingPropertiesForKeys: [.fileSizeKey]
         ) {
-            for entry in entries where entry.pathExtension == "wasm" {
-                let size = (try? entry.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            for entry in entries.filter({ $0.pathExtension == "wasm" })
+                .sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
                 let name = entry.lastPathComponent
+                guard bundleByArtifact[name] == nil else { continue }
+                let size = (try? entry.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                let product = name.hasSuffix(".wasm") ? String(name.dropLast(".wasm".count)) : name
+                let budget = Self.islandBudget(
+                    product: product,
+                    artifact: name,
+                    package: context.package,
+                    shared: shared
+                )
                 let verdict: String
-                let ceiling = Self.islandCeiling(for: name)
                 if Self.retiredArtifacts.contains(name) {
                     verdict = "stale"
-                } else if size <= ceiling {
+                } else if let ceiling = budget.ceiling {
+                    if size <= ceiling {
+                        verdict = "ok"
+                    } else {
+                        verdict = "OVER"
+                        breaches.append("\(name): \(size) > \(ceiling) pinned (\(budget.pinned))")
+                    }
+                } else {
+                    verdict = "UNPINNED"
+                    breaches.append(
+                        "\(name): closure module(s) \(budget.unknownModules.joined(separator: ", ")) have no allowance entry and no islandCeilings override"
+                    )
+                }
+                islandRows.append((name, size, verdict, budget.pinned))
+            }
+        }
+        for bundle in manifestBundles.bundles.sorted(by: { $0.artifact < $1.artifact }) {
+            let url = islandDir.appendingPathComponent(bundle.artifact)
+            let members = bundle.members.isEmpty
+                ? ""
+                : " · members: \(bundle.members.joined(separator: ", "))"
+            guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) else {
+                bundleRows.append((
+                    bundle.artifact,
+                    0,
+                    "missing",
+                    "declared by manifest bundle \(bundle.name)\(members); artifact not on disk"
+                ))
+                continue
+            }
+            let budget = Self.islandBudget(
+                product: bundle.product,
+                artifact: bundle.artifact,
+                package: context.package,
+                shared: shared
+            )
+            let verdict: String
+            if let ceiling = budget.ceiling {
+                if size <= ceiling {
                     verdict = "ok"
                 } else {
                     verdict = "OVER"
-                    breaches.append("\(name): \(size) > \(ceiling) pinned")
+                    breaches.append("\(bundle.artifact): \(size) > \(ceiling) pinned (\(budget.pinned))")
                 }
-                islandRows.append((name, size, verdict))
+            } else {
+                verdict = "UNPINNED"
+                breaches.append(
+                    "\(bundle.artifact): closure module(s) \(budget.unknownModules.joined(separator: ", ")) have no allowance entry and no islandCeilings override"
+                )
             }
+            bundleRows.append((bundle.artifact, size, verdict, budget.pinned + " · bundle \(bundle.name)" + members))
         }
 
         // page shards (D19): the pruned sheets, each held to its own ceiling.
@@ -1345,10 +1636,20 @@ struct WebUIBudgetPlugin: CommandPlugin {
         if islandRows.isEmpty {
             print("  islands: none built (opt-in — run `plugin wasm-island` to produce one)")
         } else {
-            for (name, size, verdict) in islandRows {
+            for (name, size, verdict, pinned) in islandRows {
                 print("  " + pad(name, 10) + padLeft(String(size), 10) + padLeft("—", 10)
                       + padLeft("—", 10) + "  " + pad(verdict, 14) + pad("", 18)
-                      + "per-file ≤ \(Self.islandCeiling(for: name))")
+                      + "per-file " + pinned)
+            }
+        }
+        if bundleRows.isEmpty {
+            print("  bundles: none built (no bundles[] entry in .build/wasm-islands/IslandsManifest.json)")
+        } else {
+            print("── bundles (one artifact, several capability members; deduped allowances) ─")
+            for (name, size, verdict, pinned) in bundleRows {
+                print("  " + pad(name, 10) + padLeft(String(size), 10) + padLeft("—", 10)
+                      + padLeft("—", 10) + "  " + pad(verdict, 14) + pad("", 18)
+                      + "per-bundle " + pinned)
             }
         }
         if !shardRows.isEmpty {
