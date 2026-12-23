@@ -13,6 +13,7 @@
   var ISLAND_MEMORY_STEP = 262144;
   var islandModules = {};
   var islandLoading = {};
+  var islandByURL = {};
   var _islandObserver = null;
   var islandRegionSeq = 0;
   var islandTimerSlots = {};
@@ -50,7 +51,7 @@
 
   function islandBudgetExceeded(mod) {
     mod.dead = true;
-    islandStateAll(mod, 'unmapped');
+    islandStateModule(mod, 'unmapped');
     _islandLog('island ' + mod.name + ' exceeded the 64 MiB host memory ceiling', 'warn');
   }
 
@@ -401,9 +402,14 @@
     el.setAttribute('data-webui-island-state', state);
   }
 
-  function islandStateAll(mod, state) {
-    var regions = document.querySelectorAll('[data-webui-island="' + mod.name + '"]');
+  function islandStateAll(name, state) {
+    var regions = document.querySelectorAll('[data-webui-island="' + name + '"]');
     for (var i = 0; i < regions.length; i++) { islandState(regions[i], state); }
+  }
+
+  function islandStateModule(mod, state) {
+    var names = (mod && mod.names && mod.names.length) ? mod.names : (mod && mod.name ? [mod.name] : []);
+    for (var i = 0; i < names.length; i++) { islandStateAll(names[i], state); }
   }
 
   function islandRegionID(el) {
@@ -439,7 +445,7 @@
     if (mod.recovering) { return mod.recovering; }
     if ((mod.trapsSinceSuccess || 0) > 5) {
       mod.dead = true;
-      islandStateAll(mod, 'unmapped');
+      islandStateModule(mod, 'unmapped');
       _islandLog('island ' + mod.name + ' trapped repeatedly; quarantined, the region stays server-rendered', 'warn');
       return Promise.resolve(null);
     }
@@ -464,7 +470,7 @@
     }).catch(function (error) {
       mod.recovering = null;
       mod.dead = true;
-      islandStateAll(mod, 'unmapped');
+      islandStateModule(mod, 'unmapped');
       _islandLog('island ' + mod.name + ' could not be re-instantiated after a trap (' + (error && error.message ? error.message : error) + '); the region stays server-rendered', 'warn');
       return null;
     });
@@ -554,7 +560,7 @@
     if (mod.booted) { return true; }
     var boot = islandInvoke(mod, 'webui_boot', []);
     if (boot.trapped) { recoverThen(mod, function () { }); return false; }
-    if (!(boot.value > 0)) { mod.dead = true; islandStateAll(mod, 'unmapped'); return false; }
+    if (!(boot.value > 0)) { mod.dead = true; islandStateModule(mod, 'unmapped'); return false; }
     mod.booted = true;
     return true;
   }
@@ -723,10 +729,13 @@
 
   function deliverBinaryToKernels(bytes) {
     var delivered = 0;
+    var seen = [];
     for (var name in islandModules) {
       if (!Object.prototype.hasOwnProperty.call(islandModules, name)) { continue; }
       var mod = islandModules[name];
       if (!mod || !mod.kernel || !mod.exports || mod.dead || mod.poisoned) { continue; }
+      if (seen.indexOf(mod) !== -1) { continue; }
+      seen.push(mod);
       if (!kernelLiveRegions(mod)) { continue; }
       var allocation = islandInvoke(mod, 'webui_alloc', [bytes.byteLength]);
       if (allocation.trapped || !allocation.value) { continue; }
@@ -833,64 +842,120 @@
     }, true);
   }
 
+  function islandReadBundleInfo(mod) {
+    if (!mod || mod.kernel || !mod.exports || typeof mod.exports.webui_bundle_info !== 'function') { return; }
+    var info = islandInvoke(mod, 'webui_bundle_info', []);
+    if (info.trapped || info.failed || info.missing) { throw new Error('webui_bundle_info failed'); }
+    var frame = islandInvoke(mod, 'webui_frame_len', []);
+    if (frame.trapped || frame.failed || frame.missing) { throw new Error('webui_frame_len failed'); }
+    var pointer = info.value;
+    var length = frame.value;
+    var memory = mod.exports.memory;
+    if (!memory || !(pointer > 0) || !(length > 0) || pointer + length > memory.buffer.byteLength) {
+      throw new Error('webui_bundle_info frame is unreadable');
+    }
+    var text;
+    try { text = new TextDecoder().decode(new Uint8Array(memory.buffer, pointer, length)); }
+    catch (error) { throw new Error('webui_bundle_info frame is not utf-8'); }
+    var parsed;
+    try { parsed = JSON.parse(text); } catch (error) { throw new Error('webui_bundle_info is not json'); }
+    if (!parsed || parsed.schema !== 1 || !Array.isArray(parsed.islands)) {
+      throw new Error('webui_bundle_info schema is not 1');
+    }
+    var members = {};
+    var capabilities = [];
+    for (var i = 0; i < parsed.islands.length; i++) {
+      var entry = parsed.islands[i];
+      if (!entry || typeof entry.name !== 'string' || !entry.name) {
+        throw new Error('webui_bundle_info member has no name');
+      }
+      if (Object.prototype.hasOwnProperty.call(members, entry.name)) { continue; }
+      members[entry.name] = {
+        resizes: !!entry.resizes,
+        grants: Array.isArray(entry.grants) ? entry.grants.filter(function (grant) { return typeof grant === 'string'; }) : []
+      };
+      capabilities.push(entry.name);
+    }
+    mod.members = members;
+    mod.capabilities = capabilities;
+    mod.names = capabilities.slice();
+  }
+
   function loadIsland(name) {
     if (islandModules[name]) { return Promise.resolve(islandModules[name]); }
     if (islandLoading[name]) { return islandLoading[name]; }
     var url = (_islandConfig && _islandConfig.islandURLs && _islandConfig.islandURLs[name]) || ('/__assets/webui-' + name + '.wasm');
-    islandLoading[name] = fetch(url)
-      .then(function (response) {
-        if (!response.ok) {
-          if (response.body && typeof response.body.cancel === 'function') { try { response.body.cancel(); } catch (e) { } }
-          throw new Error('island fetch ' + response.status);
-        }
-        return response;
-      })
-      .then(function (response) {
-        if (typeof WebAssembly.compileStreaming === 'function' && response && response.body) {
-          return WebAssembly.compileStreaming(Promise.resolve(response));
-        }
-        return response.arrayBuffer().then(function (bytes) { return new WebAssembly.Module(bytes); });
-      })
-      .then(function (module) {
-        var mod = {
-          name: name,
-          module: module,
-          exports: null,
-          memory: null,
-          kernel: false,
-          booted: false,
-          regions: [],
-          rafActive: false,
-          rafId: null,
-          dead: false,
-          poisoned: false,
-          recovering: null,
-          trapsSinceSuccess: 0,
-          recoveries: 0,
-          pumpDrained: 0
-        };
-        return instantiateIsland(module, mod).then(function () {
-          ensureIslandMemory(mod.exports);
-          mod.kernel = islandKernelModule(mod.exports);
-          if (typeof mod.exports._start === 'function') {
-            try { mod.exports._start(); }
-            catch (error) {
-              if (!islandRuntimeTrap(error)) { throw error; }
-              islandHostStats.traps++;
-              mod.trapsSinceSuccess++;
-              return recoverIsland(mod).then(function (recovered) { return recovered; });
-            }
+    var loaded = islandByURL[url];
+    if (!loaded) {
+      loaded = fetch(url)
+        .then(function (response) {
+          if (!response.ok) {
+            if (response.body && typeof response.body.cancel === 'function') { try { response.body.cancel(); } catch (e) { } }
+            throw new Error('island fetch ' + response.status);
           }
-          return mod;
+          return response;
+        })
+        .then(function (response) {
+          if (typeof WebAssembly.compileStreaming === 'function' && response && response.body) {
+            return WebAssembly.compileStreaming(Promise.resolve(response));
+          }
+          return response.arrayBuffer().then(function (bytes) { return new WebAssembly.Module(bytes); });
+        })
+        .then(function (module) {
+          var mod = {
+            name: name,
+            names: [name],
+            module: module,
+            exports: null,
+            memory: null,
+            kernel: false,
+            booted: false,
+            regions: [],
+            rafActive: false,
+            rafId: null,
+            dead: false,
+            poisoned: false,
+            recovering: null,
+            trapsSinceSuccess: 0,
+            recoveries: 0,
+            pumpDrained: 0,
+            members: null,
+            capabilities: [name]
+          };
+          return instantiateIsland(module, mod).then(function () {
+            ensureIslandMemory(mod.exports);
+            mod.kernel = islandKernelModule(mod.exports);
+            if (typeof mod.exports._start === 'function') {
+              try { mod.exports._start(); }
+              catch (error) {
+                if (!islandRuntimeTrap(error)) { throw error; }
+                islandHostStats.traps++;
+                mod.trapsSinceSuccess++;
+                return recoverIsland(mod).then(function (recovered) { return recovered; });
+              }
+            }
+            return mod;
+          }).then(function (built) {
+            if (built && !built.dead) { islandReadBundleInfo(built); }
+            return built;
+          });
         });
-      })
+      islandByURL[url] = loaded;
+    }
+    islandLoading[name] = loaded
       .then(function (mod) {
         if (!mod || mod.dead) { return null; }
+        if (mod.members && !Object.prototype.hasOwnProperty.call(mod.members, name)) {
+          _islandLog('island ' + name + ' is not a member of the bundle at ' + url + '; the region stays server-rendered', 'warn');
+          return null;
+        }
+        if (mod.names.indexOf(name) === -1) { mod.names.push(name); }
         islandModules[name] = mod;
         return mod;
       })
       .catch(function (error) {
         delete islandLoading[name];
+        if (islandByURL[url] === loaded) { delete islandByURL[url]; }
         if (error && error.message) {
           _islandLog('island ' + name + ' unavailable (' + error.message + '); page stays server-rendered', 'warn');
         }
