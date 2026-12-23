@@ -34,11 +34,12 @@ struct BehaviorWiringTests {
 
 	// MARK: - WebUIComboBox
 
-	@Test("WebUIComboBox: the region filters, the panel dismisses and roves, options are one tab stop")
+	@Test("WebUIComboBox: the region filters, the panel roves, options are one tab stop")
 	func comboWiring() {
 		let out = html(WebUIComboBox(placeholder: "pick", options: [.init("one"), .init("two")]))
 		#expect(out.contains("class=\"combo\" data-filter-list"), "the filter region is the combo root: \(out)")
-		#expect(out.contains("class=\"combo__panel\" data-dismiss data-roving"), "the panel is the dismiss layer and the roving group: \(out)")
+		#expect(out.contains("class=\"combo__panel\" data-roving"), "the panel is the roving group: \(out)")
+		#expect(!out.contains("data-dismiss"), "the retired dismiss marker shipped: \(out)")
 		#expect(out.components(separatedBy: "tabindex=\"-1\"").count == 3, "both options carry tabindex -1: \(out)")
 	}
 
@@ -95,10 +96,11 @@ struct BehaviorWiringTests {
 
 	// MARK: - WebUICommandPalette
 
-	@Test("WebUICommandPalette: the dialog dismisses and filters, the results rove, items are one tab stop")
+	@Test("WebUICommandPalette: a native popover panel that filters, the results rove, items are one tab stop")
 	func commandPaletteWiring() {
 		let out = html(WebUICommandPalette(commands: [.init("Open", group: "File"), .init("Close", group: "File")]))
-		#expect(out.contains("class=\"command-palette\" data-dismiss data-filter-list"), "the dialog carries both markers: \(out)")
+		#expect(out.contains("class=\"command-palette\" popover data-popover data-filter-list"), "the palette carries the native popover panel and the filter marker: \(out)")
+		#expect(!out.contains("data-dismiss"), "the retired dismiss marker shipped: \(out)")
 		#expect(out.contains("class=\"command-palette__results\" data-roving"), "the results list is the roving group: \(out)")
 		#expect(out.components(separatedBy: "class=\"command-palette__item\"").count - 1 == 2, "two items: \(out)")
 		#expect(out.components(separatedBy: "tabindex=\"-1\"").count == 3, "both items carry tabindex -1: \(out)")
@@ -117,22 +119,25 @@ struct BehaviorWiringTests {
 
 	// MARK: - WebUIToastStack / WebUIToast
 
-	@Test("a toast is its own dismiss layer, and its close control stays")
+	@Test("a toast's close control keeps its data-dismiss selector while the root is no layer")
 	func toastWiring() {
 		let out = html(WebUIToastStack { WebUIToast(tone: .info, message: "saved") })
-		#expect(out.contains("class=\"toast toast--info\" data-dismiss role=\"alert\""), "the toast root is the layer: \(out)")
+		#expect(out.contains("class=\"toast toast--info\" role=\"alert\""), "the toast root is not a dismiss layer: \(out)")
+		#expect(!out.contains("class=\"toast toast--info\" role=\"alert\" data-dismiss"), "the toast root kept a retired dismiss marker: \(out)")
+		#expect(out.contains("class=\"toast__close\" data-dismiss"), "the close control lost its data-dismiss selector: \(out)")
 		#expect(out.contains("toast__close"), "the close control survives: \(out)")
 		#expect(out.contains("class=\"toast-stack toast-stack--top-trailing\""), "the stack is a fixed top-trailing stack: \(out)")
 	}
 
 	// MARK: - Drawer
 
-	@Test("Drawer: the panel is the layer and the close control is the affordance")
+	@Test("Drawer: a native modal dialog whose close control is a form method=dialog submit")
 	func drawerWiring() {
 		let out = html(Drawer(id: "filters", title: "Filters", style: .drawer) { Text("body") })
-		#expect(out.contains("class=\"drawer__panel\" data-dismiss"), "the panel is the dismiss layer: \(out)")
-		#expect(out.contains("class=\"drawer__close\" id=\"filters-close\" data-dismiss"), "the close control is what the layer fires: \(out)")
-		#expect(out.contains("role=\"dialog\""), "the overlay markup is untouched: \(out)")
+		#expect(out.hasPrefix("<dialog id=\"filters\" data-dialog data-dialog-close=\"filters-close\" aria-labelledby=\"filters-title\""), "the drawer root is not a native dialog: \(out)")
+		#expect(out.contains("class=\"drawer__panel\" tabindex=\"-1\""), "the panel is the focus target: \(out)")
+		#expect(out.contains("<form method=\"dialog\"><button type=\"submit\" class=\"drawer__close\" id=\"filters-close\" aria-label=\"Close\">×</button></form>"), "the close control is a form method=dialog submit: \(out)")
+		#expect(!out.contains("data-dismiss"), "the retired dismiss marker shipped: \(out)")
 	}
 
 	// MARK: - WebUIKanban

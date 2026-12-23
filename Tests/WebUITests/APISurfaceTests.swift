@@ -409,7 +409,7 @@ func componentSurfacePins() {
 	#expect(banner.contains("banner__title"))
 	#expect(banner.contains("banner__text"))
 	#expect(banner.contains("banner__close"))
-	#expect(banner.contains("data-dismiss"))
+	#expect(!banner.contains("data-dismiss"), "the retired dismiss marker shipped: \(banner)")
 	#expect(rendered(WebUIBanner(tone: .success, message: "x")).contains("banner--success"))
 	#expect(rendered(WebUIBanner(tone: .danger, message: "x")).contains("banner--error"))
 	#expect(rendered(WebUIBanner(tone: .info, message: "x")).contains("banner--info"))
@@ -464,7 +464,7 @@ func componentSurfacePins() {
 	#expect(attachment.contains("attachment__name"))
 	#expect(attachment.contains("attachment__meta"))
 	#expect(attachment.contains("attachment__remove"))
-	#expect(attachment.contains("data-dismiss"))
+	#expect(!attachment.contains("data-dismiss"), "the retired dismiss marker shipped: \(attachment)")
 	#expect(attachment.contains("id=\"att\""))
 	#expect(rendered(WebUIAttachment(name: "x", meta: "y", state: .loading)).contains("attachment--uploading"))
 	#expect(rendered(WebUIAttachment(name: "x", state: .failed)).contains("attachment--error"))
@@ -902,8 +902,9 @@ func componentContentShapesPin() {
 	#expect(collapse.markup.html.contains("disclosure__body"))
 
 	let popover: Popover = Popover(id: "po", openSerial: 1) { Text("a") }
-	#expect(popover.markup.html.contains("data-open=\"1\""))
+	#expect(popover.markup.html.contains(" popover data-popover"))
 	let popoverClosed: Popover = Popover(id: "po", openSerial: nil) { Text("a") }
+	#expect(!popoverClosed.markup.html.contains("data-popover"))
 	#expect(!popoverClosed.markup.html.contains("data-open"))
 
 	let hoverCard: WebUIHoverCard = WebUIHoverCard(name: "n", handle: "h") { Text("a") }

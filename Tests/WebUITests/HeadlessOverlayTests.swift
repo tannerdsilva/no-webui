@@ -2,14 +2,15 @@ import Testing
 import WebUI
 
 // `Popover` and `Menu` are the two headless overlay roots: the element that
-// carries the engine's open/dismiss contract and nothing else. zero css
-// opinion — the caller names a class or none, renders its own trigger outside
-// the root, and puts whatever it wants inside it.
+// carries the native popover contract and nothing else. zero css opinion — the
+// caller names a class or none, renders its own trigger outside the root, and
+// puts whatever it wants inside it.
 //
-// `data-open` carries the serial rather than a bare marker: the engine gates
-// dismissal on presence and watches the attribute, so a changed value re-fires
-// the open pass on a re-open while a repeat of the same value does not. the
-// serial is the caller's re-open signal.
+// the panel is a native `popover`: the browser owns the top layer, light
+// dismiss and Escape, and the server-open state is the bare `data-popover`
+// marker the boot bridge maps onto `showPopover()` (`popover`) — a closed root
+// carries `popover` alone and the browser hides it, an open one adds
+// `data-popover`. no `data-open`, no dismiss marker.
 //
 // the emit order is the contract a class-based overlay layers on, so every
 // expectation compares whole documents: a reordered attribute, a stray class,
@@ -40,31 +41,31 @@ struct HeadlessOverlayTests {
 
 	// MARK: - popover bytes
 
-	@Test("a closed popover is its children and nothing else")
+	@Test("a closed popover is its native panel and nothing else")
 	func popoverClosed() {
 		let html = Popover(openSerial: nil) { Text("body") }.markup.html
 		#expect(
-			html == "<div>body</div>",
-			"a closed layer emitted a marker: \(html)"
+			html == "<div popover>body</div>",
+			"a closed layer emitted an open marker: \(html)"
 		)
 	}
 
-	@Test("an open popover carries the serial before the dismiss marker")
+	@Test("an open popover carries the server-open marker on its native panel")
 	func popoverOpen() {
 		let html = Popover(openSerial: 1) { Text("body") }.markup.html
 		#expect(
-			html == "<div data-open=\"1\" data-dismiss>body</div>",
+			html == "<div popover data-popover>body</div>",
 			"the open bytes moved: \(html)"
 		)
 	}
 
-	@Test("class, id, serial and focus return land in the documented order")
+	@Test("class, id, the popover marker and focus return land in the documented order")
 	func popoverFull() {
 		let html = Popover(id: "p1", class: ClassName("pop"), openSerial: 2, focusReturn: "opener") {
 			Text("body")
 		}.markup.html
 		#expect(
-			html == "<div class=\"pop\" id=\"p1\" data-open=\"2\" data-focus-return=\"opener\" data-dismiss>body</div>",
+			html == "<div class=\"pop\" id=\"p1\" popover data-popover data-focus-return=\"opener\">body</div>",
 			"the layered bytes moved: \(html)"
 		)
 	}
@@ -80,11 +81,11 @@ struct HeadlessOverlayTests {
 		)
 	}
 
-	@Test("an open menu keeps the serial ahead of the role")
+	@Test("an open menu is a native popover panel ahead of the role")
 	func menuOpen() {
 		let html = Menu(openSerial: 3) { Text("body") }.markup.html
 		#expect(
-			html == "<div data-open=\"3\" role=\"menu\" data-roving data-dismiss>body</div>",
+			html == "<div popover data-popover role=\"menu\" data-roving>body</div>",
 			"the open bytes moved: \(html)"
 		)
 	}
@@ -98,20 +99,24 @@ struct HeadlessOverlayTests {
 		)
 	}
 
-	// the dismiss marker belongs to an OPEN layer, not to the root: a closed
-	// popover/menu must not register as a dismiss surface, must not close on a
-	// click inside itself, and must not answer an ancestor layer's dismiss.
+	// the server-open marker belongs to an OPEN overlay, not to the static
+	// container: a closed popover/menu must not ask the boot bridge to show it,
+	// and no overlay emits the retired dismiss marker any more.
 
-	@Test("only an open layer carries the dismiss marker")
-	func dismissIsOpenState() {
+	@Test("only an open overlay carries the server-open marker")
+	func serverOpenIsOpenState() {
 		let closedPopover = Popover(openSerial: nil) { Text("body") }.markup.html
 		let openPopover = Popover(openSerial: 1) { Text("body") }.markup.html
 		let closedMenu = Menu { Text("body") }.markup.html
 		let openMenu = Menu(openSerial: 1) { Text("body") }.markup.html
-		#expect(!closedPopover.contains("data-dismiss"), "a closed popover is a dismiss surface: \(closedPopover)")
-		#expect(openPopover.contains("data-dismiss"), "an open popover is not dismissible: \(openPopover)")
-		#expect(!closedMenu.contains("data-dismiss"), "a closed menu is a dismiss surface: \(closedMenu)")
-		#expect(openMenu.contains("data-dismiss"), "an open menu is not dismissible: \(openMenu)")
+		#expect(!closedPopover.contains("data-popover"), "a closed popover is marked open: \(closedPopover)")
+		#expect(openPopover.contains("data-popover"), "an open popover is not marked open: \(openPopover)")
+		#expect(!closedMenu.contains("data-popover"), "a closed menu is marked open: \(closedMenu)")
+		#expect(openMenu.contains("data-popover"), "an open menu is not marked open: \(openMenu)")
+		for html in [closedPopover, openPopover, closedMenu, openMenu] {
+			#expect(!html.contains("data-dismiss"), "a retired dismiss marker shipped: \(html)")
+			#expect(!html.contains("data-open"), "a retired open marker shipped: \(html)")
+		}
 	}
 
 	// MARK: - zero css opinion
@@ -126,12 +131,12 @@ struct HeadlessOverlayTests {
 
 	// MARK: - absence is not an empty value
 
-	@Test("a nil serial emits no data-open at all")
-	func nilSerialOmitsDataOpen() {
+	@Test("a nil serial emits no server-open marker at all")
+	func nilSerialOmitsServerOpenMarker() {
 		let popover = Popover(openSerial: nil) { Text("body") }.markup.html
 		let menu = Menu { Text("body") }.markup.html
-		#expect(!popover.contains("data-open"), "a closed popover shipped an open marker: \(popover)")
-		#expect(!menu.contains("data-open"), "a closed menu shipped an open marker: \(menu)")
+		#expect(!popover.contains("data-popover"), "a closed popover shipped an open marker: \(popover)")
+		#expect(!menu.contains("data-popover"), "a closed menu shipped an open marker: \(menu)")
 	}
 
 	@Test("a nil focus return emits no marker")
@@ -159,6 +164,7 @@ struct HeadlessOverlayTests {
 		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "actions").value)\""), "the menu root did not route: \(html)")
 		#expect(html.contains("data-event=\"click\""), "the container did not declare its event: \(html)")
 		#expect(html.contains("role=\"menu\""), "the menu root lost its role: \(html)")
-		#expect(html.contains("data-dismiss"), "the menu root lost its dismiss marker: \(html)")
+		#expect(html.contains(" popover data-popover"), "the open menu root lost its native popover panel: \(html)")
+		#expect(!html.contains("data-dismiss"), "the menu root kept a retired dismiss marker: \(html)")
 	}
 }

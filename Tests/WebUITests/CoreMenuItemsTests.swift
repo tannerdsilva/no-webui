@@ -157,7 +157,7 @@ struct CoreMenuItemsTests {
 
 		#expect(
 			html.hasPrefix(
-				"<div class=\"menu\" id=\"\(root.idToken)\" data-open=\"2\" role=\"menu\" data-dismiss>"
+				"<div class=\"menu\" id=\"\(root.idToken)\" popover data-popover role=\"menu\">"
 			),
 			"the item door moved the root's emit order: \(html)"
 		)
@@ -207,7 +207,7 @@ struct CoreMenuItemsTests {
 		)
 		#expect(
 			Menu(openSerial: 3) { Text("body") }.markup.html
-				== "<div data-open=\"3\" role=\"menu\" data-roving data-dismiss>body</div>",
+				== "<div popover data-popover role=\"menu\" data-roving>body</div>",
 			"the open plain door moved"
 		)
 		#expect(

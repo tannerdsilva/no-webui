@@ -601,7 +601,9 @@ public struct WebUIBanner: View, Dismissible {
     }
 
     public var dismissButtonClass: String { SheetClass.bannerClose.css }
-    public var dismissMarker: String { "data-dismiss" }
+    /// the banner's close control is a wired click control (`.onDismiss`); there
+    /// is no static dismiss marker — `data-dismiss` is the toast's own selector.
+    public var dismissMarker: String { "" }
     /// the root's identity in the door's own spelling: the caller's readable id,
     /// or the typed target's minted one. either way it is the id the handler's
     /// `me` carries, so a patch addresses the element the render emitted.
@@ -842,7 +844,10 @@ public struct WebUIAttachment: View, Dismissible {
     }
 
     public var dismissButtonClass: String { SheetClass.attachmentRemove.css }
-    public var dismissMarker: String { "data-dismiss" }
+    /// the attachment's remove control is a wired click control (`.onDismiss`);
+    /// there is no static dismiss marker — `data-dismiss` is the toast's own
+    /// selector.
+    public var dismissMarker: String { "" }
     public var dismissRootIdentifier: String? { id }
 
     @ViewBuilder

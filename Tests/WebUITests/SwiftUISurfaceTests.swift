@@ -787,15 +787,26 @@ extension WebUITestRoot {
 			)
 		}
 
-		@Test("popover renders its panel only while the binding is true")
+		@Test("popover renders its native panel and names it from the trigger while the binding is true")
 		func popoverMarkup() {
 			let closed = Box(false)
 			#expect(Div { Text("x") }.popover(isPresented: closed.binding) { Text("panel") }.markup.html == "<div>x</div>")
 			let open = Box(true)
+			let html = Div { Text("x") }.popover(isPresented: open.binding) { Text("panel") }.markup.html
+			// the panel id is minted at the modifier's declaration site: the
+			// trigger's popovertarget and the panel's id are that one symbol.
+			let marker = " popovertarget=\""
+			let found = html.range(of: marker)
+			#expect(found != nil, "the trigger carries no popovertarget: \(html)")
+			let tail = found.map { html[$0.upperBound...] } ?? html[...]
+			let id = String(tail.prefix { $0 != "\"" })
+			#expect(id.hasPrefix("i-") && id.count == 10, "the panel id is not a minted id: \(html)")
 			#expect(
-				Div { Text("x") }.popover(isPresented: open.binding) { Text("panel") }.markup.html
-					== #"<div>x</div><div class="popover">panel</div>"#
+				html == "<div popovertarget=\"\(id)\">x</div><div class=\"popover\" id=\"\(id)\" popover data-popover>panel</div>",
+				"the native popover bytes moved: \(html)"
 			)
+			#expect(!html.contains("data-dismiss"), "the retired dismiss marker shipped: \(html)")
+			#expect(!html.contains("data-open"), "the retired open marker shipped: \(html)")
 		}
 
 		@Test("contextMenu contributes the menu panel after the wrapped view")

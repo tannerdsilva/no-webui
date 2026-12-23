@@ -79,7 +79,10 @@ import WebUIBlocks
 // titled `WebUICard` `<section>` gaining `aria-label` from its title (the same
 // named-landmark contract as `WebUIPanel`). no visible text changed —
 // semantics only.
-private let showcaseBytePin = 172827
+//
+// 172,827 → 172,736 (WA-11b): the toast, banner and attachment roots dropped
+// the retired `data-dismiss` marker (the toast's close control keeps its own).
+private let showcaseBytePin = 172736
 
 // pins the showcase's live interactive surface. if a wiring migration (like
 // the WebUIButton onTap flip, or a component dropping its typed handler)

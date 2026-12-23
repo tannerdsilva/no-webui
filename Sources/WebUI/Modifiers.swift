@@ -1516,20 +1516,31 @@ extension View {
 		}.viewNode
 	}
 
-	/// present `content` as a popover panel while `isPresented` is true.
+	/// present `content` as a native popover panel while `isPresented` is true.
 	///
-	/// one `popover` panel — the sheet's own layer — placed after the wrapped
-	/// view, which always renders. the engine's anchor placement is
-	/// ``Popover``'s business; this modifier is the plain "the panel is in the
-	/// document when the state says so" shape.
+	/// the panel is a `<div popover data-popover class="popover">`: the browser
+	/// owns the top layer, light dismiss and Escape, the boot bridge opens it
+	/// (the bare `data-popover` server-open marker), and the wrapped view's root
+	/// element carries `popovertarget="<panel-id>"` — the panel id is minted at
+	/// this declaration site, so two popovers on one page are two ids. the
+	/// wrapped view always renders; `isPresented` false ships no panel at all.
 	public func popover(
 		isPresented: Binding<Bool>,
 		@ViewBuilder content: () -> ViewNode
 	) -> ViewNode {
 		guard isPresented.wrappedValue else { return viewNode }
-		let panel = Element(.div, [.class(ClassName("popover"))]) { content() }
+		let panelID = ElementID()
+		let trigger = viewNode.adding(attributes: [
+			.scopedBehavior(name: NativePrimitiveHook.popoverTarget.rawValue, local: panelID),
+		])
+		let panel = Element(.div, [
+			.class(ClassName("popover")),
+			.scopedID(panelID),
+			NativePrimitiveAttributes.popover().elementAttribute,
+			NativePrimitiveAttributes.popoverSync().elementAttribute,
+		]) { content() }
 		return Group {
-			viewNode
+			trigger
 			panel
 		}.viewNode
 	}

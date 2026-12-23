@@ -144,6 +144,10 @@ extension ClientAttribute {
 	@inlinable public static var perfTier: ClientAttribute {
 		ClientAttribute(name: "data-perf-tier", feature: .core)
 	}
+	/// the `data-popover` token.
+	@inlinable public static var popover: ClientAttribute {
+		ClientAttribute(name: "data-popover", feature: .core)
+	}
 	/// the `data-preserve-open` token.
 	@inlinable public static var preserveOpen: ClientAttribute {
 		ClientAttribute(name: "data-preserve-open", feature: .core)

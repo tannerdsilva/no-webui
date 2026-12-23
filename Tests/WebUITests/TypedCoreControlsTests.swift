@@ -228,7 +228,7 @@ struct TypedCoreControlsTests {
 		}.markup.html
 
 		#expect(
-			html == "<div id=\"\(ControlTarget.popover.idToken)\" data-open=\"1\" data-focus-return=\"\(ControlTarget.opener.idToken)\" data-dismiss>tip</div>",
+			html == "<div id=\"\(ControlTarget.popover.idToken)\" popover data-popover data-focus-return=\"\(ControlTarget.opener.idToken)\">tip</div>",
 			"the typed popover bytes moved: \(html)"
 		)
 	}
@@ -238,7 +238,8 @@ struct TypedCoreControlsTests {
 		let html = Popover(focusReturn: ControlTarget.opener, openSerial: 1) { Text("tip") }.markup.html
 		#expect(attributeValues(of: "data-focus-return", in: html) == [ControlTarget.opener.idToken], "got: \(html)")
 		#expect(isMintedID(attribute("id", in: html)), "the minted root is not an i- spelling: \(html)")
-		#expect(html.hasSuffix(" data-dismiss>tip</div>"), "the open marker moved: \(html)")
+		#expect(html.contains(" popover data-popover data-focus-return=\""), "the server-open marker moved: \(html)")
+		#expect(html.hasSuffix("\">tip</div>"), "the open panel's root moved: \(html)")
 	}
 
 	@Test("the popover string door keeps its bytes")
@@ -247,7 +248,7 @@ struct TypedCoreControlsTests {
 			Text("body")
 		}.markup.html
 		#expect(
-			html == "<div class=\"pop\" id=\"p1\" data-open=\"2\" data-focus-return=\"opener\" data-dismiss>body</div>",
+			html == "<div class=\"pop\" id=\"p1\" popover data-popover data-focus-return=\"opener\">body</div>",
 			"the string door's bytes moved: \(html)"
 		)
 	}
@@ -269,7 +270,7 @@ struct TypedCoreControlsTests {
 		let html = Menu(root: ControlTarget.menu, openSerial: 4, control: control) { Text("body") }.markup.html
 
 		#expect(
-			html == "<div id=\"\(ControlTarget.menu.idToken)\" data-open=\"4\" data-component-id=\"\(ControlTarget.menu.idToken)\" data-event=\"click\" role=\"menu\" data-roving data-dismiss>body</div>",
+			html == "<div id=\"\(ControlTarget.menu.idToken)\" popover data-popover data-component-id=\"\(ControlTarget.menu.idToken)\" data-event=\"click\" role=\"menu\" data-roving>body</div>",
 			"the typed menu bytes moved: \(html)"
 		)
 	}
@@ -285,7 +286,7 @@ struct TypedCoreControlsTests {
 	@Test("the menu string door keeps its bytes and its minted pair")
 	func menuStringDoorIsUnchanged() {
 		#expect(Menu { Text("body") }.markup.html == "<div role=\"menu\" data-roving>body</div>")
-		#expect(Menu(openSerial: 3) { Text("body") }.markup.html == "<div data-open=\"3\" role=\"menu\" data-roving data-dismiss>body</div>")
+		#expect(Menu(openSerial: 3) { Text("body") }.markup.html == "<div popover data-popover role=\"menu\" data-roving>body</div>")
 	}
 
 	@Test("a menu named by a declaration site routes under it at the root")

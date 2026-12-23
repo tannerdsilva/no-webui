@@ -4,10 +4,11 @@
 // `DrawerScrim` is the backdrop that closes it. zero css opinion — the caller
 // names each class (or none) and styles the shape the structure describes.
 //
-// both controls speak the same marker, `data-drawer-toggle="<drawerID>"`: the
-// engine resolves it to the drawer root, watches that root's `data-open`, and
-// on close returns focus to the button that opened it, falling back to the
-// scrim's stored toggle. the scrim carries the marker for exactly that reason.
+// both controls speak the same marker, `data-drawer-toggle="<drawerID>"`: a
+// client toggle that flips `data-open` on the drawer root. the marker is the
+// legacy shape — the `Drawer` surface is a native modal `<dialog>` now, so its
+// open state is presence and the browser owns Escape, the backdrop and focus
+// restore; the pair stays public for a page that wires its own toggle.
 //
 // `aria-expanded` and `aria-hidden` are always emitted. `expanded: false` is
 // the byte `aria-expanded="false"`, never an absent attribute: absence reads
@@ -32,12 +33,17 @@
 // it is `aria-hidden`, so a control relationship on it would name a role the
 // element does not have.
 //
-// `Drawer` is the surface those two controls address: the `dialog` role, the
-// aria contract, the engine's dismiss marker and the `data-drawer-toggle`
-// target id, plus the header / content / footer blocks a sheet styles. it takes
-// the same three doors the toggle does, so one symbol settles the root's id,
-// the scrim's marker, the close control's id and the title's id together — a
-// control cannot address a drawer the surface did not render.
+// `Drawer` is the surface those two controls address: a native modal
+// `<dialog data-dialog>`, so the browser owns the top layer, the inert
+// background, Escape/cancel, the `::backdrop` scrim and focus restore through
+// the WA-10 bridge. the root's presence is the open state (the bridge calls
+// `showModal()`); the close control is a `form method="dialog"` submit, and
+// when `onDismiss` is wired the dialog carries the declared close event so
+// Escape, a backdrop click and the close control all map onto the one server
+// event (`data-dialog-close` names the close target). it takes the same three
+// doors the toggle does, so one symbol settles the root's id, the close
+// control's id and the title's id together — a control cannot address a drawer
+// the surface did not render.
 //
 // the header block follows the affordances rather than the markup: it exists
 // when there is a title to show or a dismissal to offer, and the close control
@@ -251,7 +257,8 @@ public struct DrawerStyle: Sendable, Hashable {
 	public let content: String?
 	/// the footer block's class; rendered only when the footer yielded content.
 	public let footer: String?
-	/// the scrim's class.
+	/// the scrim's class; kept for a caller that renders its own `DrawerScrim` —
+	/// the modal dialog's scrim is the browser's own `::backdrop`.
 	public let scrim: String?
 
 	/// the vocabulary-free style: no slot named, no class attribute emitted.
@@ -276,7 +283,7 @@ public struct DrawerStyle: Sendable, Hashable {
 	}
 }
 
-/// the headless drawer surface: the `dialog` role, the aria contract, the engine's dismiss and toggle markers, and the header, content and footer blocks a sheet styles.
+/// the headless drawer surface: a native modal `<dialog>` carrying `data-dialog`, the aria contract, and the header, content and footer blocks a sheet styles.
 public struct Drawer: ArenaBackedView {
 	/// one drawer's identity, settled once at init.
 	///
@@ -413,19 +420,15 @@ public struct Drawer: ArenaBackedView {
 
 	/// the close control's attributes, or `nil` when the drawer has no identity to
 	/// address: a close control that names nothing closes nothing.
+	///
+	/// the control is a `form method="dialog"` submit: the submit closes the
+	/// nearest dialog with no request, and the dialog's `close` event is what
+	/// carries the declared server event when one is wired.
 	private var closeAttributes: [ElementAttribute]? {
 		guard let identity else { return nil }
-		var attributes: [ElementAttribute] = [.type("button")]
+		var attributes: [ElementAttribute] = [.type("submit")]
 		attributes.append(contentsOf: Self.classSlot(style.close))
 		attributes.append(.id(identity.close))
-		// `data-dismiss` closes the surface in the client, and the toggle marker
-		// is what returns focus to the control that opened it. a caller handler
-		// rides the routing pair, so the same click also reaches the server.
-		attributes.append(.behavior(DismissStack()))
-		attributes.append(.behavior(DrawerToggle(drawerID: identity.root)))
-		if let onDismiss {
-			attributes.append(contentsOf: wiredControlAttributeList(id: identity.close, event: .click, outcome: onDismiss))
-		}
 		attributes.append(.aria([.label(RenderContext.currentStrings.close)]))
 		return attributes
 	}
@@ -446,35 +449,35 @@ public struct Drawer: ArenaBackedView {
 		var root: [ElementAttribute] = []
 		if let `class` { root.append(.class(`class`)) }
 		if let identity { root.append(.id(identity.root)) }
-		root.append(.role(.dialog))
-		var aria: [Aria] = [.modal(.yes)]
+		// the drawer is a native modal <dialog>: the WA-10 bridge promotes it
+		// with showModal(), so the browser owns the top layer, the inert
+		// background, Escape/cancel, the ::backdrop scrim and focus restore.
+		root.append(NativePrimitiveAttributes.dialog().elementAttribute)
+		if let identity {
+			root.append(.behavior(name: "data-dialog-close", value: identity.close))
+			// the declared close event rides the dialog: Escape, a backdrop
+			// click and the close control all fire `close`, which the bridge
+			// maps onto the one server event.
+			if let onDismiss {
+				root.append(contentsOf: wiredControlAttributeList(id: identity.close, event: .click, outcome: onDismiss))
+			}
+		}
 		// the label pair only exists when both halves do: a title with no identity
 		// has no id to reference, and a reference that names nothing is worse than
 		// no reference at all.
-		if let identity, title != nil { aria.append(.labelledby(identity.title)) }
-		root.append(.aria(aria))
+		if let identity, title != nil {
+			root.append(.aria([.labelledby(identity.title)]))
+		}
 
 		var panel: [ElementAttribute] = Self.classSlot(style.panel)
-		panel.append(.behavior(DismissStack()))
-		// the panel is the region the engine moves the caret into on open, so an
-		// addressable drawer makes it programmatically focusable.
+		// the panel is the region the browser focuses on open, so an addressable
+		// drawer makes it programmatically focusable.
 		if identity != nil { panel.append(.tabindex(-1)) }
 
 		var titleBlock: [ElementAttribute] = Self.classSlot(style.title)
 		if let identity { titleBlock.append(.id(identity.title)) }
 
-		return Element(.div, root) {
-			// the scrim is this primitive's, so it carries the toggle marker and
-			// the focus-return fallback without a host wiring either.
-			if let identity {
-				if let scrim = style.scrim {
-					// a styled scrim names a sheet class, and only the sheet door
-					// marks the design-system flag: `.class` would drop it.
-					DrawerScrim(target: identity.root, sheetClass: SheetClassText(scrim), ariaHidden: false)
-				} else {
-					DrawerScrim(target: identity.root)
-				}
-			}
+		return Element(.dialog, root) {
 			Element(.div, panel) {
 				if hasHeader {
 					Element(.div, Self.classSlot(style.header)) {
@@ -482,7 +485,11 @@ public struct Drawer: ArenaBackedView {
 							Element(.div, titleBlock) { Text(title) }
 						}
 						if let close = closeAttributes {
-							Element(.button, close) { Text("×") }
+							// a method="dialog" submit closes the nearest dialog with
+							// no request: the browser's own close path.
+							Element(.form, [.custom(name: "method", value: "dialog")]) {
+								Element(.button, close) { Text("×") }
+							}
 						}
 					}
 				}

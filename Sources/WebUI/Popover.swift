@@ -5,11 +5,16 @@
 // trigger outside the root and names a class (or none) for its own sheet to
 // position the panel with.
 //
-// `openSerial` is `nil` when closed. absence is the closed state, because the
-// engine gates every dismissible layer on `data-open`'s presence; an open root
-// spells the serial rather than a bare marker, because the engine's dismiss
-// watcher observes the attribute — a changed value re-fires the open pass on a
-// re-open, while an identical re-render stays quiet.
+// the panel is a native popover: the root carries the `popover` attribute
+// (`auto`), so the browser owns the top layer, light dismiss and Escape, and a
+// trigger elsewhere on the page opens it with `popovertarget="<root-id>"`.
+//
+// `openSerial` is `nil` when closed. the server-open state is the bare
+// `data-popover` marker (`NativePrimitiveHook.popoverSync`) the boot bridge
+// reads: present = open, and the bridge calls `showPopover()` on boot and after
+// every patch; absent = closed, and the browser hides the panel. the serial is
+// the caller's own re-open signal (the API door is unchanged); it is not
+// emitted on the wire — the native popover state is presence.
 //
 // `focusReturn` names the id focus goes back to when the layer closes. `nil`
 // ships no marker at all and `""` is `FocusReturn`'s region-self marker: the
@@ -17,20 +22,17 @@
 // defaulted to the empty string.
 //
 // `placement` is the declared anchor placement (``AnchorPlacement``): when it
-// is present the layer is a client-resolved overlay — the engine promotes it to
-// the top layer, positions it against `anchorID` (or the trigger that opened
-// it), and re-resolves it on scroll/resize. `nil` keeps the pre-anchor bytes: a
-// layer that a page positions with its own css.
+// is present the layer is an anchored overlay — the placement is declared as
+// `data-anchor` and resolved against `anchorID`. `nil` keeps the pre-anchor
+// bytes: a layer that a page positions with its own css.
 //
 // `anchorID` names the element the placement resolves against. `nil` leaves the
 // anchor to the engine — the trigger that toggled the layer — which is the
 // shape a caller's own trigger takes.
 //
 // the emit order is fixed because a class-based panel reads it: `class`, `id`,
-// `data-open`, `data-anchor`, `data-anchor-to`, `data-focus-return`, then the
-// dismiss marker — which only an OPEN layer carries. a closed root that carried
-// `data-dismiss` would register as a dismiss surface, close on any click inside
-// it, and answer an ancestor layer's dismiss instead of its own.
+// `popover`, `data-popover` (only while open), `data-anchor`, `data-anchor-to`,
+// `data-focus-return`.
 //
 // the typed doors take the layer's own identity as a `DOMTarget` or a
 // declaration-site `ElementID`, and `focusReturn` as the typed `FocusReturn`
@@ -40,7 +42,7 @@
 // only has the trigger's identity still gets an addressable root and a matching
 // return marker from one symbol.
 
-/// the layer a popover opens into — no trigger, no scrim, no positioning; open state is the `data-open` serial.
+/// the native popover panel a layer opens into — no trigger, no scrim, no positioning; the server-open state is the `data-popover` marker.
 public struct Popover: ArenaBackedView {
 	private let id: ElementAttribute?
 	private let `class`: ClassName?
@@ -157,12 +159,13 @@ public struct Popover: ArenaBackedView {
 		var attributes: [ElementAttribute] = []
 		if let `class` { attributes.append(.class(`class`)) }
 		if let id { attributes.append(id) }
-		if let openSerial { attributes.append(.data(name: "open", value: String(openSerial))) }
+		// the panel is a native popover; `data-popover` is the server-open
+		// marker the boot bridge maps onto showPopover().
+		attributes.append(NativePrimitiveAttributes.popover().elementAttribute)
+		if openSerial != nil { attributes.append(NativePrimitiveAttributes.popoverSync().elementAttribute) }
 		if let placement { attributes.append(.behavior(placement)) }
 		if let anchorID { attributes.append(.data(name: "anchor-to", value: anchorID)) }
 		if let focusReturn { attributes.append(.behavior(focusReturn)) }
-		// only an open layer is dismissible — see the emit-order note above.
-		if openSerial != nil { attributes.append(.behavior(DismissStack())) }
 
 		return .element(tag: .div, attributes: attributes, children: content)
 	}

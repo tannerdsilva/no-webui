@@ -1044,8 +1044,9 @@ WebUIToast(tone: .danger, message: "Failed", dismissible: false)
 (`primary`/`secondary` have no sheet rule); dismissible by default.
 
 CSS classes: `toast toast--{tone}`, children `toast__icon`,
-`toast__message`, `toast__close` (dismissible; carries `data-dismiss`);
-`role="alert"`.
+`toast__message`, `toast__close` (dismissible; carries `data-dismiss` as the
+`data-toast-expire` fallback selector — the toast root itself is not a dismiss
+layer); `role="alert"`.
 
 ### Dialog
 
@@ -1617,37 +1618,57 @@ WebUIDropdown(trigger: {
   `--z-dropdown`, and `display: none` until `.dropdown--open .dropdown__panel`
   shows it. before this rule it rendered inline, unstyled, and always visible.
 
-### `Drawer` — open state, the 860px breakpoint, and the scrim
+### Native popover panels (`.popover`, open `Menu`, `WebUICommandPalette`)
 
-a drawer is one surface with two forms, split at the same 860px the navbar
-collapses at (`@media (max-width: 860px)`). the core `Drawer` is the headless
-surface; `DrawerStyle` supplies the sheet's class words (`panel`, `header`,
-`title`, `close`, `content`, `footer`, `scrim`), and `.plain` (the default)
-emits no class attribute at all.
+the sheet resets the UA popover box and paints the open state, so a native
+`<div popover>` panel is a styled top-layer surface with no js:
 
-- **at 861px and wider it is the static rail** — the markup renders exactly as
-  before and the sheet's `.drawer` rules apply unchanged. `data-open` is
-  ignored: a host `data-drawer-toggle` calls `preventDefault()` and then does
-  nothing, so the toggle never changes the rail's visibility.
-- **at 860px and narrower it is an off-canvas layer** — the closed root is
-  `display: none`; `.drawer[data-open]` is `position: fixed; inset: 0` and
-  full-viewport. The sheet shows the drawer's own `.drawer__scrim` only while
-  the root carries `data-open`.
-- **the state lives on the root** — `data-open` is engine-written and its
-  absence is the closed state; nothing server-renders it. The engine's
-  `data-drawer-toggle` flips it with no round-trip, opens focus into
-  `.drawer__panel` (first focusable, else the panel through `tabindex="-1"`),
-  and returns focus to the toggle on close. `Escape` and an outside click go
-  through the dismiss stack: the panel's `data-dismiss` is armed only while
-  the root is open, so a closed drawer never takes the key.
+- **reset** — `[popover] { margin: 0; padding: var(--space-3); border;
+  border-radius; background: var(--color-bg-raised); color: var(--color-text);
+  box-shadow: var(--shadow-lg); }` strips the UA popover box; a component class
+  (`.popover`, `.menu`, `.command-palette`) still wins and names its own box.
+- **open state** — `:where([popover]:popover-open) { display: block }` (zero
+  specificity, so a class's `display` still wins); `:popover-open` carries the
+  top-layer z; `[popover]::backdrop` dims the page behind a light-dismiss layer.
+- **the `.popover` class** the `.popover(isPresented:)` modifier emits stays:
+  `position: relative` keeps the panel at its static position under the trigger,
+  `max-width: 15rem` and the raised surface are its own.
+- **the command palette** restores the centering the reset zeroes
+  (`margin: auto` against the UA `inset: 0`).
+- **the drawer's `::backdrop`** is the modal scrim (`.drawer::backdrop`).
+
+### `Drawer` — a native modal dialog, the edge alignment, and `::backdrop`
+
+the core `Drawer` is a headless native modal dialog: `<dialog data-dialog>` (the
+WA-10 bridge promotes it with `showModal()`), so the browser owns the top layer,
+the inert background, `Escape` (`cancel`), the backdrop click and the focus
+return, and the sheet paints the `::backdrop`. `DrawerStyle` supplies the
+sheet's class words (`panel`, `header`, `title`, `close`, `content`, `footer`,
+`scrim`), and `.plain` (the default) emits no class attribute at all.
+
+- **open state is presence** — the dialog is open while it is rendered: the
+  bridge calls `showModal()` on boot and on the patch that lands it, and a
+  server render without the drawer removes it. there is no `data-open` and no
+  client toggle the sheet keys on.
+- **the close control is a `form method="dialog"` submit** — the submit closes
+  the nearest dialog with no request. when `onDismiss` is wired the dialog root
+  carries the declared close event (`data-component-id` + `data-event`, with
+  `data-dialog-close` naming the close control), so `Escape`, a backdrop click
+  and the close control all map onto the one server event.
 - **the target is the contract** — `Drawer(target:title:…)` folds every marker
-  out of one typed target: the root's `id`, the `data-drawer-toggle` on the
-  scrim and on the close control, and the title the root's `aria-labelledby`
-  names. two drawers declared with two `ElementID()`s are two ids, so two
-  instances cannot collide.
-- **the scrim is not a second surface** — it exists only inside a targeted
-  drawer, sits under the panel, and carries the same toggle so a click on it is
-  a close.
+  out of one typed target: the root's `id`, `data-dialog-close`, the close
+  control's id and the title the root's `aria-labelledby` names. two drawers
+  declared with two `ElementID()`s are two ids, so two instances cannot collide.
+- **the sheet fills the viewport** — `.drawer[open], .drawer:modal` is
+  `width: 100%; height: 100%; margin: 0; border: 0; padding: 0` over a
+  transparent background, the panel aligns to the declared edge
+  (`.drawer--right`/`.drawer--left` use `margin-inline-start`/`-end: auto`), and
+  `.drawer::backdrop` is the scrim colour. the `drawer__scrim` class stays in
+  the sheet for a caller rendering a `DrawerScrim`; a modal `Drawer` renders no
+  scrim element of its own.
+- **the toggle pair is legacy** — `DrawerToggleButton`/`DrawerScrim` and the
+  `data-drawer-toggle` marker stay public (`forms.js` still flips `data-open` on
+  a toggle click), but the migrated dialog reads none of it.
 
 ### `WebUICarousel` and `WebUIMenubar` — the zero-js long tail
 

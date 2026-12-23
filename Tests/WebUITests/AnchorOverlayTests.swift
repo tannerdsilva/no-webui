@@ -61,13 +61,13 @@ struct AnchorOverlayTests {
     @Test("a placed closed popover declares the placement and nothing else")
     func popoverPlacementClosed() {
         let html = Popover(openSerial: nil, placement: AnchorPlacement()) { Text("body") }.markup.html
-        #expect(html == "<div data-anchor=\"bottom start 4 flip 8\">body</div>", "the placed bytes moved: \(html)")
+        #expect(html == "<div popover data-anchor=\"bottom start 4 flip 8\">body</div>", "the placed bytes moved: \(html)")
     }
 
-    @Test("a placed open popover keeps serial, placement and dismiss in order")
+    @Test("a placed open popover keeps the server-open marker, placement in order")
     func popoverPlacementOpen() {
         let html = Popover(openSerial: 1, placement: AnchorPlacement()) { Text("body") }.markup.html
-        #expect(html == "<div data-open=\"1\" data-anchor=\"bottom start 4 flip 8\" data-dismiss>body</div>",
+        #expect(html == "<div popover data-popover data-anchor=\"bottom start 4 flip 8\">body</div>",
                 "the placed open bytes moved: \(html)")
     }
 
@@ -78,14 +78,14 @@ struct AnchorOverlayTests {
         let html = Popover(id: "tip", openSerial: 1, placement: placement, anchorID: "trig") {
             Text("body")
         }.markup.html
-        #expect(html == "<div id=\"tip\" data-open=\"1\" data-anchor=\"top center 6 none 12\" data-anchor-to=\"trig\" data-dismiss>body</div>",
+        #expect(html == "<div id=\"tip\" popover data-popover data-anchor=\"top center 6 none 12\" data-anchor-to=\"trig\">body</div>",
                 "the anchored bytes moved: \(html)")
     }
 
     @Test("a nil placement keeps the pre-anchor popover bytes")
     func popoverDefaultBytes() {
-        #expect(Popover(openSerial: nil) { Text("body") }.markup.html == "<div>body</div>")
-        #expect(Popover(openSerial: 1) { Text("body") }.markup.html == "<div data-open=\"1\" data-dismiss>body</div>")
+        #expect(Popover(openSerial: nil) { Text("body") }.markup.html == "<div popover>body</div>")
+        #expect(Popover(openSerial: 1) { Text("body") }.markup.html == "<div popover data-popover>body</div>")
     }
 
     // MARK: - dropdown

@@ -79,13 +79,14 @@ struct CommandPaletteDialogTests {
 
 	// MARK: - the wiring that must survive
 
-	@Test("the root keeps its dismiss, filter, dialog and wired identity")
+	@Test("the root keeps its filter, dialog and wired identity on a native popover panel")
 	func rootKeepsItsWiring() {
 		let html = paletteHTML(WebUICommandPalette(
 			commands: [.init("Open", group: "File")], id: "cp", onSelect: palettePick
 		))
-		#expect(html.contains("<div class=\"command-palette\" data-component-id=\"\(ComponentID(seed: "cp").value)\" data-event=\"click\" data-dismiss data-filter-list role=\"dialog\" aria-modal=\"true\">"),
-			"the root's wiring pair and markers must be unchanged: \(html)")
+		#expect(html.contains("<div class=\"command-palette\" data-component-id=\"\(ComponentID(seed: "cp").value)\" data-event=\"click\" popover data-popover data-filter-list role=\"dialog\" aria-modal=\"true\">"),
+			"the root's wiring pair, popover panel and markers must be unchanged: \(html)")
+		#expect(!html.contains("data-dismiss"), "the retired dismiss marker shipped: \(html)")
 	}
 
 	@Test("a typed target folds the panel's row ids and keeps every attribute")

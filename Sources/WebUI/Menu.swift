@@ -1,13 +1,17 @@
 // the headless menu root.
 //
-// `Menu` is the container a menu's items live in: the `menu` role, the engine's
-// dismiss contract, and — by default — the roving tab stop that keeps a
-// forty-item list from becoming forty tab stops. zero css opinion: the caller
-// renders its own trigger outside the root, names a class (or none), and puts
-// the items inside.
+// `Menu` is the container a menu's items live in: the `menu` role, the native
+// popover contract when it is a floating panel, and — by default — the roving
+// tab stop that keeps a forty-item list from becoming forty tab stops. zero css
+// opinion: the caller renders its own trigger outside the root, names a class
+// (or none), and puts the items inside.
 //
-// `openSerial` follows `Popover`: `nil` is closed and ships no `data-open` at
-// all, a serial is open, and a changed serial re-fires the engine's open pass.
+// `openSerial` follows `Popover`: `nil` is the static container (the menu a
+// page renders in place), a serial is an open floating menu. an open menu is a
+// native popover panel (`popover`, bare `auto`) carrying the bare `data-popover`
+// server-open marker the boot bridge maps onto `showPopover()`: the browser
+// owns the top layer, light dismiss and Escape, and the caller's trigger opens
+// it with `popovertarget="<root-id>"`. no `data-open`, no dismiss marker.
 //
 // `roving: false` drops the marker for a menu the caller drives itself. that is
 // the items door's default, matching the retired `WebUIMenu`: a data-driven menu
@@ -18,12 +22,9 @@
 // item it holds.
 //
 // the emit order is fixed because a class-based menu reads it: `class`, `id`,
-// `data-open`, the routing pair (when the root carries a control), the role,
-// `data-roving`, then the dismiss marker — which only an OPEN layer carries, for
-// the same reason `Popover` conditions it: a closed root is not a dismiss surface.
-// a door that declares a floating layer appends its anchor pair after all of
-// that: the placement attribute is what the engine resolves, and the retired
-// component emitted it in that position too.
+// `popover` + `data-popover` (only when a serial is passed), the routing pair
+// (when the root carries a control), the role, `data-roving`, then the anchor
+// pair a door declaring a floating layer appends.
 //
 // the typed doors take the root's identity as a `DOMTarget` or a
 // declaration-site `ElementID`. the routing pair is the same identity: a control
@@ -137,7 +138,13 @@ public struct Menu: ArenaBackedView {
 	public var viewNode: ViewNode {
 		var attributes: [ElementAttribute] = classBag
 		if let id { attributes.append(id) }
-		if let openSerial { attributes.append(.data(name: "open", value: String(openSerial))) }
+		// an open menu is a native popover panel: the browser owns the top
+		// layer, light dismiss and Escape; `data-popover` is the server-open
+		// marker the boot bridge maps onto showPopover().
+		if openSerial != nil {
+			attributes.append(NativePrimitiveAttributes.popover().elementAttribute)
+			attributes.append(NativePrimitiveAttributes.popoverSync().elementAttribute)
+		}
 		// the menu root is the `.onAction` container, and its routing pair sits
 		// before the role: a class-based menu pins `class`, `id`, the pair, then
 		// `role`. resolved here (not handed to the element as a control) because
@@ -145,8 +152,6 @@ public struct Menu: ArenaBackedView {
 		if let control { attributes.append(contentsOf: wireControls([control], on: "div")) }
 		attributes.append(.role(.menu))
 		if roving { attributes.append(.behavior(Roving())) }
-		// only an open layer is dismissible — see the emit-order note above.
-		if openSerial != nil { attributes.append(.behavior(DismissStack())) }
 		attributes.append(contentsOf: trailing)
 
 		return .element(tag: .div, attributes: attributes, children: content)

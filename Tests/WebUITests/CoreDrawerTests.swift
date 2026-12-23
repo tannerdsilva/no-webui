@@ -2,30 +2,31 @@ import Testing
 import WebUI
 import WebUIWire
 
-// `Drawer` is the drawer surface the two controls beside it address: the
-// `dialog` role, the aria contract, the engine's dismiss and toggle markers,
-// and the header / content / footer blocks a sheet styles.
+// `Drawer` is the drawer surface the two controls beside it address: a native
+// modal `<dialog data-dialog>`, the aria contract, and the header / content /
+// footer blocks a sheet styles.
 //
 // seven promises, pinned here:
 //
 // 1. the three doors settle one identity — a `DOMTarget`'s `idToken`, a
 //    declaration-site `ElementID`'s `domID`, or the caller's string — and the
-//    root id, the scrim's marker, the close control's id and the title's id are
-//    all spelled from it.
-// 2. the surface is a modal: `role="dialog"` and `aria-modal="true"` on the
-//    root, and — when there is a title and an identity — an `aria-labelledby`
-//    reference that names the id the title block renders.
-// 3. the close control closes: `data-dismiss` for the client, the toggle marker
-//    for the focus return, and a routing pair that delivers the same click to
-//    `onDismiss`.
+//    root id, the close target id and the title's id are all spelled from it.
+// 2. the surface is a native modal dialog: the root is a `<dialog>` carrying
+//    `data-dialog` (the WA-10 bridge calls `showModal()`), and — when there is
+//    a title and an identity — an `aria-labelledby` reference that names the id
+//    the title block renders. the browser owns the dialog role and modality.
+// 3. the close control closes: a `form method="dialog"` submit, and — when
+//    `onDismiss` is wired — the dialog itself carries the routing pair that
+//    delivers Escape, a backdrop click and the close control to the same
+//    server event.
 // 4. the footer block exists only when the footer block yielded content.
 // 5. `DrawerScrim(target:)` and `DrawerToggleButton(target:)` built from the
 //    drawer's own target resolve to the id the surface renders.
 // 6. the primitive is zero-css: the default carries no class, and an explicit
 //    one lands on the root and nowhere else.
 // 7. a `DrawerStyle` names one class per rendered block — panel, header, title,
-//    close, content, footer, scrim — and nothing else: `.plain` is byte-equal to
-//    the class-free default, a named slot marks the page as using the design
+//    close, content, footer — and nothing else: `.plain` is byte-equal to the
+//    class-free default, a named slot marks the page as using the design
 //    system, and a slot the caller left nil emits no attribute at all.
 //
 // every byte expectation compares whole documents: a reordered attribute, a
@@ -98,20 +99,21 @@ struct CoreDrawerTests {
 	func stringDoorWithoutAnIdentity() {
 		let html = Drawer { Text("body") }.markup.html
 		#expect(
-			html == "<div role=\"dialog\" aria-modal=\"true\"><div data-dismiss><div>body</div></div></div>",
+			html == "<dialog data-dialog><div><div>body</div></div></dialog>",
 			"the bare drawer bytes moved: \(html)"
 		)
-		// no scrim: a marker with no root to resolve would be a dead address
+		// no close control: a marker with no root to resolve would be a dead address
 		#expect(!html.contains("data-drawer-toggle"), "a scrim shipped with no drawer root to address: \(html)")
 		#expect(!html.contains("class="), "a class attribute shipped on the default drawer: \(html)")
 		#expect(!html.contains("<button"), "a close control shipped with nothing to address: \(html)")
+		#expect(!html.contains("data-dialog-close"), "a close target shipped with nothing to name: \(html)")
 	}
 
 	@Test("the caller-spelled door keeps the `<id>-<slot>` child spelling")
 	func stringDoorPinsTheChildIDs() {
 		let html = Drawer(id: "d1", title: "Filters") { Text("body") }.markup.html
 		#expect(
-			html == "<div id=\"d1\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"d1-title\"><div data-drawer-toggle=\"d1\" aria-hidden=\"true\"></div><div data-dismiss tabindex=\"-1\"><div><div id=\"d1-title\">Filters</div><button type=\"button\" id=\"d1-close\" data-dismiss data-drawer-toggle=\"d1\" aria-label=\"Close\">×</button></div><div>body</div></div></div>",
+			html == "<dialog id=\"d1\" data-dialog data-dialog-close=\"d1-close\" aria-labelledby=\"d1-title\"><div tabindex=\"-1\"><div><div id=\"d1-title\">Filters</div><form method=\"dialog\"><button type=\"submit\" id=\"d1-close\" aria-label=\"Close\">×</button></form></div><div>body</div></div></dialog>",
 			"the string drawer bytes moved: \(html)"
 		)
 	}
@@ -119,9 +121,10 @@ struct CoreDrawerTests {
 	@Test("a dom target names the root and every marker aimed at it")
 	func typedDoorSettlesOneIdentity() {
 		let root = DrawerTarget.filters
+		let closeID = root.token.child("drawer.close").domID
 		let html = Drawer(target: root) { Text("body") }.markup.html
 		#expect(
-			html == "<div id=\"\(root.idToken)\" role=\"dialog\" aria-modal=\"true\"><div data-drawer-toggle=\"\(root.idToken)\" aria-hidden=\"true\"></div><div data-dismiss tabindex=\"-1\"><div>body</div></div></div>",
+			html == "<dialog id=\"\(root.idToken)\" data-dialog data-dialog-close=\"\(closeID)\"><div tabindex=\"-1\"><div>body</div></div></dialog>",
 			"the typed drawer bytes moved: \(html)"
 		)
 		#expect(isMintedID(root.idToken), "the target's id is not the minted spelling: \(root.idToken)")
@@ -132,22 +135,24 @@ struct CoreDrawerTests {
 		let root = ElementID()
 		let html = Drawer(target: root) { Text("body") }.markup.html
 		#expect(attributeValues(of: "id", in: html) == [root.domID], "got: \(html)")
-		#expect(attributeValues(of: "data-drawer-toggle", in: html) == [root.domID], "got: \(html)")
+		#expect(attributeValues(of: "data-dialog-close", in: html) == [root.token.child("drawer.close").domID], "got: \(html)")
 		#expect(attributeValues(of: "tabindex", in: html) == ["-1"], "the panel is not the focus target: \(html)")
 	}
 
 	// MARK: - the aria contract
 
-	@Test("the surface is a modal and its title reference names the title block")
+	@Test("the surface is a native modal dialog and its title reference names the title block")
 	func ariaContract() {
 		let root = DrawerTarget.rail
 		let titleID = root.token.child("drawer.title").domID
 		let html = Drawer(target: root, title: "Filters") { Text("body") }.markup.html
 
-		#expect(attributeValues(of: "role", in: html) == ["dialog"], "got: \(html)")
-		#expect(attributeValues(of: "aria-modal", in: html) == ["true"], "got: \(html)")
+		#expect(html.hasPrefix("<dialog "), "the root is not a native <dialog>: \(html)")
+		#expect(html.contains(" data-dialog>") || html.contains(" data-dialog "), "the dialog lacks the driver marker: \(html)")
 		#expect(attributeValues(of: "aria-labelledby", in: html) == [titleID], "got: \(html)")
 		#expect(html.contains("<div id=\"\(titleID)\">Filters</div>"), "the title block did not render the referenced id: \(html)")
+		#expect(!html.contains("role=\"dialog\""), "a native <dialog> needs no role attribute: \(html)")
+		#expect(!html.contains("aria-modal"), "a native modal dialog needs no aria-modal attribute: \(html)")
 	}
 
 	@Test("a title with no identity ships no reference it cannot honour")
@@ -178,7 +183,11 @@ struct CoreDrawerTests {
 
 		#expect(attributeValues(of: "data-component-id", in: html) == [ComponentID(seed: "d1-close").value], "got: \(html)")
 		#expect(attributeValues(of: "data-event", in: html) == ["click"], "got: \(html)")
-		#expect(html.contains("data-dismiss"), "the client-side dismissal marker went missing: \(html)")
+		#expect(html.hasPrefix("<dialog id=\"d1\" data-dialog data-dialog-close=\"d1-close\" data-component-id="),
+			"the declared close event must ride the dialog so Escape and the backdrop map onto it: \(html)")
+		#expect(!html.contains("data-dismiss"), "the retired dismiss marker shipped: \(html)")
+		#expect(html.contains("<form method=\"dialog\"><button type=\"submit\" class=") || html.contains("<form method=\"dialog\"><button type=\"submit\" id=\"d1-close\""),
+			"the close control is a form method=dialog submit: \(html)")
 
 		let updates = await router.handle(EventData(component: ComponentID(seed: "d1-close"), event: "click", data: [:]))
 		#expect(updates.isEmpty)
@@ -190,7 +199,7 @@ struct CoreDrawerTests {
 	func dismissalNeedsAnIdentity() {
 		let html = Drawer(onDismiss: { _ in .fragments([]) }) { Text("body") }.markup.html
 		#expect(
-			html == "<div role=\"dialog\" aria-modal=\"true\"><div data-dismiss><div>body</div></div></div>",
+			html == "<dialog data-dialog><div><div>body</div></div></dialog>",
 			"an untitled, identity-less drawer grew a control: \(html)"
 		)
 	}
@@ -204,12 +213,12 @@ struct CoreDrawerTests {
 		let present = Drawer(id: "d1") { Text("body") } footer: { Text("actions").viewNode }.markup.html
 
 		#expect(
-			without == "<div id=\"d1\" role=\"dialog\" aria-modal=\"true\"><div data-drawer-toggle=\"d1\" aria-hidden=\"true\"></div><div data-dismiss tabindex=\"-1\"><div>body</div></div></div>",
+			without == "<dialog id=\"d1\" data-dialog data-dialog-close=\"d1-close\"><div tabindex=\"-1\"><div>body</div></div></dialog>",
 			"the footer-less drawer bytes moved: \(without)"
 		)
 		#expect(empty == without, "an empty footer block left a wrapper behind: \(empty)")
 		#expect(
-			present == "<div id=\"d1\" role=\"dialog\" aria-modal=\"true\"><div data-drawer-toggle=\"d1\" aria-hidden=\"true\"></div><div data-dismiss tabindex=\"-1\"><div>body</div><div>actions</div></div></div>",
+			present == "<dialog id=\"d1\" data-dialog data-dialog-close=\"d1-close\"><div tabindex=\"-1\"><div>body</div><div>actions</div></div></dialog>",
 			"the footer block did not land after the content: \(present)"
 		)
 	}
@@ -236,7 +245,7 @@ struct CoreDrawerTests {
 	func classLandsOnTheRoot() {
 		let html = Drawer(id: "d1", title: "Filters", class: .init("sheet-drawer")) { Text("body") }.markup.html
 		#expect(attributeValues(of: "class", in: html) == ["sheet-drawer"], "got: \(html)")
-		#expect(html.hasPrefix("<div class=\"sheet-drawer\" id=\"d1\""), "the class is not the root's first attribute: \(html)")
+		#expect(html.hasPrefix("<dialog class=\"sheet-drawer\" id=\"d1\""), "the class is not the root's first attribute: \(html)")
 	}
 
 	// MARK: - the style door
@@ -268,15 +277,15 @@ struct CoreDrawerTests {
 		}.markup.html
 
 		#expect(
-			html == "<div class=\"drawer drawer--right\" id=\"d1\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"d1-title\"><div class=\"drawer__scrim\" data-drawer-toggle=\"d1\"></div><div class=\"drawer__panel\" data-dismiss tabindex=\"-1\"><div class=\"drawer__header\"><div class=\"drawer__title\" id=\"d1-title\">Filters</div><button type=\"button\" class=\"drawer__close\" id=\"d1-close\" data-dismiss data-drawer-toggle=\"d1\" aria-label=\"Close\">×</button></div><div class=\"drawer__content\">body</div><div class=\"drawer__footer\">actions</div></div></div>",
+			html == "<dialog class=\"drawer drawer--right\" id=\"d1\" data-dialog data-dialog-close=\"d1-close\" aria-labelledby=\"d1-title\"><div class=\"drawer__panel\" tabindex=\"-1\"><div class=\"drawer__header\"><div class=\"drawer__title\" id=\"d1-title\">Filters</div><form method=\"dialog\"><button type=\"submit\" class=\"drawer__close\" id=\"d1-close\" aria-label=\"Close\">×</button></form></div><div class=\"drawer__content\">body</div><div class=\"drawer__footer\">actions</div></div></dialog>",
 			"the styled drawer bytes moved: \(html)"
 		)
 		// the census the structure depends on: one class attribute per block, in
-		// document order, and none on any other element.
+		// document order, and none on any other element. the scrim is the
+		// browser's ::backdrop now, so no scrim block renders.
 		#expect(
 			attributeValues(of: "class", in: html) == [
 				"drawer drawer--right",
-				"drawer__scrim",
 				"drawer__panel",
 				"drawer__header",
 				"drawer__title",
@@ -304,10 +313,11 @@ struct CoreDrawerTests {
 		#expect(attributeValues(of: "class", in: html) == ["drawer__panel"], "got: \(html)")
 		// the unnamed blocks are still there — only their class is absent.
 		#expect(
-			html.contains("<div data-drawer-toggle=\"d1\" aria-hidden=\"true\"></div>"),
-			"the class-free scrim moved: \(html)"
+			html.contains("<form method=\"dialog\"><button type=\"submit\" id=\"d1-close\" aria-label=\"Close\">"),
+			"the class-free close control moved: \(html)"
 		)
 		#expect(html.contains("<div><div id=\"d1-title\">Filters</div>"), "the class-free header moved: \(html)")
+		#expect(!html.contains("data-drawer-toggle"), "the retired scrim marker shipped: \(html)")
 	}
 
 	@Test("a named slot marks the page as using the design system")
@@ -321,12 +331,12 @@ struct CoreDrawerTests {
 			.viewNode.render(into: &panelBuffer, harvesting: &panelStyle)
 		#expect(panelStyle?.usesDesignSystem == true, "the panel slot did not mark the page")
 
-		// the scrim slot rides the same door: it is a block of the surface too.
-		var scrimStyle: DocumentManifest? = DocumentManifest()
-		var scrimBuffer = HTMLBuffer()
-		Drawer(id: "d1", style: DrawerStyle(scrim: "drawer__scrim")) { Text("body") }
-			.viewNode.render(into: &scrimBuffer, harvesting: &scrimStyle)
-		#expect(scrimStyle?.usesDesignSystem == true, "the scrim slot did not mark the page")
+		// the header slot rides the same door: it is a block of the surface too.
+		var headerStyle: DocumentManifest? = DocumentManifest()
+		var headerBuffer = HTMLBuffer()
+		Drawer(id: "d1", title: "t", style: DrawerStyle(header: "drawer__header")) { Text("body") }
+			.viewNode.render(into: &headerBuffer, harvesting: &headerStyle)
+		#expect(headerStyle?.usesDesignSystem == true, "the header slot did not mark the page")
 
 		// and the plain drawer marks nothing: the primitive stays sheet-agnostic.
 		var plainManifest: DocumentManifest? = DocumentManifest()

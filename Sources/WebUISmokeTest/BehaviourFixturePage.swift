@@ -46,6 +46,7 @@ enum BehaviourRegion: String, TestHook {
 	case fxPopTriggerB = "fx-pop-trigger-b"
 	case fxPopClicksB = "fx-pop-clicks-b"
 	case fxPopPanelB = "fx-pop-panel-b"
+	case fxPopClose = "fx-pop-close"
 	// MARK: behaviourDialogRegionHTML
 	case fxDialog = "fx-dialog"
 	case fxDialogField = "fx-dialog-field"
@@ -131,12 +132,16 @@ enum BehaviourRegion: String, TestHook {
 	case fxDrawerHost = "fx-drawer-host"
 	case fxDrawerOpen = "fx-drawer-open"
 	case fxDrawer = "fx-drawer"
+	case fxDrawerState = "fx-drawer-state"
 	case hxDialog = "hx-dialog"
 	case hxDialogField = "hx-dialog-field"
 	case hxMenu = "hx-menu"
 	case hxSwitch = "hx-switch"
 	case hxPopover = "hx-popover"
 	case hxUpload = "hx-upload"
+	// MARK: the ?popover=1 variant (the .popover modifier's native panel)
+	case fxNativeSlot = "fx-native-slot"
+	case fxNativeTrigger = "fx-native-trigger"
 	// the headless pair names a drawer root the class-free region never renders:
 	// the typed door spells `controls` from it all the same.
 	case hxDrawer = "hx-drawer"
@@ -280,7 +285,7 @@ enum BehaviourDraftID: String, StorageKey {
 // the behavior fixture page: one page that renders every attribute in
 // `Documentation/BEHAVIOUR.md`'s register, plus the server handlers the
 // client consequences need (a feed that grows, a form that answers with a
-// fragment, and a two-layer dismiss stack). `designer/behaviour-probe.mjs`
+// fragment, and a two-panel native popover pair). `designer/behaviour-probe.mjs`
 // drives it in a real browser; the page never contains hand-written `data-*`
 // literals — each attribute is spliced from the typed value that owns it, folded
 // through `HTMLAttributeWritable`'s byte sink (`foldedAttribute(_:)` below), which
@@ -305,6 +310,7 @@ struct BehaviourFixtureState: Sendable {
 	var pageRefreshes = 0
 	var dialogOpen = false
 	var dialog2Open = false
+	var drawerOpen = false
 	var t26 = 0
 	var draftIdentity = BehaviourDraftID.a
 	var draftSeed = "server-a"
@@ -488,20 +494,24 @@ func behaviourFeedHTML(_ state: BehaviourFixtureState) -> String {
 	"""
 }
 
-/// layer a: the first dismiss layer, carrying its own close affordance. the
-/// fragment keeps the `#layers` container, so a later layer can be appended
-/// in front of it.
+/// layer a: the first native popover panel, opened by the patch that renders it
+/// (the bare `data-popover` server-open marker has the boot bridge call
+/// showPopover()). the fragment keeps the `#layers` container, so a later panel
+/// can be appended in front of it — two auto popovers share one group, so the
+/// second one showing closes the first.
 func behaviourLayerAHTML() -> String {
 	"""
-	<div id="\(BehaviourRegion.layers.idToken)" data-testid="\(BehaviourRegion.layers.testID)" class="fx-layers"><div id="\(BehaviourRegion.layerA.idToken)" data-testid="\(BehaviourRegion.layerA.testID)"\(foldedAttribute(DismissStack(layer: "a"))) class="fx-layer"><p>Layer A — the first layer.</p><button id="\(BehaviourRegion.openB.idToken)" data-testid="\(BehaviourRegion.openB.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-open-b").value)" data-event="click">Open layer B</button><button id="\(BehaviourRegion.closeA.idToken)" data-testid="\(BehaviourRegion.closeA.testID)" type="button"\(foldedAttribute(DismissStack(layer: "a"))) data-component-id="\(ComponentID(seed: "fx-close-a").value)" data-event="click">Close A</button></div></div>
+	<div id="\(BehaviourRegion.layers.idToken)" data-testid="\(BehaviourRegion.layers.testID)" class="fx-layers"><div id="\(BehaviourRegion.layerA.idToken)" data-testid="\(BehaviourRegion.layerA.testID)" class="fx-layer" popover data-popover><p>Layer A — a native popover panel.</p><button id="\(BehaviourRegion.openB.idToken)" data-testid="\(BehaviourRegion.openB.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-open-b").value)" data-event="click">Open layer B</button><button id="\(BehaviourRegion.closeA.idToken)" data-testid="\(BehaviourRegion.closeA.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-close-a").value)" data-event="click">Close A</button></div></div>
 	"""
 }
 
-/// layer b: opened later, rendered first — so a document-order stack and a
-/// LIFO stack disagree, and the probe can tell which one the engine built.
+/// layer b: the second native popover panel plus layer a with its server-open
+/// marker gone. the patch replaces the `#layers` region with both panels: the
+/// bridge shows the marked one (`showPopover()`) and hides the one it opened
+/// whose marker is now absent (`hidePopover()`).
 func behaviourLayerBHTML() -> String {
 	"""
-	<div id="\(BehaviourRegion.layerB.idToken)" data-testid="\(BehaviourRegion.layerB.testID)"\(foldedAttribute(DismissStack(layer: "b"))) class="fx-layer"><p>Layer B — opened later, first in the document.</p><button id="\(BehaviourRegion.closeB.idToken)" data-testid="\(BehaviourRegion.closeB.testID)" type="button"\(foldedAttribute(DismissStack(layer: "b"))) data-component-id="\(ComponentID(seed: "fx-close-b").value)" data-event="click">Close B</button></div>
+	<div id="\(BehaviourRegion.layers.idToken)" data-testid="\(BehaviourRegion.layers.testID)" class="fx-layers"><div id="\(BehaviourRegion.layerB.idToken)" data-testid="\(BehaviourRegion.layerB.testID)" class="fx-layer" popover data-popover><p>Layer B — the second panel, server-open.</p><button id="\(BehaviourRegion.closeB.idToken)" data-testid="\(BehaviourRegion.closeB.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-close-b").value)" data-event="click">Close B</button></div><div id="\(BehaviourRegion.layerA.idToken)" data-testid="\(BehaviourRegion.layerA.testID)" class="fx-layer" popover><p>Layer A — its server-open marker is gone, so the bridge hides the panel it opened.</p><button id="\(BehaviourRegion.closeA.idToken)" data-testid="\(BehaviourRegion.closeA.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-close-a").value)" data-event="click">Close A</button></div></div>
 	"""
 }
 
@@ -510,8 +520,10 @@ func behaviourLayerBHTML() -> String {
 /// open for exactly one render — a later render ships it closed. the counters
 /// live beside the panels, inside the patched slot and outside the panels, so a
 /// click that should have been suppressed is visible as a counter that moved.
-/// the panel carries `data-open="<serial>"` and `data-dismiss`, which is the
-/// dismiss stack's shape: Escape and an outside click close it there.
+/// the panel is the real `Popover` component: a native popover panel carrying
+/// the bare `data-popover` server-open marker while the latch names it, so the
+/// boot bridge calls showPopover() after the patch and the browser owns light
+/// dismiss and Escape.
 ///
 /// `latch` is the render's one write, taken through the store's commit door by
 /// the caller (`behaviourFixtureBody`): the consume is a mutation, and a pure
@@ -521,14 +533,28 @@ func behaviourPopoversHTML(
 	latch: (open: String, serial: Int)
 ) -> String {
 	func panel(_ which: String, target: BehaviourRegion) -> String {
-		guard latch.open == which else {
-			return "<div id=\"\(target.idToken)\" data-testid=\"\(target.testID)\" class=\"fx-pop-panel\"><p class=\"fx-muted\">closed</p></div>"
-		}
-		return "<div id=\"\(target.idToken)\" data-testid=\"\(target.testID)\" class=\"fx-pop-panel\" data-open=\"\(latch.serial)\" data-dismiss=\"\"><p class=\"fx-muted\">open · serial \(latch.serial)</p></div>"
+		let open = latch.open == which
+		return Popover(id: target.idToken, openSerial: open ? latch.serial : nil) {
+			Paragraph(open ? "open · serial \(latch.serial)" : "closed")
+		}.testHook(target).markup.html
 	}
 	return """
-	<div id="\(BehaviourRegion.fxPopSlot.idToken)" data-testid="\(BehaviourRegion.fxPopSlot.testID)" class="fx-pop-slot"><div id="\(BehaviourRegion.fxPopAWrap.idToken)" data-testid="\(BehaviourRegion.fxPopAWrap.testID)" class="fx-pop-wrap"><button id="\(BehaviourRegion.fxPopTriggerA.idToken)" data-testid="\(BehaviourRegion.fxPopTriggerA.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-pop-a").value)" data-event="click">Open popover A</button><p id="\(BehaviourRegion.fxPopClicksA.idToken)" data-testid="\(BehaviourRegion.fxPopClicksA.testID)" class="fx-muted">a clicks: \(state.popClicksA)</p>\(panel("a", target: .fxPopPanelA))</div><div id="\(BehaviourRegion.fxPopBWrap.idToken)" data-testid="\(BehaviourRegion.fxPopBWrap.testID)" class="fx-pop-wrap"><button id="\(BehaviourRegion.fxPopTriggerB.idToken)" data-testid="\(BehaviourRegion.fxPopTriggerB.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-pop-b").value)" data-event="click">Open popover B</button><p id="\(BehaviourRegion.fxPopClicksB.idToken)" data-testid="\(BehaviourRegion.fxPopClicksB.testID)" class="fx-muted">b clicks: \(state.popClicksB)</p>\(panel("b", target: .fxPopPanelB))</div></div>
+	<div id="\(BehaviourRegion.fxPopSlot.idToken)" data-testid="\(BehaviourRegion.fxPopSlot.testID)" class="fx-pop-slot"><div id="\(BehaviourRegion.fxPopAWrap.idToken)" data-testid="\(BehaviourRegion.fxPopAWrap.testID)" class="fx-pop-wrap"><button id="\(BehaviourRegion.fxPopTriggerA.idToken)" data-testid="\(BehaviourRegion.fxPopTriggerA.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-pop-a").value)" data-event="click">Open popover A</button><p id="\(BehaviourRegion.fxPopClicksA.idToken)" data-testid="\(BehaviourRegion.fxPopClicksA.testID)" class="fx-muted">a clicks: \(state.popClicksA)</p>\(panel("a", target: .fxPopPanelA))</div><div id="\(BehaviourRegion.fxPopBWrap.idToken)" data-testid="\(BehaviourRegion.fxPopBWrap.testID)" class="fx-pop-wrap"><button id="\(BehaviourRegion.fxPopTriggerB.idToken)" data-testid="\(BehaviourRegion.fxPopTriggerB.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-pop-b").value)" data-event="click">Open popover B</button><p id="\(BehaviourRegion.fxPopClicksB.idToken)" data-testid="\(BehaviourRegion.fxPopClicksB.testID)" class="fx-muted">b clicks: \(state.popClicksB)</p>\(panel("b", target: .fxPopPanelB))</div><button id="\(BehaviourRegion.fxPopClose.idToken)" data-testid="\(BehaviourRegion.fxPopClose.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-pop-close").value)" data-event="click">Close the popover</button></div>
 	"""
+}
+
+/// the `.popover(isPresented:)` modifier's native panel: the wrapped button is
+/// the trigger (`popovertarget="<panel-id>"`) and the panel is a
+/// `<div popover data-popover class="popover">`. it lives on its own
+/// `?popover=1` variant so the always-open panel never joins the main page's
+/// "no popover on screen" measurements.
+func behaviourNativePopoverHTML() -> String {
+	Button("Toggle the native popover", id: BehaviourRegion.fxNativeTrigger.idToken, type: .button)
+		.testHook(BehaviourRegion.fxNativeTrigger)
+		.popover(isPresented: .constant(true)) {
+			Paragraph("native popover body")
+		}
+		.markup.html
 }
 
 /// the round-trip dialog: `#fx-dialog-open` is a button that names the dialog
@@ -745,8 +771,8 @@ let behaviourFixtureStyle: String = """
 	.fx-item { padding: 2px 0; }
 	.fx-layer { border: 1px solid #444; background: #f7f7f7; padding: 10px; margin: 8px 0; }
 	.fx-pop-wrap { border: 1px dashed #999; padding: 8px; margin: 8px 0; }
-	.fx-pop-panel { display: none; border: 1px solid #444; background: #f7f7f7; padding: 8px; margin-top: 6px; }
-	.fx-pop-panel[data-open] { display: block; }
+	[data-testid="fx-pop-panel-a"], [data-testid="fx-pop-panel-b"] { border: 1px solid #444; background: #f7f7f7; padding: 8px; }
+	dialog.fx-layer::backdrop { background: rgba(0, 0, 0, 0.5); }
 	.fx-list { list-style: none; margin: 0; padding: 0; }
 	.fx-list li { border: 1px solid #ccc; padding: 4px 8px; margin: 2px 0; }
 	.fx-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
@@ -773,6 +799,7 @@ func behaviourFixtureBody(
 	store: Store<BehaviourFixtureState>,
 	bareReader: Bool = false,
 	drawer: Bool = false,
+	popover: Bool = false,
 	boot: String = ""
 ) throws -> String {
 	let state = store.read()
@@ -845,10 +872,17 @@ func behaviourFixtureBody(
 		readerLines += "<p>reader line \(i + 1)</p>"
 	}
 	let drawerSection = drawer ? """
-	<section class="fx-sec" id="\(BehaviourRegion.fxDrawerHost.idToken)" data-testid="\(BehaviourRegion.fxDrawerHost.testID)"><h2>drawer open state</h2>
-	<p class="fx-muted">below 860px the drawer is an off-canvas layer: the host button opens it, and the scrim, <code>Escape</code> or its own close control shuts it, with focus moving into the panel and back to the toggle. above 860px it is the static rail and the toggle changes nothing.</p>
-	<div class="fx-row"><button id="\(BehaviourRegion.fxDrawerOpen.idToken)" data-testid="\(BehaviourRegion.fxDrawerOpen.testID)" type="button" \(foldedAttribute(DrawerToggle(drawerID: BehaviourRegion.fxDrawer)))>Open the drawer</button></div>
-	\(Drawer(target: BehaviourRegion.fxDrawer, title: "fx drawer", class: ClassName(SheetClass.drawer.css + " drawer--right"), style: .drawer) { Text("drawer body") }.testHook(BehaviourRegion.fxDrawer).markup.html)
+	<section class="fx-sec" id="\(BehaviourRegion.fxDrawerHost.idToken)" data-testid="\(BehaviourRegion.fxDrawerHost.testID)"><h2>drawer · native modal dialog</h2>
+	<p class="fx-muted">the open control is a server control: its click re-renders the page with the <code>Drawer</code> — a native modal <code>&lt;dialog data-dialog&gt;</code>. the browser owns the top layer, the inert background, <code>Escape</code>, the backdrop and the focus return; the close control is a <code>form method="dialog"</code> submit, and every close path fires the one declared close event whose handler removes the drawer.</p>
+	<div class="fx-row"><button id="\(BehaviourRegion.fxDrawerOpen.idToken)" data-testid="\(BehaviourRegion.fxDrawerOpen.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-drawer-open").value)" data-event="click">Open the drawer</button><p id="\(BehaviourRegion.fxDrawerState.idToken)" data-testid="\(BehaviourRegion.fxDrawerState.testID)" class="fx-muted">drawer: \(state.drawerOpen ? "open" : "closed")</p></div>
+	</section>
+	""" : ""
+	// the `.popover(isPresented:)` modifier's native panel, on its own variant so
+	// the always-open panel never joins the main page's popover census.
+	let nativePopoverSection = popover ? """
+	<section class="fx-sec" id="\(BehaviourRegion.fxNativeSlot.idToken)" data-testid="\(BehaviourRegion.fxNativeSlot.testID)"><h2>popover · the native panel</h2>
+	<p class="fx-muted">the <code>.popover(isPresented:)</code> modifier: the wrapped button is the trigger (<code>popovertarget</code> names the panel) and the panel is a native <code>&lt;div popover data-popover&gt;</code>. the browser owns the top layer, light dismiss and <code>Escape</code>.</p>
+	\(behaviourNativePopoverHTML())
 	</section>
 	""" : ""
 	// the headless primitives, rendered class-free: the five zero-css-opinion
@@ -857,15 +891,12 @@ func behaviourFixtureBody(
 	// engine-written state, never the bytes, so the region carries no handlers
 	// and no state.
 	//
-	// the section is `hidden` on purpose. this region renders its `Menu` and
-	// `Popover` OPEN, and an open layer carries `data-dismiss` by design —
-	// `designer/behaviour-probe.mjs` counts every ON-SCREEN `[data-dismiss]` as
-	// a dismiss layer, so a visible one would join that page's layer census and
-	// its LIFO stack for a layer the fixture never opens. `hidden` is an html
-	// attribute, not a css opinion (the same line
-	// `UploadZone` draws for its own file input), and the bind pass still runs:
-	// roving still stamps one tab stop, every aria attribute is present, and
-	// `data-focus-into` still names a live element.
+	// the section is `hidden` on purpose: an always-visible `Dialog` overlay over
+	// a page's real content is noise, and the bind pass still runs inside a
+	// hidden subtree — roving still stamps one tab stop, every aria attribute is
+	// present, and `data-focus-into` still names a live element. the `Menu` and
+	// `Popover` roots render closed (no server-open marker), so the boot
+	// bridge leaves them shut.
 	let headlessDialog = Dialog(
 		id: BehaviourRegion.hxDialog,
 		overlayClass: nil,
@@ -875,14 +906,14 @@ func behaviourFixtureBody(
 		Element(.h2, [.id(title)]) { Text("Headless dialog") }
 		Input(id: BehaviourRegion.hxDialogField.idToken).testHook(BehaviourRegion.hxDialogField)
 	}.markup.html
-	let headlessMenu = Menu(id: BehaviourRegion.hxMenu.idToken, openSerial: 1) {
+	let headlessMenu = Menu(id: BehaviourRegion.hxMenu.idToken) {
 		Element(.button, [.type("button")]) { Text("One") }
 		Element(.button, [.type("button")]) { Text("Two") }
 		Element(.button, [.type("button")]) { Text("Three") }
 	}.testHook(BehaviourRegion.hxMenu).markup.html
 	let headlessSwitch = Toggle(id: BehaviourRegion.hxSwitch.idToken, isOn: true, ariaLabel: "Headless switch")
 		.testHook(BehaviourRegion.hxSwitch).markup.html
-	let headlessPopover = Popover(id: BehaviourRegion.hxPopover.idToken, openSerial: 1) {
+	let headlessPopover = Popover(id: BehaviourRegion.hxPopover.idToken, openSerial: nil) {
 		Paragraph("popover body")
 	}.testHook(BehaviourRegion.hxPopover).markup.html
 	let headlessUpload = UploadZone(id: BehaviourRegion.hxUpload.idToken, destination: .attachments, route: "/upload") {
@@ -895,7 +926,7 @@ func behaviourFixtureBody(
 		.testHook(BehaviourRegion.hxDrawerScrim).markup.html
 	let headlessRegion = """
 	<section class="fx-sec" id="\(BehaviourRegion.fxHeadless.idToken)" data-testid="\(BehaviourRegion.fxHeadless.testID)" hidden><h2>headless primitives</h2>
-	<p class="fx-muted">the five zero-css-opinion primitives and the drawer pair, rendered with no classes at all. the section is hidden so an always-open popover never joins the dismiss stack this page probes; every semantic below it is live.</p>
+	<p class="fx-muted">the five zero-css-opinion primitives and the drawer pair, rendered with no classes at all. the section is hidden so the primitives' layout never disturbs the page this fixture probes; every semantic below it is live.</p>
 	\(headlessDialog)
 	\(headlessMenu)
 	\(headlessSwitch)
@@ -974,13 +1005,13 @@ func behaviourFixtureBody(
 	<p id="\(BehaviourRegion.refreshCount.idToken)" data-testid="\(BehaviourRegion.refreshCount.testID)" class="fx-muted">refreshes: \(state.refreshes)</p>
 	</section>
 
-	<section class="fx-sec"><h2>dismiss stack</h2>
+	<section class="fx-sec"><h2>popover panels</h2>
 	<div class="fx-row"><button id="\(BehaviourRegion.openA.idToken)" data-testid="\(BehaviourRegion.openA.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-open-a").value)" data-event="click">Open layer A</button><div id="\(BehaviourRegion.outside.idToken)" data-testid="\(BehaviourRegion.outside.testID)" class="fx-muted">click here to close the top layer</div></div>
 	<div id="\(BehaviourRegion.layers.idToken)" data-testid="\(BehaviourRegion.layers.testID)" class="fx-layers"></div>
 	</section>
 
 	<section class="fx-sec"><h2>popover · one-render latch</h2>
-	<p class="fx-muted">the trigger's click reaches the server, which arms a latch; the render that answers consumes it, so the panel is open for exactly one render. a second click on the same trigger must close the panel <em>and</em> never reach the server — otherwise the latch re-arms and the panel re-states. Escape and an outside click close it through the dismiss stack, and the other trigger's click closes it too (mutual exclusion).</p>
+	<p class="fx-muted">the trigger's click reaches the server, which arms a latch; the render that answers consumes it, so the <code>Popover</code> panel is open for exactly one render — the bare <code>data-popover</code> marker has the boot bridge call <code>showPopover()</code> after the patch. Escape and an outside click light-dismiss it natively, and a later render ships it closed.</p>
 	\(behaviourPopoversHTML(state, latch: latched))
 	</section>
 
@@ -1039,7 +1070,7 @@ func behaviourFixtureBody(
 	\(behaviourRovingBucketHTML(state))
 
 	<section class="fx-sec" id="\(BehaviourRegion.fxFilter.idToken)" data-testid="\(BehaviourRegion.fxFilter.testID)"><h2>filter list</h2>
-	<p class="fx-muted">the combo below is the real component: its region carries the marker, its panel carries the dismiss layer and the roving group.</p>
+	<p class="fx-muted">the combo below is the real component: its region carries the filter marker and its panel carries the roving group (the panel's open state is the filter shard's <code>data-open</code>).</p>
 	\(WebUIComboBox(placeholder: "filter the options", options: [.init("alpha"), .init("beta"), .init("gamma")], emptyMessage: "nothing matches").markup.html)
 	</section>
 
@@ -1086,6 +1117,8 @@ func behaviourFixtureBody(
 	</section>
 
 	\(drawerSection)
+
+	\(nativePopoverSection)
 
 	<section class="fx-sec"><h2>form semantics</h2>
 	<form id="\(BehaviourRegion.submitForm.idToken)" data-testid="\(BehaviourRegion.submitForm.testID)" class="fx-form" data-component-id="\(ComponentID(seed: "fx-submit").value)" data-event="submit">
@@ -1144,10 +1177,12 @@ struct BehaviourFixturePage: WebPage {
 	static let store = Store(BehaviourFixtureState())
 
 	static func document(for request: HTTPRequest, runtime: RuntimeConfig) throws -> any BufferRendering {
+		let drawer = request.query["drawer"] == "1"
 		let body = try behaviourFixtureBody(
 			store: store,
 			bareReader: request.query["bare"] == "reader",
-			drawer: request.query["drawer"] == "1",
+			drawer: drawer,
+			popover: request.query["popover"] == "1",
 			boot: request.query["boot"] ?? ""
 		)
 		return WebUIDocument(
@@ -1159,6 +1194,30 @@ struct BehaviourFixturePage: WebPage {
 				// the legacy string) are read back by the server.
 				Div(id: WebUIServer.pageRegion) {
 					Raw(.trusted(body))
+					// the drawer is a native modal <dialog>: it renders inside the
+					// page render pass (so its onDismiss registers the one declared
+					// close event), and only while the server state says open — the
+					// bridge promotes it with showModal() on the patch that lands it.
+					if drawer, store.read().drawerOpen {
+						let closeID = BehaviourRegion.fxDrawer.token.child("drawer.close").domID
+						Drawer(
+							target: BehaviourRegion.fxDrawer,
+							title: "fx drawer",
+							class: ClassName(SheetClass.drawer.css + " drawer--right"),
+							style: .drawer,
+							onDismiss: { event in
+								// the dialog root carries the declared pair, so a click
+								// inside its content routes here too; only the declared
+								// close target (the bridge's close event) closes it.
+								guard event.targetID == closeID else { return .fragments([]) }
+								store.commit { $0.drawerOpen = false }
+								return .refresh
+							}
+						) {
+							Text("drawer body")
+						}
+						.testHook(BehaviourRegion.fxDrawer)
+					}
 					BehaviourFixtureHandlers(store: store)
 				}
 			},
@@ -1197,8 +1256,14 @@ struct BehaviourFixtureHandlers: View {
 		context.register(outcome: { _ in
 			.fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.layers) { Raw(.trusted(behaviourLayerAHTML())) })])
 		}, for: ComponentID(seed: "fx-open-a"))
+		// the drawer: the open control flips the server state and re-renders the
+		// page with the native modal <dialog> in it.
 		context.register(outcome: { _ in
-			.fragments([FragmentUpdate(FragmentPatch.append(BehaviourRegion.layers, before: BehaviourRegion.layerA) { Raw(.trusted(behaviourLayerBHTML())) })])
+			store.commit { $0.drawerOpen = true }
+			return .refresh
+		}, for: ComponentID(seed: "fx-drawer-open"))
+		context.register(outcome: { _ in
+			.fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.layers) { Raw(.trusted(behaviourLayerBHTML())) })])
 		}, for: ComponentID(seed: "fx-open-b"))
 		// the server-armed popover: each trigger counts itself, arms the one
 		// shared latch and answers with a patch of the slot. the render inside
@@ -1214,6 +1279,13 @@ struct BehaviourFixtureHandlers: View {
 			let latch = try store.mutate { $0.takePopover() }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxPopSlot) { Raw(.trusted(behaviourPopoversHTML(store.read(), latch: latch))) })])
 		}, for: ComponentID(seed: "fx-pop-b"))
+		// the popover slot's own close control: consumes no latch and re-renders
+		// the slot with both panels shut, so no server-open marker is left behind
+		// for a later patch to re-show.
+		context.register(outcome: { _ in
+			let latch = try store.mutate { $0.takePopover() }
+			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxPopSlot) { Raw(.trusted(behaviourPopoversHTML(store.read(), latch: latch))) })])
+		}, for: ComponentID(seed: "fx-pop-close"))
 		context.register(outcome: { _ in
 			.fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.layerA) { Raw(.trusted("")) })])
 		}, for: ComponentID(seed: "fx-close-a"))

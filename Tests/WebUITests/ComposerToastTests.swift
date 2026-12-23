@@ -79,7 +79,7 @@ struct ComposerToastTests {
 	@Test("expiresAfter emits the millisecond ttl on the toast root")
 	func toastExpiryAttribute() {
 		let plain = html(WebUIToast(tone: .info, message: "saved"))
-		#expect(plain.contains("<div class=\"toast toast--info\" data-dismiss role=\"alert\">"), "nil keeps today's bytes: \(plain)")
+		#expect(plain.contains("<div class=\"toast toast--info\" role=\"alert\">"), "nil keeps today's bytes: \(plain)")
 		#expect(!plain.contains("data-toast-expire"), "no duration, no expiry attribute: \(plain)")
 		let four = html(WebUIToast(message: "saved", expiresAfter: .seconds(4)))
 		#expect(four.contains("data-toast-expire=\"4000\""), "seconds convert to whole milliseconds: \(four)")
@@ -103,7 +103,7 @@ struct ComposerToastTests {
 	@Test("the expiry attribute sits after the root's identity, not on the close control")
 	func toastExpiryPlacement() {
 		let out = html(WebUIToast(message: "saved", id: "t1", expiresAfter: .seconds(2)))
-		#expect(out.hasPrefix("<div class=\"toast toast--info\" data-dismiss role=\"alert\" id=\"t1\" data-toast-expire=\"2000\">"),
+		#expect(out.hasPrefix("<div class=\"toast toast--info\" role=\"alert\" id=\"t1\" data-toast-expire=\"2000\">"),
 			"the root carries the ttl: \(out)")
 		#expect(!out.contains("toast__close\" data-toast-expire"), "the close control never carries the ttl: \(out)")
 	}

@@ -931,7 +931,9 @@ public struct WebUIComboBox: View {
                 VoidElement(.input, [.type("text"), .placeholder(placeholder)])
                 Element(.span, [.sheetClass(SheetClass.dropdownChevron)]) { Text("▾") }
             }
-            Element(.div, [.sheetClass(SheetClass.comboPanel), .behavior(DismissStack()), .behavior(Roving())]) {
+            // the panel's open state is the filter shard's `data-open` (CSS keys
+            // on `.combo__panel[data-open]`); the retired dismiss marker is gone.
+            Element(.div, [.sheetClass(SheetClass.comboPanel), .behavior(Roving())]) {
                 if options.isEmpty {
                     Element(.div, [.sheetClass(SheetClass.comboEmpty)]) { Text(emptyMessage) }
                 }
@@ -987,7 +989,12 @@ public struct WebUICommandPalette: View {
         if let identity {
             root.append(contentsOf: identity.wire(onSelect))
         }
-        root.append(.behavior(DismissStack()))
+        // the palette is a native popover panel: the browser owns the top layer,
+        // light dismiss and Escape, and the bare `data-popover` server-open
+        // marker has the boot bridge call showPopover() (the palette renders
+        // when it is open). the retired dismiss marker is gone.
+        root.append(NativePrimitiveAttributes.popover().elementAttribute)
+        root.append(NativePrimitiveAttributes.popoverSync().elementAttribute)
         root.append(.behavior(FilterList()))
         root.append(.role(.dialog))
         root.append(.aria([.modal(.yes)]))

@@ -120,40 +120,43 @@ struct DismissibleTests {
             .onDismiss { _, _ in [] }
             .markup.html
 
-        // no component id, no minted element id — the close control's static
-        // marker is unchanged. the root carries the layer marker (S4) so Escape
-        // and outside-click reach the same close control.
+        // no component id, no minted element id — the toast's close control
+        // keeps its `data-dismiss` selector (the `data-toast-expire` fallback)
+        // while the root is not a dismiss layer any more.
         #expect(!html.contains("data-component-id"), "emitted: \(html)")
-        #expect(html == "<div class=\"toast toast--info\" data-dismiss role=\"alert\"><span class=\"toast__icon\"></span><span class=\"toast__message\">Saved</span><button class=\"toast__close\" data-dismiss aria-label=\"Dismiss\">&times;</button></div>")
+        #expect(html == "<div class=\"toast toast--info\" role=\"alert\"><span class=\"toast__icon\"></span><span class=\"toast__message\">Saved</span><button class=\"toast__close\" data-dismiss aria-label=\"Dismiss\">&times;</button></div>")
     }
 
     // MARK: static byte-compatibility (the legacy container-handler pattern)
 
-    @Test("unwired dismissible toast keeps the legacy static marker")
+    @Test("unwired dismissible toast keeps the close control's static marker")
     func toastStaticMarkerUnchanged() {
         let html = WebUIToast(message: "Saved", dismissible: true).markup.html
-        #expect(html == "<div class=\"toast toast--info\" data-dismiss role=\"alert\"><span class=\"toast__icon\"></span><span class=\"toast__message\">Saved</span><button class=\"toast__close\" data-dismiss aria-label=\"Dismiss\">&times;</button></div>")
+        #expect(html == "<div class=\"toast toast--info\" role=\"alert\"><span class=\"toast__icon\"></span><span class=\"toast__message\">Saved</span><button class=\"toast__close\" data-dismiss aria-label=\"Dismiss\">&times;</button></div>")
         #expect(!html.contains("data-component-id"))
     }
 
-    @Test("unwired drawer close control keeps the legacy static marker")
+    @Test("unwired drawer close control is a form method=dialog submit")
     func drawerStaticMarkerUnchanged() {
         let html = Drawer(id: "confirm", title: "Confirm", style: .drawer) { Text("body") }.markup.html
-        #expect(html.contains("<button type=\"button\" class=\"drawer__close\" id=\"confirm-close\" data-dismiss data-drawer-toggle=\"confirm\" aria-label=\"Close\">×</button>"), "emitted: \(html)")
+        #expect(html.contains("<form method=\"dialog\"><button type=\"submit\" class=\"drawer__close\" id=\"confirm-close\" aria-label=\"Close\">×</button></form>"), "emitted: \(html)")
         #expect(!html.contains("data-component-id"))
+        #expect(!html.contains("data-dismiss"), "the retired dismiss marker shipped: \(html)")
     }
 
-    @Test("unwired dismissible banner keeps the legacy static marker")
+    @Test("unwired dismissible banner keeps a marker-free close control")
     func bannerStaticMarkerUnchanged() {
         let html = WebUIBanner(message: "Saved", dismissible: true).markup.html
-        #expect(html.contains("<button class=\"banner__close\" data-dismiss aria-label=\"Dismiss\">&times;</button>"))
+        #expect(html.contains("<button class=\"banner__close\" aria-label=\"Dismiss\">&times;</button>"), "emitted: \(html)")
+        #expect(!html.contains("data-dismiss"), "the retired dismiss marker shipped: \(html)")
         #expect(!html.contains("data-component-id"))
     }
 
-    @Test("unwired attachment remove control keeps the legacy static marker")
+    @Test("unwired attachment remove control keeps a marker-free close control")
     func attachmentStaticMarkerUnchanged() {
         let html = WebUIAttachment(name: "doc.pdf", removable: true).markup.html
-        #expect(html.contains("<button class=\"attachment__remove\" data-dismiss aria-label=\"Remove attachment\">&times;</button>"), "emitted: \(html)")
+        #expect(html.contains("<button class=\"attachment__remove\" aria-label=\"Remove attachment\">&times;</button>"), "emitted: \(html)")
+        #expect(!html.contains("data-dismiss"), "the retired dismiss marker shipped: \(html)")
         #expect(!html.contains("data-component-id"))
     }
 
@@ -165,7 +168,7 @@ struct DismissibleTests {
 
     // MARK: banner uses the dismiss marker when wired
 
-    @Test("wired banner close button carries data-dismiss plus component routing")
+    @Test("wired banner close button carries component routing and no dismiss marker")
     func bannerOnDismissWiresCloseButton() async {
         let router = EventRouter()
         let context = RenderContext(router: router)
@@ -177,7 +180,7 @@ struct DismissibleTests {
         }
 
         #expect(html.contains("data-component-id=\"\(minted(0))\""), "emitted: \(html)")
-        #expect(html.contains("data-dismiss"), "emitted: \(html)")
+        #expect(!html.contains("data-dismiss"), "the retired dismiss marker shipped: \(html)")
         #expect(html.contains("id=\"banner-1\""), "emitted: \(html)")
 
         let updates = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: "click", data: [:]))

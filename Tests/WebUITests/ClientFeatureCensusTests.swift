@@ -27,12 +27,13 @@ import WebUIWire
 //   7. a `Raw` body naming `data-anchor` resolves `.anchor` even when the
 //      document declares `.upload`.
 //
-// measurements at this base (recorded in the slice reply): 12 scope rows, 139
+// measurements at this base (recorded in the slice reply): 12 scope rows, 140
 // unique tokens, 47 `AttributeRepresentable` conformers (46 C2 §2.4 rows plus
 // `DropPassthroughAttribute`, C1 §8 item 4), 11 feature modules (3 active
 // capability modules `islands`/`extensions`/`upload` plus 8 retired feature
 // rows), 8 core partials, 16 core binders (`data-dismiss` retired with the
-// WA-11 dismiss stack), 18 scope tokens whose only carrier
+// WA-11 dismiss stack; `data-popover` is a core scope row since the native
+// popover component migration), 18 scope tokens whose only carrier
 // was the legacy flat engine (`designer/assets/webui-engine*.js`, deleted by
 // WA-05 / W3-C2-SERVE and asserted retired from every active source).
 
@@ -444,12 +445,11 @@ struct ClientFeatureCensusTests {
 		}
 
 		// every data-token a JS module reads or registers resolves to a scope
-		// row, except two carve-outs: `data-bind-` is the prefix `'data-bind-' +
-		// kind` builds the four scope rows from, and `data-popover` is the
-		// native popover boot-sync marker (`NativePrimitiveHook.popoverSync`) the
-		// WA-11 kernel driver reads — it is not a component-emitted scope token,
-		// and `client-features.txt` (outside this slice's fence) does not carry
-		// it yet; an unknown lookup answers `.core` and pulls no bytes.
+		// row, except one carve-out: `data-bind-` is the prefix
+		// `'data-bind-' + kind` builds the four scope rows from. `data-popover`
+		// (the native popover boot-sync marker the WA-11 kernel driver reads)
+		// is a core scope row now, so the components that emit it stay in the
+		// wire vocabulary.
 		var jsTokens = Set<String>()
 		for module in try Self.featureModules() {
 			jsTokens.formUnion(module.attrs)
@@ -460,7 +460,7 @@ struct ClientFeatureCensusTests {
 			jsTokens.formUnion(Self.dataTokens(in: core.source))
 		}
 		let unresolved = jsTokens.subtracting(scopeOf.keys)
-		#expect(unresolved == ["data-bind-", "data-popover"],
+		#expect(unresolved == ["data-bind-"],
 			"JS tokens with no scope row: \(unresolved.sorted())")
 		let prefixes = unresolved.filter { $0.hasSuffix("-") }
 		#expect(prefixes == ["data-bind-"])
@@ -469,8 +469,9 @@ struct ClientFeatureCensusTests {
 			#expect(!expanded.isEmpty, "prefix \(prefix) names no scope row")
 		}
 		let payloadKeys = unresolved.subtracting(prefixes)
-		#expect(payloadKeys == ["data-popover"],
-			"every JS-read payload token resolves to a scope row except the native popover boot-sync marker")
+		#expect(payloadKeys.isEmpty,
+			"every JS-read payload token resolves to a scope row: \(payloadKeys.sorted())")
+		#expect(scopeOf["data-popover"] == "core", "the native popover boot-sync marker is not a core scope token")
 
 		// unknown lookups answer `.core` and never pull bytes.
 		let unknown = "data-census-unknown"

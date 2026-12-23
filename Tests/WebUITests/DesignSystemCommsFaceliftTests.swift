@@ -130,14 +130,16 @@ private func renderedWired(_ view: @autoclosure () -> some View) -> String {
 		let html = rendered(WebUIBanner(tone: .warning, title: "Heads up", message: "Watch out", dismissible: true, id: "bn"))
 		#expect(html.hasPrefix("<div class=\"banner banner--warning\" role=\"status\" id=\"bn\">"))
 		#expect(html.contains("<span class=\"banner__title\">Heads up</span>"))
-		#expect(html.contains("<button class=\"banner__close\" data-dismiss aria-label=\"Dismiss\">&times;</button>"))
+		#expect(html.contains("<button class=\"banner__close\" aria-label=\"Dismiss\">&times;</button>"))
+		#expect(!html.contains("data-dismiss"), "the retired dismiss marker shipped: \(html)")
 	}
 
 	@Test func bannerCloseButtonCarriesTheWiredPair() {
 		let html = renderedWired(WebUIBanner(message: "Tag", id: "banner-1").onDismiss { me, _ in [me.remove()] })
-		#expect(html.contains("<button class=\"banner__close\" data-dismiss data-component-id=\""))
+		#expect(html.contains("<button class=\"banner__close\" data-component-id=\""))
 		#expect(html.contains("data-event=\"click\""))
 		#expect(html.contains("id=\"banner-1\""))
+		#expect(!html.contains("data-dismiss"), "the retired dismiss marker shipped: \(html)")
 	}
 
 	@Test func activityFeedKeepsItsGroupAndItemClasses() {
@@ -166,7 +168,8 @@ private func renderedWired(_ view: @autoclosure () -> some View) -> String {
 	@Test func attachmentKeepsItsStateClassAndRemoveButton() {
 		let html = rendered(WebUIAttachment(name: "x", meta: "12 KB", state: .loading, removable: true, id: "att"))
 		#expect(html.hasPrefix("<div class=\"attachment attachment--uploading\" id=\"att\">"))
-		#expect(html.contains("<button class=\"attachment__remove\" data-dismiss aria-label=\"Remove attachment\">&times;</button>"))
+		#expect(html.contains("<button class=\"attachment__remove\" aria-label=\"Remove attachment\">&times;</button>"))
+		#expect(!html.contains("data-dismiss"), "the retired dismiss marker shipped: \(html)")
 	}
 
 	@Test func chatBubbleKeepsItsSideClassAndReceipt() {

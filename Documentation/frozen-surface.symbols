@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-23: 12314 symbols across 13 modules.
+# re-measured 2026-12-23: 12315 symbols across 13 modules.
 
 ## WebUIWire
 
@@ -958,6 +958,7 @@ ClientAttribute.overlayHover
 ClientAttribute.overlayOpenClass
 ClientAttribute.overlayTrigger
 ClientAttribute.perfTier
+ClientAttribute.popover
 ClientAttribute.preserveOpen
 ClientAttribute.preventEnter
 ClientAttribute.readingKeys

@@ -1318,8 +1318,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// the `stat` BEM family closure: measured 39,477 raw / 7,611 gz / 6,612 br.
     /// raw and gz stay under their pins; br moves to the next hundred (6,700,
     /// +1.5% headroom).
+    /// re-pinned 2026-12-23 (round 2, WA-11b): the native popover/dialog rules
+    /// (`[popover]` reset + `:popover-open` + `::backdrop`, the drawer's modal
+    /// dialog rules) land in `blocks-dashboard` through its 48-class closure:
+    /// measured 39,900 raw / 7,708 gz / 6,684 br. the shared page pin moves to
+    /// the smallest hundred strictly above each heaviest measurement (raw
+    /// 40,000, gz 7,800; br stays 6,700).
     private static let showcaseShardCeiling = (raw: 135_000, gz: 21_500, br: 18_000)
-    private static let pageShardCeiling = (raw: 39_600, gz: 7_700, br: 6_700)
+    private static let pageShardCeiling = (raw: 40_000, gz: 7_800, br: 6_700)
 
     /// the ceiling that applies to one page shard, by scope name.
     private static func shardCeiling(for scope: String) -> (raw: Int, gz: Int, br: Int) {

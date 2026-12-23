@@ -161,8 +161,9 @@ private func typedAttributeText(_ value: some HTMLAttributeWritable) -> String {
 
 	@Test func migratedEmittersUseTheTypedSurface() {
 		let drawer = Drawer(title: "t") { Text("x") }.markup.html
-		#expect(drawer.contains("role=\"dialog\""))
-		#expect(drawer.contains("aria-modal=\"true\""))
+		#expect(drawer.hasPrefix("<dialog data-dialog"), "the drawer is a native modal dialog: \(drawer)")
+		#expect(!drawer.contains("role=\"dialog\""), "a native <dialog> carries the dialog role implicitly: \(drawer)")
+		#expect(!drawer.contains("aria-modal"), "a native modal dialog carries the modal state implicitly: \(drawer)")
 		#expect(Divider().markup.html.contains("role=\"separator\""))
 		#expect(WebUIEngineStatus().markup.html.contains("role=\"status\""))
 		let otp = WebUIOTP().markup.html

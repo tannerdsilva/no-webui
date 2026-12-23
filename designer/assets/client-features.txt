@@ -26,13 +26,14 @@ core: data-action data-active data-bind-attr data-bind-class data-bind-style dat
   data-drop-target data-editing data-elapsed data-event data-events data-ext-denied
   data-ext-refused data-ext-state data-focus-on-appear data-focus-return data-follow
   data-follow-state data-highlight data-key-activate data-no-restore data-open data-open-state
-  data-optimistic data-perf-tier data-preserve-open data-prevent-enter data-reading-keys
-  data-reorder data-save-state data-scheme data-scheme-choice data-scroll-flash data-scroll-key
-  data-scroll-to data-split-collapsed data-split-dragging data-split-ratio data-submit-on-enter
-  data-theme data-theme-choice data-theme-mode data-toast-expire data-tone data-upload-active
-  data-virtual-index data-virtual-row data-webui-anchor-mode data-webui-args data-webui-gfx
-  data-webui-island data-webui-island-memory data-webui-island-state data-webui-key
-  data-webui-layer data-webui-pump-drained data-webui-state data-webui-status data-webui-toast
+  data-optimistic data-perf-tier data-popover data-preserve-open data-prevent-enter
+  data-reading-keys data-reorder data-save-state data-scheme data-scheme-choice
+  data-scroll-flash data-scroll-key data-scroll-to data-split-collapsed data-split-dragging
+  data-split-ratio data-submit-on-enter data-theme data-theme-choice data-theme-mode
+  data-toast-expire data-tone data-upload-active data-virtual-index data-virtual-row
+  data-webui-anchor-mode data-webui-args data-webui-gfx data-webui-island
+  data-webui-island-memory data-webui-island-state data-webui-key data-webui-layer
+  data-webui-pump-drained data-webui-state data-webui-status data-webui-toast
   data-webui-transition data-webui-upload-id data-webui-upload-paused data-webui-upload-sha256
   data-webui-upload-state data-webui-upload-tray
 islands: data-island-action data-island-input data-webui-island-resize

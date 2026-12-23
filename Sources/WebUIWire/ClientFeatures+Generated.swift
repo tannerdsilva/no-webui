@@ -76,6 +76,7 @@ extension ClientFeatureTable {
 		"data-open-state": .core,
 		"data-optimistic": .core,
 		"data-perf-tier": .core,
+		"data-popover": .core,
 		"data-preserve-open": .core,
 		"data-prevent-enter": .core,
 		"data-reading-keys": .core,

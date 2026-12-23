@@ -91,10 +91,10 @@ struct DesignSystemCoreFaceliftTests {
             .contains("style=\"width:100%; height:2rem\""))
     }
 
-    @Test("toast: role alert, dismiss marker and the wired close button")
+    @Test("toast: role alert, the close control's marker and the wired close button")
     func toast() {
         let plain = renderIn { WebUIToast(tone: .info, message: "saved", id: "t1", dismissible: true) }
-        #expect(plain.contains("class=\"toast toast--info\" data-dismiss role=\"alert\" id=\"t1\""))
+        #expect(plain.contains("class=\"toast toast--info\" role=\"alert\" id=\"t1\""))
         #expect(plain.contains("toast__message"))
         #expect(plain.contains("class=\"toast__close\" data-dismiss"))
 

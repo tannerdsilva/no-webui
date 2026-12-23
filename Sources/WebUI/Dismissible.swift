@@ -183,15 +183,19 @@ public typealias DismissHandler = @Sendable (ElementRef, EventData) async -> [Fr
 /// the handler, and the handler receives an `ElementRef` to this component's own
 /// root element. no container handler, no class-string matching.
 ///
-/// when no handler is set, `makeDismissal()` produces the legacy static marker
-/// (`data-dismiss`/`data-remove`, no component id) — byte-identical to the
-/// un-wired output the container-handler pattern already consumes.
+/// when no handler is set, `makeDismissal()` produces the static marker
+/// (`dismissMarker`, no component id) — an empty `dismissMarker` emits a class +
+/// label close button with no dismiss attribute at all. the toast keeps
+/// `data-dismiss` because the engine's `data-toast-expire` fallback fires the
+/// toast's own `button[data-dismiss]` control when the toast declares no close
+/// event; every other dismissible's close is a wired click control.
 public protocol Dismissible: View {
     /// the css class the close/remove button carries (e.g. `toast__close`).
     var dismissButtonClass: String { get }
 
-    /// the static marker emitted when no handler is wired
-    /// (`data-dismiss` or `data-remove`).
+    /// the static marker emitted when no handler is wired (`data-dismiss` for
+    /// the toast's expiry fallback; empty for a component whose close is a
+    /// wired click control).
     var dismissMarker: String { get }
 
     /// the caller-supplied stable id of this component's root element, if any.
@@ -243,8 +247,8 @@ public extension Dismissible {
     /// call at the top of `render()`, emit `elementID` on the root tag, and
     /// `buttonHTML` where the close button goes.
     ///
-    /// - no handler → legacy static marker, no element id minted (byte-identical
-    ///   to the un-wired output the container-handler pattern consumes)
+    /// - no handler → static marker (when the conformer names one), no element
+    ///   id minted
     /// - handler + context → component id allocated for the button, handler
     ///   registered, root identity taken from `dismissRootIdentifier` when one
     ///   is declared and minted structurally otherwise (see
@@ -253,6 +257,10 @@ public extension Dismissible {
     ///   (mirrors `OutcomeEventHandlerModifier`)
     func makeDismissal(ariaLabel: String) -> Dismissal {
         let cls = dismissButtonClass
+        // the marker is the conformer's own: the toast keeps `data-dismiss` for
+        // the engine's expiry fallback; a component whose close is a wired click
+        // control names no marker at all.
+        let marker = dismissMarker.isEmpty ? "" : " " + dismissMarker
         guard let onDismiss, var context = RenderContext.current else {
             if onDismiss != nil {
                 DismissibleLog.log.warning("Dismissible used without RenderContext. Wrap your render call in RenderContext.$current.withValue(...). The onDismiss handler will not fire.")
@@ -260,7 +268,7 @@ public extension Dismissible {
             return Dismissal(
                 elementID: nil,
                 token: nil,
-                buttonHTML: "<button class=\"\(cls)\" \(dismissMarker)\(Aria.label(ariaLabel).render())>&times;</button>"
+                buttonHTML: "<button class=\"\(cls)\"\(marker)\(Aria.label(ariaLabel).render())>&times;</button>"
             )
         }
         let buttonID = context.nextComponentID()
@@ -271,7 +279,7 @@ public extension Dismissible {
         return Dismissal(
             elementID: me.id,
             token: me.token,
-            buttonHTML: "<button class=\"\(cls)\" \(dismissMarker)\(Wire(buttonID, on: .click).attributeText)\(Aria.label(ariaLabel).render())>&times;</button>"
+            buttonHTML: "<button class=\"\(cls)\"\(marker)\(Wire(buttonID, on: .click).attributeText)\(Aria.label(ariaLabel).render())>&times;</button>"
         )
     }
 

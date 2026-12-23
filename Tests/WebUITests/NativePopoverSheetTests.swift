@@ -1,0 +1,55 @@
+import Foundation
+import Testing
+import WebUI
+import WebUIDesignSystem
+
+// WA-11b: the native popover/dialog css the component migration relies on.
+//
+// the sheet resets the UA popover box, paints the open state (`:popover-open`)
+// and dims the page behind a modal drawer (`::backdrop`); the drawer is a modal
+// `<dialog>` now, so the old `[data-open]` off-canvas rules are gone and the
+// `.popover` class the `.popover(isPresented:)` modifier emits still exists.
+
+private func nativeSheet() throws -> String {
+	try String(
+		contentsOf: FrozenSurface.packageRoot().appendingPathComponent("designer/assets/design-system.css"),
+		encoding: .utf8
+	)
+}
+
+@Suite("native popover sheet rules")
+struct NativePopoverSheetTests {
+
+	@Test("the sheet resets the UA popover box and paints the open state")
+	func popoverResetAndOpenState() throws {
+		let compact = try nativeSheet().filter { !$0.isWhitespace }
+		#expect(compact.contains("[popover]{margin:0;padding:var(--space-3);border:var(--border-width)solidvar(--color-border);border-radius:var(--radius-lg);background:var(--color-bg-raised);color:var(--color-text);box-shadow:var(--shadow-lg);}"),
+			"the [popover] reset moved")
+		#expect(compact.contains(":where([popover]:popover-open){display:block;}"), "the open-state display rule is missing")
+		#expect(compact.contains(":popover-open{z-index:var(--z-modal);}"), "the top-layer z rule is missing")
+		#expect(compact.contains("[popover]::backdrop{background:"), "the popover backdrop rule is missing")
+	}
+
+	@Test("a drawer is a modal dialog with a backdrop, not an off-canvas data-open layer")
+	func drawerModalDialogRules() throws {
+		let compact = try nativeSheet().filter { !$0.isWhitespace }
+		#expect(compact.contains(".drawer[open],.drawer:modal{"), "the drawer's native [open]/:modal rules are missing")
+		#expect(compact.contains(".drawer::backdrop{background:"), "the drawer's ::backdrop scrim rule is missing")
+		#expect(compact.contains(".drawer[open].drawer--right.drawer__panel,.drawer:modal.drawer--right.drawer__panel{margin-inline-start:auto;}"),
+			"the right-edge alignment rule is missing")
+		#expect(!compact.contains(".drawer[data-open]"), "the retired data-open drawer rules must be gone")
+	}
+
+	@Test("the .popover class the modifier emits is still declared")
+	func popoverClassStillDeclared() throws {
+		let compact = try nativeSheet().filter { !$0.isWhitespace }
+		#expect(compact.contains(".popover{"), "the .popover class the modifier's panel carries is gone")
+		#expect(compact.contains(".popover__close"), "the .popover__close rule is gone")
+	}
+
+	@Test("the command palette restores the centering the popover reset zeroes")
+	func commandPaletteCenteredAsPopover() throws {
+		let compact = try nativeSheet().filter { !$0.isWhitespace }
+		#expect(compact.contains(".command-palette{width:min(30rem,92vw);max-width:100%;margin:auto;"), "the palette lost its popover centering")
+	}
+}

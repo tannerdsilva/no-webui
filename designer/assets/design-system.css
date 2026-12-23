@@ -303,6 +303,23 @@ a:hover { color: var(--color-primary-800); }
   border-radius: inherit;
 }
 
+/* native popover: the browser owns the top layer, light dismiss and Escape.
+   the reset strips the UA popover box so a component class (.popover, .menu,
+   .command-palette) paints the surface and the anchor path can position the
+   panel; :popover-open is the open state and ::backdrop dims the page behind. */
+[popover] {
+  margin: 0;
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-raised);
+  color: var(--color-text);
+  box-shadow: var(--shadow-lg);
+}
+:where([popover]:popover-open) { display: block; }
+:popover-open { z-index: var(--z-modal); }
+[popover]::backdrop { background: color-mix(in srgb, var(--color-neutral-900) 40%, transparent); }
+
 code, pre, kbd, .mono {
   font-family: var(--font-mono);
 }
@@ -2267,9 +2284,12 @@ code {
   place-items: center;
 }
 
+/* a native popover: the UA centers it with margin:auto against inset:0; the
+   [popover] reset zeroes the margin, so the palette restores the centering. */
 .command-palette {
   width: min(30rem, 92vw);
   max-width: 100%;
+  margin: auto;
   background: var(--color-bg-raised);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-elevated);
@@ -3529,15 +3549,32 @@ code {
 .modal__icon--warning { background: var(--color-warning-soft); color: var(--color-warning-strong); }
 .modal__icon--info { background: var(--color-info-soft); color: var(--color-info-strong); }
 
+/* the drawer is a native modal <dialog>: the browser supplies the top layer,
+   the inert background, Escape/cancel and focus return; the open dialog fills
+   the viewport so the panel aligns to the declared edge, and ::backdrop is the
+   scrim. the open state is the dialog's own [open]/:modal. */
 .drawer {
-  position: relative;
-  display: flex;
   min-height: 16rem;
   border-radius: var(--radius-xl);
   overflow: hidden;
   background: color-mix(in srgb, var(--color-neutral-900) 28%, transparent);
   border: var(--border-width) dashed var(--color-border-strong);
 }
+.drawer[open], .drawer:modal {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: hidden;
+}
+.drawer::backdrop { background: color-mix(in srgb, var(--color-neutral-900) 55%, transparent); }
 .drawer__panel {
   position: relative;
   z-index: 1;
@@ -3560,6 +3597,10 @@ code {
   width: min(22rem, 85%);
   min-height: 100%;
 }
+/* the modal dialog fills the viewport, so the edge alignment comes from the
+   panel's auto inline margin (the old off-canvas media block's rule). */
+.drawer[open].drawer--right .drawer__panel, .drawer:modal.drawer--right .drawer__panel { margin-inline-start: auto; }
+.drawer[open].drawer--left .drawer__panel, .drawer:modal.drawer--left .drawer__panel { margin-inline-end: auto; }
 .drawer--top .drawer__panel {
   align-self: flex-start;
   min-height: auto;
@@ -3593,29 +3634,6 @@ code {
 .drawer__close:hover { background: var(--color-bg-subtle); color: var(--color-text); }
 .drawer__content { padding: var(--space-4); font-size: var(--font-size-sm); color: var(--color-text-muted); }
 .drawer__scrim { display: none; }
-@media (max-width: 860px) {
-  .drawer { display: none; }
-  .drawer[data-open] {
-    display: flex;
-    position: fixed;
-    inset: 0;
-    min-height: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    z-index: var(--z-modal);
-  }
-  .drawer[data-open] .drawer__scrim {
-    display: block;
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    background: color-mix(in srgb, var(--color-neutral-900) 55%, transparent);
-  }
-  .drawer[data-open] .drawer__panel { z-index: 2; max-width: 100%; }
-  .drawer[data-open].drawer--right .drawer__panel { margin-inline-start: auto; }
-  .drawer[data-open].drawer--left .drawer__panel { margin-inline-end: auto; }
-}
 
 .popover {
   position: relative;

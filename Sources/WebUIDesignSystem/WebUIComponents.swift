@@ -521,7 +521,8 @@ public struct WebUIToast: View, Dismissible {
     /// `data-toast-expire` attribute, so the toast lives until a patch removes it.
     public let expiresAfter: Duration?
     /// handler wired onto the close button; `nil` renders the static
-    /// `data-dismiss` marker only.
+    /// `data-dismiss` close-control marker only (the engine's `data-toast-expire`
+    /// fallback fires that control when the toast declares no close event).
     public var onDismiss: DismissHandler?
 
 
@@ -555,9 +556,11 @@ public struct WebUIToast: View, Dismissible {
 
     public var body: some View {
         let dismissal = makeDismissal(ariaLabel: RenderContext.currentStrings.dismiss)
+        // the toast root is not a dismiss layer: the close control keeps
+        // `data-dismiss` as its own selector (the `data-toast-expire` fallback),
+        // and the toast's TTL rides `data-toast-expire`.
         var attributes: [ElementAttribute] = [
             .class(ClassName(SheetClass.toast.css + " " + Self.classFor(tone))),
-            .behavior(DismissStack()),
             .role(.alert),
         ]
         if let elementID = dismissal.elementID ?? id {
