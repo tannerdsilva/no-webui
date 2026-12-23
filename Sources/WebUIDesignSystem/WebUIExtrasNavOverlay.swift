@@ -73,6 +73,19 @@ enum NavChildIdentity: Sendable {
 				return wiredControlAttributeList(token: token, event: event, outcome: handler)
 		}
 	}
+
+	/// the multi-event routing pair this identity wires — none without a handler.
+	/// one component can listen to several events (`data-events`): the combo
+	/// listens to its option clicks and its field's input, so the server owns
+	/// the filtering (WA-15 retired the client filter shard).
+	func wire(_ handler: OutcomeHandler?, events: [HTMLEvent]) -> [ElementAttribute] {
+		switch self {
+			case .legacy(let base):
+				return wiredControlAttributeList(id: base, events: events, outcome: handler)
+			case .token(let token):
+				return wiredControlAttributeList(token: token, events: events, outcome: handler)
+		}
+	}
 }
 
 // ============================================================================
@@ -912,9 +925,14 @@ public struct WebUIComboBox: View {
     public var body: some View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.combo)]
         if let identity {
-            root.append(contentsOf: identity.wire(onChange))
+            // click selects an option; input carries the typed query so the
+            // server filters the options (WA-15 retired the filter shard).
+            root.append(contentsOf: identity.wire(onChange, events: [.click, .input]))
         }
-        root.append(.behavior(FilterList()))
+        // the panel is a native popover: the chevron is its trigger
+        // (`popovertarget`), the browser owns the top layer, light dismiss and
+        // Escape, and no `data-open` marker exists (retired by WA-15).
+        let panelID = identity?.childID("panel") ?? "webui-combo-panel"
         var optionNodes: [ViewNode] = []
         for (index, option) in options.enumerated() {
             var cls = SheetClass.comboOption.css
@@ -926,19 +944,36 @@ public struct WebUIComboBox: View {
             attrs.append(.aria([.selected(option.selected ? .yes : .no)]))
             optionNodes.append(Element(.div, attrs) { Text(option.label) }.viewNode)
         }
+        var inputAttributes: [ElementAttribute] = [.type("text"), .placeholder(placeholder)]
+        // a stable id is the clean morph's first control key: a server patch
+        // that re-renders the combo keeps focus in the field.
+        if let identity { inputAttributes.append(.id(identity.childID("input"))) }
+        var triggerAttributes: [ElementAttribute] = [
+            .type("button"),
+            .sheetClass(SheetClass.dropdownChevron),
+            .aria([.label(RenderContext.currentStrings.options)]),
+        ]
+        triggerAttributes.append(NativePrimitiveAttributes.popoverTarget(panelID).elementAttribute)
+        // the panel keeps the popover's own closed state: no marker at render,
+        // no `data-open` (the server-open path is `data-popover` for a page that
+        // drives the panel from its own server state).
+        let panel = Element(.div, [
+            .sheetClass(SheetClass.comboPanel),
+            .id(panelID),
+            NativePrimitiveAttributes.popover().elementAttribute,
+            .behavior(Roving()),
+        ]) {
+            if options.isEmpty {
+                Element(.div, [.sheetClass(SheetClass.comboEmpty)]) { Text(emptyMessage) }
+            }
+            ViewNode.group(optionNodes)
+        }
         return Element(.div, root) {
             Element(.div, [.sheetClass(SheetClass.comboInput)]) {
-                VoidElement(.input, [.type("text"), .placeholder(placeholder)])
-                Element(.span, [.sheetClass(SheetClass.dropdownChevron)]) { Text("▾") }
+                VoidElement(.input, inputAttributes)
+                Element(.button, triggerAttributes) { Text("▾") }
             }
-            // the panel's open state is the filter shard's `data-open` (CSS keys
-            // on `.combo__panel[data-open]`); the retired dismiss marker is gone.
-            Element(.div, [.sheetClass(SheetClass.comboPanel), .behavior(Roving())]) {
-                if options.isEmpty {
-                    Element(.div, [.sheetClass(SheetClass.comboEmpty)]) { Text(emptyMessage) }
-                }
-                ViewNode.group(optionNodes)
-            }
+            panel
         }
     }
 }
@@ -987,7 +1022,9 @@ public struct WebUICommandPalette: View {
     public var body: some View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.commandPalette)]
         if let identity {
-            root.append(contentsOf: identity.wire(onSelect))
+            // the row selection and the typed query travel to the same handler
+            // (WA-15 retired the filter shard: the palette filters server-side).
+            root.append(contentsOf: identity.wire(onSelect, events: [.click, .input]))
         }
         // the palette is a native popover panel: the browser owns the top layer,
         // light dismiss and Escape, and the bare `data-popover` server-open
@@ -995,7 +1032,6 @@ public struct WebUICommandPalette: View {
         // when it is open). the retired dismiss marker is gone.
         root.append(NativePrimitiveAttributes.popover().elementAttribute)
         root.append(NativePrimitiveAttributes.popoverSync().elementAttribute)
-        root.append(.behavior(FilterList()))
         root.append(.role(.dialog))
         root.append(.aria([.modal(.yes)]))
         let groupsOrdered = commands.map(\.group).filter { !$0.isEmpty }.uniquePreservingOrder
@@ -1021,18 +1057,21 @@ public struct WebUICommandPalette: View {
                 ViewNode.group(cmdNodes)
             }.viewNode)
         }
+        let inputLabel = placeholder.isEmpty ? RenderContext.currentStrings.typeACommand : placeholder
+        var inputAttributes: [ElementAttribute] = [
+            .type("text"),
+            .placeholder(placeholder),
+            .aria([.label(inputLabel)]),
+            .behavior(FocusOnAppear()),
+        ]
+        // a stable id is the clean morph's first control key: a server patch
+        // that re-renders the palette keeps focus in the query field.
+        if let identity { inputAttributes.append(.id(identity.childID("input"))) }
         return Element(.div, root) {
-            let inputLabel = placeholder.isEmpty ? RenderContext.currentStrings.typeACommand : placeholder
             Element(.div, [.sheetClass(SheetClass.commandPaletteInput)]) {
-                VoidElement(.input, [
-                    .type("text"),
-                    .placeholder(placeholder),
-                    .aria([.label(inputLabel)]),
-                    .behavior(FocusOnAppear()),
-                ])
+                VoidElement(.input, inputAttributes)
             }
             Element(.div, [.sheetClass(SheetClass.commandPaletteResults), .behavior(Roving()),
-                           .behavior(name: ClientAttribute.filterPanel.name.description, value: ""),
                            .role(.listbox)]) {
                 ViewNode.group(groupNodes)
             }

@@ -1,0 +1,478 @@
+import WebUI
+import WebUIWire
+
+// MARK: - server table + filter behaviour
+//
+// the server side of the table sort/filter and the filter-panel (combo/palette)
+// contracts. the retired `designer/assets/engine/features/table.js` and
+// `filter.js` shards owned these consequences client-side; this file is the
+// typed replacement — pure value transforms the page's outcome handlers call,
+// plus a patch door over the one fragment path (``BehaviourPatch``).
+//
+// two rules hold the whole slice together:
+//
+//   1. the server owns the state. a header click, a typed query, a template
+//      select, a clear, an arrow step and the panel's open/closed state are
+//      all server values (``TableBehaviour`` / ``FilterPanel``); the handler
+//      mutates the page's store and answers a fragment patch.
+//   2. the patch keeps focus. the patch replaces a region whose controls carry
+//      stable ids (`id` is the clean morph's first control key), so the
+//      focused filter field survives the replacement with its caret — the
+//      WA-13 clean morph's contract, not a client-side restore.
+//
+// the semantics mirror the retired shards: numeric-aware cell compare with a
+// case-insensitive text fallback, one-click ascending/descending toggle, a
+// case-insensitive substring filter, the `prefix|source` token form with its
+// last-token-before-the-caret scope, the `{value}` template write-back, the
+// ArrowDown/ArrowUp wraparound highlight and the Enter selection.
+
+// MARK: - table sort
+
+/// the table sort direction, and the `aria-sort` value its active header carries.
+package enum TableSortDirection: String, Sendable, Hashable {
+	case ascending
+	case descending
+
+	/// the `aria-sort` value the active header renders.
+	package var ariaSort: String { rawValue }
+}
+
+/// the active sort of a server-rendered table: the column and the direction.
+package struct TableSortState: Sendable, Hashable {
+	package let column: Int
+	package let direction: TableSortDirection
+
+	package init(column: Int, direction: TableSortDirection = .ascending) {
+		self.column = column
+		self.direction = direction
+	}
+
+	/// one header click: a column that is already ascending flips to descending;
+	/// every other click (a new column, or an unsorted table) selects ascending.
+	/// the rule is the retired shard's: `aria-sort` ascending is the one state
+	/// that toggles down, so one click is one toggle and nothing else moves.
+	package func toggled(column: Int) -> TableSortState {
+		if self.column == column, direction == .ascending {
+			return TableSortState(column: column, direction: .descending)
+		}
+		return TableSortState(column: column, direction: .ascending)
+	}
+}
+
+/// the pure sort comparison and ordering the table contract is built on.
+package enum TableSort {
+	/// the numeric reading of a cell: commas and whitespace stripped, then a
+	/// finite double; anything else is nil. mirrors the engine host's `num`.
+	package static func numeric(_ text: String) -> Double? {
+		var compact = ""
+		for scalar in text.unicodeScalars {
+			if scalar == "," || scalar == " " || scalar == "\t" || scalar == "\n" || scalar == "\r" { continue }
+			compact.unicodeScalars.append(scalar)
+		}
+		guard !compact.isEmpty, let value = Double(compact), value.isFinite else { return nil }
+		return value
+	}
+
+	/// the cell text for one column: trimmed, the empty string for a missing cell.
+	package static func cell(_ cells: [String], _ column: Int) -> String {
+		guard column >= 0, column < cells.count else { return "" }
+		return trimmed(cells[column])
+	}
+
+	/// the comparison key: two numeric cells compare numerically, any other
+	/// pair compares case-insensitively by utf-8 byte order.
+	package static func compare(_ left: String, _ right: String) -> Int {
+		if let l = numeric(left), let r = numeric(right) {
+			if l < r { return -1 }
+			if l > r { return 1 }
+			return 0
+		}
+		let a = Array(left.lowercased().utf8)
+		let b = Array(right.lowercased().utf8)
+		let shared = min(a.count, b.count)
+		for index in 0..<shared where a[index] != b[index] {
+			return a[index] < b[index] ? -1 : 1
+		}
+		if a.count == b.count { return 0 }
+		return a.count < b.count ? -1 : 1
+	}
+
+	/// the index order for `rowCells` sorted by `column`: stable — a tie (or a
+	/// missing cell) keeps the incoming order.
+	package static func orderedIndices(rowCells: [[String]], column: Int, direction: TableSortDirection) -> [Int] {
+		rowCells.indices.sorted { left, right in
+			let result = compare(cell(rowCells[left], column), cell(rowCells[right], column))
+			if result == 0 { return left < right }
+			return direction == .ascending ? result < 0 : result > 0
+		}
+	}
+
+	/// the rows re-ordered by `column` (see ``orderedIndices``).
+	package static func ordered<Row>(_ rows: [Row], cells: (Row) -> [String], column: Int, direction: TableSortDirection) -> [Row] {
+		let order = orderedIndices(rowCells: rows.map(cells), column: column, direction: direction)
+		return order.map { rows[$0] }
+	}
+
+	/// surrounding spaces and tabs removed, without Foundation.
+	static func trimmed(_ text: String) -> String {
+		var start = text.unicodeScalars.startIndex
+		var end = text.unicodeScalars.endIndex
+		while start < end, isSpace(text.unicodeScalars[start]) { start = text.unicodeScalars.index(after: start) }
+		while end > start {
+			let before = text.unicodeScalars.index(before: end)
+			guard isSpace(text.unicodeScalars[before]) else { break }
+			end = before
+		}
+		return String(text.unicodeScalars[start..<end])
+	}
+
+	static func isSpace(_ scalar: Unicode.Scalar) -> Bool {
+		scalar == " " || scalar == "\t" || scalar == "\n" || scalar == "\r"
+	}
+}
+
+// MARK: - table filter
+
+/// the pure row filter: a case-insensitive substring match over the row's text.
+package enum TableFilter {
+	/// a row's searchable text: its cells joined by a single space.
+	package static func rowText(_ cells: [String]) -> String {
+		cells.map(TableSort.trimmed).joined(separator: " ")
+	}
+
+	/// whether a row matches: an empty query matches every row; otherwise the
+	/// lowercased row text contains the lowercased query.
+	package static func matches(rowText: String, query: String) -> Bool {
+		let needle = query.lowercased()
+		return needle.isEmpty || rowText.lowercased().contains(needle)
+	}
+
+	/// the rows a query keeps, in their incoming order.
+	package static func visibleIndices(rowTexts: [String], query: String) -> [Int] {
+		rowTexts.indices.filter { matches(rowText: rowTexts[$0], query: query) }
+	}
+}
+
+// MARK: - the table contract
+
+/// one server-rendered table's behaviour: the active sort and the filter query.
+///
+/// a page holds one value in its store, hands header clicks to ``sortClick(column:)``
+/// and the filter field's input events to ``filter(_:)``, and renders from
+/// ``ariaSort(column:)`` / ``order(rowCells:)`` / ``isHidden(rowCells:)``.
+package struct TableBehaviour: Sendable, Hashable {
+	package var sort: TableSortState?
+	package var query: String
+
+	package init(sort: TableSortState? = nil, query: String = "") {
+		self.sort = sort
+		self.query = query
+	}
+
+	/// one header click: the next sort state (the active column's `aria-sort`).
+	@discardableResult
+	package mutating func sortClick(column: Int) -> TableSortState {
+		let next = sort?.toggled(column: column) ?? TableSortState(column: column)
+		sort = next
+		return next
+	}
+
+	/// the filter field's value changed.
+	package mutating func filter(_ value: String) {
+		query = value
+	}
+
+	/// the `aria-sort` a header renders: the active column's direction, nil for
+	/// every other header (the inactive headers carry no attribute).
+	package func ariaSort(column: Int) -> String? {
+		guard let sort, sort.column == column else { return nil }
+		return sort.direction.ariaSort
+	}
+
+	/// whether a row is filtered out of the rendered table: the server renders
+	/// it with `hidden`, the same visibility the retired shard's `row.hidden`
+	/// write produced.
+	package func isHidden(rowCells: [String]) -> Bool {
+		!TableFilter.matches(rowText: TableFilter.rowText(rowCells), query: query)
+	}
+
+	/// the index order the server renders: the query's visible rows in their
+	/// incoming order, then sorted by the active column when there is one.
+	package func order(rowCells: [[String]]) -> [Int] {
+		let texts = rowCells.map(TableFilter.rowText)
+		let visible = TableFilter.visibleIndices(rowTexts: texts, query: query)
+		guard let sort else { return visible }
+		return visible.sorted { left, right in
+			let result = TableSort.compare(
+				TableSort.cell(rowCells[left], sort.column),
+				TableSort.cell(rowCells[right], sort.column)
+			)
+			if result == 0 { return left < right }
+			return sort.direction == .ascending ? result < 0 : result > 0
+		}
+	}
+
+	/// the rows the server renders (filtered, then sorted).
+	package func orderedRows<Row>(_ rows: [Row], cells: (Row) -> [String]) -> [Row] {
+		order(rowCells: rows.map(cells)).map { rows[$0] }
+	}
+
+	/// the rows kept in place with `hidden` (the filtered-out rows), sorted into
+	/// the rendered order so a visible row and its hidden neighbour never swap.
+	package func renderedCells(_ rowCells: [[String]]) -> [(cells: [String], hidden: Bool)] {
+		order(rowCells: rowCells).map { (rowCells[$0], isHidden(rowCells: rowCells[$0])) }
+	}
+}
+
+// MARK: - filter panel (combo / palette)
+
+/// one filter-panel region's server behaviour: the source field's value, the
+/// token prefix, the write-back template and the highlight.
+///
+/// the value form is the whole-field form (`prefix == ""`): the query is the
+/// lowercased value. the token form (`prefix != ""`, the `prefix|source`
+/// spelling) scopes the query to the last whitespace-delimited token before the
+/// caret, minus the prefix, and is open only while that token starts with the
+/// prefix.
+///
+/// the wire carries the field's value on an `input` event and the key on a
+/// `keydown` event — never a selection offset. an explicit `caret` is therefore
+/// honoured when a handler has one (a server-side model), and `nil` reads the
+/// end of the value.
+package struct FilterPanel: Sendable, Hashable {
+	/// the token prefix (`"/"` for a slash palette, `""` for the whole-value form).
+	package let prefix: String
+	/// the write-back template; `{value}` is the item's trimmed text. `nil` is a
+	/// read-only list (no insert).
+	package let template: String?
+	/// strip the typed token run before the insert (the retired `data-filter-clear`).
+	package let clearsQuery: Bool
+	/// the source field's current value.
+	package var value: String
+	/// the caret offset; `nil` reads the end of ``value``.
+	package var caret: Int?
+	/// the highlighted item's index into the item list.
+	package var highlight: Int?
+	/// whether the panel is open.
+	package var isOpen: Bool
+
+	package init(
+		prefix: String = "",
+		template: String? = nil,
+		clearsQuery: Bool = false,
+		value: String = "",
+		caret: Int? = nil,
+		highlight: Int? = nil,
+		isOpen: Bool = false
+	) {
+		self.prefix = prefix
+		self.template = template
+		self.clearsQuery = clearsQuery
+		self.value = value
+		self.caret = caret
+		self.highlight = highlight
+		self.isOpen = isOpen
+	}
+
+	/// split a filter-list value into its token prefix and source selector:
+	/// `prefix|source` when a `|` is present, else the whole value is the source
+	/// and the prefix is empty.
+	package static func split(_ raw: String) -> (prefix: String, source: String) {
+		guard let bar = raw.firstIndex(of: "|") else { return ("", raw) }
+		return (String(raw[raw.startIndex..<bar]), String(raw[raw.index(after: bar)...]))
+	}
+
+	/// the explicit caret clamped to the value, or the value's end.
+	package var resolvedCaret: Int {
+		let count = value.count
+		guard let caret else { return count }
+		return max(0, min(caret, count))
+	}
+
+	/// the last whitespace-delimited run before the caret.
+	package var token: String {
+		let head = String(value.prefix(resolvedCaret))
+		var run = ""
+		for character in head.reversed() {
+			if character == " " || character == "\t" || character == "\n" || character == "\r" { break }
+			run = String(character) + run
+		}
+		return run
+	}
+
+	/// whether the token form is gated: a region with no prefix is always gated;
+	/// with a prefix, the token at the caret must start with it.
+	package var gated: Bool {
+		prefix.isEmpty || token.hasPrefix(prefix)
+	}
+
+	/// the lowercased query: the gated token minus the prefix for a token form,
+	/// the whole lowercased value for the whole-value form, and empty for a
+	/// token form that is not gated.
+	package var query: String {
+		if prefix.isEmpty { return value.lowercased() }
+		guard gated else { return "" }
+		return String(token.dropFirst(prefix.count)).lowercased()
+	}
+
+	/// the item indices a query keeps, in their incoming order.
+	package func visible(labels: [String]) -> [Int] {
+		let needle = query
+		return labels.indices.filter { needle.isEmpty || labels[$0].lowercased().contains(needle) }
+	}
+
+	/// re-read the open state from the token form's gate.
+	package mutating func syncOpen() {
+		guard !prefix.isEmpty else { return }
+		isOpen = gated
+	}
+
+	/// the input event: records the value, applies the token gate, keeps a
+	/// still-visible highlight or moves it to the first visible item, and
+	/// answers the visible indices.
+	@discardableResult
+	package mutating func input(_ value: String, labels: [String]) -> [Int] {
+		self.value = value
+		caret = nil
+		if prefix.isEmpty {
+			isOpen = true
+			highlight = nil
+		} else {
+			syncOpen()
+			if isOpen {
+				highlight = firstVisible(labels, keeping: highlight)
+			} else {
+				highlight = nil
+			}
+		}
+		return visible(labels: labels)
+	}
+
+	/// ArrowDown/ArrowUp: step the highlight over the visible items, wrapping;
+	/// with no highlight, down lands on the first visible item and up on the last.
+	package mutating func step(_ delta: Int, labels: [String]) {
+		guard isOpen else { return }
+		let shown = visible(labels: labels)
+		guard !shown.isEmpty else { return }
+		let at = highlight.flatMap { shown.firstIndex(of: $0) }
+		let next: Int
+		if let at {
+			let count = shown.count
+			next = ((at + delta) % count + count) % count
+		} else {
+			next = delta > 0 ? 0 : shown.count - 1
+		}
+		highlight = shown[next]
+	}
+
+	/// the first visible highlight: the current one while it is still visible,
+	/// else the first visible item (nil when nothing is visible).
+	package func firstVisible(_ labels: [String], keeping current: Int?) -> Int? {
+		let shown = visible(labels: labels)
+		if let current, shown.contains(current) { return current }
+		return shown.first
+	}
+
+	/// the template insert, without mutating: `{value}` in the template is the
+	/// item's trimmed text, every occurrence replaced; when the region clears
+	/// the query or uses a token prefix, the run of non-whitespace before the
+	/// caret is stripped first. the caret lands after the inserted text.
+	package func insertion(
+		item: String,
+		in sourceValue: String? = nil,
+		caret sourceCaret: Int? = nil
+	) -> (value: String, caret: Int) {
+		guard let template else { return (sourceValue ?? value, sourceCaret ?? resolvedCaret) }
+		let current = sourceValue ?? value
+		let offset = sourceValue == nil && sourceCaret == nil
+			? resolvedCaret
+			: max(0, min(sourceCaret ?? current.count, current.count))
+		let head = String(current.prefix(offset))
+		let tail = String(current.dropFirst(offset))
+		let stripped = (clearsQuery || !prefix.isEmpty) ? FilterPanel.stripTrailingRun(head) : head
+		let text = TableSort.trimmed(item)
+		let added = FilterPanel.filled(template, with: text)
+		let next = stripped + added + tail
+		return (next, stripped.count + added.count)
+	}
+
+	/// the template with every `{value}` occurrence replaced by `text` (the
+	/// item's trimmed label), without Foundation.
+	static func filled(_ template: String, with text: String) -> String {
+		let marker = Array("{value}")
+		let source = Array(template)
+		var out = ""
+		var index = 0
+		while index < source.count {
+			if index + marker.count <= source.count, Array(source[index..<(index + marker.count)]) == marker {
+				out += text
+				index += marker.count
+			} else {
+				out.append(source[index])
+				index += 1
+			}
+		}
+		return out
+	}
+
+	/// select an item: insert it (see ``insertion(item:in:caret:)``) and close
+	/// the panel. answers the source field's new value and caret.
+	@discardableResult
+	package mutating func select(item: String, labels: [String]) -> (value: String, caret: Int) {
+		_ = labels
+		let result = insertion(item: item)
+		value = result.value
+		caret = result.caret
+		isOpen = false
+		highlight = nil
+		return result
+	}
+
+	/// the Enter selection: the highlighted item while the panel is open, else nil.
+	package var highlightedSelection: Int? {
+		isOpen ? highlight : nil
+	}
+
+	/// Escape: close the panel and drop the highlight.
+	package mutating func dismiss() {
+		isOpen = false
+		highlight = nil
+	}
+
+	/// the server-open marker a panel renders while the panel is open: the native
+	/// popover's `data-popover` (the retired `data-open` token's replacement), nil
+	/// while closed. the boot popover bridge calls `showPopover()` on it.
+	package var openMarker: String? { isOpen ? "data-popover" : nil }
+
+	/// the run of non-whitespace ending `head` removed (the token the reader was
+	/// typing), without Foundation.
+	static func stripTrailingRun(_ head: String) -> String {
+		var end = head.endIndex
+		while end > head.startIndex {
+			let before = head.index(before: end)
+			let character = head[before]
+			if character == " " || character == "\t" || character == "\n" || character == "\r" { break }
+			end = before
+		}
+		return String(head[head.startIndex..<end])
+	}
+}
+
+// MARK: - the patch door
+
+/// the fragment patch a table/filter handler answers.
+///
+/// every answer replaces a region whose controls carry stable ids, so the clean
+/// morph matches the focused filter field by `id` and keeps it focused with its
+/// caret: focus survives the patch without any client script (WA-13).
+package enum BehaviourPatch {
+	/// replace the region named by a typed target.
+	package static func replace(_ target: some DOMTarget, @ViewBuilder content: () -> ViewNode) -> HandlerOutcome {
+		.fragments([FragmentUpdate(FragmentPatch.replace(target, content: content))])
+	}
+
+	/// replace the region named by its id.
+	package static func replace(_ id: String, @ViewBuilder content: () -> ViewNode) -> HandlerOutcome {
+		.fragments([FragmentUpdate.replace(id, content: content)])
+	}
+}

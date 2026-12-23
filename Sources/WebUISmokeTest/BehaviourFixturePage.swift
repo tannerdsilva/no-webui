@@ -221,6 +221,7 @@ enum BehaviourRegion: String, TestHook {
 	case rov2 = "rov-2"
 	case rov3 = "rov-3"
 	case fxFilter = "fx-filter"
+	case fxCombo = "fx-combo"
 	case fxFilterSource = "fx-filter-source"
 	case fxComposer = "fx-composer"
 	case fxPalette = "fx-palette"
@@ -330,6 +331,17 @@ struct BehaviourFixtureState: Sendable {
 	var popBClicks = 0
 	var actionPick = "(none)"
 	var actionPicks = 0
+	// the server table/filter behaviour (WA-15): the retired table.js and
+	// filter.js shards' state lives on the server now, and one handler per
+	// control answers a fragment patch.
+	var table = TableBehaviour()
+	var comboQuery = ""
+	var filterPanel = FilterPanel(template: "{value} ", clearsQuery: true)
+	var slashPanel = FilterPanel(prefix: "/", template: "{value} ")
+	var slashPanel2 = FilterPanel(prefix: "/", template: "{value} ")
+	/// the Enter that selected a palette row must not also submit the form: the
+	/// submit frame the submit-on-enter hook fires is dropped once.
+	var swallowSubmit = false
 
 	/// one clock reading for the life of the fixture, NOT one per render.
 	///
@@ -789,6 +801,165 @@ let behaviourFixtureStyle: String = """
 	</style>
 	"""
 
+// MARK: - the server table/filter sections (WA-15)
+
+/// the palette rows the fixture's filter panels filter.
+let behaviourFilterLabels = ["hello", "help", "world"]
+
+/// the table section: the sort headers and the filter field are server
+/// controls; the body renders in the server's order (the query's visible rows,
+/// then the active sort). the retired `table.js` shard did this in the browser.
+func behaviourTableHTML(_ state: BehaviourFixtureState) -> String {
+	let rows: [(hook: BehaviourRegion, cells: [String])] = [
+		(.rowB, ["beta", "20"]),
+		(.rowA, ["alpha", "3"]),
+		(.rowC, ["gamma", "100"]),
+	]
+	let table = state.table
+	var body = ""
+	for index in table.order(rowCells: rows.map(\.cells)) {
+		let row = rows[index]
+		body += "<tr id=\"\(row.hook.idToken)\" data-testid=\"\(row.hook.testID)\"><td>\(row.cells[0])</td><td>\(row.cells[1])</td></tr>"
+	}
+	func header(_ hook: BehaviourRegion, _ column: Int, _ title: String) -> String {
+		var attrs = " data-component-id=\"\(ComponentID(seed: "fx-table-sort-\(column)").value)\" data-event=\"click\""
+		if let aria = table.ariaSort(column: column) { attrs += " aria-sort=\"\(aria)\"" }
+		return "<th id=\"\(hook.idToken)\" data-testid=\"\(hook.testID)\" scope=\"col\"\(attrs)>\(title)</th>"
+	}
+	return """
+	<div id="\(BehaviourRegion.tableRegion.idToken)" data-testid="\(BehaviourRegion.tableRegion.testID)" class="fx-table-region">
+	<input id="\(BehaviourRegion.tableFilter.idToken)" data-testid="\(BehaviourRegion.tableFilter.testID)" type="search" aria-label="filter rows" placeholder="filter" data-component-id="\(ComponentID(seed: "fx-table-filter").value)" data-event="input" value="\(htmlEscape(state.table.query))">
+	<table id="\(BehaviourRegion.fxTable.idToken)" data-testid="\(BehaviourRegion.fxTable.testID)" class="fx-table"><thead><tr>\(header(.thName, 0, "Name"))\(header(.thSize, 1, "Size"))</tr></thead>
+	<tbody>\(body)</tbody></table>
+	</div>
+	"""
+}
+
+/// the combo section: the real `WebUIComboBox` with its panel as a native
+/// popover (the chevron is the trigger). the field's input event carries the
+/// query to the server; the handler answers a patch of this section with the
+/// filtered options — no client filter marker, no `data-open`.
+func behaviourComboSectionHTML(_ state: BehaviourFixtureState, store: Store<BehaviourFixtureState>) -> String {
+	let labels = ["alpha", "beta", "gamma"]
+	let visible = FilterPanel(value: state.comboQuery).visible(labels: labels)
+	let options = visible.map { WebUIComboBox.Option(labels[$0]) }
+	let combo = WebUIComboBox(
+		placeholder: "filter the options",
+		options: options,
+		emptyMessage: "nothing matches",
+		target: BehaviourRegion.fxCombo,
+		onChange: { event in
+			guard event.event == .input else { return .fragments([]) }
+			store.commit { $0.comboQuery = event.value ?? "" }
+			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxFilter) {
+				Raw(.trusted(behaviourComboSectionHTML(store.read(), store: store)))
+			})])
+		}
+	)
+	return """
+	<section class="fx-sec" id="\(BehaviourRegion.fxFilter.idToken)" data-testid="\(BehaviourRegion.fxFilter.testID)"><h2>filter list</h2>
+	<p class="fx-muted">the combo below is the real component: the panel is a native popover (the chevron's <code>popovertarget</code> is its trigger, the browser owns light dismiss and Escape) and the server filters the options from the field's <code>input</code> event.</p>
+	\(combo.markup.html)
+	</section>
+	"""
+}
+
+/// one filter-panel section's item rows: only the query's visible items render,
+/// each a wired control whose click selects it on the server.
+func behaviourFilterItemsHTML(
+	_ panel: FilterPanel,
+	hook: (String) -> BehaviourRegion,
+	seed: String
+) -> String {
+	let visible = panel.visible(labels: behaviourFilterLabels)
+	var items = ""
+	for index in visible {
+		let label = behaviourFilterLabels[index]
+		let item = hook(label)
+		var attrs = " data-component-id=\"\(ComponentID(seed: "\(seed)-\(label)").value)\" data-event=\"click\""
+		if panel.highlight == index, panel.isOpen { attrs += " data-highlight" }
+		items += "<button id=\"\(item.idToken)\" data-testid=\"\(item.testID)\" type=\"button\" class=\"fx-item combo__option\" role=\"menuitem\" tabindex=\"-1\"\(attrs)>\(label)</button>"
+	}
+	return items
+}
+
+/// the external-source filter panel (10d): the query lives in the composer
+/// outside the list, the server filters the palette's items and writes the
+/// `{value}` template back into the composer on a select.
+func behaviourFilterSectionHTML(_ state: BehaviourFixtureState, store: Store<BehaviourFixtureState>) -> String {
+	let panel = state.filterPanel
+	let rows = behaviourFilterItemsHTML(panel, hook: { label in
+		switch label {
+			case "hello": return .fxItemHello
+			case "help": return .fxItemHelp
+			default: return .fxItemWorld
+		}
+	}, seed: "fx-pick")
+	return """
+	<section class="fx-sec" id="\(BehaviourRegion.fxFilterSource.idToken)" data-testid="\(BehaviourRegion.fxFilterSource.testID)"><h2>filter list · external source · write-back</h2>
+	<p class="fx-muted">the query lives in the composer, outside the list, and the server owns both the filtering and the write-back: the field's input event moves the query, a click on an item inserts the <code>{value} </code> template at the end of the composer and closes the list.</p>
+	<textarea id="\(BehaviourRegion.fxComposer.idToken)" data-testid="\(BehaviourRegion.fxComposer.testID)" rows="2" aria-label="composer" data-component-id="\(ComponentID(seed: "fx-composer").value)" data-event="input">\(htmlEscape(panel.value))</textarea>
+	<div id="\(BehaviourRegion.fxPalette.idToken)" data-testid="\(BehaviourRegion.fxPalette.testID)" role="menu" aria-label="palette">\(rows)</div>
+	</section>
+	"""
+}
+
+/// the token-form filter panel (10g): the query is the last whitespace-delimited
+/// token of the composer, the panel opens only while that token starts with
+/// `/` (its open state is the native popover's server-open `data-popover`
+/// marker), and a select replaces the token with the template.
+func behaviourSlashSectionHTML(_ state: BehaviourFixtureState, store: Store<BehaviourFixtureState>) -> String {
+	let panel = state.slashPanel
+	var panelAttrs = " class=\"combo__panel\" role=\"menu\" aria-label=\"slash palette\" popover"
+	if let marker = panel.openMarker { panelAttrs += " \(marker)" }
+	let rows = behaviourFilterItemsHTML(panel, hook: { label in
+		switch label {
+			case "hello": return .fxSlashHello
+			case "help": return .fxSlashHelp
+			default: return .fxSlashWorld
+		}
+	}, seed: "fx-slash-pick")
+	return """
+	<section class="fx-sec" id="\(BehaviourRegion.fxFilterToken.idToken)" data-testid="\(BehaviourRegion.fxFilterToken.testID)"><h2>filter list · token prefix · slash menu</h2>
+	<p class="fx-muted">the composer is the source and the palette lives outside it. the query is the last whitespace-delimited token of the field minus <code>/</code>; the server opens the native popover panel only while that token starts with <code>/</code>, and a selection replaces the whole token — prefix included — with the template.</p>
+	<textarea id="\(BehaviourRegion.fxSlashComposer.idToken)" data-testid="\(BehaviourRegion.fxSlashComposer.testID)" rows="2" aria-label="slash composer" data-component-id="\(ComponentID(seed: "fx-slash-input").value)" data-event="input">\(htmlEscape(panel.value))</textarea>
+	<div id="\(BehaviourRegion.fxSlash.idToken)" data-testid="\(BehaviourRegion.fxSlash.testID)" class="combo"><div\(panelAttrs)>\(rows)</div></div>
+	</section>
+	"""
+}
+
+/// the token-form filter panel inside a form (10h): the composer sends keydown
+/// with its input, the server moves the highlight on ArrowDown/ArrowUp and
+/// selects the highlighted row on Enter. the submit the submit-on-enter hook
+/// fires for that same Enter is dropped once (the selection consumed it).
+func behaviourSlash2SectionHTML(_ state: BehaviourFixtureState, store: Store<BehaviourFixtureState>) -> String {
+	let panel = state.slashPanel2
+	var panelAttrs = " class=\"combo__panel\" role=\"menu\" aria-label=\"slash palette in a form\" popover"
+	if let marker = panel.openMarker { panelAttrs += " \(marker)" }
+	let rows = behaviourFilterItemsHTML(panel, hook: { label in
+		switch label {
+			case "hello": return .fxSlash2Hello
+			case "help": return .fxSlash2Help
+			default: return .fxSlash2World
+		}
+	}, seed: "fx-slash2-pick")
+	var active = ""
+	if panel.isOpen, let highlight = panel.highlight, highlight < behaviourFilterLabels.count {
+		let item = [BehaviourRegion.fxSlash2Hello, .fxSlash2Help, .fxSlash2World][highlight]
+		active = " aria-activedescendant=\"\(item.idToken)\""
+	}
+	return """
+	<section class="fx-sec" id="\(BehaviourRegion.fxSlashFormHost.idToken)" data-testid="\(BehaviourRegion.fxSlashFormHost.testID)"><h2>filter list · token prefix inside a form</h2>
+	<p class="fx-muted">the same slash palette, with its source field in a form that submits on <code>Enter</code> (<code>data-submit-on-enter="plain"</code>). the server moves the highlight on <code>ArrowDown</code>/<code>ArrowUp</code> and selects the highlighted row on <code>Enter</code>; the submit that same Enter fires is consumed by the selection. with the panel closed, <code>Enter</code> submits as it always did.</p>
+	<form id="\(BehaviourRegion.fxSlashForm.idToken)" data-testid="\(BehaviourRegion.fxSlashForm.testID)" class="fx-row" data-component-id="\(ComponentID(seed: "fx-slash-submit").value)" data-event="submit">
+	<textarea id="\(BehaviourRegion.fxSlash2Composer.idToken)" data-testid="\(BehaviourRegion.fxSlash2Composer.testID)" rows="2" aria-label="slash composer in a form"\(active) data-component-id="\(ComponentID(seed: "fx-slash2-input").value)" data-events="input,keydown"\(foldedAttribute(SubmitOnEnter(mode: .plain)))>\(htmlEscape(panel.value))</textarea>
+	<div id="\(BehaviourRegion.fxSlash2.idToken)" data-testid="\(BehaviourRegion.fxSlash2.testID)" class="combo"><div\(panelAttrs)>\(rows)</div></div>
+	<p id="\(BehaviourRegion.fxSlash2Out.idToken)" data-testid="\(BehaviourRegion.fxSlash2Out.testID)" class="fx-muted">submits: \(state.slashSubmits)</p>
+	</form>
+	</section>
+	"""
+}
+
 /// one page with every behavior the register names. the order is the probe's
 /// order, so a failure names the attribute and the section it lives in.
 ///
@@ -814,7 +985,8 @@ func behaviourFixtureBody(
 	}
 	let now = state.stamp
 	let followOff = foldedAttribute(ScrollFollow(mode: .off))
-	let table = foldedAttribute(TableEnhance(mode: .sortAndFilter))
+	// the table/filter sections render through the server behaviour (WA-15):
+	// the retired table.js/filter.js shards no longer ship a fragment.
 	// the refresh control is a `.control`, and it is the ONE owner of its
 	// handler: this page is rendered inside the server's render pass, so the
 	// modifier registers here and emits the routing pair. the handler moves the
@@ -1034,12 +1206,8 @@ func behaviourFixtureBody(
 	<details id="\(BehaviourRegion.fxCopyDetails.idToken)" data-testid="\(BehaviourRegion.fxCopyDetails.testID)" class="fx-details"><summary id="\(BehaviourRegion.fxCopySummary.idToken)" data-testid="\(BehaviourRegion.fxCopySummary.testID)">a disclosure holding a copy control<button id="\(BehaviourRegion.copyInSummary.idToken)" data-testid="\(BehaviourRegion.copyInSummary.testID)" type="button" class="fx-row"\(foldedAttribute(Clipboard(text: "in summary")))>Copy inside a summary</button></summary><p class="fx-muted">the copy control's activation does not also toggle this disclosure.</p></details>
 	</section>
 
-	<section class="fx-sec"><h2>table enhance</h2>
-	<div id="\(BehaviourRegion.tableRegion.idToken)" data-testid="\(BehaviourRegion.tableRegion.testID)" class="fx-table-region"\(table)>
-	<input id="\(BehaviourRegion.tableFilter.idToken)" data-testid="\(BehaviourRegion.tableFilter.testID)" type="search" aria-label="filter rows" placeholder="filter" data-table-filter>
-	<table id="\(BehaviourRegion.fxTable.idToken)" data-testid="\(BehaviourRegion.fxTable.testID)" class="fx-table"><thead><tr><th id="\(BehaviourRegion.thName.idToken)" data-testid="\(BehaviourRegion.thName.testID)" scope="col">Name</th><th id="\(BehaviourRegion.thSize.idToken)" data-testid="\(BehaviourRegion.thSize.testID)" scope="col">Size</th></tr></thead>
-	<tbody><tr id="\(BehaviourRegion.rowB.idToken)" data-testid="\(BehaviourRegion.rowB.testID)"><td>beta</td><td>20</td></tr><tr id="\(BehaviourRegion.rowA.idToken)" data-testid="\(BehaviourRegion.rowA.testID)"><td>alpha</td><td>3</td></tr><tr id="\(BehaviourRegion.rowC.idToken)" data-testid="\(BehaviourRegion.rowC.testID)"><td>gamma</td><td>100</td></tr></tbody></table>
-	</div>
+	<section class="fx-sec"><h2>table · server sort + filter</h2>
+	\(behaviourTableHTML(state))
 	</section>
 
 	<section class="fx-sec"><h2>skip target</h2>
@@ -1069,39 +1237,13 @@ func behaviourFixtureBody(
 
 	\(behaviourRovingBucketHTML(state))
 
-	<section class="fx-sec" id="\(BehaviourRegion.fxFilter.idToken)" data-testid="\(BehaviourRegion.fxFilter.testID)"><h2>filter list</h2>
-	<p class="fx-muted">the combo below is the real component: its region carries the filter marker and its panel carries the roving group (the panel's open state is the filter shard's <code>data-open</code>).</p>
-	\(WebUIComboBox(placeholder: "filter the options", options: [.init("alpha"), .init("beta"), .init("gamma")], emptyMessage: "nothing matches").markup.html)
-	</section>
+	\(behaviourComboSectionHTML(state, store: store))
 
-	<section class="fx-sec" id="\(BehaviourRegion.fxFilterSource.idToken)" data-testid="\(BehaviourRegion.fxFilterSource.testID)"><h2>filter list · external source · write-back</h2>
-	<p class="fx-muted">the query lives in the composer, outside the list. typing filters the items; a click, or <code>Enter</code> on a focused item, writes the item back at the composer's caret and strips the typed token first.</p>
-	<textarea id="\(BehaviourRegion.fxComposer.idToken)" data-testid="\(BehaviourRegion.fxComposer.testID)" rows="2" aria-label="composer"></textarea>
-	<div id="\(BehaviourRegion.fxPalette.idToken)" data-testid="\(BehaviourRegion.fxPalette.testID)"\(foldedAttribute(FilterList(source: "#" + BehaviourRegion.fxComposer.idToken)))\(foldedAttribute(FilterInsert(target: BehaviourRegion.fxComposer.idToken)))\(foldedAttribute(FilterTemplate(text: "{value} ")))\(foldedAttribute(FilterClear())) role="menu" aria-label="palette">
-	<div id="\(BehaviourRegion.fxItemHello.idToken)" data-testid="\(BehaviourRegion.fxItemHello.testID)" class="fx-item" role="menuitem" tabindex="-1">hello</div>
-	<div id="\(BehaviourRegion.fxItemHelp.idToken)" data-testid="\(BehaviourRegion.fxItemHelp.testID)" class="fx-item" role="menuitem" tabindex="-1">help</div>
-	<div id="\(BehaviourRegion.fxItemWorld.idToken)" data-testid="\(BehaviourRegion.fxItemWorld.testID)" class="fx-item" role="menuitem" tabindex="-1">world</div>
-	</div>
-	</section>
+	\(behaviourFilterSectionHTML(state, store: store))
 
-	<section class="fx-sec" id="\(BehaviourRegion.fxFilterToken.idToken)" data-testid="\(BehaviourRegion.fxFilterToken.testID)"><h2>filter list · token prefix · slash menu</h2>
-	<p class="fx-muted">the composer is the source and the palette lives outside it. the query is the last whitespace-delimited token <em>before the caret</em> with <code>/</code> stripped, the panel carries <code>data-open</code> only while that token starts with <code>/</code>, and a selection replaces the whole token — prefix included — with the template. no <code>data-filter-clear</code> here: the token form implies it.</p>
-	<textarea id="\(BehaviourRegion.fxSlashComposer.idToken)" data-testid="\(BehaviourRegion.fxSlashComposer.testID)" rows="2" aria-label="slash composer"></textarea>
-	<div id="\(BehaviourRegion.fxSlash.idToken)" data-testid="\(BehaviourRegion.fxSlash.testID)" class="combo"\(foldedAttribute(FilterList(source: "#" + BehaviourRegion.fxSlashComposer.idToken, token: "/")))\(foldedAttribute(FilterInsert(target: BehaviourRegion.fxSlashComposer.idToken)))\(foldedAttribute(FilterTemplate(text: "{value} ")))>
-	<div class="combo__panel" role="menu" aria-label="slash palette"><div id="\(BehaviourRegion.fxSlashHello.idToken)" data-testid="\(BehaviourRegion.fxSlashHello.testID)" class="combo__option" role="option" tabindex="-1">hello</div><div id="\(BehaviourRegion.fxSlashHelp.idToken)" data-testid="\(BehaviourRegion.fxSlashHelp.testID)" class="combo__option" role="option" tabindex="-1">help</div><div id="\(BehaviourRegion.fxSlashWorld.idToken)" data-testid="\(BehaviourRegion.fxSlashWorld.testID)" class="combo__option" role="option" tabindex="-1">world</div></div>
-	</div>
-	</section>
+	\(behaviourSlashSectionHTML(state, store: store))
 
-	<section class="fx-sec" id="\(BehaviourRegion.fxSlashFormHost.idToken)" data-testid="\(BehaviourRegion.fxSlashFormHost.testID)"><h2>filter list · token prefix inside a form</h2>
-	<p class="fx-muted">the same slash palette, with its source field in a form that submits on <code>Enter</code> (<code>data-submit-on-enter="plain"</code>). while the panel is open and a row is highlighted, <code>Enter</code> in the field selects that row and the submit never fires; <code>ArrowDown</code>/<code>ArrowUp</code> move the highlight. with the panel closed, <code>Enter</code> submits as it always did.</p>
-	<form id="\(BehaviourRegion.fxSlashForm.idToken)" data-testid="\(BehaviourRegion.fxSlashForm.testID)" class="fx-row" data-component-id="\(ComponentID(seed: "fx-slash-submit").value)" data-event="submit">
-	<textarea id="\(BehaviourRegion.fxSlash2Composer.idToken)" data-testid="\(BehaviourRegion.fxSlash2Composer.testID)" rows="2" aria-label="slash composer in a form"\(foldedAttribute(SubmitOnEnter(mode: .plain)))></textarea>
-	<div id="\(BehaviourRegion.fxSlash2.idToken)" data-testid="\(BehaviourRegion.fxSlash2.testID)" class="combo"\(foldedAttribute(FilterList(source: "#" + BehaviourRegion.fxSlash2Composer.idToken, token: "/")))\(foldedAttribute(FilterInsert(target: BehaviourRegion.fxSlash2Composer.idToken)))\(foldedAttribute(FilterTemplate(text: "{value} ")))>
-	<div class="combo__panel" role="menu" aria-label="slash palette in a form"><div id="\(BehaviourRegion.fxSlash2Hello.idToken)" data-testid="\(BehaviourRegion.fxSlash2Hello.testID)" class="combo__option" role="option" tabindex="-1">hello</div><div id="\(BehaviourRegion.fxSlash2Help.idToken)" data-testid="\(BehaviourRegion.fxSlash2Help.testID)" class="combo__option" role="option" tabindex="-1">help</div><div id="\(BehaviourRegion.fxSlash2World.idToken)" data-testid="\(BehaviourRegion.fxSlash2World.testID)" class="combo__option" role="option" tabindex="-1">world</div></div>
-	</div>
-	<p id="\(BehaviourRegion.fxSlash2Out.idToken)" data-testid="\(BehaviourRegion.fxSlash2Out.testID)" class="fx-muted">submits: \(state.slashSubmits)</p>
-	</form>
-	</section>
+	\(behaviourSlash2SectionHTML(state, store: store))
 
 	\(behaviourModalReturnHTML(state))
 
@@ -1336,10 +1478,103 @@ struct BehaviourFixtureHandlers: View {
 			}
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxRovingBucketHost) { Raw(.trusted(behaviourRovingBucketHTML(store.read()))) })])
 		}, for: ComponentID(seed: "fx-roving-rebind"))
-		// the token form's submit: it must NOT fire while the palette holds a
-		// highlighted row, so the echo is the D5.1 row's counter-evidence.
+		// MARK: the server table/filter behaviour (WA-15)
+		// one handler per control; every answer replaces the section, whose
+		// controls keep their ids, so the focused field survives the patch.
+		for column in 0..<2 {
+			context.register(outcome: { _ in
+				store.commit { _ = $0.table.sortClick(column: column) }
+				return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.tableRegion) {
+					Raw(.trusted(behaviourTableHTML(store.read())))
+				})])
+			}, for: ComponentID(seed: "fx-table-sort-\(column)"))
+		}
+		context.register(outcome: { event in
+			store.commit { $0.table.filter(event.value ?? "") }
+			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.tableRegion) {
+				Raw(.trusted(behaviourTableHTML(store.read())))
+			})])
+		}, for: ComponentID(seed: "fx-table-filter"))
+		// the external-source filter panel: the composer's input moves the query,
+		// an item click writes the template back and closes the list.
+		context.register(outcome: { event in
+			store.commit { _ = $0.filterPanel.input(event.value ?? "", labels: behaviourFilterLabels) }
+			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxFilterSource) {
+				Raw(.trusted(behaviourFilterSectionHTML(store.read(), store: store)))
+			})])
+		}, for: ComponentID(seed: "fx-composer"))
+		for label in behaviourFilterLabels {
+			context.register(outcome: { _ in
+				store.commit { _ = $0.filterPanel.select(item: label, labels: behaviourFilterLabels) }
+				return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxFilterSource) {
+					Raw(.trusted(behaviourFilterSectionHTML(store.read(), store: store)))
+				})])
+			}, for: ComponentID(seed: "fx-pick-\(label)"))
+		}
+		// the token-form slash menu: the composer's input gates and opens the native
+		// popover panel (its `data-popover` marker), a click selects.
+		context.register(outcome: { event in
+			store.commit { _ = $0.slashPanel.input(event.value ?? "", labels: behaviourFilterLabels) }
+			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxFilterToken) {
+				Raw(.trusted(behaviourSlashSectionHTML(store.read(), store: store)))
+			})])
+		}, for: ComponentID(seed: "fx-slash-input"))
+		for label in behaviourFilterLabels {
+			context.register(outcome: { _ in
+				store.commit { _ = $0.slashPanel.select(item: label, labels: behaviourFilterLabels) }
+				return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxFilterToken) {
+					Raw(.trusted(behaviourSlashSectionHTML(store.read(), store: store)))
+				})])
+			}, for: ComponentID(seed: "fx-slash-pick-\(label)"))
+		}
+		// the token form inside a form: input gates the panel, keydown steps the
+		// highlight (ArrowDown/ArrowUp) and selects it (Enter). selecting an item
+		// consumes the Enter, so the submit the submit-on-enter hook fires for
+		// that key is swallowed once.
+		context.register(outcome: { event in
+			if event.event == .keydown {
+				switch event.key {
+					case "ArrowDown":
+						store.commit { $0.slashPanel2.step(1, labels: behaviourFilterLabels) }
+					case "ArrowUp":
+						store.commit { $0.slashPanel2.step(-1, labels: behaviourFilterLabels) }
+					case "Enter":
+						store.commit { state in
+							guard let highlight = state.slashPanel2.highlightedSelection,
+								highlight < behaviourFilterLabels.count else { return }
+							_ = state.slashPanel2.select(item: behaviourFilterLabels[highlight], labels: behaviourFilterLabels)
+							state.swallowSubmit = true
+						}
+					default:
+						break
+				}
+			} else {
+				store.commit { state in
+					state.swallowSubmit = false
+					_ = state.slashPanel2.input(event.value ?? "", labels: behaviourFilterLabels)
+				}
+			}
+			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxSlashFormHost) {
+				Raw(.trusted(behaviourSlash2SectionHTML(store.read(), store: store)))
+			})])
+		}, for: ComponentID(seed: "fx-slash2-input"))
+		for label in behaviourFilterLabels {
+			context.register(outcome: { _ in
+				store.commit { _ = $0.slashPanel2.select(item: label, labels: behaviourFilterLabels) }
+				return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxSlashFormHost) {
+					Raw(.trusted(behaviourSlash2SectionHTML(store.read(), store: store)))
+				})])
+			}, for: ComponentID(seed: "fx-slash2-pick-\(label)"))
+		}
+		// the token form's submit: a highlighted row owns Enter (drop it), and the
+		// Enter that selected a row is swallowed once; otherwise the echo counts.
 		context.register(outcome: { _ in
-			store.commit { $0.slashSubmits += 1 }
+			if store.read().slashPanel2.highlightedSelection != nil { return .fragments([]) }
+			let pending = store.read().swallowSubmit
+			store.commit { state in
+				if state.swallowSubmit { state.swallowSubmit = false } else { state.slashSubmits += 1 }
+			}
+			if pending { return .fragments([]) }
 			let submits = store.read().slashSubmits
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxSlash2Out) { Raw(.trusted("<p id=\"\(BehaviourRegion.fxSlash2Out.idToken)\" data-testid=\"\(BehaviourRegion.fxSlash2Out.testID)\" class=\"fx-muted\">submits: \(submits)</p>")) })])
 		}, for: ComponentID(seed: "fx-slash-submit"))

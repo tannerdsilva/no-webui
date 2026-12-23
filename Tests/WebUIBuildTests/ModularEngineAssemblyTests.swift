@@ -42,23 +42,25 @@ struct ModularEngineAssemblyTests {
 	]
 
 	/// the shipped feature modules, in the frozen client-features order. the
-	/// retired `anchor` row keeps its bit and its empty fragment row; its shard
-	/// file is deleted (WA-12) and the frozen fallback driver replaces it.
+	/// retired `anchor` row (WA-12) and the retired `filter`/`table` rows (WA-15)
+	/// keep their bits and their empty fragment rows; their shard files are
+	/// deleted and the server table/filter behaviour replaces them.
 	static let featureModules = [
 		"islands",
 		"extensions",
 		"upload",
 		"dnd",
 		"split",
-		"filter",
 		"selection",
-		"table",
 		"forms",
 		"a11y-ext",
 	]
 
-	/// the retired feature row the fragment table still carries as zero bytes.
-	static let retiredAnchorRow = "anchor"
+	/// the retired feature rows the fragment table still carries as zero bytes.
+	static let retiredRows = ["anchor", "filter", "table"]
+
+	/// the retired feature rows whose shard files are deleted from disk.
+	static let deletedShards = ["anchor", "filter", "table"]
 
 	static var coreDirectory: URL {
 		packageRoot.appendingPathComponent("designer/assets/engine/core")
@@ -154,15 +156,17 @@ struct ModularEngineAssemblyTests {
 
 	// MARK: - features
 
-	@Test("assembled feature fragments cover the 10 modules in feature order and are minified")
+	@Test("assembled feature fragments cover the 8 modules in feature order and are minified")
 	func featureAssemblyCoversEveryModuleInOrder() throws {
 		let assembled = try WebUIAssetTool.assembleEngineFeatures(directory: Self.featuresDirectory.path)
-		#expect(assembled.count == 10)
-		#expect(Set(assembled.map(\.name)) == Set(Self.featureModules), "the features tree must hold exactly the ten live frozen modules")
-		#expect(Set(WebUIClientModules.fragments.keys) == Set(Self.featureModules + [Self.retiredAnchorRow]),
-			"WebUIClientModules.fragments must carry every live module plus the retired anchor row")
-		#expect(WebUIClientModules.fragments[Self.retiredAnchorRow] == "",
-			"the retired anchor fragment row must be the empty literal (zero bytes)")
+		#expect(assembled.count == 8)
+		#expect(Set(assembled.map(\.name)) == Set(Self.featureModules), "the features tree must hold exactly the eight live frozen modules")
+		#expect(Set(WebUIClientModules.fragments.keys) == Set(Self.featureModules + Self.retiredRows),
+			"WebUIClientModules.fragments must carry every live module plus the retired rows")
+		for row in Self.retiredRows {
+			#expect(WebUIClientModules.fragments[row] == "",
+				"the retired \(row) fragment row must be the empty literal (zero bytes)")
+		}
 
 		let byName = Dictionary(uniqueKeysWithValues: assembled.map { ($0.name, $0.text) })
 		for name in Self.featureModules {
@@ -265,6 +269,51 @@ struct ModularEngineAssemblyTests {
 		              "/ui/webui-anchor-fallback.js", "data-webui-layer", "anchor-name", "position-anchor"] {
 			#expect(assembled.contains(token), "the assembled kernel lost the anchor bridge token `\(token)`")
 			#expect(served.contains(token), "WebUIAssets.kernel lost the anchor bridge token `\(token)`")
+		}
+	}
+
+	// MARK: - the retired table/filter shards
+
+	@Test("the retired table/filter shards are gone from disk and the served bytes; the server behaviour replaced them")
+	func retiredTableFilterShardsAreGoneFromTheServedBytes() throws {
+		for name in ["table", "filter"] {
+			let shard = Self.featuresDirectory.appendingPathComponent("\(name).js")
+			#expect(!FileManager.default.fileExists(atPath: shard.path),
+				"designer/assets/engine/features/\(name).js must be deleted (WA-15)")
+			#expect(WebUIClientModules.fragments[name] == "",
+				"the retired \(name) fragment row must be the empty literal (zero bytes)")
+		}
+		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
+		let served = WebUIAssets.kernel
+		let fallback = WebUIAssets.anchorFallback
+		// the deleted shards' behavior tokens and machinery: the table enhance
+		// binder and its filter, the filter-list binder and its write-back /
+		// panel / template / clear readers, the combo panel's `data-open` flip
+		// and the shard-local highlight walk. none of them may survive in the
+		// kernel, a client fragment, or the fallback driver.
+		for token in ["data-table-enhance", "data-table-filter", "data-filter-list",
+		              "data-filter-insert", "data-filter-panel", "data-filter-template",
+		              "data-filter-clear", "sortBy", "filterRows", "combo__panel",
+		              "stepLight", "lightFirst", "filterStops", "gated("] {
+			#expect(!assembled.contains(token), "assembled kernel carries the retired table/filter token `\(token)`")
+			#expect(!served.contains(token), "WebUIAssets.kernel carries the retired table/filter token `\(token)`")
+			#expect(!fallback.contains(token), "the anchor fallback carries the retired table/filter token `\(token)`")
+			for (name, fragment) in WebUIClientModules.fragments where !fragment.isEmpty {
+				#expect(!fragment.contains(token), "client fragment \(name) carries the retired table/filter token `\(token)`")
+				#expect(!fragment.contains("window.WebUIEngineExtModules[\"table\"]"))
+				#expect(!fragment.contains("window.WebUIEngineExtModules[\"filter\"]"))
+			}
+		}
+		// the replacement is server-side: the table sort/filter and the filter
+		// panel live in the server behaviour file, typed and package-internal.
+		let server = try String(
+			contentsOf: Self.packageRoot.appendingPathComponent("Sources/WebUIServer/TableFilterBehaviour.swift"),
+			encoding: .utf8
+		)
+		for token in ["package struct TableBehaviour", "package struct FilterPanel",
+		              "package enum TableSort", "package enum TableFilter",
+		              "openMarker", "data-popover"] {
+			#expect(server.contains(token), "the server table/filter behaviour lost `\(token)`")
 		}
 	}
 

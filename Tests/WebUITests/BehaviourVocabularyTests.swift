@@ -268,7 +268,7 @@ struct BehaviourVocabularyTests {
 		// key registered twice (a duplicate binder is a dead copy of a
 		// consequence).
 		#expect(core.count == 16, "the core partials read as \(core.count) keys, expected the 16 core consequences")
-		#expect(ext.count == 16, "the feature modules read as \(ext.count) keys, expected the 16 interaction consequences")
+		#expect(ext.count == 14, "the feature modules read as \(ext.count) keys, expected the 14 interaction consequences")
 		#expect(
 			core.intersection(ext).isEmpty,
 			"a consequence is registered in both the core and a feature module: \(core.intersection(ext).sorted().joined(separator: ", "))"

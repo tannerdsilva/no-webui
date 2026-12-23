@@ -24,12 +24,12 @@ struct CommandPaletteDialogTests {
 
 	// MARK: - results panel
 
-	@Test("the results panel is the listbox a filter panel resolves")
+	@Test("the results panel is a roving listbox with no retired filter-panel marker")
 	func resultsPanelIsAListbox() {
 		let html = paletteHTML(WebUICommandPalette(commands: [.init("Open", group: "File")]))
-		#expect(html.contains("<div class=\"command-palette__results\" data-roving data-filter-panel role=\"listbox\">"),
-			"the results container must carry the roving group, the filter panel marker and the listbox role: \(html)")
-		#expect(html.components(separatedBy: "data-filter-panel").count == 2, "exactly one panel marker: \(html)")
+		#expect(html.contains("<div class=\"command-palette__results\" data-roving role=\"listbox\">"),
+			"the results container must carry the roving group and the listbox role: \(html)")
+		#expect(!html.contains("data-filter-panel"), "the retired filter panel marker shipped: \(html)")
 		#expect(html.components(separatedBy: "role=\"listbox\"").count == 2, "exactly one listbox: \(html)")
 	}
 
@@ -79,14 +79,15 @@ struct CommandPaletteDialogTests {
 
 	// MARK: - the wiring that must survive
 
-	@Test("the root keeps its filter, dialog and wired identity on a native popover panel")
+	@Test("the root keeps its dialog and wired identity on a native popover panel")
 	func rootKeepsItsWiring() {
 		let html = paletteHTML(WebUICommandPalette(
 			commands: [.init("Open", group: "File")], id: "cp", onSelect: palettePick
 		))
-		#expect(html.contains("<div class=\"command-palette\" data-component-id=\"\(ComponentID(seed: "cp").value)\" data-event=\"click\" popover data-popover data-filter-list role=\"dialog\" aria-modal=\"true\">"),
+		#expect(html.contains("<div class=\"command-palette\" data-component-id=\"\(ComponentID(seed: "cp").value)\" data-event=\"click\" data-events=\"click,input\" popover data-popover role=\"dialog\" aria-modal=\"true\">"),
 			"the root's wiring pair, popover panel and markers must be unchanged: \(html)")
 		#expect(!html.contains("data-dismiss"), "the retired dismiss marker shipped: \(html)")
+		#expect(!html.contains("data-filter-list"), "the retired filter marker shipped: \(html)")
 	}
 
 	@Test("a typed target folds the panel's row ids and keeps every attribute")
@@ -101,6 +102,7 @@ struct CommandPaletteDialogTests {
 		#expect(html.contains("id=\"\(base.child("cmd").child(0).domID)\" tabindex=\"-1\" role=\"option\" aria-selected=\"false\" data-key-activate>"),
 			"row 0 folds out of the target and keeps the option attributes: \(html)")
 		#expect(html.contains("id=\"\(base.child("cmd").child(1).domID)\""), "row 1 folds out of the target: \(html)")
-		#expect(html.contains("data-filter-panel role=\"listbox\""), "the panel attributes survive the typed door: \(html)")
+		#expect(html.contains("data-roving role=\"listbox\""), "the panel attributes survive the typed door: \(html)")
+		#expect(html.contains("id=\"\(base.child("input").domID)\""), "the query field folds out of the target: \(html)")
 	}
 }

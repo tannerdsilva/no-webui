@@ -366,35 +366,72 @@ async function settled(predicate, arg = undefined, tries = 40) {
 }
 
 // ---------------------------------------------------------------------------
-// 6. data-table-enhance — sort (numeric vs locale) + aria-sort, and the
-//    filter input. one click toggles once, which is also the witness that the
-//    binder is not double-bound.
+// 6. the server table (WA-15) — sort (numeric vs text) + aria-sort, and the
+//    filter field. the server owns the order: a header click and a typed query
+//    are wired events, and the answer is a fragment patch of the table region
+//    whose filter field keeps its stable id (focus survives the patch). the
+//    retired `table.js` shard's markers are gone.
 // ---------------------------------------------------------------------------
 {
-  const order = () => page.evaluate(() => Array.from(document.querySelectorAll(`${H("fx-table")} tbody tr`)).map((r) => hookOf(r)));
-  const sorts = () => page.evaluate(() => ["th-name", "th-size"].map((id) => byHook(id).getAttribute("aria-sort")));
+  const read = () => page.evaluate(() => ({
+    rows: Array.from(document.querySelectorAll(`${H("fx-table")} tbody tr`)).map((r) => hookOf(r)),
+    sorts: ["th-name", "th-size"].map((id) => byHook(id).getAttribute("aria-sort")),
+    marker: byHook("table-region")?.hasAttribute("data-table-enhance") ?? null,
+    fieldMarker: byHook("table-filter")?.hasAttribute("data-table-filter") ?? null,
+    wired: byHook("table-filter")?.getAttribute("data-event") === "input",
+  }));
+  const start = await read();
+  if (start.marker === false && start.fieldMarker === false && start.wired) {
+    ok("server table: no retired table marker ships and the filter field is a wired server input");
+  } else {
+    bad(`server table: the table/filter wiring was ${JSON.stringify(start)}`);
+  }
+
   await page.click(H("th-size"));
-  await page.waitForTimeout(120);
-  const asc = { order: await order(), sorts: await sorts() };
+  const asc = await settled(() => {
+    const rows = Array.from(document.querySelectorAll(`${H("fx-table")} tbody tr`)).map((r) => hookOf(r));
+    const sorts = ["th-name", "th-size"].map((id) => byHook(id).getAttribute("aria-sort"));
+    return { ok: rows.join(",") === "row-a,row-b,row-c" && sorts[1] === "ascending", rows, sorts };
+  });
+  if (asc?.ok) ok("server table: a header click sorts numerically ascending and the patch marks aria-sort (3,20,100)");
+  else bad(`server table: ascending sort produced ${JSON.stringify(asc)}`);
+
   await page.click(H("th-size"));
-  await page.waitForTimeout(120);
-  const desc = { order: await order(), sorts: await sorts() };
+  const desc = await settled(() => {
+    const rows = Array.from(document.querySelectorAll(`${H("fx-table")} tbody tr`)).map((r) => hookOf(r));
+    const sorts = ["th-name", "th-size"].map((id) => byHook(id).getAttribute("aria-sort"));
+    return { ok: rows.join(",") === "row-c,row-b,row-a" && sorts[1] === "descending", rows, sorts };
+  });
+  if (desc?.ok) ok("server table: the next click toggles to descending (one toggle per click)");
+  else bad(`server table: descending sort produced ${JSON.stringify(desc)}`);
+
   await page.click(H("th-name"));
-  await page.waitForTimeout(120);
-  const byName = { order: await order(), sorts: await sorts() };
-  if (asc.order.join(",") === "row-a,row-b,row-c" && asc.sorts[1] === "ascending") ok("data-table-enhance: one click sorts numerically ascending and marks aria-sort (3,20,100)");
-  else bad(`data-table-enhance: ascending sort produced ${JSON.stringify(asc)}`);
-  if (desc.order.join(",") === "row-c,row-b,row-a" && desc.sorts[1] === "descending") ok("data-table-enhance: the next click toggles to descending (one toggle per click — single bind)");
-  else bad(`data-table-enhance: descending sort produced ${JSON.stringify(desc)}`);
-  if (byName.order.join(",") === "row-a,row-b,row-c" && byName.sorts[0] === "ascending" && byName.sorts[1] === null) ok("data-table-enhance: a text column sorts by localeCompare and moves aria-sort");
-  else bad(`data-table-enhance: text sort produced ${JSON.stringify(byName)}`);
+  const byName = await settled(() => {
+    const rows = Array.from(document.querySelectorAll(`${H("fx-table")} tbody tr`)).map((r) => hookOf(r));
+    const sorts = ["th-name", "th-size"].map((id) => byHook(id).getAttribute("aria-sort"));
+    return { ok: rows.join(",") === "row-a,row-b,row-c" && sorts[0] === "ascending" && sorts[1] === null, rows, sorts };
+  });
+  if (byName?.ok) ok("server table: a text column sorts by its cell text and moves aria-sort to that header");
+  else bad(`server table: text sort produced ${JSON.stringify(byName)}`);
+
   await page.fill(H("table-filter"), "bet");
-  await page.waitForTimeout(120);
-  const visible = await page.evaluate(() => Array.from(document.querySelectorAll(`${H("fx-table")} tbody tr`)).filter((r) => !r.hidden).map((r) => hookOf(r)));
-  if (visible.join(",") === "row-b") ok("data-table-filter: typing filters rows by any cell containing the text");
-  else bad(`data-table-filter: visible rows were ${JSON.stringify(visible)}, expected ["row-b"]`);
+  const filtered = await settled(() => {
+    const rows = Array.from(document.querySelectorAll(`${H("fx-table")} tbody tr`)).map((r) => hookOf(r));
+    const focused = document.activeElement && document.activeElement.getAttribute("data-testid") === "table-filter";
+    return { ok: rows.join(",") === "row-b", rows, focused };
+  });
+  if (filtered?.ok) ok("server table: typing in the filter field sends the query and the patch keeps only the matching row");
+  else bad(`server table: the filter left ${JSON.stringify(filtered)}, expected ["row-b"]`);
+  if (filtered?.focused) ok("server table: the clean morph keeps focus in the filter field across the patch");
+  else bad(`server table: focus left the filter field after the patch (${JSON.stringify(filtered)})`);
+
   await page.fill(H("table-filter"), "");
-  await page.waitForTimeout(80);
+  const restored = await settled(() => {
+    const rows = Array.from(document.querySelectorAll(`${H("fx-table")} tbody tr`)).map((r) => hookOf(r));
+    return { ok: rows.length === 3, rows };
+  });
+  if (restored?.ok) ok("server table: clearing the query restores every row");
+  else bad(`server table: clearing the query left ${JSON.stringify(restored)}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -588,161 +625,166 @@ if (!clipboardGranted) {
 }
 
 // ---------------------------------------------------------------------------
-// 10c. data-filter-list — the region's input filters its role=option items by
-//      case-insensitive substring, hiding non-matches. driven through the real
-//      `WebUIComboBox` markup, so the component's wiring is what is measured.
+// 10c. the combo panel (WA-15) — the real `WebUIComboBox` markup. the panel is
+//      a native popover opened by the chevron's `popovertarget`, the browser
+//      owns light dismiss and Escape, and the server filters the options from
+//      the field's input event. no `data-filter-list`, no `data-open`.
 // ---------------------------------------------------------------------------
 {
   const wiring = await page.evaluate(() => {
     const region = document.querySelector(`${H("fx-filter")} .combo`);
     const panel = region ? region.querySelector(".combo__panel") : null;
     const options = region ? Array.from(region.querySelectorAll(".combo__option")) : [];
+    const trigger = region ? region.querySelector(".combo__input .dropdown__chevron") : null;
     return {
-      region: region ? region.hasAttribute("data-filter-list") : false,
+      region: !!region,
+      filterMarker: region ? region.hasAttribute("data-filter-list") : true,
+      openMarker: panel ? panel.hasAttribute("data-open") : null,
+      popover: panel ? panel.hasAttribute("popover") : false,
       roving: panel ? panel.hasAttribute("data-roving") : false,
-      dismiss: panel ? panel.hasAttribute("data-dismiss") : false,
-      open: panel ? panel.hasAttribute("data-open") : null,
+      dismiss: panel ? panel.hasAttribute("data-dismiss") : null,
+      triggerTarget: trigger ? trigger.getAttribute("popovertarget") : null,
+      panelID: panel ? panel.id : null,
+      open: panel ? panel.matches(":popover-open") : null,
       display: panel ? getComputedStyle(panel).display : null,
       tabindex: options.map((o) => o.getAttribute("tabindex")),
       role: options.map((o) => o.getAttribute("role")),
       tabStops: options.filter((o) => o.getAttribute("tabindex") === "0").length,
     };
   });
-  const labelled = wiring.region && wiring.role.every((r) => r === "option");
-  const rovingBound = wiring.roving && !wiring.dismiss && wiring.tabStops === 1 &&
-    wiring.tabindex.filter((t) => t === "0").length === 1;
-  if (labelled) ok("data-filter-list: the combo region carries the marker and its items are role=option");
-  else bad(`data-filter-list: the combo region wiring was ${JSON.stringify(wiring)}`);
-  if (rovingBound) ok("data-roving: the combo panel carries the roving group (no retired data-dismiss) and roving left exactly one tab stop");
-  else bad(`data-roving on the combo panel was ${JSON.stringify(wiring)}`);
-  // read before any focus reaches the combo: the panel is open only while the
-  // engine says so (`data-open`), and nothing has said so at load.
-  if (wiring.open === false && wiring.display === "none") ok("data-open: the combo panel is closed at load (no attribute, display:none)");
-  else bad(`data-open: the combo panel at load was ${JSON.stringify({ open: wiring.open, display: wiring.display })}`);
+  const native = wiring.region && !wiring.filterMarker && wiring.popover && wiring.roving && !wiring.dismiss &&
+    wiring.triggerTarget !== null && wiring.triggerTarget === wiring.panelID &&
+    wiring.open === false && wiring.display === "none";
+  if (native) ok("combo: the panel is a native popover with the chevron trigger, closed at load — no retired filter or open marker");
+  else bad(`combo: the native popover wiring was ${JSON.stringify(wiring)}`);
+  if (wiring.role.every((r) => r === "option") && wiring.tabStops === 1 && wiring.tabindex.filter((t) => t === "0").length === 1) {
+    ok("data-roving: the combo panel carries the roving group and left exactly one tab stop");
+  } else {
+    bad(`data-roving on the combo panel was ${JSON.stringify(wiring)}`);
+  }
+
+  await page.click(`${H("fx-filter")} .combo .dropdown__chevron`);
+  const opened = await settled(() => {
+    const panel = document.querySelector(`${H("fx-filter")} .combo__panel`);
+    return { ok: !!panel && panel.matches(":popover-open") && panel.getClientRects().length > 0,
+      open: panel ? panel.matches(":popover-open") : null };
+  });
+  if (opened?.ok) ok("combo: the chevron's popovertarget opens the native panel");
+  else bad(`combo: the trigger did not open the panel: ${JSON.stringify(opened)}`);
+
   await page.fill(`${H("fx-filter")} .combo input`, "BET");
-  await page.waitForTimeout(150);
-  const filtered = await page.evaluate(() => Array.from(document.querySelectorAll(`${H("fx-filter")} .combo__option`))
-    .map((o) => ({ text: (o.textContent || "").trim(), hidden: o.hidden, display: getComputedStyle(o).display })));
+  const filtered = await settled(() => {
+    const options = Array.from(document.querySelectorAll(`${H("fx-filter")} .combo__option`))
+      .map((o) => (o.textContent || "").trim());
+    return { ok: options.join(",") === "beta", options };
+  });
+  if (filtered?.ok) ok(`combo: the server filters the options from the field's input event (visible ${JSON.stringify(filtered.options)})`);
+  else bad(`combo: filtering left ${JSON.stringify(filtered)}`);
+
   await page.fill(`${H("fx-filter")} .combo input`, "");
-  await page.waitForTimeout(150);
-  const restored = await page.evaluate(() => Array.from(document.querySelectorAll(`${H("fx-filter")} .combo__option`))
-    .filter((o) => o.hidden || getComputedStyle(o).display === "none").length);
-  const visibleText = filtered.filter((o) => !o.hidden && o.display !== "none").map((o) => o.text);
-  const hiddenRight = filtered.filter((o) => o.text !== "beta").every((o) => o.hidden && o.display === "none");
-  if (visibleText.join(",") === "beta" && hiddenRight) ok(`data-filter-list: a case-insensitive substring hides the non-matches (${JSON.stringify(filtered.map((o) => o.text + ":" + o.display))})`);
-  else bad(`data-filter-list: filtering left ${JSON.stringify(filtered)}`);
-  if (restored === 0) ok("data-filter-list: clearing the input restores every item");
-  else bad(`data-filter-list: ${restored} items stayed hidden after the input was cleared`);
+  const restored = await settled(() => {
+    const options = Array.from(document.querySelectorAll(`${H("fx-filter")} .combo__option`))
+      .map((o) => (o.textContent || "").trim());
+    return { ok: options.join(",") === "alpha,beta,gamma", options };
+  });
+  if (restored?.ok) ok("combo: clearing the input restores every option");
+  else bad(`combo: clearing the input left ${JSON.stringify(restored)}`);
 }
 
 // ---------------------------------------------------------------------------
-// 10d. data-filter-list with an external source, and the write-back:
-//      `data-filter-insert` + `data-filter-template` + `data-filter-clear`.
-//      the query is typed into a composer outside the list; the selection is
-//      written back at the composer's caret, and the typed token is stripped
-//      first. one behavior per attribute, three attributes, one consequence.
+// 10d. the external-source filter panel (WA-15) — the query lives in a
+//      composer outside the list; the server owns the filtering and the
+//      `{value} ` template write-back. the retired `data-filter-*` markers are
+//      gone: the composer is a wired input and each item is a wired button.
 // ---------------------------------------------------------------------------
 {
   const wiring = await page.evaluate(() => {
+    const box = byHook("fx-composer");
     const el = byHook("fx-palette");
+    const items = el ? Array.from(el.querySelectorAll("[role=menuitem]")) : [];
     return {
-      source: el ? el.getAttribute("data-filter-list") : null,
-      insert: el ? el.getAttribute("data-filter-insert") : null,
-      template: el ? el.getAttribute("data-filter-template") : null,
-      clear: el ? el.hasAttribute("data-filter-clear") : false,
-      items: el ? Array.from(el.querySelectorAll("[role=menuitem]")).map((i) => (i.textContent || "").trim()) : [],
-      composer: byHook("fx-composer")?.id ?? null,
+      composerWired: !!box && box.getAttribute("data-event") === "input" && box.hasAttribute("data-component-id"),
+      markers: el ? ["data-filter-list", "data-filter-insert", "data-filter-template", "data-filter-clear"].filter((a) => el.hasAttribute(a)) : ["missing"],
+      items: items.map((i) => (i.textContent || "").trim()),
+      wiredItems: items.filter((i) => i.hasAttribute("data-component-id") && i.getAttribute("data-event") === "click").length,
     };
   });
-  const wired = wiring.source === "#" + wiring.composer && wiring.insert === wiring.composer &&
-    wiring.template === "{value} " && wiring.clear && wiring.items.length === 3;
+  const wired = wiring.composerWired && wiring.markers.length === 0 &&
+    wiring.items.join(",") === "hello,help,world" && wiring.wiredItems === 3;
   if (wired) {
-    ok(`data-filter-insert + data-filter-template + data-filter-clear: the region names the external source (${wiring.source}), the write-back target (${wiring.insert}) and the template (${JSON.stringify(wiring.template)})`);
+    ok(`filter panel: the composer carries the input wire, the three items are wired click controls and no retired filter marker ships`);
   } else {
-    bad(`data-filter-list source/write-back wiring was ${JSON.stringify(wiring)}`);
+    bad(`filter panel source/write-back wiring was ${JSON.stringify(wiring)}`);
   }
 
-  // typing in the SOURCE filters the region's items (the source is outside the
-  // region, so this only holds if the binder resolves it).
+  // typing in the composer filters the palette's items on the server.
   await page.fill(H("fx-composer"), "hel");
   const filtered = await settled(() => {
     const items = Array.from(document.querySelectorAll(`${H("fx-palette")} [role=menuitem]`));
-    const visible = items.filter((i) => !i.hidden).map((i) => (i.textContent || "").trim());
-    return { ok: visible.join(",") === "hello,help", visible, hidden: items.filter((i) => i.hidden).map((i) => (i.textContent || "").trim()) };
+    const visible = items.map((i) => (i.textContent || "").trim());
+    return { ok: visible.join(",") === "hello,help", visible };
   });
   if (filtered && filtered.ok) {
-    ok(`data-filter-list: typing in the external source filters the items (visible ${filtered.visible.join(",")}; hidden ${filtered.hidden.join(",")})`);
+    ok(`filter panel: typing in the external source filters the items on the server (visible ${filtered.visible.join(",")})`);
   } else {
-    bad(`data-filter-list: the external source left ${JSON.stringify(filtered)}`);
+    bad(`filter panel: the external source left ${JSON.stringify(filtered)}`);
   }
 
-  // a click selects: the token before the caret ("hel") is stripped, the
-  // template is resolved against the item's trimmed text and inserted at the
-  // caret, and the caret lands after it.
-  await page.evaluate(() => {
-    const box = byHook("fx-composer");
-    box.focus();
-    box.setSelectionRange(box.value.length, box.value.length);
-  });
+  // a click selects: the server strips the typed run and inserts the template
+  // at the end of the value it received (the wire carries the value, not a
+  // caret offset).
   await page.click(H("fx-item-help"));
   const clicked = await settled(() => {
     const box = byHook("fx-composer");
-    return { ok: box.value === "help " && box.selectionStart === 5, value: box.value, caret: box.selectionStart };
+    return { ok: box.value === "help ", value: box.value };
   });
   if (clicked && clicked.ok) {
-    ok(`data-filter-clear + data-filter-template: a click writes "${clicked.value}" — the query token stripped, the template inserted at the caret (caret ${clicked.caret})`);
+    ok(`filter panel: a click writes "${clicked.value}" — the typed run stripped, the template inserted`);
   } else {
-    bad(`data-filter-clear: after the click the composer read ${JSON.stringify(clicked)}, expected "help " with the caret at 5`);
+    bad(`filter panel: after the click the composer read ${JSON.stringify(clicked)}, expected "help "`);
   }
 
-  // the caret decides the insertion point, not the end of the field: the same
-  // query with the caret at 0 inserts at 0 and leaves the text after it.
-  await page.fill(H("fx-composer"), "hel");
-  await page.evaluate(() => byHook("fx-composer").setSelectionRange(0, 0));
-  await page.click(H("fx-item-hello"));
-  const atCaret = await settled(() => {
-    const box = byHook("fx-composer");
-    return { ok: box.value === "hello hel" && box.selectionStart === 6, value: box.value, caret: box.selectionStart };
-  });
-  if (atCaret && atCaret.ok) {
-    ok(`data-filter-insert: the insertion follows the caret, not the end of the field ("${atCaret.value}", caret ${atCaret.caret})`);
-  } else {
-    bad(`data-filter-insert: a caret at 0 produced ${JSON.stringify(atCaret)}, expected "hello hel" with the caret at 6`);
-  }
-
-  // Enter on a focused item selects it too.
+  // Enter on a focused item selects it too (the item is a real button, and the
+  // keydown routes to the same server handler as the click).
   await page.fill(H("fx-composer"), "wor");
+  await settled(() => {
+    const items = Array.from(document.querySelectorAll(`${H("fx-palette")} [role=menuitem]`))
+      .map((i) => (i.textContent || "").trim());
+    return { ok: items.join(",") === "world", items };
+  });
   await page.focus(H("fx-item-world"));
   await page.keyboard.press("Enter");
   const entered = await settled(() => {
     const box = byHook("fx-composer");
     return { ok: box.value === "world ", value: box.value };
   });
-  if (entered && entered.ok) ok(`data-filter-insert: Enter on a focused item writes it back ("${entered.value}")`);
-  else bad(`data-filter-insert: Enter left the composer at ${JSON.stringify(entered)}, expected "world "`);
+  if (entered && entered.ok) ok(`filter panel: Enter on a focused item writes it back ("${entered.value}")`);
+  else bad(`filter panel: Enter left the composer at ${JSON.stringify(entered)}, expected "world "`);
 }
 
 // ---------------------------------------------------------------------------
-// 10g. data-filter-list in the token form — a composer slash menu. the query is
-//      the last whitespace-delimited token BEFORE the caret with the prefix
-//      stripped, the panel is open only while that token starts with the
-//      prefix, and a selection replaces that whole token (prefix included).
+// 10g. the token-form filter panel (WA-15) — a composer slash menu. the query
+//      is the last whitespace-delimited token of the field with `/` stripped,
+//      the server opens the native popover panel (its `data-popover` marker is
+//      the boot bridge's server-open signal) only while that token starts with
+//      `/`, and a selection replaces the whole token — prefix included.
 // ---------------------------------------------------------------------------
 {
   const wiring = await page.evaluate(() => {
     const el = byHook("fx-slash");
+    const panel = el ? el.querySelector(".combo__panel") : null;
+    const box = byHook("fx-slash-composer");
     return {
-      value: el ? el.getAttribute("data-filter-list") : null,
-      insert: el ? el.getAttribute("data-filter-insert") : null,
-      clear: el ? el.hasAttribute("data-filter-clear") : null,
-      panel: el ? !!el.querySelector(".combo__panel") : false,
-      composer: byHook("fx-slash-composer")?.id ?? null,
+      markers: el ? ["data-filter-list", "data-filter-insert", "data-filter-template", "data-filter-clear"].filter((a) => el.hasAttribute(a)) : ["missing"],
+      popover: panel ? panel.hasAttribute("popover") : false,
+      openAtLoad: panel ? panel.matches(":popover-open") : null,
+      wired: !!box && box.getAttribute("data-event") === "input",
     };
   });
-  if (wiring.value === "/|#" + wiring.composer && wiring.insert === wiring.composer && wiring.clear === false && wiring.panel) {
-    ok(`data-filter-list: the token form emits "prefix|source" (${JSON.stringify(wiring.value)}) and needs no data-filter-clear`);
+  if (wiring.markers.length === 0 && wiring.popover && wiring.openAtLoad === false && wiring.wired) {
+    ok("filter panel token: no retired marker ships, the panel is a native popover closed at load and the composer is a wired input");
   } else {
-    bad(`data-filter-list token wiring was ${JSON.stringify(wiring)}`);
+    bad(`filter panel token wiring was ${JSON.stringify(wiring)}`);
   }
 
   // one page-side read of the whole slash-menu state, polled to a deadline.
@@ -754,11 +796,11 @@ if (!clipboardGranted) {
         const box = byHook("fx-slash-composer");
         const items = Array.from(document.querySelectorAll(`${H("fx-slash")} .combo__option`));
         return {
-          open: !!panel && panel.hasAttribute("data-open"),
+          open: !!panel && panel.matches(":popover-open"),
+          marker: !!panel && panel.hasAttribute("data-popover"),
           display: panel ? getComputedStyle(panel).display : null,
-          visible: items.filter((i) => !i.hidden).map((i) => (i.textContent || "").trim()),
+          visible: items.map((i) => (i.textContent || "").trim()),
           value: box.value,
-          caret: box.selectionStart,
         };
       });
       const openOK = want.open === undefined || want.open === last.open;
@@ -770,74 +812,68 @@ if (!clipboardGranted) {
     return { ok: false, ...last };
   };
 
-  // a token without the prefix is not a query: closed, and nothing is hidden.
+  // a token without the prefix is not a query: closed, and every item visible.
   await page.fill(H("fx-slash-composer"), "hel");
   const ungated = await slash({ open: false, visible: ["hello", "help", "world"] });
-  if (ungated.ok && ungated.display === "none") ok("data-filter-list token: a token without the prefix leaves the panel closed and every item visible");
-  else bad(`data-filter-list token: "hel" left ${JSON.stringify(ungated)}`);
+  if (ungated.ok && ungated.display === "none") ok("filter panel token: a token without the prefix leaves the panel closed and every item visible");
+  else bad(`filter panel token: "hel" left ${JSON.stringify(ungated)}`);
 
-  // the prefix gates, and the query is the token with the prefix stripped.
+  // the prefix gates, the server opens the native panel and filters on "hel".
   await page.fill(H("fx-slash-composer"), "/hel");
   const gated = await slash({ open: true, visible: ["hello", "help"] });
-  if (gated.ok && gated.display === "block") ok(`data-filter-list token: "/hel" opens the panel and filters on "hel" (visible ${gated.visible.join(",")})`);
-  else bad(`data-filter-list token: "/hel" left ${JSON.stringify(gated)}`);
+  if (gated.ok && gated.display === "block" && gated.marker) ok(`filter panel token: "/hel" opens the native panel (data-popover) and filters on "hel" (visible ${gated.visible.join(",")})`);
+  else bad(`filter panel token: "/hel" left ${JSON.stringify(gated)}`);
 
   // an earlier token is not the query: the LAST token is.
   await page.fill(H("fx-slash-composer"), "hello /wor");
   const lastToken = await slash({ open: true, visible: ["world"] });
-  if (lastToken.ok) ok('data-filter-list token: "hello /wor" queries the last token, not the whole field');
-  else bad(`data-filter-list token: "hello /wor" left ${JSON.stringify(lastToken)}`);
+  if (lastToken.ok) ok('filter panel token: "hello /wor" queries the last token, not the whole field');
+  else bad(`filter panel token: "hello /wor" left ${JSON.stringify(lastToken)}`);
 
   // a bare prefix is an empty query, which still opens.
   await page.fill(H("fx-slash-composer"), "/");
   const barePrefix = await slash({ open: true, visible: ["hello", "help", "world"] });
-  if (barePrefix.ok) ok("data-filter-list token: a bare prefix opens the panel with every item visible (the query is empty)");
-  else bad(`data-filter-list token: "/" left ${JSON.stringify(barePrefix)}`);
+  if (barePrefix.ok) ok("filter panel token: a bare prefix opens the panel with every item visible (the query is empty)");
+  else bad(`filter panel token: "/" left ${JSON.stringify(barePrefix)}`);
 
-  // a later token without the prefix closes it again — the caret is the scope.
+  // a later token without the prefix closes it again — the field's last token is the scope.
   await page.fill(H("fx-slash-composer"), "/hel x");
   const later = await slash({ open: false, visible: ["hello", "help", "world"] });
-  if (later.ok) ok('data-filter-list token: "/hel x" is closed — the token at the caret ends in "x", which has no prefix');
-  else bad(`data-filter-list token: "/hel x" left ${JSON.stringify(later)}`);
+  if (later.ok) ok('filter panel token: "/hel x" is closed — the last token ends in "x", which has no prefix');
+  else bad(`filter panel token: "/hel x" left ${JSON.stringify(later)}`);
 
-  // the caret decides: it moves to the end of "/hel" — so that token, not the
-  // trailing "x", is the query. the move is programmatic because synthesized
-  // caret-navigation keys do not move a caret in this headless build (a
-  // pre-existing limit of this host, not of the binder); what is measured is
-  // the binder's `selectionchange` reconciliation.
-  await page.evaluate(() => {
-    const box = byHook("fx-slash-composer");
-    box.focus();
-    box.setSelectionRange(4, 4);
+  // a selection replaces the whole token — prefix included.
+  await page.fill(H("fx-slash-composer"), "/hel");
+  await settled(() => {
+    const panel = document.querySelector(`${H("fx-slash")} .combo__panel`);
+    return { ok: !!panel && panel.matches(":popover-open") };
   });
-  const caret = await slash({ open: true, visible: ["hello", "help"] });
-  if (caret.ok && caret.caret === 4) ok(`data-filter-list token: the token before the caret is the query (caret ${caret.caret} of ${JSON.stringify(caret.value)})`);
-  else bad(`data-filter-list token: the caret at 4 left ${JSON.stringify(caret)}`);
-
-  // a selection replaces that whole token — prefix included — and leaves the
-  // text after the caret alone. the template ends in a space, so the " x" that
-  // followed the token keeps its own leading space.
   await page.click(H("fx-slash-hello"));
-  const inserted = await slash({ open: false, value: "hello  x" });
-  if (inserted.ok) ok(`data-filter-list token: the selection replaced the whole token ("${inserted.value}", caret ${inserted.caret})`);
-  else bad(`data-filter-list token: the click wrote ${JSON.stringify(inserted)}, expected "hello  x"`);
+  const inserted = await slash({ open: false, value: "hello " });
+  if (inserted.ok) ok(`filter panel token: the selection replaced the whole token ("${inserted.value}")`);
+  else bad(`filter panel token: the click wrote ${JSON.stringify(inserted)}, expected "hello "`);
 
   // the same write-back from a token at the end of the field: no prefix survives.
   await page.fill(H("fx-slash-composer"), "hello /wor");
+  await settled(() => {
+    const items = Array.from(document.querySelectorAll(`${H("fx-slash")} .combo__option`))
+      .map((i) => (i.textContent || "").trim());
+    return { ok: items.join(",") === "world", items };
+  });
   await page.click(H("fx-slash-world"));
   const replaced = await slash({ open: false, value: "hello world " });
-  if (replaced.ok) ok(`data-filter-list token: "${replaced.value}" — the prefix went with the token, and the panel closed`);
-  else bad(`data-filter-list token: the end-of-field click wrote ${JSON.stringify(replaced)}, expected "hello world "`);
+  if (replaced.ok) ok(`filter panel token: "${replaced.value}" — the prefix went with the token, and the panel closed`);
+  else bad(`filter panel token: the end-of-field click wrote ${JSON.stringify(replaced)}, expected "hello world "`);
 }
 
 
 // ---------------------------------------------------------------------------
-// 10h. data-filter-list in the token form — the KEYBOARD contract. while the
-//      panel is `data-open` and a row is highlighted, `Enter` inside the SOURCE
-//      FIELD selects the highlighted row and never reaches the form's submit;
-//      ArrowDown/ArrowUp move the highlight. the field lives in a form that
-//      submits on Enter, so the echo `#fx-slash2-out` is the counter-evidence:
-//      it must stay at 0 through the selection and move only for a plain Enter.
+// 10h. the token form inside a form — the server KEYBOARD contract. while the
+//      panel is open and a row is highlighted, Enter in the source field
+//      selects the highlighted row on the server and the submit the
+//      submit-on-enter hook fires for that key is consumed; ArrowDown/ArrowUp
+//      move the highlight. the echo `#fx-slash2-out` is the counter-evidence:
+//      it stays at 0 through the selection and moves only for a plain Enter.
 // ---------------------------------------------------------------------------
 {
   const menu = () => page.evaluate(() => {
@@ -845,11 +881,12 @@ if (!clipboardGranted) {
     const box = byHook("fx-slash2-composer");
     const rows = Array.from(document.querySelectorAll(`${H("fx-slash2")} .combo__option`));
     const lit = rows.filter((r) => r.hasAttribute("data-highlight"));
+    const active = box.getAttribute("aria-activedescendant");
     return {
-      open: !!panel && panel.hasAttribute("data-open"),
-      visible: rows.filter((r) => !r.hidden).map((r) => (r.textContent || "").trim()),
+      open: !!panel && panel.matches(":popover-open"),
+      visible: rows.map((r) => (r.textContent || "").trim()),
       lit: lit.map((r) => hookOf(r)),
-      activeDescendant: hookOf(document.getElementById(box.getAttribute("aria-activedescendant") || "")),
+      activeDescendant: active ? hookOf(document.getElementById(active)) : null,
       value: box.value,
       out: (byHook("fx-slash2-out")?.textContent || "").trim(),
     };
@@ -860,139 +897,145 @@ if (!clipboardGranted) {
     const panel = document.querySelector(`${H("fx-slash2")} .combo__panel`);
     const rows = Array.from(document.querySelectorAll(`${H("fx-slash2")} .combo__option`));
     const lit = rows.filter((r) => r.hasAttribute("data-highlight"));
+    const box = byHook("fx-slash2-composer");
+    const active = box.getAttribute("aria-activedescendant");
     return {
-      ok: !!panel && panel.hasAttribute("data-open") && lit.length === 1 && hookOf(lit[0]) === "fx-slash2-hello",
-      open: !!panel && panel.hasAttribute("data-open"),
-      visible: rows.filter((r) => !r.hidden).map((r) => (r.textContent || "").trim()),
+      ok: !!panel && panel.matches(":popover-open") && lit.length === 1 && hookOf(lit[0]) === "fx-slash2-hello" &&
+        active !== null && hookOf(document.getElementById(active)) === "fx-slash2-hello",
+      open: !!panel && panel.matches(":popover-open"),
+      visible: rows.map((r) => (r.textContent || "").trim()),
       lit: lit.map((r) => hookOf(r)),
-      activeDescendant: hookOf(document.getElementById(byHook("fx-slash2-composer").getAttribute("aria-activedescendant") || "")),
+      activeDescendant: active ? hookOf(document.getElementById(active)) : null,
     };
   });
   if (opened?.ok) {
-    ok(`data-filter-list token: the panel opens with its first matching row highlighted (${JSON.stringify(opened.lit)}, aria-activedescendant=${JSON.stringify(opened.activeDescendant)})`);
+    ok(`filter panel token: the server opens the panel with its first matching row highlighted (${JSON.stringify(opened.lit)}, aria-activedescendant=${JSON.stringify(opened.activeDescendant)})`);
   } else {
-    bad(`data-filter-list token: "/hel" left ${JSON.stringify(opened)} — expected one highlighted row (#fx-slash2-hello)`);
+    bad(`filter panel token: "/hel" left ${JSON.stringify(opened)} — expected one highlighted row (#fx-slash2-hello)`);
   }
 
   await page.focus(H("fx-slash2-composer"));
   await page.keyboard.press("ArrowDown");
-  await page.waitForTimeout(100);
-  const down = await menu();
-  if (down.lit.join(",") === "fx-slash2-help" && down.activeDescendant === "fx-slash2-help") {
-    ok("data-filter-list token: ArrowDown in the source field moves the highlight to the next row (#fx-slash2-help)");
-  } else {
-    bad(`data-filter-list token: ArrowDown from the field left ${JSON.stringify(down)}`);
-  }
+  const down = await settled(() => {
+    const rows = Array.from(document.querySelectorAll(`${H("fx-slash2")} .combo__option`));
+    const lit = rows.filter((r) => r.hasAttribute("data-highlight")).map((r) => hookOf(r));
+    const box = byHook("fx-slash2-composer");
+    const active = box.getAttribute("aria-activedescendant");
+    return { ok: lit.join(",") === "fx-slash2-help" && active !== null && hookOf(document.getElementById(active)) === "fx-slash2-help", lit, active: active ? hookOf(document.getElementById(active)) : null };
+  });
+  if (down?.ok) ok("filter panel token: ArrowDown sends the key and the server moves the highlight to the next row (#fx-slash2-help)");
+  else bad(`filter panel token: ArrowDown from the field left ${JSON.stringify(down)}`);
 
   await page.keyboard.press("ArrowUp");
-  await page.waitForTimeout(100);
-  const up = await menu();
-  if (up.lit.join(",") === "fx-slash2-hello" && up.activeDescendant === "fx-slash2-hello") {
-    ok("data-filter-list token: ArrowUp moves it back (#fx-slash2-hello)");
-  } else {
-    bad(`data-filter-list token: ArrowUp from the field left ${JSON.stringify(up)}`);
-  }
+  const up = await settled(() => {
+    const rows = Array.from(document.querySelectorAll(`${H("fx-slash2")} .combo__option`));
+    const lit = rows.filter((r) => r.hasAttribute("data-highlight")).map((r) => hookOf(r));
+    const box = byHook("fx-slash2-composer");
+    const active = box.getAttribute("aria-activedescendant");
+    return { ok: lit.join(",") === "fx-slash2-hello" && active !== null && hookOf(document.getElementById(active)) === "fx-slash2-hello", lit };
+  });
+  if (up?.ok) ok("filter panel token: ArrowUp moves it back (#fx-slash2-hello)");
+  else bad(`filter panel token: ArrowUp from the field left ${JSON.stringify(up)}`);
 
-  // the contract: Enter selects the highlighted row and the submit is prevented.
+  // Enter selects the highlighted row; the submit frame the hook fires for
+  // that key is consumed by the selection, so the echo stays at 0. the field
+  // is still focused, so the clean morph keeps the typed value until blur and
+  // then adopts the server's selection (WA-13's focused-typing rule).
   await page.keyboard.press("Enter");
-  const selected = await settled(() => {
+  const closed = await settled(() => {
     const panel = document.querySelector(`${H("fx-slash2")} .combo__panel`);
+    const out = (byHook("fx-slash2-out")?.textContent || "").trim();
+    return { ok: !(panel && panel.matches(":popover-open")) && out === "submits: 0", out };
+  });
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  const selected = await settled(() => {
     const box = byHook("fx-slash2-composer");
     const out = (byHook("fx-slash2-out")?.textContent || "").trim();
     return {
-      ok: box.value === "hello " && !(panel && panel.hasAttribute("data-open")) && out === "submits: 0",
+      ok: box.value === "hello " && out === "submits: 0",
       value: box.value,
-      open: !!panel && panel.hasAttribute("data-open"),
       out,
     };
   });
-  if (selected?.ok) {
-    ok('data-filter-list token: Enter in the source field selected the highlighted row ("hello ") and the form did NOT submit (submits: 0)');
+  if (selected?.ok && closed?.ok) {
+    ok('filter panel token: Enter selected the highlighted row ("hello ") and the form did NOT submit (submits: 0)');
   } else {
-    bad(`data-filter-list token: Enter in the field left ${JSON.stringify(selected)} — expected value "hello ", panel closed, submits: 0`);
+    bad(`filter panel token: Enter in the field left ${JSON.stringify({ selected, closed })} — expected value "hello ", submits: 0`);
   }
 
-  // and the same field still submits when nothing is highlighted: the guard is
-  // the open panel, not a broken form.
+  // and the same field still submits when nothing is highlighted: the consumed
+  // Enter is the panel's, not a broken form.
   await page.fill(H("fx-slash2-composer"), "plain text");
   await page.keyboard.press("Enter");
   const submitted = await settled(() => {
     const out = (byHook("fx-slash2-out")?.textContent || "").trim();
     return { ok: out === "submits: 1", out };
   });
-  if (submitted?.ok) ok("data-filter-list token: with the panel closed, Enter in the same field submits as before (submits: 1)");
-  else bad(`data-filter-list token: the plain Enter left ${JSON.stringify(submitted)} — the form must still submit`);
+  if (submitted?.ok) ok("filter panel token: with the panel closed, Enter in the same field submits as before (submits: 1)");
+  else bad(`filter panel token: the plain Enter left ${JSON.stringify(submitted)} — the form must still submit`);
 }
 
 // ---------------------------------------------------------------------------
-// 10e. the combo's open state: `.combo__panel` is hidden unless it carries
-//      `data-open` (engine-written). the field's focus opens it, typing keeps
-//      it open, and Escape closes it through the engine's layer path.
+// 10e. the combo's native open state — the panel is a native popover (WA-15
+//      retired the filter shard's `data-open`). the chevron's `popovertarget`
+//      opens it, Escape and an outside click close it, and a fresh page whose
+//      first gesture is the trigger opens it exactly the same way.
 // ---------------------------------------------------------------------------
 {
-  await page.focus(`${H("fx-filter")} .combo input`);
+  await page.click(`${H("fx-filter")} .combo .dropdown__chevron`);
   const opened = await settled(() => {
     const panel = document.querySelector(`${H("fx-filter")} .combo__panel`);
-    return { ok: !!panel && panel.hasAttribute("data-open") && panel.getClientRects().length > 0,
-      open: !!panel && panel.hasAttribute("data-open"), display: panel ? getComputedStyle(panel).display : null };
+    return { ok: !!panel && panel.matches(":popover-open") && panel.getClientRects().length > 0,
+      open: panel ? panel.matches(":popover-open") : null, display: panel ? getComputedStyle(panel).display : null };
   });
-  if (opened && opened.ok) ok("data-open: the field's focus opens the combo panel (attribute set, panel on screen)");
-  else bad(`data-open: focus left the combo panel ${JSON.stringify(opened)}`);
-
-  await page.fill(`${H("fx-filter")} .combo input`, "bet");
-  const whileTyping = await settled(() => {
-    const panel = document.querySelector(`${H("fx-filter")} .combo__panel`);
-    const visible = Array.from(document.querySelectorAll(`${H("fx-filter")} .combo__option`))
-      .filter((o) => !o.hidden).map((o) => (o.textContent || "").trim());
-    return { ok: !!panel && panel.hasAttribute("data-open") && visible.join(",") === "beta", open: !!panel && panel.hasAttribute("data-open"), visible };
-  });
-  if (whileTyping && whileTyping.ok) {
-    ok(`data-open: the panel stays open while typing and the filter still hides the non-matches (visible ${whileTyping.visible.join(",")})`);
-  } else {
-    bad(`data-open: typing left ${JSON.stringify(whileTyping)}, expected the panel open and only beta visible`);
-  }
+  if (opened && opened.ok) ok("native popover: the trigger opens the combo panel (attribute state, panel on screen)");
+  else bad(`native popover: the trigger left the combo panel ${JSON.stringify(opened)}`);
 
   await page.keyboard.press("Escape");
   const escaped = await settled(() => {
     const panel = document.querySelector(`${H("fx-filter")} .combo__panel`);
-    const live = Array.from(document.querySelectorAll("[data-dismiss]")).filter((el) => el.getClientRects().length > 0);
-    return { ok: !!panel && !panel.hasAttribute("data-open") && getComputedStyle(panel).display === "none" && live.length === 0,
-      open: !!panel && panel.hasAttribute("data-open"), display: panel ? getComputedStyle(panel).display : null, live: live.length };
+    return { ok: !!panel && !panel.matches(":popover-open") && getComputedStyle(panel).display === "none",
+      open: panel ? panel.matches(":popover-open") : null, display: panel ? getComputedStyle(panel).display : null };
   });
-  if (escaped && escaped.ok) ok("data-open: Escape closes the combo and leaves no layer on screen");
-  else bad(`data-open: Escape left ${JSON.stringify(escaped)}, expected the panel closed and no live layer`);
+  if (escaped && escaped.ok) ok("native popover: Escape closes the combo panel");
+  else bad(`native popover: Escape left ${JSON.stringify(escaped)}, expected the panel closed`);
 
-  // a click into the field is not "outside": the open state survives it.
-  await page.click(`${H("fx-filter")} .combo input`);
-  const reclined = await settled(() => {
+  await page.click(`${H("fx-filter")} .combo .dropdown__chevron`);
+  await settled(() => {
     const panel = document.querySelector(`${H("fx-filter")} .combo__panel`);
-    return { ok: !!panel && panel.hasAttribute("data-open"), open: !!panel && panel.hasAttribute("data-open") };
+    return { ok: !!panel && panel.matches(":popover-open") };
   });
-  if (reclined && reclined.ok) ok("data-open: clicking the field keeps the panel open (a field click is not an outside click)");
-  else bad(`data-open: a click into the field closed the panel (${JSON.stringify(reclined)})`);
+  await page.click(`${H("roving")} button`);
+  const dismissed = await settled(() => {
+    const panel = document.querySelector(`${H("fx-filter")} .combo__panel`);
+    return { ok: !!panel && !panel.matches(":popover-open"), open: panel ? panel.matches(":popover-open") : null };
+  });
+  if (dismissed && dismissed.ok) ok("native popover: a click outside closes the combo panel (light dismiss)");
+  else bad(`native popover: an outside click left the panel ${JSON.stringify(dismissed)}`);
 
-  await page.keyboard.press("Escape");
-  await page.waitForTimeout(150);
-
-  // the combo binder owns its own Escape and outside click (filter.js): a fresh
-  // page whose FIRST gesture is focus opens the panel and the field's own
-  // Escape handler clears `data-open` — no engine layer stack is involved.
+  // a fresh page whose FIRST gesture is the trigger opens the same way.
   const freshPage = await context.newPage();
   await freshPage.goto(BASE + "/behaviour", { waitUntil: "domcontentloaded" });
   await freshPage.waitForTimeout(900);
-  await freshPage.focus(`${H("fx-filter")} .combo input`);
-  await freshPage.waitForTimeout(200);
-  const freshOpen = await freshPage.evaluate(() => document.querySelector(`${H("fx-filter")} .combo__panel`).hasAttribute("data-open"));
+  await freshPage.click(`${H("fx-filter")} .combo .dropdown__chevron`);
+  const freshPoll = async (wantOpen) => {
+    for (let i = 0; i < 40; i++) {
+      const open = await freshPage.evaluate(() => {
+        const panel = document.querySelector(`${H("fx-filter")} .combo__panel`);
+        return !!panel && panel.matches(":popover-open");
+      });
+      if (open === wantOpen) return { ok: true, open };
+      await freshPage.waitForTimeout(50);
+    }
+    return { ok: false, open: !wantOpen };
+  };
+  const freshOpen = await freshPoll(true);
   await freshPage.keyboard.press("Escape");
-  await freshPage.waitForTimeout(200);
-  const freshClosed = await freshPage.evaluate(() => ({
-    open: document.querySelector(`${H("fx-filter")} .combo__panel`).hasAttribute("data-open"),
-    live: Array.from(document.querySelectorAll("[data-dismiss]")).filter((el) => el.getClientRects().length > 0).length,
-  }));
-  if (freshOpen && !freshClosed.open && freshClosed.live === 0) {
-    ok("data-open: on a page whose first gesture is focus, the combo binder's own Escape clears data-open (no layer stack)");
+  const freshClosed = await freshPoll(false);
+  if (freshOpen?.ok && freshClosed?.ok) {
+    ok("native popover: on a fresh page the trigger opens the combo panel and Escape closes it");
   } else {
-    bad(`data-open: the fresh-page combo Escape left ${JSON.stringify({ freshOpen, freshClosed })}`);
+    bad(`native popover: the fresh-page combo left ${JSON.stringify({ freshOpen, freshClosed })}`);
   }
   await freshPage.close();
 }
@@ -2449,15 +2492,23 @@ const popTrigger = (target, triggerID) => target.evaluate((id) => {
 
 // ---------------------------------------------------------------------------
 // 22. data-reltime repaints on its 60 s tick (the last assertion: it waits).
+//     the tick is a 60 s interval from shard load, so the label is read until
+//     it moves (up to two ticks) rather than after one fixed 61 s wait — the
+//     phase between the read and the interval fire is what decides a fixed
+//     wait, not the repaint.
 // ---------------------------------------------------------------------------
 {
   const before = await page.evaluate(() => (byHook("rel-2")?.textContent || "").trim());
-  await page.waitForTimeout(61000);
-  const after = await page.evaluate(() => (byHook("rel-2")?.textContent || "").trim());
+  let after = before;
+  const deadline = Date.now() + 125000;
+  while (Date.now() < deadline && after === before) {
+    await page.waitForTimeout(2000);
+    after = await page.evaluate(() => (byHook("rel-2")?.textContent || "").trim());
+  }
   if (/^\d+m$/.test(before) && /^\d+m$/.test(after) && after !== before) {
     ok(`data-reltime: the label repaints on the 60 s tick (${before} -> ${after})`);
   } else {
-    bad(`data-reltime: no repaint in 61 s (${JSON.stringify(before)} -> ${JSON.stringify(after)})`);
+    bad(`data-reltime: no repaint in 125 s (${JSON.stringify(before)} -> ${JSON.stringify(after)})`);
   }
 }
 

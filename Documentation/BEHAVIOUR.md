@@ -18,11 +18,10 @@ Two rules make the contract hold:
    for an attribute that has no behavior binder.
 2. **regions are component ids.** a behavior addresses the element it is
    attached to, or an element identified by `data-component-id`; it never
-   picks an arbitrary CSS selector. the one exception is `FilterList`'s
-   `source`, which names the field that carries the query and may be a
-   selector or a bare id — a composer textarea a palette filters is a
-   plain form control, not a component. the write-back's `data-filter-insert`
-   target is always a bare id.
+   picks an arbitrary CSS selector. the one exception was `FilterList`'s
+   `source` (which named the field that carries the query as a selector or a
+   bare id) — the filter shard retired in WA-15 and the server behaviour owns
+   the query, the write-back and the panel's open state.
 
 ```swift,body
 let transcript = VStack(spacing: 0) {
@@ -88,21 +87,72 @@ bytes `WebUIAssets.engine` embeds):
   wired `reorder` event (`data-component-id` + `data-event="reorder"`) each
   drop sends it with `{ order: [...], cards: {…} }`
 
-The interaction consequences live in the ten live feature modules under
+The interaction consequences live in the eight live feature modules under
 `designer/assets/engine/features/`: `a11y-ext.js` (feature name `a11yExt`),
-`dnd.js`, `extensions.js`, `filter.js`, `forms.js`, `islands.js`,
-`selection.js`, `split.js`, `table.js`, `upload.js`. The `anchor.js` shard was
+`dnd.js`, `extensions.js`, `forms.js`, `islands.js`,
+`selection.js`, `split.js`, `upload.js`. The `anchor.js` shard was
 deleted in WA-12: the anchor path is the native css anchor positioning rules in
 `designer/assets/design-system.css` plus the frozen
 `designer/assets/webui-anchor-fallback.js` driver (a root asset served at
 `/ui/webui-anchor-fallback.js`, never a client feature fragment — the `anchor`
-row in `client-features.txt` keeps its bit and ships zero bytes). Each module
+row in `client-features.txt` keeps its bit and ships zero bytes). The `filter.js`
+and `table.js` shards were deleted in WA-15: the table sort/filter and the
+filter-panel (combo/palette) consequences are the typed server behaviour in
+`Sources/WebUIServer/TableFilterBehaviour.swift` — `TableBehaviour` (sort state
++ query), `FilterPanel` (token gate, template write-back, highlight, open
+state) and `BehaviourPatch` (the fragment answer) — and their `filter`/`table`
+rows keep their bits and ship zero bytes too. Each module
 carries one leading `// attrs:` line naming the tokens it reads; the build strips that line
 and wraps the body verbatim in
 `window.WebUIEngineExtModules["<name>"] = function(host){ … }`. The wrapper
 receives the closed host surface (`host.behavior(name, fn)`, `host.on`,
 `host.toast(message, tone)`, `host.copyText`, `host.num`, `host.liveEngine`,
 `host.registerApi`, …).
+
+### table + filter-panel behaviour — server-side (WA-15)
+
+A table and a filter panel are server state transitions now, not client DOM
+writes. The page holds the state, a wired control sends an event, and the
+handler answers a fragment patch of the region whose controls keep their stable
+ids (the clean morph's control key — so the focused filter field survives the
+patch with its caret):
+
+- **table sort** — a wired `th` click (`data-component-id` + `data-event`). The
+  server toggles `TableSortState`: a column that is already `ascending` flips to
+  `descending`, every other click selects `ascending`. Cells compare
+  numerically when both read as numbers (commas and whitespace stripped, like
+  `host.num`), otherwise case-insensitively by utf-8 byte order; ties keep their
+  incoming order. The active header renders `aria-sort="ascending|descending"`,
+  the others none. `WebUITable(onSort:)` is the typed door.
+- **table filter** — a wired `input` (`EventData.value`). The query keeps the
+  rows whose cell text contains it case-insensitively; the server renders only
+  the matching rows (`TableBehaviour.isHidden(rowCells:)` answers the kept-in-
+  place variant for a page that renders `hidden` rows instead).
+- **filter panel (combo / palette)** — the source field is a wired control. The
+  whole-value form queries the whole field; the token form (`prefix` `/`, the
+  old `prefix|source` spelling) scopes the query to the last whitespace-
+  delimited token of the field, gated on the prefix. A selection writes the
+  `{value}` template back (the item's trimmed text, every occurrence), stripping
+  the run of non-whitespace before the caret when the region clears the query or
+  uses a token prefix; `ArrowDown`/`ArrowUp` step the highlight over the visible
+  rows (wrapping, first visible when nothing is lit) and `Enter` selects the
+  highlighted row. The panel's open state is server state rendered as the native
+  popover's `data-popover` server-open marker on a `popover` panel (the boot
+  bridge calls `showPopover()`/`hidePopover()`).
+- **the combo component** — `WebUIComboBox`'s panel is a native popover: the
+  chevron is its trigger (`popovertarget`), the browser owns light dismiss,
+  Escape and the top layer, `WebUIComboBox`'s root wires `click` + `input` when
+  it has an identity (`data-events="click,input"`) and its field and panel
+  carry stable ids (`<root>-input`, `<root>-panel`). There is no `data-open`.
+- **the wire carries the value, not a selection offset** — an `input` event
+  carries `{value}` and a `keydown` carries `{key}`; a server-side insert
+  therefore lands at the end of the value it received. `FilterPanel.insertion`
+  honours an explicit caret for a handler that has one.
+
+The retired `TableEnhance`/`FilterList`/`FilterInsert`/`FilterTemplate`/
+`FilterClear` behaviours stay in `WebUIWire` for source compatibility and still
+serialize their attributes, but no component emits them and no client JS binds
+them: the attributes are inert in the shipped bytes.
 
 ### anchor positioning — the capability rule and the support matrix (WA-12)
 
@@ -218,7 +268,7 @@ document carries a `canvas[data-webui-gfx]`; `/ui/webui-abi-link.js` loads for
 | `data-popover` | the native popover boot-sync marker, owned by `00-boot-config.js` (`NativePrimitiveHook.popoverSync`). the panel itself carries the native `popover` attribute (bare `auto`, or `manual`); a bare `data-popover` on the panel marks it server-open, and a non-empty `data-popover="<panel-id>"` on any element (the trigger) names the paired panel it mirrors. on boot and after every patch the bridge sweeps the document's `[popover]` panels: a server-open panel that is not already `:popover-open` gets `showPopover()`, and a panel the bridge opened whose marker is now gone gets `hidePopover()`. the browser owns light dismiss, Escape, the top layer and the trigger's `popovertarget`/`popovertargetaction` — no `data-open`, no observer and no inline style; the bridge never closes a popover it did not open. **forced fallback:** when `showPopover`/`hidePopover` are missing the bridge does nothing — no crash, the `data-popover` marker is left in the markup for CSS | native `popover` panels (`<div popover data-popover>`, e.g. `Popover`, an open `Menu`, `WebUICommandPalette`, the `.popover(isPresented:)` modifier's panel) with a `<button popovertarget="<panel-id>">` trigger; the typed door is `NativePrimitiveAttributes.popover(_:)` / `.popoverSync(target:)` |
 | `data-key-activate` | enter/space activation for a non-native control: a `keydown` of `Enter` or `Space` (ignoring IME composition, and a key the page already handled) calls `preventDefault()` and synthesizes the element's click, so the event delegator dispatches the root component's declared event with the element's own id as `data.targetId`. native `button`/`input`/`a` elements are skipped — they already activate natively | `WebUICommandPalette` rows via `.behavior(name: "data-key-activate", value: "")` (the same hook serves `WebUITable` sort headers and checkboxes) |
 | `data-toast-expire` | the toast's time-to-live in milliseconds; a missing, zero or negative value arms no timer. on expiry the engine dispatches the toast's wired close event (the declared `data-component-id` + `data-event` pair, with the toast root's id as `data.targetId` when it has one) or else fires its `data-dismiss` control, then removes the toast from the DOM | `WebUIToast(expiresAfter:)` via `.behavior(name: "data-toast-expire", value: "<ms>")` |
-| `data-filter-panel` | the results panel a `data-filter-list` resolution reads: the palette's `.command-palette__results` carries it beside `data-roving` so the filter's Enter path finds the panel without a `.combo__panel` class | `WebUICommandPalette` results container |
+| `data-filter-panel` | **retired (WA-15):** the results panel a `data-filter-list` resolution read. the filter shard is deleted and the server behaviour owns the filtering; the attribute survives as vocabulary in `client-features.txt` and no component emits it, no client JS reads it | the retired `WebUICommandPalette` emitter (removed in WA-15) |
 | `data-theme` | the resolved theme the page roots at (`light` or `dark`); the pre-paint prelude writes the server default and `10-theme.js` resolves the active mode | `WebUIDocument` prelude, `10-theme.js`, theme switcher |
 | `data-theme-mode` | the theme preference (`light`, `dark` or `system`) `10-theme.js` keeps on `<html>` beside the resolved `data-theme`; it reads it at boot (falling back to the server-rendered `data-theme`) and writes it on every apply | engine (written on `documentElement`) |
 | `data-theme-choice` | a theme picker's mode; the engine reconciles `aria-pressed` and applies the choice | `ThemeChoice` behavior / generated `ClientAttribute.themeChoice` |
@@ -297,7 +347,7 @@ control.
 | `FocusInto` | `data-focus-into` | the id to focus inside a region a patch has just inserted or replaced (empty = the region itself). the binder takes focus only while the live one is vacant (`body`/null) or sits **outside** the region — a field the reader is already using inside it is never yanked. a target with **no intrinsic focusability** (`div`, `section`, the region itself) gets `tabindex="-1"`, the same door `data-skip-to` uses, so naming a `div` is not a dead promise; a target that is focusable on its own — `a[href]`, `button`, `input`, `select`, `textarea`, `[tabindex]` — is focused and stamped with **nothing**, because `-1` would take it out of the tab order it already belongs to. runs in the bind pass (boot, and after every patch that inserts or replaces the region); the `data-focus-return` restore runs after that pass, so a focus-return declaration wins when both would fire |
 | `FocusOnAppear` | `data-focus-on-appear` | presence; focus the element and put the caret at the end when it appears — on boot when it is already rendered, and after a patch that inserts or replaces it (a command palette's input, a new-chat composer, a form fragment). the binder is core (`80-core-behaviors.js`): focus is taken unless the element (or something inside it) already holds it, an open `<dialog>` owns the live focus (a modal is never pulled off its own field), or the live focus sits in an editable field outside the element (`input`/`textarea`/`select`/contenteditable — a reader mid-field is never interrupted by a re-render). `preventScroll` keeps a boot-time bind from moving the document. precedence: `data-focus-into` wins when both sit on the same element, and `data-focus-return` wins over both (it restores after the bind pass) |
 | `DismissStack` | `data-dismiss` | presence marks a dismiss affordance. the engine's dismiss stack is retired (WA-11): there is no layer list, no Escape/outside-click ordering, no `data-dismiss` registry and no `data-open` `MutationObserver` — a native `popover` owns light dismiss, Escape and the top layer, and a native `<dialog>` owns cancel/close. the components that used to emit the marker moved to those primitives (WA-11b: `Popover`/`Menu`/`CommandPalette` are `popover` panels, `Drawer` is a `<dialog data-dialog>`, banners/attachments close through wired click controls); the marker still names the toast's close control, which `data-toast-expire` fires on expiry when the toast declares no close event, and elsewhere it is inert. the `DismissStack` behaviour and `.dismissible(layer:focusReturn:)` stay in `WebUIWire` for a caller that wires its own layer |
-| layer open state | `data-open` | presence while a client-owned panel is open (written by its feature binder — `filter.js` for `.combo__panel`, and by the frozen `webui-anchor-fallback.js` driver for a non-popover anchored layer; the core engine no longer writes or clears it since the dismiss stack retired in WA-11, and the drawer is a native `<dialog data-dialog>` since WA-11b, so `forms.js`'s drawer toggle flips no open state the sheet keys on). CSS keys on `[data-open]` — never on a class — and the attribute's absence is the closed state. `.combo__panel` is hidden unless it carries the attribute: the field's focus opens it, typing keeps it open, and a selection, `Escape` or an outside click closes it. the drawer's open state is the `<dialog>` bridge's (`[open]`/`:modal` + `showModal()`), not `data-open`. not a dispatch key |
+| layer open state | `data-open` | presence while a client-owned panel is open. the combo panel no longer uses it (WA-15: `.combo__panel` is a native popover whose open state is `:popover-open`, opened by the chevron's `popovertarget`, closed by Escape/light dismiss — the filter shard that flipped `data-open` is deleted). the two remaining writers are the frozen `webui-anchor-fallback.js` driver (a non-popover anchored layer) and `forms.js`'s `data-drawer-toggle` flip (until WA-16); the core engine writes neither. the drawer's open state is the `<dialog>` bridge's (`[open]`/`:modal` + `showModal()`). not a dispatch key |
 | `AnchorPlacement` | `data-anchor` | `<side> <align> <offset> <flip> <padding>` — the declared placement of a floating layer. `side` is `top`/`bottom`/`left`/`right` or the logical `leading`/`trailing` (resolved under the layer's direction), `align` is `start`/`center`/`end`, `offset` is the gap in css pixels, `flip` is `flip`/`none` (whether the side may change on overflow; the layer always shifts inside `padding`), and `padding` is the viewport collision padding. **the native css path** (`designer/assets/design-system.css`, behind `@supports (anchor-name: --webui-anchor)` and the panel's `data-webui-anchor-mode="css"`): the kernel bridge sets `anchor-name: --webui-a<n>` on the resolved anchor and `position-anchor` on the layer (a layer whose anchor is its invoking trigger uses the shared `--webui-anchor` name that `anchor-scope` keeps inside the layer's parent); the sheet's `position-area` derives from the side/align prefix (`leading`/`trailing` under `:dir(rtl)`), the gap from the offset (`--webui-anchor-gap`) and `position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline` from `flip` (`none` sets `position-try-fallbacks: none`). **the fallback path** (WA-12): `window.WebUIAnchorFallback` in the frozen `/ui/webui-anchor-fallback.js` (≤ 3.4 KB minified) parses the same declaration and places the layer with `position: fixed` left/top geometry, flipping on overflow and clamping inside `padding`, re-placing on scroll/resize (rAF) |
 | anchor target | `data-anchor-to` | the id of the element a placed layer resolves against. absent, the layer resolves against its popover invoker (`[popovertarget="<panel-id>"]`); a non-popover layer passes its anchor to `WebUIAnchorFallback.open(panel, anchor)` |
 | `OverlayTrigger` | `data-overlay-trigger` | the id of the placed layer a trigger toggles. **retired binder (WA-12):** the client click toggle lived in the deleted `anchor.js` shard; the marker survives as vocabulary (a placed `WebUIDropdown` still emits it) but no client JS binds it — open the layer with native `popovertarget` or `showPopover()` |
@@ -319,12 +369,13 @@ control.
 | `DropTarget` (order) | `data-drop-input` | the hidden input a drop writes the group's arrangement into: one json object, `{"<container-id>": ["<child-id>", …]}` keyed by every id-bearing container in the same group, followed by a `change` event — the same wire `Reorder` uses. read inside the drop binder — not its own dispatch key. absent, the drop still moves the card locally |
 | drag state | `data-dragging` | presence on the child being dragged (engine-written; removed on drop or dragend) |
 | drop state | `data-drop-active` | presence on the target the drag is over (engine-written; removed on leave, drop or dragend) |
-| `TableEnhance` | `data-table-enhance` | `sort`, `filter`, or `sort filter` |
-| `TableEnhance` (filter) | `data-table-filter` | the filter input inside the enhanced region (engine-read) |
-| `FilterList` | `data-filter-list` | presence (the region's own `input`) or the field that carries the query — a selector or a bare id, for a field outside the region. the items `[role=option]` / `[role=menuitem]` / `.command-palette__item` inside the region are filtered by case-insensitive substring, hiding non-matches. a source that does not resolve is inert. **token form:** the value is `prefix\|source` when the region declares a token prefix (`FilterList(source:token:)`, e.g. `/\|#composer`; a prefix with no source is `/\|`, so the two parts are never ambiguous). the query is then the last whitespace-delimited token **before the field's caret** with the prefix stripped, the panel carries `data-open` only while that token starts with the prefix, and a selection replaces that whole token — prefix included — with the template's output. a query whose last token is empty or lacks the prefix closes the panel and leaves every item visible; a bare prefix token opens it with every item visible. a value with no `\|` is the whole-field form above, byte-identical to 2.17.0. **the keyboard half:** the gated form is a menu driven from the field — while the panel is `data-open` and a row is highlighted, `Enter` inside the source field selects that row and never reaches the form (a composer that submits on `Enter` inserts the command instead of sending the half-typed one), and `ArrowDown`/`ArrowUp` move the highlight over the **visible** rows only. the highlight is `data-highlight` on the one lit row plus `aria-activedescendant` on the field naming it; it is established on the first visible row when the panel opens or the query changes, cleared when the panel closes or a row is selected, and never written for the whole-field form |
-| `FilterInsert` | `data-filter-insert` | the id of the field a selected item is written into. read inside the filter binder — not its own dispatch key |
-| `FilterTemplate` | `data-filter-template` | the text an inserted selection takes; `{value}` is the item's trimmed text, every occurrence replaced. **pairing:** a template with no insert is inert, an insert with no template is inert — the three filter write-back attributes are one consequence |
-| `FilterClear` | `data-filter-clear` | presence: before the insert, the engine strips the run of non-whitespace immediately before the destination's caret — the token the reader was typing — and inserts at that point. `selectionStart`/`selectionEnd` place the insert; a field without selection support appends |
+| `TableEnhance` | `data-table-enhance` | `sort`, `filter`, or `sort filter`. **retired binder (WA-15):** the table shard is deleted; the sort and the row filter are the server behaviour in `Sources/WebUIServer/TableFilterBehaviour.swift` (`TableBehaviour`, wired `th` click + wired `input`). the behaviour and its attribute stay in `WebUIWire` for source compatibility; the attribute is inert in the shipped bytes — emitted by the retired `table.js` shard (deleted in WA-15) |
+| `TableEnhance` (filter) | `data-table-filter` | the filter input inside the enhanced region. **retired binder (WA-15):** the filter field is a wired server input now (`data-component-id` + `data-event="input"`); no client JS reads the marker — emitted by the retired `table.js` shard |
+| `FilterList` | `data-filter-list` | the filter region the deleted shard bound: presence (the region's own `input`) or the field that carries the query, with the optional `prefix\|source` token form (the query was the last whitespace-delimited token before the caret, gated on the prefix, `data-open` on the panel while gated, `data-highlight` + `aria-activedescendant` for the keyboard highlight, `ArrowDown`/`ArrowUp` stepping the visible rows and `Enter` selecting the highlighted row). **retired binder (WA-15):** the filter shard is deleted and the server behaviour owns every one of those consequences (`FilterPanel`: `split`, `token`, `gated`, `query`, `visible`, `step`, `select`, `openMarker`). the behaviour and its attribute stay in `WebUIWire` for source compatibility; the attribute is inert in the shipped bytes — emitted by the retired `filter.js` shard (deleted in WA-15) |
+| `FilterInsert` | `data-filter-insert` | the id of the field a selected item is written into. **retired binder (WA-15):** read inside the deleted filter shard; the server write-back is `FilterPanel.select(item:labels:)` — emitted by the retired `filter.js` shard |
+| `FilterTemplate` | `data-filter-template` | the text an inserted selection takes; `{value}` is the item's trimmed text, every occurrence replaced. **retired binder (WA-15):** read inside the deleted filter shard; the server template is `FilterPanel.template` (`FilterPanel.insertion(item:in:caret:)`) — emitted by the retired `filter.js` shard |
+| `FilterClear` | `data-filter-clear` | presence: before the insert, the run of non-whitespace before the caret is stripped. **retired binder (WA-15):** read inside the deleted filter shard; the server flag is `FilterPanel.clearsQuery` — emitted by the retired `filter.js` shard |
+| keyboard highlight | `data-highlight` | presence on the one highlighted row of a filter panel's item list, with `aria-activedescendant` on the source field naming it. **server-rendered since WA-15:** the filter shard that wrote it is deleted; the page renders the attribute on the highlighted item from `FilterPanel.highlight`, and the sheet keys the highlight row on it. no client JS reads or writes it | the page's filter-panel render (`FilterPanel.highlight`) |
 | `SkipTarget` | `data-skip-to` | the id a skip link moves focus to |
 | `TickingLabel` | `data-reltime` | ms epoch; the relative-time ladder paints the label |
 | `TickingLabel` (elapsed) | `data-started` + `data-elapsed` | ms epoch + presence; the elapsed clock paints `floor(s/60):SS` |

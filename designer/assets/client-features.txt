@@ -18,7 +18,11 @@
 # extensions, upload) remain active. the eight rows annotated `# retired:` keep
 # their bit and their tokens so a page's attribute set still selects the bit,
 # but their client fragment is retired — zero bytes once the shard file is
-# deleted. comments are ignored by the parser; the bit order is unchanged.
+# deleted. the anchor shard was deleted by WA-12, the filter and table shards
+# by WA-15 (the server behaviour in Sources/WebUIServer/TableFilterBehaviour.swift
+# owns sort/filter/insert/keyboard and the panel's open state). the other five
+# shard files go with WA-16/17/18. comments are ignored by the parser; the bit
+# order is unchanged.
 
 core: data-action data-active data-bind-attr data-bind-class data-bind-style data-bind-text
   data-component-id data-dialog data-dialog-close data-dismiss data-draft-id data-draft-value
@@ -49,12 +53,12 @@ dnd: data-copy data-copy-rich
 # retired: split (bit 6 kept; fragment retired — zero bytes)
 split: data-split-collapse data-split-default data-split-grip data-split-max data-split-min
   data-split-orientation data-split-pane data-split-storage
-# retired: filter (bit 7 kept; fragment retired — zero bytes)
+# retired: filter (bit 7 kept; shard deleted — the server filter-panel behaviour owns it)
 filter: data-filter-clear data-filter-insert data-filter-list data-filter-panel
   data-filter-template
 # retired: selection (bit 8 kept; fragment retired — zero bytes)
 selection: data-clamp data-selection-quote
-# retired: table (bit 9 kept; fragment retired — zero bytes)
+# retired: table (bit 9 kept; shard deleted — the server table behaviour owns it)
 table: data-table-enhance data-table-filter
 # retired: forms (bit 10 kept; fragment retired — zero bytes)
 forms: data-autogrow data-clear-on-submit data-drawer-toggle data-inline-edit

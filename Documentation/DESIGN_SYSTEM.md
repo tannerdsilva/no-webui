@@ -1187,6 +1187,44 @@ the legacy container pattern still works unchanged: attach `.onClick(id:)` to a
 wrapper carrying the same `id`, and read `event.data["targetId"]` to decide.
 the smoke server's interactive-table card is the reference implementation.
 
+#### the server sort/filter contract (WA-15)
+
+the table's sort and the row filter are server state, not a client shard (the
+`table.js` and `filter.js` fragments were retired and their `filter`/`table`
+rows ship zero bytes). the typed core is
+`Sources/WebUIServer/TableFilterBehaviour.swift`:
+
+- **`TableBehaviour`** — the active `sort: TableSortState?` and the `query`.
+  `sortClick(column:)` is the one toggle rule (a column already `ascending`
+  flips to `descending`, every other click selects `ascending`), `ariaSort(column:)`
+  is the header's `aria-sort` spelling (`nil` for every inactive header),
+  `filter(_:)` is the field's input event, `order(rowCells:)` is the rendered
+  index order (the query's visible rows, then sorted) and `isHidden(rowCells:)`
+  the kept-in-place variant. cells compare numerically when both read as numbers
+  (`TableSort.numeric`, commas/whitespace stripped) and case-insensitively
+  otherwise; ties keep their incoming order.
+- **`FilterPanel`** — the combo/palette panel: the token gate (`prefix` `/`,
+  the last whitespace-delimited token of the value), `visible(labels:)`,
+  `step(_:labels:)` (ArrowDown/ArrowUp, wrapping), `select(item:labels:)` (the
+  `{value}` template write-back, the typed run stripped, the panel closed),
+  `insertion(item:in:caret:)`, `input(_:labels:)` and the open state. the panel
+  renders open as a native `popover` carrying the `data-popover` server-open
+  marker (`openMarker`), which the kernel's popover bridge maps onto
+  `showPopover()`/`hidePopover()`.
+- **`BehaviourPatch.replace(_:content:)`** — the fragment answer. the patch
+  replaces a region whose controls carry stable ids, which is what keeps the
+  focused filter field focused with its caret across the patch (the clean morph's
+  control key).
+
+`WebUIComboBox`'s options panel is a native `popover`: the chevron is its
+trigger (`popovertarget`), the browser owns light dismiss, Escape and the top
+layer, the field and the panel carry stable ids (`<root>-input`, `<root>-panel`)
+and an identity-bearing combo wires `click` + `input` on its root so the server
+filters the options. there is no `data-open` and no `data-filter-list`. the
+`WebUICommandPalette` is a native popover panel the same way; its results list
+keeps `data-roving` and `role="listbox"` (the retired `data-filter-panel` is
+gone).
+
 ### WebUISheetTable
 
 `WebUISheetTable` is a server-rendered interactive grid over a `SheetSession`

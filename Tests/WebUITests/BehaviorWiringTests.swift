@@ -34,12 +34,15 @@ struct BehaviorWiringTests {
 
 	// MARK: - WebUIComboBox
 
-	@Test("WebUIComboBox: the region filters, the panel roves, options are one tab stop")
+	@Test("WebUIComboBox: the panel is a native popover with its chevron trigger, options are one tab stop")
 	func comboWiring() {
 		let out = html(WebUIComboBox(placeholder: "pick", options: [.init("one"), .init("two")]))
-		#expect(out.contains("class=\"combo\" data-filter-list"), "the filter region is the combo root: \(out)")
-		#expect(out.contains("class=\"combo__panel\" data-roving"), "the panel is the roving group: \(out)")
+		#expect(out.contains("class=\"combo\"><div class=\"combo__input\">"), "the combo root and input wrapper: \(out)")
+		#expect(out.contains("popover data-roving"), "the panel is a native popover roving group: \(out)")
+		#expect(!out.contains("data-filter-list"), "the retired filter marker shipped: \(out)")
+		#expect(!out.contains("data-open"), "the retired open marker shipped: \(out)")
 		#expect(!out.contains("data-dismiss"), "the retired dismiss marker shipped: \(out)")
+		#expect(out.contains("popovertarget=\"webui-combo-panel\""), "the chevron is the panel's native trigger: \(out)")
 		#expect(out.components(separatedBy: "tabindex=\"-1\"").count == 3, "both options carry tabindex -1: \(out)")
 	}
 
@@ -96,11 +99,13 @@ struct BehaviorWiringTests {
 
 	// MARK: - WebUICommandPalette
 
-	@Test("WebUICommandPalette: a native popover panel that filters, the results rove, items are one tab stop")
+	@Test("WebUICommandPalette: a native popover panel, the results rove, items are one tab stop")
 	func commandPaletteWiring() {
 		let out = html(WebUICommandPalette(commands: [.init("Open", group: "File"), .init("Close", group: "File")]))
-		#expect(out.contains("class=\"command-palette\" popover data-popover data-filter-list"), "the palette carries the native popover panel and the filter marker: \(out)")
+		#expect(out.contains("class=\"command-palette\" popover data-popover"), "the palette carries the native popover panel: \(out)")
 		#expect(!out.contains("data-dismiss"), "the retired dismiss marker shipped: \(out)")
+		#expect(!out.contains("data-filter-list"), "the retired filter marker shipped: \(out)")
+		#expect(!out.contains("data-filter-panel"), "the retired filter-panel marker shipped: \(out)")
 		#expect(out.contains("class=\"command-palette__results\" data-roving"), "the results list is the roving group: \(out)")
 		#expect(out.components(separatedBy: "class=\"command-palette__item\"").count - 1 == 2, "two items: \(out)")
 		#expect(out.components(separatedBy: "tabindex=\"-1\"").count == 3, "both items carry tabindex -1: \(out)")

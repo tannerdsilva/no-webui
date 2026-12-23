@@ -796,12 +796,19 @@ struct WebUIBudgetPlugin: CommandPlugin {
         ClientModuleCeiling(name: "anchor", raw: 0, gz: 0, br: 0),
         ClientModuleCeiling(name: "dnd", raw: 11_800, gz: 2_900, br: 2_500),
         ClientModuleCeiling(name: "extensions", raw: 17_000, gz: 4_400, br: 3_900),
-        ClientModuleCeiling(name: "filter", raw: 8_300, gz: 2_100, br: 1_800),
+        // retired 2026-12-23 (WA-15): the filter shard is deleted; the row stays
+        // as an explicit zero so the fragment cannot reappear silently (the
+        // server behaviour in Sources/WebUIServer/TableFilterBehaviour.swift owns
+        // the filtering, the write-back and the panel open state).
+        ClientModuleCeiling(name: "filter", raw: 0, gz: 0, br: 0),
         ClientModuleCeiling(name: "forms", raw: 6_900, gz: 2_000, br: 1_700),
         ClientModuleCeiling(name: "islands", raw: 38_300, gz: 9_100, br: 8_200),
         ClientModuleCeiling(name: "selection", raw: 6_400, gz: 1_800, br: 1_500),
         ClientModuleCeiling(name: "split", raw: 5_600, gz: 1_600, br: 1_400),
-        ClientModuleCeiling(name: "table", raw: 2_600, gz: 1_000, br: 800),
+        // retired 2026-12-23 (WA-15): the table shard is deleted; the row stays
+        // as an explicit zero so the fragment cannot reappear silently (the
+        // server behaviour owns the sort and the row filter).
+        ClientModuleCeiling(name: "table", raw: 0, gz: 0, br: 0),
         ClientModuleCeiling(name: "upload", raw: 21_500, gz: 5_900, br: 5_100),
     ]
 

@@ -29,17 +29,20 @@ import WebUIWire
 //
 // measurements at this base (recorded in the slice reply): 12 scope rows, 140
 // unique tokens, 47 `AttributeRepresentable` conformers (46 C2 §2.4 rows plus
-// `DropPassthroughAttribute`, C1 §8 item 4), 10 feature modules (3 active
-// capability modules `islands`/`extensions`/`upload` plus 7 retired feature
-// rows — the anchor shard is deleted since WA-12 and the kernel's anchor bridge
-// plus the frozen `webui-anchor-fallback.js` own the anchor tokens), 8 core
-// partials, 16 core binders (`data-dismiss` retired with the
-// WA-11 dismiss stack; `data-popover` is a core scope row since the native
-// popover component migration), 21 scope tokens whose only carrier was the
-// legacy flat engine (`designer/assets/webui-engine*.js`, deleted by
-// WA-05 / W3-C2-SERVE and asserted retired from every active source) or the
-// deleted anchor shard (`data-overlay-open-class`, `data-submenu-for`,
-// `data-active`).
+// `DropPassthroughAttribute`, C1 §8 item 4), 8 feature modules (3 active
+// capability modules `islands`/`extensions`/`upload` plus 5 retired feature
+// rows — the anchor shard is deleted since WA-12, the filter and table shards
+// since WA-15 and their server behaviour in
+// `Sources/WebUIServer/TableFilterBehaviour.swift` owns sort/filter/insert/
+// keyboard and the panel open state), 8 core partials, 16 core binders
+// (`data-dismiss` retired with the WA-11 dismiss stack; `data-popover` is a
+// core scope row since the native popover component migration), 24 scope tokens
+// whose only carrier was the legacy flat engine (`designer/assets/webui-engine*.js`,
+// deleted by WA-05 / W3-C2-SERVE and asserted retired from every active source),
+// the deleted anchor shard (`data-overlay-open-class`, `data-submenu-for`,
+// `data-active`) or the deleted filter/table shards (`data-table-filter`,
+// `data-filter-panel`, `data-highlight` — the server behaviour renders the
+// highlight now, no client JS reads it).
 
 @Suite("ClientFeatureCensus")
 struct ClientFeatureCensusTests {
@@ -166,12 +169,16 @@ struct ClientFeatureCensusTests {
 	/// the scope tokens that no module in the modular tree declares: the
 	/// virtual-list pool and the media open/save probe, carried only by the
 	/// legacy flat engine bytes until W3-C2-SERVE (WA-05) deleted those files,
-	/// plus the anchor-row tokens the deleted anchor shard owned
+	/// the anchor-row tokens the deleted anchor shard owned
 	/// (`data-overlay-open-class` on the dropdown placement panel,
 	/// `data-submenu-for` on a cascade panel, and the core-row `data-active`
 	/// the menu walk wrote — WA-12 deleted the shard; the components still emit
-	/// the anchor markers, no client JS reads them). they stay retired —
-	/// the census asserts no active JS spells one again.
+	/// the anchor markers, no client JS reads them), and the filter/table
+	/// shard's own tokens (`data-table-filter`, `data-filter-panel`, and the
+	/// core-row `data-highlight` the token palette's highlight walk wrote —
+	/// WA-15 deleted the two shards; the server behaviour renders the
+	/// highlight and the palette rows, no client JS reads them). they stay
+	/// retired — the census asserts no active JS spells one again.
 	static let legacyOnlyTokens: Set<String> = [
 		"data-open-into", "data-open-state", "data-save-from", "data-save-name",
 		"data-save-state", "data-virtual-count", "data-virtual-format",
@@ -180,6 +187,7 @@ struct ClientFeatureCensusTests {
 		"data-virtual-row", "data-virtual-sizer", "data-virtual-window",
 		"data-webui-open", "data-webui-save",
 		"data-overlay-open-class", "data-submenu-for", "data-active",
+		"data-table-filter", "data-filter-panel", "data-highlight",
 	]
 
 	// MARK: - conformer scan
@@ -352,9 +360,9 @@ struct ClientFeatureCensusTests {
 		#expect(scopeOf.count == allTokens.count)
 
 		let modules = try Self.featureModules()
-		#expect(modules.count == 10)
-		#expect(Set(modules.map(\.scopeName)) == Set(entries.map(\.name)).subtracting(["core", "anchor"]),
-			"the feature modules must answer exactly the ten live non-core scopes (the anchor shard is deleted)")
+		#expect(modules.count == 8)
+		#expect(Set(modules.map(\.scopeName)) == Set(entries.map(\.name)).subtracting(["core", "anchor", "filter", "table"]),
+			"the feature modules must answer exactly the eight live non-core scopes (the anchor, filter and table shards are deleted)")
 
 		for module in modules {
 			#expect(!module.attrs.isEmpty, "\(module.name) declares no // attrs: tokens")

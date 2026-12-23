@@ -217,8 +217,9 @@ document.getElementById("opener").focus();</script>`,
   }),
 };
 
-// the client shard /behaviour's body declares: the seven modules in bit order.
-const BEHAVIOUR_SHARD_MODULES = ["a11y-ext", "dnd", "filter", "forms", "selection", "table", "upload"];
+// the client shard /behaviour's body declares: the five live modules in bit
+// order (WA-12 deleted the anchor shard, WA-15 the filter and table shards).
+const BEHAVIOUR_SHARD_MODULES = ["a11y-ext", "dnd", "forms", "selection", "upload"];
 
 // ---------------------------------------------------------------------------
 // the recording socket the inline fixtures boot with
@@ -1344,14 +1345,14 @@ async function areaShardGatingPage(realContext) {
     "the shard url tag is the first 8 hex of sha256 over its bytes (content-addressed)",
     `the shard url tag does not match the sha256 prefix of its ${shardBytes} B body (url ${JSON.stringify(shardUrl)})`);
   check(area, JSON.stringify(shardModules) === JSON.stringify(BEHAVIOUR_SHARD_MODULES),
-    `the shard carries the 7 declared modules (${shardModules.join(", ")})`,
+    `the shard carries the 5 declared modules (${shardModules.join(", ")})`,
     `observed shard modules ${JSON.stringify(shardModules)} — expected ${JSON.stringify(BEHAVIOUR_SHARD_MODULES)}`);
   check(area, extFeatureHits.length === 0 && featureDom.shardScripts.length === 1,
     "the feature page requested /ui/webui-engine-ext.js zero times and links one data-webui-client script",
     `observed ext requests ${JSON.stringify(extFeatureHits)}, data-webui-client scripts ${JSON.stringify(featureDom.shardScripts)} — expected zero ext requests and one shard script`);
   check(area, featureDom.extInstalled === "object" && JSON.stringify(featureDom.modules) === JSON.stringify(BEHAVIOUR_SHARD_MODULES),
-    "the shard installed at boot (window.WebUIEngineExt is live and all 7 modules registered)",
-    `observed WebUIEngineExt=${featureDom.extInstalled} modules=${JSON.stringify(featureDom.modules)} — expected the installer and the 7 modules`);
+    "the shard installed at boot (window.WebUIEngineExt is live and all 5 modules registered)",
+    `observed WebUIEngineExt=${featureDom.extInstalled} modules=${JSON.stringify(featureDom.modules)} — expected the installer and the 5 modules`);
   check(area, featureRecord.pageErrors.length === 0, "no uncaught page errors on either page",
     `observed feature page errors: ${featureRecord.pageErrors.join(" | ")}`);
   await featurePage.close();

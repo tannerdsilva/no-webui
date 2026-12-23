@@ -1439,6 +1439,7 @@ code {
 .combo__input .dropdown__chevron { position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); }
 .combo__panel {
   display: none;
+  padding: 0;
   margin-top: var(--space-1);
   background: var(--color-bg-raised);
   border: var(--border-width) solid var(--color-border);
@@ -1447,7 +1448,10 @@ code {
   overflow: hidden;
   z-index: var(--z-dropdown);
 }
-.combo__panel[data-open] { display: block; }
+/* the panel is a native popover (WA-15 retired the filter shard's data-open
+   marker): :popover-open is its open state, the chevron's popovertarget is its
+   trigger, and the browser owns light dismiss and Escape. */
+.combo__panel:popover-open { display: block; }
 .combo__option {
   display: flex;
   align-items: center;
@@ -1457,9 +1461,10 @@ code {
   color: var(--color-text);
   cursor: pointer;
 }
-/* the keyboard highlight the token palette's binder writes — an attribute, like
-   every other engine-owned state (`data-open`), never a class the host has to
-   know about. `--active` stays for pages that spell the state themselves. */
+/* the keyboard highlight the server writes on the palette row — an attribute,
+   like every other engine-owned state (`data-highlight`, now server-rendered
+   since the filter shard retired in WA-15), never a class the host has to know
+   about. `--active` stays for pages that spell the state themselves. */
 .combo__option:hover,
 .combo__option--active,
 .combo__option[data-highlight] { background: var(--color-bg-subtle); color: var(--color-text); }
