@@ -91,6 +91,21 @@ public enum IslandEntry {
 		FrameBuffer.length = n
 		return Int(bitPattern: FrameBuffer.buffer)
 	}
+	/// write raw `bytes` into the frame buffer (truncated at the frame
+	/// capacity) and return the frame's base pointer — the binary sibling of
+	/// ``writeFrame(_:)`` for a client feature's byte reply.
+	@discardableResult
+	static func writeFrame(bytes: [UInt8]) -> Int {
+		let n = min(bytes.count, frameCapacity)
+		if n > 0 {
+			bytes.withUnsafeBytes { raw in
+				guard let base = raw.baseAddress else { return }
+				FrameBuffer.buffer.copyMemory(from: base, byteCount: n)
+			}
+		}
+		FrameBuffer.length = n
+		return Int(bitPattern: FrameBuffer.buffer)
+	}
 	#endif
 
 	// MARK: - the one-line entry

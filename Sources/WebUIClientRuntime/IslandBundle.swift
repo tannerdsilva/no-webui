@@ -94,6 +94,13 @@ public struct IslandMember: Sendable {
 	/// the member's declared capability grant.
 	public let grant: ClientCapabilities
 
+	/// the binary event channels a client feature owns; empty for an island.
+	public let channels: [Int32]
+
+	/// whether the member is a client feature — a bundle member without a
+	/// region, addressed by channel — rather than an island.
+	public let isFeature: Bool
+
 	/// args payload (with the region folded in for an interactive member) → html.
 	package let render: @Sendable (String) -> String
 	/// region, action, value → html; `nil` for a static member.
@@ -108,6 +115,8 @@ public struct IslandMember: Sendable {
 		resizes: Bool,
 		isInteractive: Bool,
 		grant: ClientCapabilities,
+		channels: [Int32] = [],
+		isFeature: Bool = false,
 		render: @escaping @Sendable (String) -> String,
 		dispatch: (@Sendable (String, String, String?) -> String?)? = nil,
 		handleEvent: (@Sendable (Int32, UnsafeRawPointer?, Int) -> Int32)? = nil,
@@ -117,6 +126,8 @@ public struct IslandMember: Sendable {
 		self.resizes = resizes
 		self.isInteractive = isInteractive
 		self.grant = grant
+		self.channels = channels
+		self.isFeature = isFeature
 		self.render = render
 		self.dispatch = dispatch
 		self.handleEvent = handleEvent
@@ -174,6 +185,39 @@ extension IslandMember {
 			}
 		)
 	}
+
+	/// a client feature's member: a bundle member without a region, named and
+	/// addressed by channel instead of region.
+	///
+	/// `render` answers the empty string and is never called for a feature;
+	/// its binary event door decodes the channel payload into a
+	/// ``FeatureEvent`` and runs `F.handle` through a production
+	/// ``WasmHostSink``, and its frame door runs `F.frame` the same way. both
+	/// outcomes go through ``FeatureRuntime/apply(_:sink:)`` so an `.ops`
+	/// outcome is encoded and applied exactly as a feature that calls
+	/// `sink.applyDOMOps` directly.
+	init<F: ClientFeature>(feature _: F.Type) {
+		self.init(
+			name: F.name,
+			resizes: false,
+			isInteractive: false,
+			grant: F.capabilities,
+			channels: F.channels,
+			isFeature: true,
+			render: { _ in "" },
+			handleEvent: { channel, pointer, length in
+				var sink = WasmHostSink()
+				let event = FeatureEvent(channel: channel, pointer: pointer, length: length)
+				let outcome = F.handle(event, sink: &sink)
+				return FeatureRuntime.apply(outcome, sink: &sink)
+			},
+			renderHost: { nowMilliseconds in
+				var sink = WasmHostSink()
+				let outcome = F.frame(nowMilliseconds, sink: &sink)
+				return FeatureRuntime.apply(outcome, sink: &sink)
+			}
+		)
+	}
 }
 
 // MARK: - the result builder
@@ -183,10 +227,12 @@ extension IslandMember {
 /// each expression is an island *type* — `CounterIsland.self` — and builds one
 /// member. `Island` and `InteractiveIsland` are disjoint protocols, so the two
 /// `buildExpression` arms never compete for a conformer; a type conforming to
-/// both is refused at compile time. a client feature adds a third arm later.
+/// both is refused at compile time. `ClientFeature` is a third disjoint
+/// protocol: a feature is a bundle member without a region, addressed by
+/// channel.
 ///
-/// C4-A's arms are the string doors (`Input == String`): a typed island has no
-/// builder arm yet and is reported as a gap rather than guessed at.
+/// the island arms are the string doors (`Input == String`): a typed island
+/// has no builder arm yet and is reported as a gap rather than guessed at.
 @resultBuilder
 public enum IslandBundleBuilder {
 	/// a static string island.
@@ -197,6 +243,11 @@ public enum IslandBundleBuilder {
 	/// an interactive string island.
 	public static func buildExpression<I: InteractiveIsland>(_ type: I.Type) -> IslandList where I.Input == String {
 		IslandList(members: [IslandMember(interactive: I.self)])
+	}
+
+	/// a client feature: a member without a region, addressed by channel.
+	public static func buildExpression<F: ClientFeature>(_ type: F.Type) -> IslandList {
+		IslandList(members: [IslandMember(feature: F.self)])
 	}
 
 	/// every expression in a block, in declaration order.
@@ -230,12 +281,14 @@ public enum IslandBundleBuilder {
 // MARK: - the routing tables
 
 /// the bundle's routing tables: member name → member, region → member name,
-/// and the event-channel seam a feature registers on.
+/// and the event-channel tables a feature registers on.
 ///
 /// one table per artifact, installed once by the bundle `IslandEntry.run`
 /// overload. a render envelope resolves its `name` through it and
 /// records the region it rendered; a dispatch frame resolves its region back
-/// to the member that last rendered it. unknown names and regions resolve to
+/// to the member that last rendered it; a binary host event resolves its
+/// channel through the `Int32` feature table first, then falls back to the
+/// islands' own member walk. unknown names, regions and channels resolve to
 /// `nil`, which every export answers as `0` — the same degrade an unmapped
 /// region gets.
 public enum BundleRegistry {
@@ -245,16 +298,23 @@ public enum BundleRegistry {
 		var members: [String: IslandMember] = [:]
 		var regions: [String: String] = [:]
 		var channels: [String: String] = [:]
+		var featureChannels: [Int32: String] = [:]
 
 		mutating func install(_ list: IslandList) {
 			members = [:]
 			regions = [:]
 			channels = [:]
+			featureChannels = [:]
 			// an empty name is never granted, and a duplicate keeps the first
 			// declaration (the plugin's name audit rejects duplicates at build
 			// time, so the runtime refuses to let a later one hijack a route)
 			for member in list.members where !member.name.isEmpty && members[member.name] == nil {
 				members[member.name] = member
+				// a feature's channels bind on install; first declaration wins a
+				// contested channel, exactly as it wins a contested name
+				for channel in member.channels where featureChannels[channel] == nil {
+					featureChannels[channel] = member.name
+				}
 			}
 		}
 
@@ -280,6 +340,15 @@ public enum BundleRegistry {
 			channels[channel].flatMap { members[$0] }
 		}
 
+		mutating func register(channel: Int32, member name: String) {
+			guard members[name] != nil else { return }
+			featureChannels[channel] = name
+		}
+
+		func member(forChannel channel: Int32) -> IslandMember? {
+			featureChannels[channel].flatMap { members[$0] }
+		}
+
 		/// the members in name order — the deterministic order `infoJSON` and
 		/// the binary-door walk use, independent of declaration order.
 		var orderedMembers: [IslandMember] {
@@ -292,7 +361,8 @@ public enum BundleRegistry {
 		/// member has no dispatch and records none.
 		mutating func route(envelope: String) -> (member: IslandMember, argsJSON: String)? {
 			let name = IslandEnvelopeScanner.envelopeName(envelope)
-			guard !name.isEmpty, let member = members[name] else { return nil }
+			// a feature has no region: an envelope naming one is unmapped
+			guard !name.isEmpty, let member = members[name], !member.isFeature else { return nil }
 			let argsJSON = IslandEnvelopeScanner.renderArgs(envelope, interactive: member.isInteractive)
 			if member.isInteractive {
 				let region = IslandEnvelopeScanner.region(envelope)
@@ -350,16 +420,29 @@ public enum BundleRegistry {
 		tables.withLock { $0.member(forRegion: region) }
 	}
 
-	/// bind an event-channel key to the member named `name`.
+	/// bind an event-channel key to the member named `name` (the string seam).
 	///
-	/// the seam a client feature's channel routing fills; nothing routes
-	/// through it yet. an empty channel or an unknown member name is refused.
+	/// an empty channel or an unknown member name is refused.
 	public static func register(channel: String, member name: String) {
 		tables.withLock { $0.register(channel: channel, member: name) }
 	}
 
-	/// the member bound to `channel`, or `nil`.
+	/// the member bound to `channel` (the string seam), or `nil`.
 	public static func member(forChannel channel: String) -> IslandMember? {
+		tables.withLock { $0.member(forChannel: channel) }
+	}
+
+	/// bind a feature's binary event `channel` to the member named `name`.
+	///
+	/// ``install(_:)`` fills this table from every member's declared
+	/// ``IslandMember/channels``; this door rebinds a channel by hand. an
+	/// unknown member name is refused.
+	public static func register(channel: Int32, member name: String) {
+		tables.withLock { $0.register(channel: channel, member: name) }
+	}
+
+	/// the member bound to the binary event `channel`, or `nil`.
+	public static func member(forChannel channel: Int32) -> IslandMember? {
 		tables.withLock { $0.member(forChannel: channel) }
 	}
 
@@ -391,19 +474,29 @@ public enum BundleRegistry {
 		return member.dispatch?(region, action, value)
 	}
 
-	/// deliver one binary host event to every member's live regions; `1` when
-	/// any member consumed it.
+	/// deliver one binary host event: a feature bound to `channel` receives it,
+	/// otherwise the islands' own region tables walk it (region events, link
+	/// frames); `1` when any member consumed it, `0` for an unknown channel.
+	///
+	/// the channel table is consulted before the island walk, so a feature's
+	/// channels are its own; features are excluded from the fallback walk so
+	/// they never see an island's region channel.
 	package static func handleEvent(channel: Int32, pointer: UnsafeRawPointer?, length: Int) -> Int32 {
+		if let feature = tables.withLock({ $0.member(forChannel: channel) }) {
+			guard let handle = feature.handleEvent else { return 0 }
+			return handle(channel, pointer, length)
+		}
 		var consumed: Int32 = 0
-		for member in orderedMembers {
+		for member in orderedIslandMembers {
 			guard let handle = member.handleEvent else { continue }
 			if handle(channel, pointer, length) != 0 { consumed = 1 }
 		}
 		return consumed
 	}
 
-	/// repaint every member's live regions for one frame tick; `1` when any
-	/// member rendered.
+	/// repaint for one frame tick: every member's `renderHost`, so an island's
+	/// live regions repaint and a client feature's ``ClientFeature/frame(_:sink:)``
+	/// runs; `1` when any member rendered.
 	package static func renderHost(nowMilliseconds: Double) -> Int32 {
 		var rendered: Int32 = 0
 		for member in orderedMembers {
@@ -418,6 +511,12 @@ public enum BundleRegistry {
 	private static var orderedMembers: [IslandMember] {
 		tables.withLock { $0.orderedMembers }
 	}
+
+	/// the island members in name order — the set the binary event fallback
+	/// walks; features are addressed only by their own channels.
+	private static var orderedIslandMembers: [IslandMember] {
+		tables.withLock { $0.orderedMembers.filter { !$0.isFeature } }
+	}
 }
 
 // MARK: - the bundle entry point
@@ -426,8 +525,10 @@ public extension IslandEntry {
 	/// install every member of `bundle` as this artifact's capability table.
 	///
 	/// the bundle's union grant drives the client ABI: when it is non-empty the
-	/// ABI installs once and its event/frame hooks walk the members' region
-	/// tables (each member's table only answers for the regions it rendered).
+	/// ABI installs once and its event/frame hooks walk the registry (features
+	/// by channel first, then the members' region tables — each member's table
+	/// only answers for the regions it rendered; feature frame hooks ride the
+	/// same frame tick).
 	/// the render and dispatch exports route through ``BundleRegistry`` by
 	/// member name and region. on a host build this is a no-op, exactly as the
 	/// single-island overloads are.
