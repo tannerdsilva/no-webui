@@ -136,6 +136,25 @@ struct ClientABITests {
 		#expect(ClientABI.allocate(-4) == nil)
 	}
 
+	@Test("the allocator refuses a length past the 64 MiB ceiling before it grows")
+	func allocatorRefusesPastTheCeiling() throws {
+		#expect(MemoryAllocator.maxBytes == 67_108_864)
+		let baseLive = MemoryAllocator.liveCount
+		let baseBytes = MemoryAllocator.allocatedBytes
+		#expect(MemoryAllocator.allocate(MemoryAllocator.maxBytes + 1) == nil)
+		#expect(MemoryAllocator.allocate(Int.max) == nil)
+		#expect(MemoryAllocator.liveCount == baseLive)
+		#expect(MemoryAllocator.allocatedBytes == baseBytes)
+		// the live-total cap refuses a second allocation that would cross the
+		// ceiling, without touching linear memory or the audit table.
+		let held = try #require(MemoryAllocator.allocate(16))
+		#expect(MemoryAllocator.allocate(MemoryAllocator.maxBytes) == nil)
+		#expect(MemoryAllocator.liveCount == baseLive + 1)
+		MemoryAllocator.deallocate(held)
+		#expect(MemoryAllocator.liveCount == baseLive)
+		#expect(MemoryAllocator.allocatedBytes == baseBytes)
+	}
+
 	@Test("a frame, an event and a worker request route through the installed hooks")
 	func frameAndEventRouteThroughHooks() throws {
 		ClientABI.install()
@@ -278,6 +297,93 @@ struct ClientABITests {
 		let declared = Self.externPairs(in: source)
 		let catalogued = Set(HostCallCatalog.all.map(\.qualifiedName))
 		#expect(declared == catalogued, "HostCalls.swift declares \(declared.sorted()) but the catalog is \(catalogued.sorted())")
+	}
+
+	@Test("the HostSink requirements and WasmHostSink forwards are pinned to the catalog")
+	func hostSinkPinnedToCatalog() throws {
+		let sink = try Self.source("Sources/WebUIWire/HostSink.swift")
+		let protoStart = try #require(sink.range(of: "public protocol HostSink {"))
+		let protoEnd = try #require(sink.range(of: "\n}\n", range: protoStart.upperBound..<sink.endIndex))
+		let protocolBody = String(sink[protoStart.upperBound..<protoEnd.lowerBound])
+		var pendingCall: String?
+		var requirements: [(name: String, call: String?)] = []
+		for rawLine in protocolBody.split(separator: "\n") {
+			let line = rawLine.trimmingCharacters(in: .whitespaces)
+			if let call = Self.hostcallInDocLine(line) { pendingCall = call }
+			if line.hasPrefix("mutating func ") {
+				let after = line.dropFirst("mutating func ".count)
+				let name = after.prefix { $0 != "(" && $0 != " " }
+				requirements.append((String(name), pendingCall))
+				pendingCall = nil
+			}
+		}
+		#expect(requirements.count == 28, "HostSink must declare 28 requirements, parsed \(requirements.count)")
+		let catalogOrder = HostCallCatalog.all.map(\.qualifiedName)
+		let catalog = Set(catalogOrder)
+		#expect(requirements.allSatisfy { $0.call != nil }, "every HostSink requirement must name its hostcall")
+		#expect(requirements.compactMap(\.call) == catalogOrder,
+			"HostSink requirements must name the catalog 1:1 in order: \(requirements.compactMap(\.call))")
+		#expect(Set(requirements.compactMap(\.call)) == catalog)
+
+		// each WasmHostSink forward reaches its documented facade method
+		let forwards: [(name: String, facade: String)] = [
+			("nowMilliseconds", "WebUICore.nowMilliseconds()"),
+			("requestFrame", "WebUICore.requestFrame()"),
+			("setTimer", "WebUICore.timerSet("),
+			("cancelTimer", "WebUICore.timerCancel("),
+			("releaseHandle", "WebUICore.releaseHandle("),
+			("applyDOMOps", "WebUICore.applyDOMOperation("),
+			("measureDOMRect", "WebUICore.measureDOMElement("),
+			("focusDOM", "WebUICore.focusDOMElement("),
+			("flushSurface", "WebUIGraphics.flushCanvas("),
+			("flushAccessibility", "WebUIGraphics.flushAccessibility("),
+			("decodeImage", "WebUIGraphics.decodeImage("),
+			("measureFont", "WebUIGraphics.measureFont("),
+			("exportSurface", "WebUIGraphics.exportSurface("),
+			("setIMERect", "WebUIHostInput.setIMERect("),
+			("focusIME", "WebUIHostInput.focusIME("),
+			("writeClipboard", "WebUIHostInput.writeClipboard("),
+			("readClipboard", "WebUIHostInput.readClipboard("),
+			("registerKeymap", "WebUIHostInput.registerKeymap("),
+			("openFile", "WebUIHostInput.openFile("),
+			("saveFile", "WebUIHostInput.saveFile("),
+			("joinLink", "WebUILink.join("),
+			("sendLink", "WebUILink.send("),
+			("appendLog", "WebUILink.appendLog("),
+			("replayLog", "WebUILink.replayLog("),
+			("putBlob", "WebUILink.putBlob("),
+			("getBlob", "WebUILink.getBlob("),
+			("callWorker", "WebUIWorker.call("),
+			("cancelWorker", "WebUIWorker.cancel("),
+		]
+		#expect(forwards.count == 28)
+		#expect(Set(forwards.map(\.name)) == Set(requirements.map(\.name)))
+		let structStart = try #require(sink.range(of: "public struct WasmHostSink: HostSink {"))
+		let structEnd = try #require(sink.range(of: "// MARK: - the recording sink", range: structStart.upperBound..<sink.endIndex))
+		let structBody = String(sink[structStart.upperBound..<structEnd.lowerBound])
+		for forward in forwards {
+			let marker = "public func " + forward.name + "("
+			let start = try #require(structBody.range(of: marker),
+				"WasmHostSink is missing the \(forward.name) forward")
+			let tail = structBody[start.upperBound...]
+			let open = try #require(tail.firstIndex(of: "{"),
+				"WasmHostSink.\(forward.name) has no body")
+			var depth = 0
+			var index = open
+			var end = open
+			while index < structBody.endIndex {
+				let character = structBody[index]
+				if character == "{" { depth += 1 }
+				else if character == "}" {
+					depth -= 1
+					if depth == 0 { end = index; break }
+				}
+				index = structBody.index(after: index)
+			}
+			let body = String(structBody[open..<end])
+			#expect(body.contains(forward.facade),
+				"WasmHostSink.\(forward.name) must forward to \(forward.facade)")
+		}
 	}
 
 	@Test("the engine's declared host imports are 1:1 with the Swift catalog")
@@ -479,7 +585,7 @@ struct ClientABITests {
 		// is the byte-identity claim D5 makes for a grant-less island.
 		#expect(
 			WebUIIslandFixtures.CounterIsland.body(3, width: nil).markup.html
-				== "<div class=\"island island--counter\"><span class=\"island__msg\">count 3</span><button class=\"button\" type=\"button\" data-island-action=\"counter~increment\">+1</button></div>"
+				== "<div class=\"island island--counter\"><span id=\"island-counter-msg\" class=\"island__msg\">count 3</span><button class=\"button\" type=\"button\" data-island-action=\"counter~increment\">+1</button></div>"
 		)
 		#expect(WebUIIslandFixtures.CounterIsland.capabilities.isEmpty)
 	}
@@ -673,6 +779,17 @@ struct ClientABITests {
 			}
 		}
 		return URL(fileURLWithPath: "/")
+	}
+
+	/// the first backticked `webui_<ns>.<call>` token on a doc-comment line.
+	private static func hostcallInDocLine(_ line: String) -> String? {
+		guard let open = line.firstIndex(of: "`"),
+		      let close = line[line.index(after: open)...].firstIndex(of: "`")
+		else { return nil }
+		let token = String(line[line.index(after: open)..<close])
+		let parts = token.split(separator: ".")
+		guard parts.count == 2, parts[0].hasPrefix("webui_") else { return nil }
+		return token
 	}
 
 	/// every `@_expose(wasm, "name")` in `source`.

@@ -535,6 +535,18 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// rejects the wasm archive ("not a mach-o file"). the same is true of
 		// `swift_ConcurrencyDefaultExecutor`, which is why both are target
 		// settings rather than flags here.
+		//
+		// the 64 MiB wasm linear-memory maximum takes the same target-scoped
+		// route: a global `-Xlinker --max-memory=67108864` reaches the host
+		// macro/tool links in the graph too (ld64: "unknown options"), so the
+		// flag rides a `--toolset` JSON, which SwiftPM merges into the target
+		// platform's toolset only (the wasm link). wasm-ld then records the
+		// memory section maximum as 1024 pages (67,108,864 B), matching the
+		// host's ISLAND_MEMORY_CEILING and MemoryAllocator.maxBytes.
+		let toolsetPath = scratchBase + "/memory-toolset.json"
+		let toolsetJSON = "{\"schemaVersion\":\"1.0\",\"swiftCompiler\":{\"extraCLIOptions\":[\"-Xlinker\",\"--max-memory=67108864\"]}}\n"
+		try FileManager.default.createDirectory(atPath: scratchBase, withIntermediateDirectories: true)
+		try toolsetJSON.write(toFile: toolsetPath, atomically: true, encoding: .utf8)
 
 		let grantLabel = capabilities.isEmpty ? "" : " [capabilities: \(capabilities.sorted().joined(separator: ","))]"
 		print("WebUIIsland: cross-building '\(product)' with \(sdk) (via \(swiftBin))\(isBundle ? " [bundle]" : "")\(unicodeFree ? " [unicode-free]" : "")\(grantLabel)")
@@ -564,6 +576,10 @@ struct WebUIIslandPlugin: CommandPlugin {
 			"-Xswiftc", "-sil-inline-caller-benefit-reduction-factor",
 			"-Xswiftc", "-Xfrontend",
 			"-Xswiftc", "4",
+			// the wasm linear-memory maximum (64 MiB = 1024 pages): the
+			// target-platform toolset carries `-Xlinker --max-memory=67108864`
+			// to the wasm link only, never to the host macro/tool links.
+			"--toolset", toolsetPath,
 		]
 		// a bundle compiles its raw-envelope render door and `webui_bundle_info`
 		// behind WEBUI_BUNDLE, and its member code behind the union grant's ABI

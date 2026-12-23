@@ -27,13 +27,13 @@ public enum SmokeDomActionFeature: ClientFeature {
 		return .ops([.setAttr(id: request.region, name: "data-feature-action", value: request.action)])
 	}
 
-	/// the smoke page's stable chart id: the page's figure carries
-	/// `id="smoke-chart"` (a readable slug), so `AnchorTarget` — the `DOMTarget`
-	/// whose `idToken` renders its slug verbatim — is the typed spelling.
-	private static let frameTarget = AnchorTarget("smoke-chart")
+	/// the smoke page's counter message id: the span the counter island renders
+	/// inside its own mounted region, so the boot-tick op stays inside the
+	/// bundle's region scope (the dom_apply door resolves only owned regions).
+	private static let frameTarget = AnchorTarget("island-counter-msg")
 
-	/// the boot frame tick: stamp `data-feature-frame="1"` on the smoke page's
-	/// stable `smoke-chart` region (idempotent across repeated ticks).
+	/// the boot frame tick: stamp `data-feature-frame="1"` on the counter
+	/// island's stable message span (idempotent across repeated ticks).
 	public static func frame(_ nowMilliseconds: Double, sink: inout some HostSink) -> FeatureOutcome? {
 		.ops([.setAttr(id: frameTarget.idToken, name: "data-feature-frame", value: "1")])
 	}

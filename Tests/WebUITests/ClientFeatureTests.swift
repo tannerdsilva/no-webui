@@ -652,6 +652,24 @@ struct ClientFeatureTests {
 		}
 	}
 
+	@Test("a v2 opcode through .ops is refused per opcode and leaves the sink untouched")
+	func opsV2RefusalPerOpcode() {
+		BundleRegistryTestLock.withLock {
+			let v2Ops: [(String, DOMApplyOp)] = [
+				("focus", .focus(id: "out", start: 0, end: 1, flags: .select)),
+				("scroll", .scroll(id: "out", top: 0, left: 0, smooth: false)),
+				("dispatch", .dispatch(id: "out", event: "go", detail: "")),
+			]
+			for (name, op) in v2Ops {
+				var sink = RecordingHostSink(applied: 5)
+				let outcome = FeatureOutcome.ops([op])
+				#expect(outcome.encodedOps == nil, "\(name): a v2 op must not encode as v1")
+				#expect(FeatureRuntime.apply(outcome, sink: &sink) == 0, "\(name): must answer 0")
+				#expect(sink.applyCalls == 0, "\(name): a refused v2 op must not reach the sink")
+			}
+		}
+	}
+
 	@Test("a feature's sink.applyDOMOps receives the encoded frame")
 	func featureSinkReceivesEncodedFrame() throws {
 		try BundleRegistryTestLock.withLock {

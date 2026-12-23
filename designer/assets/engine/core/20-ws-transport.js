@@ -38,6 +38,11 @@
       ws.onmessage = function (e) {
         if (destroyed) return;
         if (e.data instanceof ArrayBuffer) {
+          var inboundCap = Math.max(1048576, config.maxFrameBytes || 0);
+          if (e.data.byteLength > inboundCap) {
+            log.error('webui:binary-refused — a ' + e.data.byteLength + '-byte inbound frame exceeds the ' + inboundCap + '-byte budget; dropped');
+            return;
+          }
           handleBinaryFrame(new Uint8Array(e.data), log);
           return;
         }

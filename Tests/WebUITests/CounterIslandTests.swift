@@ -20,7 +20,7 @@ struct CounterIslandTests {
 	/// interactive attribute: no `data-component-id`, so mounting the region
 	/// cannot move the smoke page's 27-component pin.
 	private func expected(_ count: Int) -> String {
-		"<div class=\"island island--counter\"><span class=\"island__msg\">count \(count)</span>"
+		"<div class=\"island island--counter\"><span id=\"island-counter-msg\" class=\"island__msg\">count \(count)</span>"
 			+ "<button class=\"button\" type=\"button\" data-island-action=\"counter~increment\">+1</button></div>"
 	}
 

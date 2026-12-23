@@ -54,7 +54,7 @@ public enum CounterIsland: InteractiveIsland {
 	/// interactive-component pin.
 	public static func body(_ state: Int, width: Int?) -> ViewNode {
 		Div(class: "island island--counter") {
-			Span(class: "island__msg") {
+			Span(id: AnchorTarget("island-counter-msg"), class: "island__msg") {
 				Text("count \(state)")
 			}
 			Button("+1", class: "button", type: .button)

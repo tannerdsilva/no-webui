@@ -40,7 +40,8 @@
 //                           (C4-K-fix, a `.domOps` feature with NO channels
 //                           declaration — the builder binds FeatureChannel
 //                           .domAction, 16): the boot frame tick stamps
-//                           data-feature-frame="1" on #smoke-chart, the counter
+//                           data-feature-frame="1" on the counter island's
+//                           region-owned #island-counter-msg, the counter
 //                           click delivers the action request on channel 16 and
 //                           the feature's `.ops` frame sets
 //                           data-feature-action="counter~increment" on the
@@ -358,7 +359,8 @@ async function runEngine(engineName, launcher) {
 		}, null, { timeout: 20000 }).then(() => true).catch(() => false);
 		// the boot frame tick (C4-K-fix): the loader fires one webui_frame(now)
 		// after reading the bundle info for a module with feature channels; the
-		// feature's frame hook stamps data-feature-frame on #smoke-chart.
+		// feature's frame hook stamps data-feature-frame on the counter island's
+		// stable message span inside its own bundle region.
 		const featureBootOk = await page.waitForFunction(() => {
 			const snapshot = window.__bundleProbeRead && window.__bundleProbeRead();
 			return !!(snapshot && snapshot.feature && snapshot.feature.frame === "1");
@@ -499,7 +501,7 @@ async function runEngine(engineName, launcher) {
 		// and its version-1 dom_apply frame patched the region (C4-K-fix).
 		const featureBootFrame = readA.feature && readA.feature.frame;
 		const bundleChannels = readA.mods.counter && readA.mods.counter.featureChannels ? readA.mods.counter.featureChannels : [];
-		if (featureBootOk && featureBootFrame === "1" && readA.feature.frameId === "smoke-chart") {
+		if (featureBootOk && featureBootFrame === "1" && readA.feature.frameId === "island-counter-msg") {
 			ok("feature", `boot frame tick fired: data-feature-frame="${featureBootFrame}" on #${readA.feature.frameId} (one webui_frame tick at mount)`);
 		} else {
 			bad("feature", `boot frame tick missing: ${JSON.stringify({ featureBootOk, feature: readA.feature })}`);

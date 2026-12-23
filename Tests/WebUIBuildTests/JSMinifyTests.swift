@@ -632,12 +632,15 @@ struct JSMinifyTests {
 		// popover focus-on-appear pass).
 		// the totals only prove the assembled bytes are the live set;
 		// individual invariants above are the contract.
-		// re-measured 2026-12-23 (WA-HR1-fix): the kernel gained the shared
-		// sanitizer policy (HTML_BLOCKED_TAGS + tagRefused/attrNameRefused/
-		// attrValueRefused, the 1 MiB cap and id16 in the binary decoder) and the
-		// islands driver dropped its raw innerHTML fallback (-103 source bytes):
-		// payloads 15, raw 371,740 -> 372,687, minified 286,214 -> 286,919.
-		#expect(rawTotal == 372_687, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 286_919, "assembled minified payload bytes: \(minifiedTotal)")
+		// re-measured 2026-12-23 (WA-HR2-fix): the kernel gained the inbound
+		// binary frame cap, the dom_apply region scope + per-op try/catch +
+		// attribute/style name grammar; the islands driver gained the region
+		// scope, the ceiling checks before/after webui_alloc and the pointer
+		// guard; the link shim gained the inbound cap, byte-log pruning/requeue
+		// and blob reply checks; the worker gained the answer() catch, the
+		// atomic put and the index rebuild:
+		// payloads 15, raw 372,687 -> 385,036, minified 286,919 -> 296,278.
+		#expect(rawTotal == 385_036, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 296_278, "assembled minified payload bytes: \(minifiedTotal)")
 	}
 }

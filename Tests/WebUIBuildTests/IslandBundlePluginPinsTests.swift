@@ -60,6 +60,16 @@ struct IslandBundlePluginPinsTests {
 
 	// MARK: - audits
 
+	@Test("the island build links with a 64 MiB wasm linear-memory maximum")
+	func islandBuildLinkMemoryMaximum() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		// the flag rides a target-platform toolset JSON (wasm link only — host
+		// macro links reject `--max-memory`); wasm-ld records a 1024-page max.
+		#expect(plugin.contains("\\\"-Xlinker\\\",\\\"--max-memory=67108864\\\""))
+		#expect(plugin.contains("let toolsetPath = scratchBase + \"/memory-toolset.json\""))
+		#expect(plugin.contains("\"--toolset\", toolsetPath,"))
+	}
+
 	@Test("bundle graph r2′ requires every closure capability module to declare an island")
 	func bundleGraphR2Prime() throws {
 		let plugin = try Self.source(Self.pluginPath)

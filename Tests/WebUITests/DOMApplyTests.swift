@@ -109,6 +109,52 @@ struct DOMApplyTests {
 		#expect(ops[0].opcode == 7)
 	}
 
+	@Test("attribute and style name grammars are enforced on encode and decode")
+	func nameGrammarsEnforced() throws {
+		expectReason(.invalidAttributeName("")) {
+			_ = try DOMApply.encode([.setAttr(id: "el", name: "", value: "v")])
+		}
+		expectReason(.invalidAttributeName("a b")) {
+			_ = try DOMApply.encode([.setAttr(id: "el", name: "a b", value: "v")])
+		}
+		expectReason(.invalidAttributeName("a b")) {
+			_ = try DOMApply.encode([.removeAttr(id: "el", name: "a b")])
+		}
+		expectReason(.invalidAttributeName("1abc")) {
+			_ = try DOMApply.encode([.setAttr(id: "el", name: "1abc", value: "v")])
+		}
+		expectReason(.invalidStyleName("")) {
+			_ = try DOMApply.encode([.setStyle(id: "el", name: "", value: "red")])
+		}
+		expectReason(.invalidStyleName("a b")) {
+			_ = try DOMApply.encode([.setStyle(id: "el", name: "a b", value: "red")])
+		}
+		expectReason(.invalidStyleName("--")) {
+			_ = try DOMApply.encode([.setStyle(id: "el", name: "--", value: "1")])
+		}
+		// decode refuses the same names from raw bytes: op 5 id "el", name "",
+		// value "v" (a v1 frame the old encoder would have produced).
+		expectReason(.invalidAttributeName("")) {
+			_ = try DOMApply.decode(rawFrame(
+				version: 1, count: 1,
+				opBytes: [5, 2, 0, 0x65, 0x6c, 0, 0, 1, 0, 0, 0, 0x76]))
+		}
+		expectReason(.invalidStyleName("a b")) {
+			_ = try DOMApply.decode(rawFrame(
+				version: 1, count: 1,
+				opBytes: [7, 2, 0, 0x65, 0x6c, 3, 0, 0x61, 0x20, 0x62, 1, 0, 0, 0, 0x76]))
+		}
+		// valid names still round-trip (including custom properties and vendor prefixes)
+		let ok: [DOMApplyOp] = [
+			.setAttr(id: "el", name: "data-x_1:y", value: "v"),
+			.removeAttr(id: "el", name: "disabled"),
+			.setStyle(id: "el", name: "-webkit-transform", value: "none"),
+			.setStyle(id: "el", name: "--custom-prop", value: "1"),
+		]
+		let encoded = try DOMApply.encode(ok)
+		#expect(try DOMApply.decode(encoded) == ok)
+	}
+
 	@Test("op 8 toggleClass round-trips all three forces")
 	func toggleClassRoundTrip() throws {
 		let ops: [DOMApplyOp] = [

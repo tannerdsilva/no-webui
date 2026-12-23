@@ -67,7 +67,7 @@ struct IslandSmokeBundlePinsTests {
 		#expect(source.contains("public static func handle("))
 		#expect(source.contains("public static func frame("))
 		#expect(source.contains(".setAttr(id: request.region, name: \"data-feature-action\", value: request.action)"))
-		#expect(source.contains("AnchorTarget(\"smoke-chart\")"))
+		#expect(source.contains("AnchorTarget(\"island-counter-msg\")"))
 		#expect(source.contains(".setAttr(id: frameTarget.idToken, name: \"data-feature-frame\", value: \"1\")"))
 	}
 

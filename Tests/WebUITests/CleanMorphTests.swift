@@ -180,7 +180,7 @@ struct CleanMorphTests {
 		let kernel = WebUIAssets.kernel
 		let morph = try Self.functionBody(named: "morphElement", in: kernel)
 		#expect(morph.contains("sanitizeFragment(html,el)"), "morph must sanitize with the target as context: \(morph)")
-		#expect(morph.contains("replaceElement(id,html)"), "a tag change must fall back to replace: \(morph)")
+		#expect(morph.contains("replaceElement(id,html,scope)"), "a tag change must fall back to replace with the scope: \(morph)")
 		#expect(morph.contains("beginMorph(") && morph.contains("endMorph("), "morph must open/close the clean-morph plan: \(morph)")
 		let replace = try Self.functionBody(named: "replaceElement", in: kernel)
 		#expect(replace.contains("REPLACEMENT_ID_WARNED"), "the id re-stamp must warn once: \(replace)")

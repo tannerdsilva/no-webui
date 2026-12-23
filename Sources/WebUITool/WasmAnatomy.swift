@@ -15,6 +15,7 @@ import WebUIBuild
 //   sections: [{id, name, custom_name?, offset, size}]   (offset = payload start; size = payload bytes)
 //   counts: {type, import, imported_functions, function, table, memory, global,
 //            export, element, code_bodies, data_segments}
+//   memory: {count, flags, min_pages, max_pages, min_bytes, max_bytes, limits?}
 //   exports: [name...]   imports: ["module.field"...]
 //   name_section: {present, module?, function_names, local_names}
 //   code: {section_bytes, body_count, body_bytes}
@@ -132,6 +133,14 @@ struct WasmNameSectionRecord {
     var localNameCount = 0
 }
 
+/// one memory entry from section 5: its limits flags, the minimum page count,
+/// and the declared maximum (nil when the artifact declares no maximum).
+struct WasmMemoryLimits {
+    let flags: Int
+    let minPages: Int
+    let maxPages: Int?
+}
+
 enum WasmNamePairing: String {
     case waveC = "wave-c"
     case functionIndex = "function-index"
@@ -192,6 +201,7 @@ struct WasmAnatomyReport {
     let gzBytes: Int?
     let sections: [WasmSectionRecord]
     let counts: [(String, Int)]
+    let memoryLimits: [WasmMemoryLimits]
     let sectionSizes: [(String, Int)]
     let exports: [String]
     let imports: [String]
@@ -225,6 +235,7 @@ struct WasmAnatomyReport {
         var functionCount = 0
         var tableCount = 0
         var memoryCount = 0
+        var memoryLimits: [WasmMemoryLimits] = []
         var globalCount = 0
         var exportCount = 0
         var elementCount = 0
@@ -250,6 +261,13 @@ struct WasmAnatomyReport {
             case 5:
                 var r = reader
                 memoryCount = try r.uleb()
+                for _ in 0 ..< memoryCount {
+                    let flags = try r.uleb()
+                    let minPages = try r.uleb()
+                    var maxPages: Int?
+                    if flags & 0x01 != 0 { maxPages = try r.uleb() }
+                    memoryLimits.append(WasmMemoryLimits(flags: flags, minPages: minPages, maxPages: maxPages))
+                }
             case 6:
                 var r = reader
                 globalCount = try r.uleb()
@@ -326,6 +344,7 @@ struct WasmAnatomyReport {
             gzBytes: gzBytes,
             sections: sections,
             counts: counts,
+            memoryLimits: memoryLimits,
             sectionSizes: sectionSizes,
             exports: exports,
             imports: imports,
@@ -816,6 +835,25 @@ struct WasmAnatomyReport {
         })))
 
         fields.append(("counts", .object(counts.map { ($0.0, .int($0.1)) })))
+        let firstMemory = memoryLimits.first
+        var memoryFields: [(String, AnatomyJSON)] = [
+            ("count", .int(memoryLimits.count)),
+            ("flags", firstMemory.map { .int($0.flags) } ?? .null),
+            ("min_pages", firstMemory.map { .int($0.minPages) } ?? .null),
+            ("max_pages", firstMemory?.maxPages.map { .int($0) } ?? .null),
+            ("min_bytes", firstMemory.map { .int($0.minPages * 65536) } ?? .null),
+            ("max_bytes", firstMemory?.maxPages.map { .int($0 * 65536) } ?? .null),
+        ]
+        if memoryLimits.count > 1 {
+            memoryFields.append(("limits", .array(memoryLimits.map { limit in
+                .object([
+                    ("flags", .int(limit.flags)),
+                    ("min_pages", .int(limit.minPages)),
+                    ("max_pages", limit.maxPages.map { .int($0) } ?? .null),
+                ])
+            })))
+        }
+        fields.append(("memory", .object(memoryFields)))
         fields.append(("section_sizes", .object(sectionSizes.map { ($0.0, .int($0.1)) })))
         fields.append(("exports", .array(exports.map { .string($0) })))
         fields.append(("imports", .array(imports.map { .string($0) })))
@@ -892,6 +930,12 @@ struct WasmAnatomyReport {
         }
         let countLine = counts.map { "\($0.0) \($0.1)" }.joined(separator: "  ")
         lines.append("counts: \(countLine)")
+        if let memory = memoryLimits.first {
+            let maxText = memory.maxPages.map(String.init) ?? "none"
+            lines.append("memory: flags \(memory.flags)  min \(memory.minPages) pages (\(memory.minPages * 65536) B)  max \(maxText) pages\(memory.maxPages.map { " (\($0 * 65536) B)" } ?? "")")
+        } else {
+            lines.append("memory: none")
+        }
         lines.append("section_sizes: \(sectionSizes.filter { !$0.0.hasPrefix("custom") }.map { "\($0.0) \($0.1)" }.joined(separator: "  "))")
         lines.append("exports: \(exports.joined(separator: ", "))")
         lines.append("imports: \(imports.count) (\(imports.prefix(4).joined(separator: ", "))\(imports.count > 4 ? ", …" : ""))")

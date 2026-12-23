@@ -301,7 +301,7 @@ struct MorphAndBindingsTests {
 			return
 		}
 		#expect(sanitize.lowerBound < morph.lowerBound, "the sanitizer must run before any in-place patch")
-		#expect(body.contains("replaceElement(id,html)"), "a tag change must fall back to a whole replacement")
+		#expect(body.contains("replaceElement(id,html,scope)"), "a tag change must fall back to a whole replacement with the scope")
 	}
 
 	@Test("morphChildren matches by key and skips atomic subtrees")

@@ -638,7 +638,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // force<=2 refusals in the binary decoder; measured 110,051 raw /
         // 28,496 gz / 24,744 br. ceilings move to the smallest hundred strictly
         // above each measurement — 110,100 / 28,500 / 24,800.
-        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 110_100, gz: 28_500, br: 24_800),
+        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 111_900, gz: 28_900, br: 25_100),
         // WA-05: the retired flat `webui-engine-ext.js` row is renamed to the
         // anchor fallback row (its replacement) with the OLD numbers kept as a
         // loose stopgap — the 127 B placeholder passes trivially. WA-21 owns the
@@ -739,7 +739,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // post-N2a numbers); gz is pinned at §0.3's 2,600 allowance. the fold
         // retires a second worker isolate — `webui-abi-sync-opfs.js` and its
         // 4,363 B stay on disk only until N3a drops their last consumer.
-        Ceiling(surface: "worker", label: "webui-worker.js", raw: 7_200, gz: 2_600, br: 2_100),
+        Ceiling(surface: "worker", label: "webui-worker.js", raw: 7_400, gz: 2_600, br: 2_100),
         // d21's development hud: fetched only by an engine whose runtime config
         // sets `devHUD`, so it is never part of a production page's bytes or
         // requests. measured on this tree: 11,226 raw / 3,478 gz / 3,042 br —
@@ -807,10 +807,12 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// measurement — the islands raw ceiling moves 43,300 -> 38,300 (43,300 was
     /// the base-1aade53 43,279 measurement), gz 9,100 and br 8,200 hold. the
     /// other rows keep their base-1aade53 measurements and ceilings.
-    /// re-pinned 2026-12-23 (WA-HR1-fix): the islands driver dropped its raw
-    /// `innerHTML` fallback and now refuses (unmapped) when the morph host is
-    /// absent; measured 38,144 raw / 8,976 gz / 8,092 br. every ceiling is the
-    /// smallest hundred strictly above its measurement — 38,200 / 9,000 / 8,100.
+    /// re-pinned 2026-12-23 (WA-HR2-fix): the islands driver gained the region
+    /// scope for dom_apply (`islandRegionRoots` + the ceiling checks before and
+    /// after `webui_alloc` in `islandLinkSink` / `deliverBinaryToKernels`), the
+    /// inbound frame cap and the `islandRange` pointer guard; measured 41,235 raw
+    /// / 9,407 gz / 8,469 br. every ceiling is the smallest hundred strictly
+    /// above its measurement — 41,300 / 9,500 / 8,500.
     private static let clientModuleCeilings: [ClientModuleCeiling] = [
         ClientModuleCeiling(name: "a11y-ext", raw: 7_800, gz: 2_300, br: 2_000),
         // retired 2026-12-23 (WA-12): the anchor shard is deleted; the row stays
@@ -830,7 +832,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // clear-on-submit, the inline-edit phases, the autogrow rows fallback
         // and the native drawer invoker).
         ClientModuleCeiling(name: "forms", raw: 0, gz: 0, br: 0),
-        ClientModuleCeiling(name: "islands", raw: 38_200, gz: 9_000, br: 8_100),
+        ClientModuleCeiling(name: "islands", raw: 41_300, gz: 9_500, br: 8_500),
         ClientModuleCeiling(name: "selection", raw: 6_400, gz: 1_800, br: 1_500),
         ClientModuleCeiling(name: "split", raw: 5_600, gz: 1_600, br: 1_400),
         // retired 2026-12-23 (WA-15): the table shard is deleted; the row stays
@@ -864,57 +866,53 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// member capability modules deduped; the bundle row adds
     /// `· bundle <name> · members: <…>`.
     ///
-    /// measured 2026-12-22 at HEAD 45e3b31 (eight shipped stripped islands, schema-2
-    /// manifest with bundles: []): canva 513,750 · chart 649,196 · counter 354,419 ·
-    /// editor 650,449 · signature 393,617 · validate 353,140 · width-probe 310,568 ·
-    /// workspaces 614,579 · total 3,839,718.
-    /// re-pinned 2026-12-23 at HEAD d63cb23 (C6-B, wave-C final ledger): canva
-    /// 513,782 · chart 649,228 · counter 354,451 · editor 650,481 · signature
-    /// 393,649 · validate 353,172 · width-probe 310,600 · workspaces 614,611 ·
-    /// total 3,839,974; smoke bundle 472,180.
+    /// measured 2026-12-23 at the WA-HR2-fix rebuild (eight shipped stripped
+    /// islands, schema-2 manifest with bundles: []): canva 513,861 · chart
+    /// 649,217 · counter 354,503 · editor 650,560 · signature 393,728 ·
+    /// validate 353,174 · width-probe 310,602 · workspaces 614,690 ·
+    /// total 3,840,335; smoke bundle 474,041.
     ///
     /// the floor is the smallest island — the width probe, whose closure is the
     /// shared leaf/runtime plus the fixtures module and its own executable module,
-    /// all pinned at 0 allowance. the floor *is* the definition: the floor ceiling
-    /// equals that measurement (310,600), so the width probe's computed ceiling
-    /// equals the floor — 0 B of headroom by design, never padded.
-    private static let islandFloorMeasured = 310_600
-    private static let islandFloorCeiling = 310_600
+    /// all pinned at 0 allowance. the floor *is* the definition: measured 310,602,
+    /// ceiling the smallest hundred strictly above it (310,700), so the width
+    /// probe's computed ceiling equals the floor — never padded.
+    private static let islandFloorMeasured = 310_602
+    private static let islandFloorCeiling = 310_700
 
-    /// per-module allowances, re-derived at C6-B from the HEAD d63cb23 measurements:
-    /// each pin is the module's measured delta over the floor (310,600 B), rounded to
-    /// the smallest hundred strictly above (the +32 B island drift over 45e3b31 moved
-    /// the floor too, so every delta and every pin is unchanged). an artifact's
+    /// per-module allowances, re-derived at WA-HR2-fix from the rebuilt measurements:
+    /// each pin is the module's measured delta over the floor (310,602 B), rounded to
+    /// the smallest hundred strictly above. an artifact's
     /// computed ceiling is the floor ceiling plus the pins of the deduped closure
     /// modules (`islandBudget`).
     ///
     ///   module                        measured delta over the floor            pin
-    ///   WebUIChartSpec                chart 649,228 − 310,600 = 338,628     338,700
-    ///   WebUIWorkspaces               workspaces 614,611 − 310,600 = 304,011 304,100
-    ///   WebUICanvaWorkspace           canva 513,782 − 310,600 = 203,182     203,200
-    ///   WebUISignaturePad             signature 393,649 − 310,600 = 83,049  83,100
-    ///   WebUICounterIsland            counter 354,451 − 310,600 = 43,851    43,900
-    ///   WebUIValidateIsland           validate 353,172 − 310,600 = 42,572   42,600
-    ///   WebUIEditorIsland             editor 650,481 − workspaces 614,611 = 35,870  35,900
+    ///   WebUIChartSpec                chart 649,217 − 310,602 = 338,615     338,700
+    ///   WebUIWorkspaces               workspaces 614,690 − 310,602 = 304,088 304,100
+    ///   WebUICanvaWorkspace           canva 513,861 − 310,602 = 203,259     203,300
+    ///   WebUISignaturePad             signature 393,728 − 310,602 = 83,126  83,200
+    ///   WebUICounterIsland            counter 354,503 − 310,602 = 43,901    44,000
+    ///   WebUIValidateIsland           validate 353,174 − 310,602 = 42,572   42,600
+    ///   WebUIEditorIsland             editor 650,560 − workspaces 614,690 = 35,870  35,900
     ///   the remaining closure modules carry a measured delta of 0 and stay in the
     ///   table so it is fail-closed: an unlisted closure module breaches naming it.
     ///   `WebUISmokeFeatures` (C6-B) is the smoke bundle's feature module: its bytes are
-    ///   not separable from the one bundle artifact, so the row is 0 and the 472,200
+    ///   not separable from the one bundle artifact, so the row is 0 and the 474,000
     ///   override is what the gate judges the bundle by.
     private static let islandModuleAllowances: [String: Int] = [
-        // chart 649,228 − floor 310,600 = 338,628 -> smallest hundred above
+        // chart 649,217 − floor 310,602 = 338,615 -> smallest hundred above
         "WebUIChartSpec": 338_700,
-        // workspaces 614,611 − floor 310,600 = 304,011 -> smallest hundred above
+        // workspaces 614,690 − floor 310,602 = 304,088 -> smallest hundred above
         "WebUIWorkspaces": 304_100,
-        // canva 513,782 − floor 310,600 = 203,182 -> smallest hundred above
-        "WebUICanvaWorkspace": 203_200,
-        // signature 393,649 − floor 310,600 = 83,049 -> smallest hundred above
-        "WebUISignaturePad": 83_100,
-        // counter 354,451 − floor 310,600 = 43,851 -> smallest hundred above
-        "WebUICounterIsland": 43_900,
-        // validate 353,172 − floor 310,600 = 42,572 -> smallest hundred above
+        // canva 513,861 − floor 310,602 = 203,259 -> smallest hundred above
+        "WebUICanvaWorkspace": 203_300,
+        // signature 393,728 − floor 310,602 = 83,126 -> smallest hundred above
+        "WebUISignaturePad": 83_200,
+        // counter 354,503 − floor 310,602 = 43,901 -> smallest hundred above
+        "WebUICounterIsland": 44_000,
+        // validate 353,174 − floor 310,602 = 42,572 -> smallest hundred above
         "WebUIValidateIsland": 42_600,
-        // editor 650,481 − workspaces 614,611 = 35,870 (editor links WebUIWorkspaces,
+        // editor 650,560 − workspaces 614,690 = 35,870 (editor links WebUIWorkspaces,
         // whose allowance carries the rest of the delta) -> smallest hundred above
         "WebUIEditorIsland": 35_900,
         // the fixtures module owns the width-probe body the floor is measured from
@@ -923,7 +921,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         "WebUIIslandFixtures": 0,
         // the smoke bundle's feature module (C6-B): not separable from the one
         // bundle artifact, so a 0 row keeps the closure fail-closed and the
-        // 472,200 override stays the ceiling (computed 310,600 = floor + 0 + 0).
+        // 474,000 override stays the ceiling (computed 310,700 = floor + 0 + 0).
         "WebUISmokeFeatures": 0,
         // product modules whose own code is the floor itself or is inside the
         // capability-module measurement above: named so the table stays fail-closed.
@@ -938,13 +936,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// each naming the measurement that moved it. an entry here wins over the computed
     /// ceiling (`islandBudget`); re-pinned at C6-B from the HEAD d63cb23 measurements.
     ///
-    /// re-pinned 2026-12-23 at HEAD d63cb23 (C6-B, wave-C final ledger): every override
-    /// is the smallest hundred strictly above the measured artifact: chart 649,300 =
-    /// 649,228 + next hundred (computed 649,300) · counter 354,500 = 354,451 (354,500) ·
-    /// canva 513,800 = 513,782 (513,800) · workspaces 614,700 = 614,611 (614,700) ·
-    /// editor 650,500 = 650,481 (computed 650,600 — its two allowances round up, so the
-    /// override is 100 B tighter) · signature 393,700 = 393,649 (393,700).
-    /// validate 353,200 and width-probe 310,600 carry no override (computed only).
+    /// re-pinned 2026-12-23 (WA-HR2-fix): every override is the smallest hundred
+    /// strictly above the rebuilt measurement: chart 649,300 · counter 354,600 ·
+    /// canva 513,900 · workspaces 614,700 · editor 650,600 · signature 393,800.
+    /// validate 353,200 and width-probe 310,700 carry no override (computed only).
     ///
     /// `WebUIChartIsland.wasm` — re-pinned 2026-12-05 (`C6`): the chart island now links the
     /// one unified engine (`WebUIChartSpec`: nine mark families, ticks/label formats, legend,
@@ -956,7 +951,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// set ~3.6% above the measured artifact, which still catches the build-mode regressions
     /// this gate exists for (one such regression once produced a 7,168,189 B island).
     private static let islandCeilings: [String: Int] = [
-        // re-pinned 2026-12-23 (C6-B): measured 649,228 -> smallest hundred above.
+        // re-pinned 2026-12-23 (WA-HR2-fix): measured 649,217 -> smallest hundred above.
         "WebUIChartIsland.wasm": 649_300,
         // re-measured 2026-12-10 (10.0 compile-time surface): the workspace/component
         // css no longer rides page-side `rawStyles` strings — it is a `StyleScope`
@@ -986,8 +981,8 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // gate's own rule; `U13`'s `#if !hasFeature(Embedded)` `StyleCompiler`/
         // `DocumentManifest` dead-strip is the reclamation lever, and the wave-2 barrier
         // re-measures.
-        // re-pinned 2026-12-23 (C6-B): measured 354,451 -> smallest hundred above.
-        "WebUICounterIsland.wasm": 354_500,
+        // re-pinned 2026-12-23 (WA-HR2-fix): measured 354,503 -> smallest hundred above.
+        "WebUICounterIsland.wasm": 354_600,
         // `WebUICanvaWorkspaceIsland.wasm` — measured 2026-12-08 (N3a): the
         // ten-thousand-shape workspace moved onto the unified `InteractiveIsland`
         // door (HostEvent decode, HostSink render, per-shape pose stamp, WUI2 link
@@ -1050,8 +1045,8 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // default + `DiffExclusion` + document attributes, +3,002 B over the 560,565 B
         // wave-1 reclaim reading). ceilings move to the smallest hundred strictly above the
         // measurement, per this gate's own rule.
-        // re-pinned 2026-12-23 (C6-B): measured 513,782 -> smallest hundred above.
-        "WebUICanvaWorkspaceIsland.wasm": 513_800,
+        // re-pinned 2026-12-23 (WA-HR2-fix): measured 513,861 -> smallest hundred above.
+        "WebUICanvaWorkspaceIsland.wasm": 513_900,
         // `WebUIWorkspacesIsland.wasm` — re-measured 2026-12-08 (N3b): the
         // million-row grid moved onto the unified `InteractiveIsland` +
         // `WorkerCompute` door. the artifact now links `HostEvent`'s decode,
@@ -1083,7 +1078,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
         // moved from the host onto the artifact; nothing was added. ceilings move to the
         // smallest hundred strictly above the measurement, per this gate's own rule.
-        // re-pinned 2026-12-23 (C6-B): measured 614,611 -> smallest hundred above.
+        // re-pinned 2026-12-23 (WA-HR2-fix): measured 614,690 -> smallest hundred above.
         "WebUIWorkspacesIsland.wasm": 614_700,
         // `WebUIEditorIsland.wasm` — re-measured 2026-12-07 (d21): the document
         // editor gained the accessibility mirror (blocks, inline runs and the
@@ -1108,10 +1103,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
         // moved from the host onto the artifact; nothing was added. ceilings move to the
         // smallest hundred strictly above the measurement, per this gate's own rule.
-        // re-pinned 2026-12-23 (C6-B): measured 650,481 -> smallest hundred above
-        // (650,500; the computed floor + allowance ceiling is 650,600 because the
+        // re-pinned 2026-12-23 (WA-HR2-fix): measured 650,560 -> smallest hundred above
+        // (650,600; the computed floor + allowance ceiling is 650,700 because the
         // editor's two allowances round up, so the override is the tighter pin).
-        "WebUIEditorIsland.wasm": 650_500,
+        "WebUIEditorIsland.wasm": 650_600,
         // `WebUISignatureIsland.wasm` — measured 2026-12-08 (N3c-fix): the pad
         // became a real capability product. its capability module is
         // `WebUISignatureIsland`'s library half (`WebUISignaturePad`: the state
@@ -1140,20 +1135,19 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
         // moved from the host onto the artifact; nothing was added. ceilings move to the
         // smallest hundred strictly above the measurement, per this gate's own rule.
-        // re-pinned 2026-12-23 (C6-B): measured 393,649 -> smallest hundred above.
-        "WebUISignatureIsland.wasm": 393_700,
+        // re-pinned 2026-12-23 (WA-HR2-fix): measured 393,728 -> smallest hundred above.
+        "WebUISignatureIsland.wasm": 393_800,
         // `WebUISmokeBundle.wasm` — the in-repo bundle fixture (C4-G, extended by
         // C4-K-fix): one artifact hosting counter, width-probe, validate and the
         // smoke DOM-action feature (union grant [domOps], closure modules
         // WebUIIslandFixtures: 0 and WebUISmokeFeatures: 0 — C6-B added the
         // feature module's allowance row so the closure reports no unknown
-        // module, so the computed ceiling is floor-only 310,600 = floor 310,600 +
+        // module, so the computed ceiling is floor-only 310,700 = floor 310,700 +
         // WebUIIslandFixtures 0 + WebUISmokeFeatures 0 while the artifact itself
-        // is larger). measured 472,180 B stripped / 194,814 B gz at C4-K-fix
-        // (base HEAD b88aa59), re-measured 472,180 B at HEAD d63cb23; the
-        // override is the smallest hundred strictly above the measurement per
-        // this gate's own rule: 472,200 (held at C6-B).
-        "WebUISmokeBundle.wasm": 472_200,
+        // is larger). measured 474,041 B stripped / 195,254 B gz at the
+        // WA-HR2-fix rebuild (base HEAD); the override is the smallest hundred
+        // strictly above the measurement per this gate's own rule: 474,100.
+        "WebUISmokeBundle.wasm": 474_100,
     ]
 
     /// the budget of one artifact: the floor ceiling plus the allowances of the

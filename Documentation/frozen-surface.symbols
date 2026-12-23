@@ -1269,8 +1269,10 @@ DOMApplyError
 DOMApplyError.Reason
 DOMApplyError.Reason.emptyID
 DOMApplyError.Reason.idTooLong(_:)
+DOMApplyError.Reason.invalidAttributeName(_:)
 DOMApplyError.Reason.invalidEventName(_:)
 DOMApplyError.Reason.invalidFlags(_:)
+DOMApplyError.Reason.invalidStyleName(_:)
 DOMApplyError.Reason.invalidToggleForce(_:)
 DOMApplyError.Reason.invalidUTF8
 DOMApplyError.Reason.opCountOutOfRange(_:)
@@ -2694,6 +2696,7 @@ MemoryAllocator.deallocate(_:)
 MemoryAllocator.entries()
 MemoryAllocator.entryStride
 MemoryAllocator.liveCount
+MemoryAllocator.maxBytes
 MemoryAllocator.peakCount
 MemoryAllocator.tableCapacity
 MemoryAllocator.tablePointer

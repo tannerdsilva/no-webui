@@ -47,7 +47,7 @@ three layers share the word "sync" here; keep them apart:
 | `webui-abi-link.js` | `designer/assets` | the domain-agnostic transport: `navigator.locks` election, WUI2 `/ws`, `BroadcastChannel` relay, the coalesced IndexedDB byte log |
 | `webui-abi-surface.js` | `designer/assets` | the graphics executor (`webui_gfx`) and unified input bridge (`webui_input`): display-list replay, IME, clipboard, keymap chords, file pickers |
 | `webui-worker.js` | `designer/assets` | the one lazy worker: generic compute (`webui_worker_exec`) and the OPFS blob store the link shim relays to |
-| `webui-shell.js` | `designer/assets` | service worker v2: content-hashed precache, offline route shell, `webui-sw-v2` marker header |
+| `webui-shell.js` | `designer/assets` | service worker v3: content-hashed precache, offline route shell, `webui-sw-v3` marker header |
 | `RoomIngress` | `Sources/WebUIServer/Rooms/RoomIngress.swift` | the room transport actor: bind, ACL, presence, catch-up, durable commit, fan-out for one room; a `BinaryFrameIngress` |
 | `RoomDirectory` / `PresenceBeacon` / `RoomAuthorizer` / `PeerRoomAuthorizer` | `Sources/WebUIServer/Rooms/` | the canonical log + WAL + backplane service, the presence slots, the ACL port and its `peer-<n>` probe/test conformer |
 | `WebUIServerConfig.binaryIngress` | `Sources/WebUIServer/WebUIServerConfig.swift` | the host seam that hands decoded WUI2 frames to a room (`(any BinaryFrameIngress)?`, `nil` by default) |
@@ -129,21 +129,35 @@ equality check, not a signature.
   `msgKind` 1) per record in the room's canonical log.
 - **coalesced writes.** `logAppend` only queues; one `setTimeout` per 500 ms
   window writes the whole batch in a single IndexedDB transaction (database
-  `webui-link`, store `log`, auto-increment keys).
+  `webui-link`, store `log`, auto-increment keys). a failed or unavailable
+  transaction requeues the batch (the retry backs off from 500 ms to 5 s)
+  instead of dropping it, and the queue itself is capped at 512 rows /
+  4 MiB with oldest eviction.
 - **the log is the outbox.** on every (re)connect the shim walks the log cursor
   and re-sends each record on the durable lane (lane 0), so a tab that edited
-  with no socket drains into the room once one exists. the room appends every
-  accepted frame to its canonical log, and the app's pose step is idempotent by
-  stamp (`CanvaPoseDocument.apply(_:)` ignores a stale or duplicate stamp), so
-  a redundant replay changes nothing in the room's document.
+  with no socket drains into the room once one exists. a row is deleted once
+  the drain hands it to an open socket (`row.delete()` after `writeSocket`
+  returns 1); a failed send stops the drain and leaves the remaining rows for
+  the next connect. the store is additionally capped at 512 rows / 4 MiB and
+  prunes oldest rows past either cap after each committed batch. the room
+  appends every accepted frame to its canonical log, and the app's pose step is
+  idempotent by stamp (`CanvaPoseDocument.apply(_:)` ignores a stale or
+  duplicate stamp), so a redundant replay changes nothing in the room's
+  document.
 - **OPFS.** the shim posts blob requests to `webui-worker.js` (a same-origin
-  `/ui/webui-worker.js` worker, so `worker-src 'self'` holds). the worker holds
-  one sync access handle at a time per blob behind
-  `navigator.locks.request('webui-opfs:<id>')`. the budget is 128 MiB
-  (`134_217_728` bytes); when `used` exceeds it, `trim()` sorts the tracked
-  entries oldest-touched first and removes them all — the eviction loop has no
-  budget re-check, so an over-budget trim drains the whole set rather than
-  stopping once `used <= BUDGET`.
+  `/ui/webui-worker.js` worker, so `worker-src 'self'` holds). every OPFS
+  request answers: an `answer()` rejection (quota, denied, lock failure) posts
+  `{t:'error', error}` so the island's pending request completes instead of
+  hanging. `put` writes a temp file (`<name>.bin.tmp`) then renames it into
+  place (a failed write reports `written:-1` and leaves the prior blob intact).
+  the worker holds one sync access handle at a time per blob behind
+  `navigator.locks.request('webui-opfs:<id>')`. the index is rebuilt from
+  `rootDir.values()` on first use, so a new worker instance (page reload)
+  sees the blobs already in OPFS. the budget is 128 MiB (`134_217_728` bytes);
+  when `used` exceeds it, `trim()` sorts the tracked entries oldest-touched
+  first and removes them one at a time until `used <= BUDGET`, keeping the
+  entry just written as the lone oversized one and reporting `over: true`; a
+  failed remove leaves `used` unchanged and continues to the next candidate.
 - **no forced-offline switch.** the gate emulates the network with CDP and the
   shim reacts to its own socket lifecycle; there is no app-visible flag to set.
 
@@ -278,28 +292,57 @@ answer 404: `/ui/webui-abi-gfx.js` and `/ui/webui-abi-editor.js` asserted by
 `designer/phase3-multiplayer-offline-gate.mjs` (N3a;
 `webui-abi-sync-opfs.js` is retired with no route probe).
 
-## service worker v2
+## service worker v3
 
 `/ui/webui-shell.js` is a template with a `"__WEBUI_PRECACHE__"` marker. the
 server replaces it with `[{"u":…,"h":…}]` computed from the bytes it actually
-serves — `/ui/webui-engine.js`, `/ui/webui-engine-ext.js`,
-`/ui/webui-abi-surface.js`, `/ui/webui-abi-link.js`, `/ui/webui-worker.js`,
-`/__assets/css` (the minified design-system sheet), and every non-empty
-`application/wasm` asset in `WebUIServerConfig.assets` (duplicates dropped by
-url). install fetches each entry (`cache: 'no-store'`), hashes it with
-SHA-256, and refuses to cache a mismatch (the install fails); it then fetches
-`/` and caches the page under `/`. the cache name is
-`webui-shell-v2-<first 12 hex of the first entry's hash>` (or
-`webui-shell-v2-dev` when the manifest is empty). a navigation matches with
+serves — `/ui/webui-kernel.js`, the `/ui/webui-engine.js` compatibility alias
+(same kernel bytes), `/ui/webui-anchor-fallback.js`, `/ui/webui-abi-surface.js`,
+`/ui/webui-abi-link.js`, `/ui/webui-worker.js`, `/__assets/css` (the minified
+design-system sheet), and every non-empty `application/wasm` asset in
+`WebUIServerConfig.assets` (duplicates dropped by url). install fetches each
+entry (`cache: 'no-store'`), hashes it with SHA-256, and refuses to cache a
+mismatch (the install fails); it then fetches `/` and caches the page under `/`.
+the cache name is `webui-shell-v3-<first 12 hex of the first entry's hash>` (or
+`webui-shell-v3-dev` when the manifest is empty). a navigation matches with
 `ignoreSearch: true` and falls back to `/`, which is what makes `/?peer=3`
 resolve while offline; a non-navigation GET matches `ignoreSearch` and caches
 successful responses. `/ws`, non-GET requests and cross-origin requests bypass
 the worker. every response the worker answers or precaches carries
-`X-WebUI-Served-By: webui-sw-v2`; activate deletes older `webui-shell-*`
+`X-WebUI-Served-By: webui-sw-v3`; activate deletes older `webui-shell-*`
 caches and claims the open clients. the shell body is served `no-cache` (a
 cached worker never updates), the server sends `Service-Worker-Allowed: /`,
 and the engine registers the worker with scope `/` only when the runtime config
 names the `offline` capability.
+
+## bounded memory
+
+- **inbound binary frames.** the engine's `/ws` transport refuses an inbound
+  binary frame over `Math.max(1048576, maxFrameBytes)` and the link shim
+  refuses a frame over `MAX_INBOUND_BYTES` (1 MiB) before copying it; the
+  islands driver refuses an over-cap frame before the kernel walk as well. the
+  server's inbound cap stays 128 KiB (`maxBinaryFrameSize`); the client cap is
+  the 1 MiB hard floor for a relayed frame.
+- **island memory ceiling.** `ISLAND_MEMORY_CEILING` is 64 MiB
+  (`67_108_864` bytes). `islandLinkSink` and `deliverBinaryToKernels` check the
+  payload against the ceiling and `islandOverCeiling` BEFORE calling
+  `webui_alloc` and again after the event, calling `islandBudgetExceeded`
+  (module dead, regions `unmapped`) when crossed.
+- **allocator cap.** `MemoryAllocator.allocate` refuses a length that would
+  take the live total past `MemoryAllocator.maxBytes` (64 MiB) before linear
+  memory grows.
+- **wasm memory maximum.** every island artifact is linked with wasm-ld
+  `--max-memory=67108864` (1024 pages, carried on a target-platform `--toolset`
+  so host macro links never see it), so `memory.grow` fails cleanly at the
+  ceiling instead of growing unbounded. the memory section max is 1024 pages in
+  all nine artifacts and is pinned by `IslandAnatomyPinsTests`.
+- **dom_apply region scope.** the `webui_core.dom_apply` host door resolves an
+  op target only inside a mounted `[data-webui-island]` region owned by the
+  calling module; ids outside (the page wrapper, another region, `body`,
+  `documentElement`) are refused, and remove/replace/morph of the region root
+  itself is refused. attribute and style names are validated by the Swift and
+  JS codecs (empty/whitespace/invalid names are refused as malformed) and each
+  op applies under a per-op try/catch so one refused op never aborts the batch.
 
 ## running the proof
 

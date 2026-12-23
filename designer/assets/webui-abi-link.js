@@ -13,6 +13,9 @@
   var LOG_STORE = 'log';
   var COALESCE_MS = 500;
   var WORKER_URL = '/ui/webui-worker.js';
+  var MAX_INBOUND_BYTES = 1048576;
+  var LOG_MAX_ROWS = 512;
+  var LOG_MAX_BYTES = 4194304;
 
   var rooms = {};
   var current = null;
@@ -22,6 +25,7 @@
   var logQueue = [];
   var logTimer = null;
   var logFailures = 0;
+  var logRetryMs = COALESCE_MS;
   var blobWorker = null;
   var blobPending = {};
   var blobFailures = 0;
@@ -127,6 +131,7 @@
   function onSocketFrame(ctx, data) {
     if (ctx.closed || !ctx.leader) { return; }
     if (!data || typeof data.byteLength !== 'number') { return; }
+    if (data.byteLength < HEADER_BYTES || data.byteLength > MAX_INBOUND_BYTES) { return; }
     var frame = data instanceof Uint8Array ? data : new Uint8Array(data);
     if (frame.length < HEADER_BYTES) { return; }
     ctx.framesReceived++;
@@ -155,6 +160,7 @@
     if (message.t === 'frame') {
       if (ctx.leader) { return; }
       if (!message.bytes || typeof message.bytes.byteLength !== 'number') { return; }
+      if (message.bytes.byteLength < HEADER_BYTES || message.bytes.byteLength > MAX_INBOUND_BYTES) { return; }
       var frame = message.bytes instanceof Uint8Array ? message.bytes : new Uint8Array(message.bytes);
       if (frame.length < HEADER_BYTES) { return; }
       if (typeof ctx.sink === 'function') {
@@ -381,31 +387,93 @@
     target[offset + 3] = value & 255;
   }
 
+  function capQueue() {
+    var total = 0;
+    for (var i = 0; i < logQueue.length; i++) { total += logQueue[i].bytes.length; }
+    while (logQueue.length > LOG_MAX_ROWS || total > LOG_MAX_BYTES) {
+      var dropped = logQueue.shift();
+      total -= dropped.bytes.length;
+      logFailures++;
+    }
+  }
+
+  function requeueLog(batch) {
+    logQueue = batch.concat(logQueue);
+    capQueue();
+    logRetryMs = Math.min(5000, logRetryMs * 2);
+    if (!logTimer) { logTimer = setTimeout(flushLog, logRetryMs); }
+  }
+
   function flushLog() {
     logTimer = null;
     var batch = logQueue;
     logQueue = [];
     if (!batch.length) { return; }
     logHandle().then(function (db) {
-      if (!db) { logFailures++; return; }
+      if (!db) { requeueLog(batch); return; }
       var transaction;
       try {
         transaction = db.transaction(LOG_STORE, 'readwrite');
       } catch (error) {
-        logFailures++;
+        requeueLog(batch);
         return;
       }
       var store = transaction.objectStore(LOG_STORE);
-      var failed = false;
+      var settled = false;
+      var committed = false;
       function fail() {
-        if (failed) { return; }
-        failed = true;
+        if (settled) { return; }
+        settled = true;
         logFailures++;
+        if (!committed) { requeueLog(batch); }
       }
+      transaction.oncomplete = function () {
+        committed = true;
+        settled = true;
+        logRetryMs = COALESCE_MS;
+        pruneLog();
+      };
       transaction.onerror = fail;
       transaction.onabort = fail;
       for (var i = 0; i < batch.length; i++) {
         try { store.add(batch[i]); } catch (error) { fail(); }
+      }
+    });
+  }
+
+  function pruneLog() {
+    logHandle().then(function (db) {
+      if (!db) { return; }
+      var rows = [];
+      var scan;
+      try { scan = db.transaction(LOG_STORE, 'readonly'); } catch (error) { return; }
+      var cursor = scan.objectStore(LOG_STORE).openCursor();
+      cursor.onsuccess = function () {
+        var row = cursor.result;
+        if (!row) { finish(); return; }
+        var record = row.value || {};
+        rows.push({ key: row.primaryKey, bytes: record.bytes ? record.bytes.length : 0 });
+        row.continue();
+      };
+      cursor.onerror = function () { logFailures++; };
+      scan.onerror = function () { logFailures++; };
+      scan.onabort = function () { logFailures++; };
+      function finish() {
+        var count = rows.length;
+        var total = 0;
+        for (var i = 0; i < rows.length; i++) { total += rows[i].bytes; }
+        if (count <= LOG_MAX_ROWS && total <= LOG_MAX_BYTES) { return; }
+        var write;
+        try { write = db.transaction(LOG_STORE, 'readwrite'); } catch (error) { logFailures++; return; }
+        var store = write.objectStore(LOG_STORE);
+        for (var j = 0; j < rows.length && (count > LOG_MAX_ROWS || total > LOG_MAX_BYTES); j++) {
+          store.delete(rows[j].key);
+          count--;
+          total -= rows[j].bytes;
+        }
+        write.oncomplete = function () { logRetryMs = COALESCE_MS; };
+        write.onerror = function () { logFailures++; };
+        write.onabort = function () { logFailures++; };
       }
     });
   }
@@ -416,24 +484,31 @@
       if (!db) { return; }
       var transaction;
       try {
-        transaction = db.transaction(LOG_STORE, 'readonly');
-      } catch (error) { return; }
+        transaction = db.transaction(LOG_STORE, 'readwrite');
+      } catch (error) { logFailures++; return; }
       var cursor = transaction.objectStore(LOG_STORE).openCursor();
       cursor.onsuccess = function () {
         var row = cursor.result;
         if (!row) { return; }
         var record = row.value || {};
         var body = record.bytes ? new Uint8Array(record.bytes) : new Uint8Array(0);
-        if (body.length) { writeSocket(ctx, 0, 0, 0, body); }
+        if (body.length) {
+          if (!writeSocket(ctx, 0, 0, 0, body)) { return; }
+        }
+        try { row.delete(); } catch (error) { }
         row.continue();
       };
+      cursor.onerror = function () { logFailures++; };
+      transaction.onerror = function () { logFailures++; };
+      transaction.onabort = function () { logFailures++; };
     });
   }
 
   function logAppend(request, origin, bytes, sink) {
     if (!logAvailable()) { return 0; }
     logQueue.push({ origin: origin >>> 0, bytes: toBytes(bytes), at: Date.now() });
-    if (!logTimer) { logTimer = setTimeout(flushLog, COALESCE_MS); }
+    capQueue();
+    if (!logTimer) { logTimer = setTimeout(flushLog, logRetryMs); }
     return 1;
   }
 
@@ -444,7 +519,7 @@
       var transaction;
       try {
         transaction = db.transaction(LOG_STORE, 'readonly');
-      } catch (error) { return; }
+      } catch (error) { logFailures++; return; }
       var cursorRequest = transaction.objectStore(LOG_STORE).openCursor();
       cursorRequest.onsuccess = function () {
         var cursor = cursorRequest.result;
@@ -454,6 +529,9 @@
         try { sink(LOG_CHANNEL, logPayload(request >>> 0, record.origin >>> 0, body)); } catch (error) { }
         cursor.continue();
       };
+      cursorRequest.onerror = function () { logFailures++; };
+      transaction.onerror = function () { logFailures++; };
+      transaction.onabort = function () { logFailures++; };
     });
     return 1;
   }
@@ -512,7 +590,13 @@
     var entry = blobPending[key];
     if (!entry) { return; }
     delete blobPending[key];
-    var ok = !reply.error && typeof reply.size === 'number' && reply.size >= 0;
+    var ok = false;
+    if (reply.t === 'trim') { ok = !reply.error; }
+    else if (reply.t === 'put') {
+      ok = !reply.error && typeof reply.size === 'number' && reply.size >= 0 && reply.written === reply.size;
+    } else {
+      ok = !reply.error && typeof reply.size === 'number' && reply.size >= 0;
+    }
     var body = new Uint8Array(0);
     if (ok && reply.bytes && typeof reply.bytes.byteLength === 'number') {
       try { body = new Uint8Array(reply.bytes); } catch (error) { body = new Uint8Array(0); }

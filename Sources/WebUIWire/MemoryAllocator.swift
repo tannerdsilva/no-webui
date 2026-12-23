@@ -43,6 +43,11 @@ public enum MemoryAllocator {
 	public static let tableCapacity = 64
 	/// the exported table's bytes per entry: offset then length, both u32.
 	public static let entryStride = 8
+	/// the hard ceiling for one allocation and for the live total: 64 MiB,
+	/// matching the host's `ISLAND_MEMORY_CEILING` and the wasm-ld
+	/// `--max-memory=67108864` the island artifacts are linked with. a length
+	/// that would cross it is refused (`nil`) before linear memory is touched.
+	public static let maxBytes = 67_108_864
 
 	private struct State: Sendable {
 		var entries: [Entry] = []
@@ -63,11 +68,19 @@ public enum MemoryAllocator {
 
 	/// allocate `length` bytes over the module's linear memory.
 	///
-	/// `nil` for a non-positive length. the pointer is recorded in the audit
-	/// table before it is returned, so a host that reads the table right after
-	/// `webui_alloc` returns always sees the allocation.
+	/// `nil` for a non-positive length, or for a length that would take the
+	/// live total past ``maxBytes`` (64 MiB) — the allocation cap refuses
+	/// before the module's linear memory grows. the pointer is recorded in the
+	/// audit table before it is returned, so a host that reads the table right
+	/// after `webui_alloc` returns always sees the allocation.
 	public static func allocate(_ length: Int) -> UnsafeMutableRawPointer? {
-		guard length > 0 else { return nil }
+		guard length > 0, length <= maxBytes else { return nil }
+		let reserved = state.withLock { state -> Bool in
+			guard state.bytes + length <= maxBytes else { return false }
+			state.bytes += length
+			return true
+		}
+		guard reserved else { return nil }
 		let pointer = UnsafeMutableRawPointer.allocate(byteCount: length, alignment: 8)
 		let entry = Entry(
 			offset: UInt32(truncatingIfNeeded: Int(bitPattern: pointer)),
@@ -75,7 +88,6 @@ public enum MemoryAllocator {
 		)
 		state.withLock { state in
 			state.entries.append(entry)
-			state.bytes += length
 			state.peak = max(state.peak, state.entries.count)
 			writeTable(state.entries)
 		}

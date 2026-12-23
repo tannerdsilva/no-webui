@@ -839,6 +839,11 @@ window.WebUIEngine = (function () {
       ws.onmessage = function (e) {
         if (destroyed) return;
         if (e.data instanceof ArrayBuffer) {
+          var inboundCap = Math.max(1048576, config.maxFrameBytes || 0);
+          if (e.data.byteLength > inboundCap) {
+            log.error('webui:binary-refused — a ' + e.data.byteLength + '-byte inbound frame exceeds the ' + inboundCap + '-byte budget; dropped');
+            return;
+          }
           handleBinaryFrame(new Uint8Array(e.data), log);
           return;
         }
@@ -2469,8 +2474,8 @@ window.WebUIEngine = (function () {
       runHooks(afterPatchHooks, changed);
     }
 
-    function setTextContent(id, value) {
-      var el = regionElement(id);
+    function setTextContent(id, value, scope) {
+      var el = regionElement(id, scope);
       if (!el) { log.warn('Element not found: #' + id); return; }
       if (el.textContent === value) { return; }
       if (el.childNodes.length === 1 && el.firstChild.nodeType === 3) {
@@ -2480,8 +2485,8 @@ window.WebUIEngine = (function () {
       el.textContent = value;
     }
 
-    function appendChildFragment(id, html, before) {
-      var container = regionElement(id);
+    function appendChildFragment(id, html, before, scope) {
+      var container = regionElement(id, scope);
       if (!container) { log.warn('Element not found: #' + id); return null; }
       var fragment = sanitizeFragment(html, container);
       var first = fragment.firstChild;
@@ -2491,7 +2496,7 @@ window.WebUIEngine = (function () {
       }
       var anchor = null;
       if (before) {
-        anchor = regionElement(before);
+        anchor = regionElement(before, scope);
         if (anchor && !container.contains(anchor)) { anchor = null; }
         if (!anchor) { log.warn('append anchor #' + before + ' not found in #' + id + ' — appended at the end'); }
       }
@@ -2555,16 +2560,39 @@ window.WebUIEngine = (function () {
       return frag;
     }
 
-    function regionElement(id) {
-      if (!id) { return null; }
-      var el = document.getElementById(id);
-      if (el) { return el; }
-      var escaped = String(id).replace(/["\\]/g, '\\$&');
-      return document.querySelector('[data-component-id="' + escaped + '"]');
+    function scopeAllows(scope, el) {
+      if (!el) { return false; }
+      if (el === document.documentElement || el === document.body) { return false; }
+      for (var i = 0; i < scope.length; i++) {
+        var root = scope[i];
+        if (!root) { continue; }
+        if (el === root) { return true; }
+        if (root.contains && root.contains(el)) { return true; }
+      }
+      return false;
     }
 
-    function replaceElement(id, html) {
-      var el = regionElement(id);
+    function scopeOwnsRoot(scope, el) {
+      for (var i = 0; i < scope.length; i++) {
+        if (scope[i] === el) { return true; }
+      }
+      return false;
+    }
+
+    function regionElement(id, scope) {
+      if (!id) { return null; }
+      var el = document.getElementById(id);
+      if (!el) {
+        var escaped = String(id).replace(/["\\]/g, '\\$&');
+        el = document.querySelector('[data-component-id="' + escaped + '"]');
+      }
+      if (!el) { return null; }
+      if (scope && !scopeAllows(scope, el)) { return null; }
+      return el;
+    }
+
+    function replaceElement(id, html, scope) {
+      var el = regionElement(id, scope);
       if (!el) {
         log.warn('Element not found: #' + id);
         return;
@@ -2786,14 +2814,14 @@ window.WebUIEngine = (function () {
       else if (kind && skip) { stateRestore.applyServerDirect(target, source, kind); }
     }
 
-    function morphElement(id, html) {
-      var el = regionElement(id);
+    function morphElement(id, html, scope) {
+      var el = regionElement(id, scope);
       if (!el) { log.warn('Element not found: #' + id); return null; }
       var fragment = sanitizeFragment(html, el);
       var first = fragment.firstChild;
       if (!first) { el.remove(); log.debug('Removed #' + id); return null; }
-      if (first.nodeType !== 1) { el.parentNode.replaceChild(fragment, el); return regionElement(id); }
-      if (first.tagName !== el.tagName) { replaceElement(id, html); return regionElement(id); }
+      if (first.nodeType !== 1) { el.parentNode.replaceChild(fragment, el); return regionElement(id, scope); }
+      if (first.tagName !== el.tagName) { replaceElement(id, html, scope); return regionElement(id, scope); }
       stateRestore.beginMorph(el, first);
       morphInto(el, first);
       stateRestore.endMorph();
@@ -2900,13 +2928,21 @@ window.WebUIEngine = (function () {
         } else if (code === 3) {
           op.text = string32();
           if (op.text === null) { return null; }
-        } else if (code === 5 || code === 7 || code === 9) {
+        } else if (code === 5) {
+          op.name = string16();
+          op.value = string32();
+          if (op.name === null || op.value === null || !attrNameValid(op.name)) { return null; }
+        } else if (code === 7) {
+          op.name = string16();
+          op.value = string32();
+          if (op.name === null || op.value === null || !styleNameValid(op.name)) { return null; }
+        } else if (code === 9) {
           op.name = string16();
           op.value = string32();
           if (op.name === null || op.value === null) { return null; }
         } else if (code === 6) {
           op.name = string16();
-          if (op.name === null) { return null; }
+          if (op.name === null || !attrNameValid(op.name)) { return null; }
         } else if (code === 8) {
           op.name = string16();
           var force = u8();
@@ -2930,7 +2966,7 @@ window.WebUIEngine = (function () {
       return ops;
     }
 
-    function applyBinaryOps(bytes) {
+    function applyBinaryOps(bytes, scope) {
       var ops = decodeBinaryOps(bytes);
       if (!ops) { return { applied: 0, refused: 0, malformed: true }; }
       var applied = 0;
@@ -2941,36 +2977,47 @@ window.WebUIEngine = (function () {
         var op = ops[i];
         var node = null;
         var accepted = false;
-        if (op.code === 1) {
-          if (regionElement(op.id)) { replaceElement(op.id, op.html); accepted = true; node = regionElement(op.id); }
-        } else if (op.code === 2) {
-          node = appendChildFragment(op.id, op.html, op.before);
-          accepted = !!node;
-        } else if (op.code === 3) {
-          if (regionElement(op.id)) { setTextContent(op.id, op.text); accepted = true; node = document.getElementById(op.id); }
-        } else if (op.code === 4) {
-          if (regionElement(op.id)) { node = morphElement(op.id, op.html); accepted = true; }
-        } else if (op.code === 5) {
-          node = setAttrOp(op.id, op.name, op.value);
-          accepted = !!node;
-        } else if (op.code === 6) {
-          node = removeAttrOp(op.id, op.name);
-          accepted = !!node;
-        } else if (op.code === 7) {
-          node = setStyleOp(op.id, op.name, op.value);
-          accepted = !!node;
-        } else if (op.code === 8) {
-          node = toggleClassOp(op.id, op.name, op.force);
-          accepted = !!node;
-        } else if (op.code === 9) {
-          node = setPropOp(op.id, op.name, op.value);
-          accepted = !!node;
-        } else if (op.code === 10) {
-          node = reorderOp(op.id, op.order);
-          accepted = !!node;
-        } else if (op.code === 11) {
-          var doomed = regionElement(op.id);
-          if (doomed) { doomed.remove(); accepted = true; removedAny = true; }
+        try {
+          if (op.code === 1) {
+            var target = regionElement(op.id, scope);
+            if (target && !(scope && scopeOwnsRoot(scope, target))) { replaceElement(op.id, op.html, scope); accepted = true; node = regionElement(op.id, scope); }
+          } else if (op.code === 2) {
+            node = appendChildFragment(op.id, op.html, op.before, scope);
+            accepted = !!node;
+          } else if (op.code === 3) {
+            if (regionElement(op.id, scope)) { setTextContent(op.id, op.text, scope); accepted = true; node = regionElement(op.id, scope); }
+          } else if (op.code === 4) {
+            var morphTarget = regionElement(op.id, scope);
+            if (morphTarget && !(scope && scopeOwnsRoot(scope, morphTarget))) { node = morphElement(op.id, op.html, scope); accepted = true; }
+          } else if (op.code === 5) {
+            node = setAttrOp(op.id, op.name, op.value, scope);
+            accepted = !!node;
+          } else if (op.code === 6) {
+            node = removeAttrOp(op.id, op.name, scope);
+            accepted = !!node;
+          } else if (op.code === 7) {
+            node = setStyleOp(op.id, op.name, op.value, scope);
+            accepted = !!node;
+          } else if (op.code === 8) {
+            node = toggleClassOp(op.id, op.name, op.force, scope);
+            accepted = !!node;
+          } else if (op.code === 9) {
+            node = setPropOp(op.id, op.name, op.value, scope);
+            accepted = !!node;
+          } else if (op.code === 10) {
+            node = reorderOp(op.id, op.order, scope);
+            accepted = !!node;
+          } else if (op.code === 11) {
+            var doomed = regionElement(op.id, scope);
+            if (doomed && !(scope && scopeOwnsRoot(scope, doomed))
+                && doomed !== document.body && doomed !== document.documentElement) {
+              doomed.remove(); accepted = true; removedAny = true;
+            }
+          }
+        } catch (error) {
+          accepted = false;
+          node = null;
+          log.warn('dom_apply op ' + op.code + ' on #' + op.id + ' failed: ' + error);
         }
         if (accepted) { applied++; if (node) { changed.push(node); } }
         else { refused++; }
@@ -2979,14 +3026,14 @@ window.WebUIEngine = (function () {
       return { applied: applied, refused: refused, malformed: false };
     }
 
-    function surgicalTarget(id) {
-      var el = regionElement(id);
+    function surgicalTarget(id, scope) {
+      var el = regionElement(id, scope);
       if (!el) { log.warn('Element not found: #' + id); }
       return el;
     }
 
-    function setAttrOp(id, name, value) {
-      var el = surgicalTarget(id);
+    function setAttrOp(id, name, value, scope) {
+      var el = surgicalTarget(id, scope);
       if (!el) { return null; }
       if (attrNameRefused(el, name)) { log.warn('setAttr refused ' + name + ' on #' + id); return null; }
       if (attrValueRefused(name, value)) { log.warn('setAttr refused an unsafe ' + name + ' on #' + id); return null; }
@@ -2994,23 +3041,23 @@ window.WebUIEngine = (function () {
       return el;
     }
 
-    function removeAttrOp(id, name) {
-      var el = surgicalTarget(id);
+    function removeAttrOp(id, name, scope) {
+      var el = surgicalTarget(id, scope);
       if (!el) { return null; }
       el.removeAttribute(name);
       return el;
     }
 
-    function setStyleOp(id, name, value) {
-      var el = surgicalTarget(id);
+    function setStyleOp(id, name, value, scope) {
+      var el = surgicalTarget(id, scope);
       if (!el) { return null; }
       if (STYLE_URL.test(value)) { log.warn('setStyle refused an unsafe url on #' + id); return null; }
       try { el.style.setProperty(name, value); } catch (e) { log.warn('setStyle failed on #' + id + ': ' + e); return null; }
       return el;
     }
 
-    function toggleClassOp(id, name, force) {
-      var el = surgicalTarget(id);
+    function toggleClassOp(id, name, force, scope) {
+      var el = surgicalTarget(id, scope);
       if (!el) { return null; }
       if (/\s/.test(name)) { log.warn('toggleClass refused a whitespace class on #' + id); return null; }
       try {
@@ -3020,8 +3067,8 @@ window.WebUIEngine = (function () {
       return el;
     }
 
-    function setPropOp(id, name, value) {
-      var el = surgicalTarget(id);
+    function setPropOp(id, name, value, scope) {
+      var el = surgicalTarget(id, scope);
       if (!el) { return null; }
       if (!owns(PROP_NAMES, name)) { log.warn('setProp refused property "' + name + '" on #' + id); return null; }
       var next = value;
@@ -3034,8 +3081,8 @@ window.WebUIEngine = (function () {
       return el;
     }
 
-    function reorderOp(id, order) {
-      var el = surgicalTarget(id);
+    function reorderOp(id, order, scope) {
+      var el = surgicalTarget(id, scope);
       if (!el) { return null; }
       var desired = [];
       for (var i = 0; i < order.length; i++) {
@@ -3106,6 +3153,14 @@ window.WebUIEngine = (function () {
     var lower = String(name).toLowerCase();
     if (URL_ATTRS.indexOf(lower) !== -1) { return !isSafeUrl(value); }
     return lower === 'style' && STYLE_URL.test(String(value));
+  }
+
+  function attrNameValid(name) {
+    return typeof name === 'string' && /^[-A-Za-z_:][A-Za-z0-9_.:-]*$/.test(name);
+  }
+
+  function styleNameValid(name) {
+    return typeof name === 'string' && /^[A-Za-z_-][A-Za-z0-9_-]*$/.test(name) && /[A-Za-z_]/.test(name);
   }
 
 

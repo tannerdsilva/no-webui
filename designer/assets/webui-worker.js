@@ -29,9 +29,31 @@
 	var entries = new Map();
 	var used = 0;
 	var clock = 0;
+	function rebuild(root) {
+		if (!root || typeof root.values !== 'function') { return Promise.resolve(); }
+		entries = new Map();
+		used = 0;
+		var iterator = root.values();
+		function step() {
+			return iterator.next().then(function (result) {
+				if (result.done) { return; }
+				var handle = result.value;
+				var name = handle && handle.name ? String(handle.name) : '';
+				if (!name || name.slice(-4) !== '.bin') { return step(); }
+				return Promise.resolve(handle.getFile()).then(function (file) {
+					var id = name.slice(0, -4);
+					entries.set(id, { size: file.size, at: ++clock });
+					used += file.size;
+				}).catch(function () { }).then(step);
+			});
+		}
+		return step();
+	}
 	function dir() {
 		if (rootDir) { return Promise.resolve(rootDir); }
-		return navigator.storage.getDirectory().then(function (handle) { rootDir = handle; return handle; });
+		return navigator.storage.getDirectory().then(function (handle) {
+			return rebuild(handle).then(function () { rootDir = handle; return handle; });
+		});
 	}
 	function lock(name, body) {
 		return navigator.locks && typeof navigator.locks.request === 'function'
@@ -52,23 +74,63 @@
 		entries.set(id, { size: size, at: ++clock });
 		used += size;
 	}
+	function writeTemp(root, id, buffer) {
+		var temp = path(id) + '.tmp';
+		var view = new Uint8Array(buffer);
+		return root.getFileHandle(temp, { create: true }).then(function (file) {
+			return file.createSyncAccessHandle();
+		}).then(function (access) {
+			var written = -1;
+			try {
+				var wrote = access.write(view, { at: 0 });
+				if (wrote === view.length) { access.flush(); written = wrote; }
+			} catch (error) {
+				written = -1;
+			} finally { try { access.close(); } catch (error) { } }
+			return written;
+		});
+	}
+	function commitTemp(root, id, buffer, written) {
+		var target = path(id);
+		var temp = target + '.tmp';
+		if (written < 0) {
+			return root.removeEntry(temp).catch(function () { }).then(function () { return -1; });
+		}
+		return root.removeEntry(target).catch(function () { }).then(function () {
+			return root.getFileHandle(temp, { create: true }).then(function (file) {
+				if (typeof file.move === 'function') { return file.move(target).then(function () { return written; }); }
+				return root.getFileHandle(target, { create: true }).then(function (dest) {
+					return dest.createSyncAccessHandle().then(function (access) {
+						var view = new Uint8Array(buffer);
+						var w = -1;
+						try {
+							access.truncate(0);
+							w = access.write(view, { at: 0 });
+							access.flush();
+							if (w !== view.length) { w = -1; }
+						} catch (error) { w = -1; }
+						finally { try { access.close(); } catch (error) { } }
+						return root.removeEntry(temp).catch(function () { }).then(function () { return w; });
+					});
+				});
+			});
+		}).catch(function () { return -1; });
+	}
 	function put(id, buffer, size) {
 		return lock(id, function () {
-			return handle(id, { create: true }).then(function (file) { return file.createSyncAccessHandle(); })
-				.then(function (access) {
-					var view = new Uint8Array(buffer);
-					var written = -1;
-					try {
-						access.truncate(0);
-						written = access.write(view, { at: 0 });
-						access.flush();
-						if (written !== view.length) { written = -1; }
-					} finally { access.close(); }
+			return dir().then(function (root) {
+				return writeTemp(root, id, buffer).then(function (written) {
+					return commitTemp(root, id, buffer, written);
+				}).then(function (written) {
+					if (written < 0) {
+						return { t: 'put', id: id, size: size, written: -1, total: used };
+					}
 					touch(id, size);
 					return trim(id).then(function () {
 						return { t: 'put', id: id, size: size, written: written, total: used };
 					});
 				});
+			});
 		});
 	}
 	function get(id) {
@@ -78,17 +140,17 @@
 					touch(id, buffer.byteLength);
 					return { t: 'get', id: id, bytes: buffer, size: buffer.byteLength, total: used };
 				});
-			}).catch(function (error) {
-				return { t: 'get', id: id, error: String(error && error.name ? error.name : error) };
 			});
+		}).catch(function (error) {
+			return { t: 'get', id: id, error: String(error && error.name ? error.name : error) };
 		});
 	}
 	function trim(keepId) {
-		if (used <= BUDGET) { return Promise.resolve({ t: 'trim', evicted: 0, total: used, over: false }); }
-		var queue = rows();
-		var evicted = 0;
-		queue.sort(function (a, b) { return a.at - b.at; });
 		return dir().then(function (root) {
+			if (used <= BUDGET) { return { t: 'trim', evicted: 0, total: used, over: false }; }
+			var queue = rows();
+			var evicted = 0;
+			queue.sort(function (a, b) { return a.at - b.at; });
 			function next() {
 				if (used <= BUDGET || !queue.length) { return Promise.resolve(); }
 				var item = queue.shift();
@@ -111,7 +173,9 @@
 		self.postMessage(value, value.bytes ? [value.bytes] : []);
 	}
 	function answer(data, work) {
-		work.then(function (value) { reply(data, value); });
+		work.then(function (value) { reply(data, value); }).catch(function (error) {
+			reply(data, { t: 'error', error: String(error && error.name ? error.name : error) });
+		});
 	}
 	self.onmessage = function (event) {
 		var data = event.data || {};
@@ -155,14 +219,19 @@
 		else if (t === 'trim') {
 			if (typeof data.budget === 'number' && data.budget > 0) { BUDGET = data.budget; }
 			answer(data, trim());
-		} else if (t === 'stats') { reply(data, stats()); }
+		} else if (t === 'stats') { answer(data, dir().then(function () { return stats(); })); }
 		else if (t === 'clear') {
-			entries.forEach(function (entry, id) {
-				dir().then(function (root) { return root.removeEntry(path(id)); }).catch(function () { });
-			});
-			entries.clear();
-			used = 0;
-			reply(data, { t: 'clear', total: 0 });
+			answer(data, dir().then(function (root) {
+				var ids = [];
+				entries.forEach(function (entry, id) { ids.push(id); });
+				return Promise.all(ids.map(function (id) {
+					return root.removeEntry(path(id)).catch(function () { });
+				})).then(function () {
+					entries.clear();
+					used = 0;
+					return { t: 'clear', total: 0 };
+				});
+			}));
 		} else { answer(data, Promise.resolve({ t: 'error', message: 'unknown request' })); }
 	};
 })();

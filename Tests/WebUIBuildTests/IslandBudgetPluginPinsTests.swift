@@ -16,12 +16,12 @@ struct IslandBudgetPluginPinsTests {
 	@Test("the plugin pins the floor ceiling and derives it from the measured floor")
 	func floorPins() throws {
 		let plugin = try Self.source(Self.pluginPath)
-		#expect(plugin.contains("private static let islandFloorMeasured = 310_600"))
-		#expect(plugin.contains("private static let islandFloorCeiling = 310_600"))
-		#expect(IslandBudgetModel.floorMeasured == 310_600)
-		#expect(IslandBudgetModel.floorCeiling == 310_600)
-		// the floor IS the definition (0 B headroom for the width probe by design).
-		#expect(IslandBudgetModel.floorCeiling == IslandBudgetModel.floorMeasured)
+		#expect(plugin.contains("private static let islandFloorMeasured = 310_602"))
+		#expect(plugin.contains("private static let islandFloorCeiling = 310_700"))
+		#expect(IslandBudgetModel.floorMeasured == 310_602)
+		#expect(IslandBudgetModel.floorCeiling == 310_700)
+		// the floor ceiling is the smallest hundred above the measured floor.
+		#expect(IslandBudgetModel.floorCeiling == (IslandBudgetModel.floorMeasured / 100 + 1) * 100)
 		// the flat 400,000 default is gone; overrides are the only per-artifact pins.
 		#expect(!plugin.contains("private static let islandCeiling = "))
 		#expect(!plugin.contains("islandCeiling(for:"))
@@ -37,9 +37,9 @@ struct IslandBudgetPluginPinsTests {
 		#expect(entries.count == 14)
 		#expect(entries["WebUIChartSpec"] == 338_700)
 		#expect(entries["WebUIWorkspaces"] == 304_100)
-		#expect(entries["WebUICanvaWorkspace"] == 203_200)
-		#expect(entries["WebUISignaturePad"] == 83_100)
-		#expect(entries["WebUICounterIsland"] == 43_900)
+		#expect(entries["WebUICanvaWorkspace"] == 203_300)
+		#expect(entries["WebUISignaturePad"] == 83_200)
+		#expect(entries["WebUICounterIsland"] == 44_000)
 		#expect(entries["WebUIValidateIsland"] == 42_600)
 		#expect(entries["WebUIEditorIsland"] == 35_900)
 		#expect(entries["WebUIIslandFixtures"] == 0)
@@ -48,14 +48,14 @@ struct IslandBudgetPluginPinsTests {
 		// bytes are not separable from the one bundle artifact).
 		#expect(entries["WebUISmokeFeatures"] == 0)
 		// the comments carry the measured deltas the pins derive from (re-derived
-		// at C6-B from the HEAD d63cb23 measurements).
-		#expect(plugin.contains("// chart 649,228 − floor 310,600 = 338,628 -> smallest hundred above"))
-		#expect(plugin.contains("// workspaces 614,611 − floor 310,600 = 304,011 -> smallest hundred above"))
-		#expect(plugin.contains("// canva 513,782 − floor 310,600 = 203,182 -> smallest hundred above"))
-		#expect(plugin.contains("// signature 393,649 − floor 310,600 = 83,049 -> smallest hundred above"))
-		#expect(plugin.contains("// counter 354,451 − floor 310,600 = 43,851 -> smallest hundred above"))
-		#expect(plugin.contains("// validate 353,172 − floor 310,600 = 42,572 -> smallest hundred above"))
-		#expect(plugin.contains("// editor 650,481 − workspaces 614,611 = 35,870"))
+		// at WA-HR2-fix from the rebuilt measurements).
+		#expect(plugin.contains("// chart 649,217 − floor 310,602 = 338,615 -> smallest hundred above"))
+		#expect(plugin.contains("// workspaces 614,690 − floor 310,602 = 304,088 -> smallest hundred above"))
+		#expect(plugin.contains("// canva 513,861 − floor 310,602 = 203,259 -> smallest hundred above"))
+		#expect(plugin.contains("// signature 393,728 − floor 310,602 = 83,126 -> smallest hundred above"))
+		#expect(plugin.contains("// counter 354,503 − floor 310,602 = 43,901 -> smallest hundred above"))
+		#expect(plugin.contains("// validate 353,174 − floor 310,602 = 42,572 -> smallest hundred above"))
+		#expect(plugin.contains("// editor 650,560 − workspaces 614,690 = 35,870"))
 		#expect(plugin.contains("// the smoke bundle's feature module (C6-B): not separable from the one"))
 	}
 
@@ -80,22 +80,21 @@ struct IslandBudgetPluginPinsTests {
 			#expect(pin == (measured / 100 + 1) * 100, "\(artifact): override \(pin) != next hundred above \(measured)")
 		}
 		// the re-pinned island row comments name their measurements.
-		#expect(plugin.contains("// re-pinned 2026-12-23 (C6-B): measured 649,228 -> smallest hundred above."))
-		#expect(plugin.contains("// re-pinned 2026-12-23 (C6-B): measured 354,451 -> smallest hundred above."))
-		#expect(plugin.contains("// re-pinned 2026-12-23 (C6-B): measured 513,782 -> smallest hundred above."))
-		#expect(plugin.contains("// re-pinned 2026-12-23 (C6-B): measured 614,611 -> smallest hundred above."))
-		#expect(plugin.contains("// re-pinned 2026-12-23 (C6-B): measured 650,481 -> smallest hundred above"))
-		#expect(plugin.contains("// (650,500; the computed floor + allowance ceiling is 650,600 because the"))
-		#expect(plugin.contains("// re-pinned 2026-12-23 (C6-B): measured 393,649 -> smallest hundred above."))
-		// the C4-K-fix smoke bundle override: smallest hundred strictly above the
-		// measured 472,180 B artifact; its row comment names the floor-only computed
-		// ceiling (C6-B added the WebUISmokeFeatures 0 allowance row, so nothing in
-		// the closure is unknown).
-		#expect(entries["WebUISmokeBundle.wasm"] == 472_200)
-		#expect(IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"] == 472_180)
-		#expect(plugin.contains("\"WebUISmokeBundle.wasm\": 472_200,"))
-		#expect(plugin.contains("measured 472,180 B stripped /"))
-		#expect(plugin.contains("194,814 B gz"))
+		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-HR2-fix): measured 649,217 -> smallest hundred above."))
+		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-HR2-fix): measured 354,503 -> smallest hundred above."))
+		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-HR2-fix): measured 513,861 -> smallest hundred above."))
+		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-HR2-fix): measured 614,690 -> smallest hundred above."))
+		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-HR2-fix): measured 650,560 -> smallest hundred above"))
+		#expect(plugin.contains("// (650,600; the computed floor + allowance ceiling is 650,700 because the"))
+		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-HR2-fix): measured 393,728 -> smallest hundred above."))
+		// the smoke bundle override: smallest hundred strictly above the measured
+		// 473,961 B artifact; its row comment names the floor-only computed
+		// ceiling (the closure reports no unknown module).
+		#expect(entries["WebUISmokeBundle.wasm"] == 474_100)
+		#expect(IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"] == 474_041)
+		#expect(plugin.contains("\"WebUISmokeBundle.wasm\": 474_100,"))
+		#expect(plugin.contains("measured 474,041 B stripped /"))
+		#expect(plugin.contains("195,254 B gz"))
 		#expect(plugin.contains("computed ceiling is floor-only"))
 		#expect(plugin.contains("WebUIIslandFixtures 0 + WebUISmokeFeatures 0"))
 		#expect(plugin.contains("private static let retiredArtifacts: Set<String> = [\"WebUIClient.wasm\"]"))
@@ -104,19 +103,19 @@ struct IslandBudgetPluginPinsTests {
 	@Test("the client:islands ceilings are the smallest hundred above the measured fragment")
 	func clientIslandsCeilingsRePinned() throws {
 		let plugin = try Self.source(Self.pluginPath)
-		#expect(plugin.contains("ClientModuleCeiling(name: \"islands\", raw: 38_200, gz: 9_000, br: 8_100),"))
-		#expect(plugin.contains("re-pinned 2026-12-23 (WA-HR1-fix): the islands driver dropped its raw"))
-		#expect(plugin.contains("absent; measured 38,144 raw / 8,976 gz / 8,092 br"))
-		// measured 38,144 raw / 8,976 gz / 8,092 br -> smallest hundred strictly above.
-		let raw = 38_144
-		let gz = 8_976
-		let br = 8_092
+		#expect(plugin.contains("ClientModuleCeiling(name: \"islands\", raw: 41_300, gz: 9_500, br: 8_500),"))
+		#expect(plugin.contains("re-pinned 2026-12-23 (WA-HR2-fix): the islands driver gained the region"))
+		#expect(plugin.contains("above its measurement — 41,300 / 9,500 / 8,500"))
+		// measured 41,235 raw / 9,407 gz / 8,469 br -> smallest hundred strictly above.
+		let raw = 41_235
+		let gz = 9_407
+		let br = 8_469
 		let rawCeiling = (raw / 100 + 1) * 100
 		let gzCeiling = (gz / 100 + 1) * 100
 		let brCeiling = (br / 100 + 1) * 100
-		#expect(rawCeiling == 38_200)
-		#expect(gzCeiling == 9_000)
-		#expect(brCeiling == 8_100)
+		#expect(rawCeiling == 41_300)
+		#expect(gzCeiling == 9_500)
+		#expect(brCeiling == 8_500)
 	}
 
 	// MARK: - the computed ceiling machinery

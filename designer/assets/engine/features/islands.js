@@ -11,6 +11,7 @@
   var ISLAND_MEMORY_START = PERF_TIER === 'constrained' ? 1048576 : 2097152;
   var ISLAND_MEMORY_CEILING = 67108864;
   var ISLAND_MEMORY_STEP = 262144;
+  var ISLAND_INBOUND_BINARY_CAP = 1048576;
   var islandModules = {};
   var islandLoading = {};
   var islandByURL = {};
@@ -24,9 +25,17 @@
     return memory && memory.buffer ? memory.buffer.byteLength : 0;
   }
 
+  function islandRange(memory, pointer, length) {
+    if (!memory || !memory.buffer) { return false; }
+    if (typeof pointer !== 'number' || typeof length !== 'number') { return false; }
+    if (!(pointer > 0) || !(length > 0)) { return false; }
+    if (!isFinite(pointer) || !isFinite(length)) { return false; }
+    return pointer + length <= memory.buffer.byteLength;
+  }
+
   function islandEnsureCapacity(mod, endOffset) {
     var memory = mod && mod.exports ? mod.exports.memory : null;
-    if (!memory) { return true; }
+    if (!memory || !memory.buffer) { return false; }
     if (endOffset <= memory.buffer.byteLength) { return true; }
     if (endOffset > ISLAND_MEMORY_CEILING) { return false; }
     var needed = Math.ceil((endOffset - memory.buffer.byteLength) / 65536);
@@ -55,14 +64,46 @@
     _islandLog('island ' + mod.name + ' exceeded the 64 MiB host memory ceiling', 'warn');
   }
 
+  function islandRegionRoots(mod) {
+    var roots = [];
+    if (!mod) { return roots; }
+    if (mod.regions && mod.regions.length) {
+      for (var i = 0; i < mod.regions.length; i++) {
+        if (mod.regions[i] && mod.regions[i].isConnected) { roots.push(mod.regions[i]); }
+      }
+      return roots;
+    }
+    var names = (mod.names && mod.names.length) ? mod.names : (mod.name ? [mod.name] : []);
+    var regions = document.querySelectorAll('[data-webui-island]');
+    for (var j = 0; j < regions.length; j++) {
+      var el = regions[j];
+      var name = el.getAttribute('data-webui-island');
+      if (name && names.indexOf(name) !== -1) { roots.push(el); }
+    }
+    return roots;
+  }
+
   function islandDomApply(mod, pointer, length) {
     var memory = mod && mod.exports ? mod.exports.memory : null;
-    if (!memory || !pointer || length <= 0 || length > 1048576 || pointer + length > memory.buffer.byteLength) {
+    if (!memory || length <= 0 || length > 1048576 || !islandRange(memory, pointer, length)) {
       islandHostStats.domRefused++;
       return -1;
     }
     if (!_islandMorph) { islandHostStats.domRefused++; return -1; }
-    var result = _islandMorph.binary(new Uint8Array(memory.buffer, pointer, length));
+    var view;
+    try {
+      view = new Uint8Array(memory.buffer, pointer, length);
+    } catch (error) {
+      islandHostStats.domRefused++;
+      return -1;
+    }
+    var result;
+    try {
+      result = _islandMorph.binary(view, islandRegionRoots(mod));
+    } catch (error) {
+      islandHostStats.domRefused++;
+      return -1;
+    }
     if (!result || result.malformed) { islandHostStats.domRefused++; return -1; }
     islandHostStats.domApply += result.applied;
     islandHostStats.domRefused += result.refused;
@@ -77,7 +118,7 @@
   function islandA11yFlush(mod, pointer, length) {
     var name = mod && mod.name ? mod.name : '';
     var memory = mod && mod.exports ? mod.exports.memory : null;
-    if (!name || !memory || !pointer || length <= 0 || pointer + length > memory.buffer.byteLength) { return 0; }
+    if (!name || !islandRange(memory, pointer, length)) { return 0; }
     var text;
     try { text = new TextDecoder().decode(new Uint8Array(memory.buffer, pointer, length)); } catch (error) { return 0; }
     var gfx = window.WebUIEngineGfx;
@@ -217,11 +258,17 @@
   }
 
   function islandWorkerPost(mod, request, pointer, length) {
-    if (!mod || !pointer || length <= 0) { return 0; }
+    if (!mod || length <= 0) { return 0; }
     var memory = mod.exports ? mod.exports.memory : null;
-    if (!memory || pointer + length > memory.buffer.byteLength) { return 0; }
+    if (!islandRange(memory, pointer, length)) { return 0; }
     if (!workerEnsure(mod.name)) { return 0; }
-    workerHost.pending[request] = { name: mod.name, bytes: new Uint8Array(memory.buffer, pointer, length).slice().buffer };
+    var bytes;
+    try {
+      bytes = new Uint8Array(memory.buffer, pointer, length).slice().buffer;
+    } catch (error) {
+      return 0;
+    }
+    workerHost.pending[request] = { name: mod.name, bytes: bytes };
     workerHost.requests++;
     workerIdle(false);
     if (workerHost.ready) { workerSend(request); } else { workerHost.queue.push(request); }
@@ -261,7 +308,8 @@
   }
 
   function islandLinkBytes(mod, pointer, length) {
-    if (!mod || !mod.memory || !length) { return new Uint8Array(0); }
+    if (!mod || !mod.memory || length <= 0) { return new Uint8Array(0); }
+    if (!islandRange(mod.memory, pointer, length)) { return new Uint8Array(0); }
     try { return new Uint8Array(mod.memory.buffer, pointer, length).slice(); } catch (error) { return new Uint8Array(0); }
   }
 
@@ -285,17 +333,26 @@
     return function (channel, bytes) {
       if (!mod || mod.dead || mod.poisoned) { return 0; }
       var payload = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || 0);
+      if (payload.length > ISLAND_INBOUND_BINARY_CAP || payload.length > ISLAND_MEMORY_CEILING) { return 0; }
+      if (islandOverCeiling(mod)) { islandBudgetExceeded(mod); return 0; }
       var allocation = islandInvoke(mod, 'webui_alloc', [payload.length || 1]);
       if (allocation.trapped) { recoverThen(mod, function () { }); return 0; }
       var pointer = allocation.value;
-      if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length)) { return 0; }
+      var memory = mod.memory || (mod.exports ? mod.exports.memory : null);
+      if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length) || !islandRange(memory, pointer, payload.length)) {
+        if (pointer > 0) { islandInvoke(mod, 'webui_free', [pointer, payload.length]); }
+        return 0;
+      }
+      if (islandOverCeiling(mod)) { islandBudgetExceeded(mod); return 0; }
       try {
-        new Uint8Array(mod.memory.buffer, pointer, payload.length).set(payload);
+        new Uint8Array(memory.buffer, pointer, payload.length).set(payload);
       } catch (error) {
+        islandInvoke(mod, 'webui_free', [pointer, payload.length]);
         return 0;
       }
       var delivered = islandInvoke(mod, 'webui_event', [channel, pointer, payload.length]);
       islandInvoke(mod, 'webui_free', [pointer, payload.length]);
+      if (islandOverCeiling(mod)) { islandBudgetExceeded(mod); return 0; }
       if (delivered.trapped) { recoverThen(mod, function () { }); return 0; }
       return delivered.failed || delivered.missing ? 0 : 1;
     };
@@ -502,10 +559,11 @@
   }
 
   function islandPatch(el, mod, outPointer, outLength) {
-    if (!outPointer || outLength <= 0) { islandState(el, 'unmapped'); return false; }
+    if (outLength <= 0) { islandState(el, 'unmapped'); return false; }
     var memory = mod && mod.exports ? mod.exports.memory : null;
-    if (!memory || outPointer + outLength > memory.buffer.byteLength) { islandState(el, 'unmapped'); return false; }
-    var html = new TextDecoder().decode(new Uint8Array(memory.buffer, outPointer, outLength));
+    if (!islandRange(memory, outPointer, outLength)) { islandState(el, 'unmapped'); return false; }
+    var html;
+    try { html = new TextDecoder().decode(new Uint8Array(memory.buffer, outPointer, outLength)); } catch (error) { islandState(el, 'unmapped'); return false; }
     return islandApplyHTML(el, html);
   }
 
@@ -527,8 +585,13 @@
       return false;
     }
     var pointer = pointerResult.value;
-    if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length)) { islandState(el, 'unmapped'); return false; }
-    new Uint8Array(mod.exports.memory.buffer, pointer, payload.length).set(payload);
+    if (!islandEnsureCapacity(mod, pointer + payload.length) || !islandRange(mod.exports.memory, pointer, payload.length)) { islandState(el, 'unmapped'); return false; }
+    try {
+      new Uint8Array(mod.exports.memory.buffer, pointer, payload.length).set(payload);
+    } catch (error) {
+      islandState(el, 'unmapped');
+      return false;
+    }
     var renderResult = islandInvoke(mod, 'webui_render_region', [pointer, payload.length]);
     if (renderResult.trapped) {
       recoverThen(mod, function () { if (attempts > 0) { islandRender(el, name, mod, attempts - 1); } });
@@ -575,17 +638,17 @@
 
   function kernelFramePointer(mod, length) {
     var memory = mod && mod.exports ? mod.exports.memory : null;
-    if (!memory) { return null; }
+    if (!memory || !memory.buffer) { return null; }
     if (typeof mod.exports.webui_frame_ptr === 'function') {
       var pointerResult = islandInvoke(mod, 'webui_frame_ptr', []);
       if (pointerResult.trapped) { recoverThen(mod, function () { }); return null; }
-      if (pointerResult.value > 0) { return pointerResult.value; }
+      if (pointerResult.value > 0 && pointerResult.value + length <= memory.buffer.byteLength) { return pointerResult.value; }
     }
     if (typeof mod.exports.webui_alloc_table === 'function') {
       var tableResult = islandInvoke(mod, 'webui_alloc_table', []);
       if (tableResult.trapped) { recoverThen(mod, function () { }); return null; }
       var table = tableResult.value;
-      if (!table || table + 4 > memory.buffer.byteLength) { return null; }
+      if (!table || !(table > 0) || table + 4 > memory.buffer.byteLength) { return null; }
       var count = readU32LE(new Uint8Array(memory.buffer, table, 4), 0);
       var limit = Math.min(count, 64);
       for (var i = 0; i < limit; i++) {
@@ -594,7 +657,7 @@
         var bytes = new Uint8Array(memory.buffer, at, 8);
         var offset = readU32LE(bytes, 0);
         var capacity = readU32LE(bytes, 4);
-        if (capacity >= length && offset + length <= memory.buffer.byteLength) { return offset; }
+        if (offset > 0 && capacity >= length && offset + length <= memory.buffer.byteLength) { return offset; }
       }
     }
     return null;
@@ -624,9 +687,19 @@
     if (produced > 0) {
       var pointer = kernelFramePointer(mod, produced);
       if (pointer !== null) {
-        var html = new TextDecoder().decode(new Uint8Array(mod.exports.memory.buffer, pointer, produced));
-        kernelApplyFrame(mod, html);
-        applied = true;
+        var memory = mod.exports.memory;
+        try {
+          if (islandRange(memory, pointer, produced)) {
+            var html = new TextDecoder().decode(new Uint8Array(memory.buffer, pointer, produced));
+            kernelApplyFrame(mod, html);
+            applied = true;
+          }
+        } catch (error) {
+          _islandLog('kernel ' + mod.name + ' frame could not be read: ' + error, 'warn');
+        }
+        if (!applied) {
+          _islandLog('kernel ' + mod.name + ' produced ' + produced + ' frame bytes with no readable buffer; region stays as rendered', 'warn');
+        }
       } else {
         _islandLog('kernel ' + mod.name + ' produced ' + produced + ' frame bytes with no readable buffer; region stays as rendered', 'warn');
       }
@@ -680,8 +753,12 @@
     var allocation = islandInvoke(mod, 'webui_alloc', [payload.length]);
     if (allocation.trapped) { recoverThen(mod, function () { }); return false; }
     var pointer = allocation.value;
-    if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length)) { return false; }
-    new Uint8Array(mod.exports.memory.buffer, pointer, payload.length).set(payload);
+    if (!islandEnsureCapacity(mod, pointer + payload.length) || !islandRange(mod.exports.memory, pointer, payload.length)) { return false; }
+    try {
+      new Uint8Array(mod.exports.memory.buffer, pointer, payload.length).set(payload);
+    } catch (error) {
+      return false;
+    }
     var delivered = islandInvoke(mod, 'webui_event', [8, pointer, payload.length]);
     islandInvoke(mod, 'webui_free', [pointer, payload.length]);
     if (delivered.trapped) { recoverThen(mod, function () { }); return false; }
@@ -730,6 +807,7 @@
   function deliverBinaryToKernels(bytes) {
     var delivered = 0;
     var seen = [];
+    if (!bytes || bytes.byteLength === 0 || bytes.byteLength > ISLAND_INBOUND_BINARY_CAP) { return 0; }
     for (var name in islandModules) {
       if (!Object.prototype.hasOwnProperty.call(islandModules, name)) { continue; }
       var mod = islandModules[name];
@@ -737,16 +815,28 @@
       if (seen.indexOf(mod) !== -1) { continue; }
       seen.push(mod);
       if (!kernelLiveRegions(mod)) { continue; }
+      if (islandOverCeiling(mod)) { islandBudgetExceeded(mod); continue; }
       var allocation = islandInvoke(mod, 'webui_alloc', [bytes.byteLength]);
-      if (allocation.trapped || !allocation.value) { continue; }
+      if (allocation.trapped || !(allocation.value > 0)) { continue; }
       var pointer = allocation.value;
-      if (!islandEnsureCapacity(mod, pointer + bytes.byteLength)) {
+      if (!islandEnsureCapacity(mod, pointer + bytes.byteLength) || !islandRange(mod.exports.memory, pointer, bytes.byteLength)) {
         islandInvoke(mod, 'webui_free', [pointer, bytes.byteLength]);
         continue;
       }
-      new Uint8Array(mod.exports.memory.buffer, pointer, bytes.byteLength).set(bytes);
+      if (islandOverCeiling(mod)) {
+        islandInvoke(mod, 'webui_free', [pointer, bytes.byteLength]);
+        islandBudgetExceeded(mod);
+        continue;
+      }
+      try {
+        new Uint8Array(mod.exports.memory.buffer, pointer, bytes.byteLength).set(bytes);
+      } catch (error) {
+        islandInvoke(mod, 'webui_free', [pointer, bytes.byteLength]);
+        continue;
+      }
       var result = islandInvoke(mod, 'webui_event', [9, pointer, bytes.byteLength]);
       islandInvoke(mod, 'webui_free', [pointer, bytes.byteLength]);
+      if (islandOverCeiling(mod)) { islandBudgetExceeded(mod); }
       if (result.trapped || result.failed || result.missing) { continue; }
       delivered++;
       if (!mod.rafActive) { kernelStart(mod); }
@@ -756,6 +846,10 @@
 
   function handleBinaryFrame(bytes, passedLog) {
     var logger = passedLog || _islandLogger;
+    if (!bytes || bytes.byteLength === 0 || bytes.byteLength > ISLAND_INBOUND_BINARY_CAP) {
+      if (logger && typeof logger.warn === 'function') { logger.warn('webui:binary-refused — a frame exceeds the ' + ISLAND_INBOUND_BINARY_CAP + '-byte host budget'); }
+      return;
+    }
     var header = readWUI2Header(bytes);
     if (!header) {
       if (logger && typeof logger.warn === 'function') { logger.warn('webui:binary-refused — a frame is shorter than 16 bytes or not WUI2'); }
@@ -791,7 +885,7 @@
     var pointerResult = islandInvoke(mod, 'webui_input_ptr', []);
     if (pointerResult.trapped) { recoverThen(mod, function () { }); return 0; }
     var pointer = pointerResult.value;
-    if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length)) { return 0; }
+    if (!islandEnsureCapacity(mod, pointer + payload.length) || !islandRange(mod.exports.memory, pointer, payload.length)) { return 0; }
     try {
       new Uint8Array(mod.exports.memory.buffer, pointer, payload.length).set(payload);
     } catch (error) {
@@ -833,8 +927,12 @@
       return false;
     }
     var pointer = pointerResult.value;
-    if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length)) { return false; }
-    new Uint8Array(mod.exports.memory.buffer, pointer, payload.length).set(payload);
+    if (!islandEnsureCapacity(mod, pointer + payload.length) || !islandRange(mod.exports.memory, pointer, payload.length)) { return false; }
+    try {
+      new Uint8Array(mod.exports.memory.buffer, pointer, payload.length).set(payload);
+    } catch (error) {
+      return false;
+    }
     var dispatchResult = islandInvoke(mod, 'webui_dispatch_event', [pointer, payload.length]);
     if (dispatchResult.trapped) {
       recoverThen(mod, function () { islandRender(region, name, mod, 1); });

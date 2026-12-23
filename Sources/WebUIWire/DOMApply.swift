@@ -58,6 +58,12 @@ public struct DOMApplyError: Error, Equatable, Sendable {
 		case opcodeNotInVersion(opcode: UInt8, version: UInt8)
 		/// a length-prefixed string was too long for its wire width.
 		case stringTooLong(Int)
+		/// an attribute name (`setAttr`/`removeAttr`) was empty or outside the
+		/// attribute-name grammar (`[-A-Za-z_:][A-Za-z0-9_.:-]*`).
+		case invalidAttributeName(String)
+		/// a style name (`setStyle`) was empty or outside the style-name
+		/// grammar (`[A-Za-z_-][A-Za-z0-9_-]*`, at least one letter or `_`).
+		case invalidStyleName(String)
 		/// the `toggleClass` force byte was outside 0/1/2.
 		case invalidToggleForce(UInt8)
 		/// the `reorder` child-id count exceeded 4096.
@@ -225,6 +231,54 @@ public enum DOMApply {
 		return true
 	}
 
+	/// the attribute-name grammar: non-empty
+	/// `[-A-Za-z_:][A-Za-z0-9_.:-]*` — mirrors the js decoder's
+	/// `attrNameValid` so a name the encoder accepts never throws out of
+	/// `setAttribute` at apply time.
+	static func isValidAttributeName(_ name: String) -> Bool {
+		guard !name.isEmpty else { return false }
+		var first = true
+		for byte in name.utf8 {
+			let ok: Bool
+			if first {
+				ok = isASCIILetter(byte) || byte == 95 || byte == 58 || byte == 45
+			} else {
+				ok = isASCIILetter(byte) || isASCIIDigit(byte) || byte == 95 || byte == 46 || byte == 58 || byte == 45
+			}
+			if !ok { return false }
+			first = false
+		}
+		return true
+	}
+
+	/// the style-name grammar: non-empty `[A-Za-z_-][A-Za-z0-9_-]*` carrying at
+	/// least one letter or underscore — mirrors the js decoder's `styleNameValid`.
+	static func isValidStyleName(_ name: String) -> Bool {
+		guard !name.isEmpty else { return false }
+		var first = true
+		var hasLetter = false
+		for byte in name.utf8 {
+			let ok: Bool
+			if first {
+				ok = isASCIILetter(byte) || byte == 95 || byte == 45
+			} else {
+				ok = isASCIILetter(byte) || isASCIIDigit(byte) || byte == 95 || byte == 45
+			}
+			if !ok { return false }
+			if isASCIILetter(byte) || byte == 95 { hasLetter = true }
+			first = false
+		}
+		return hasLetter
+	}
+
+	private static func isASCIILetter(_ byte: UInt8) -> Bool {
+		(byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122)
+	}
+
+	private static func isASCIIDigit(_ byte: UInt8) -> Bool {
+		byte >= 48 && byte <= 57
+	}
+
 	// MARK: encode
 
 	/// encode `ops` into a `dom_apply` frame of `version`.
@@ -276,11 +330,20 @@ public enum DOMApply {
 			case .morph(_, let html):
 				try appendString32(html, to: &out)
 			case .setAttr(_, let name, let value):
+				guard isValidAttributeName(name) else {
+					throw DOMApplyError(reason: .invalidAttributeName(name), offset: out.count)
+				}
 				try appendString16(name, to: &out)
 				try appendString32(value, to: &out)
 			case .removeAttr(_, let name):
+				guard isValidAttributeName(name) else {
+					throw DOMApplyError(reason: .invalidAttributeName(name), offset: out.count)
+				}
 				try appendString16(name, to: &out)
 			case .setStyle(_, let name, let value):
+				guard isValidStyleName(name) else {
+					throw DOMApplyError(reason: .invalidStyleName(name), offset: out.count)
+				}
 				try appendString16(name, to: &out)
 				try appendString32(value, to: &out)
 			case .toggleClass(_, let name, let force):
@@ -377,12 +440,25 @@ public enum DOMApply {
 			case 4:
 				ops.append(.morph(id: id, html: try reader.string32()))
 			case 5:
+				let nameOffset = reader.at
 				let name = try reader.string16()
+				guard isValidAttributeName(name) else {
+					throw DOMApplyError(reason: .invalidAttributeName(name), offset: nameOffset)
+				}
 				ops.append(.setAttr(id: id, name: name, value: try reader.string32()))
 			case 6:
-				ops.append(.removeAttr(id: id, name: try reader.string16()))
-			case 7:
+				let nameOffset = reader.at
 				let name = try reader.string16()
+				guard isValidAttributeName(name) else {
+					throw DOMApplyError(reason: .invalidAttributeName(name), offset: nameOffset)
+				}
+				ops.append(.removeAttr(id: id, name: name))
+			case 7:
+				let nameOffset = reader.at
+				let name = try reader.string16()
+				guard isValidStyleName(name) else {
+					throw DOMApplyError(reason: .invalidStyleName(name), offset: nameOffset)
+				}
 				ops.append(.setStyle(id: id, name: name, value: try reader.string32()))
 			case 8:
 				let name = try reader.string16()
