@@ -14,23 +14,33 @@ private struct IslandFixture {
 	let root: URL
 	let bytes: [UInt8]
 	let gzipBytes: [UInt8]
+	let bundleBytes: [UInt8]
+	let bundleGzipBytes: [UInt8]
 
 	init(
 		bytes: [UInt8] = Array("wasm-bytes".utf8),
-		gzipBytes: [UInt8] = Array("gzip-bytes".utf8)
+		gzipBytes: [UInt8] = Array("gzip-bytes".utf8),
+		bundleBytes: [UInt8] = Array("bundle-wasm-bytes".utf8),
+		bundleGzipBytes: [UInt8] = Array("bundle-gzip-bytes".utf8)
 	) throws {
 		self.bytes = bytes
 		self.gzipBytes = gzipBytes
+		self.bundleBytes = bundleBytes
+		self.bundleGzipBytes = bundleGzipBytes
 		root = FileManager.default.temporaryDirectory
 			.appendingPathComponent("webui-islands-\(UUID().uuidString)")
 		let artifacts = root.appendingPathComponent(".build/out/Products/Release-webassembly-wasm32")
 		try FileManager.default.createDirectory(at: artifacts, withIntermediateDirectories: true)
 		try Data(bytes).write(to: artifacts.appendingPathComponent("WebUIChartIsland.wasm"))
 		try Data(gzipBytes).write(to: artifacts.appendingPathComponent("WebUIChartIsland.wasm.gz"))
+		try Data(bundleBytes).write(to: artifacts.appendingPathComponent("WebUISmokeBundle.wasm"))
+		try Data(bundleGzipBytes).write(to: artifacts.appendingPathComponent("WebUISmokeBundle.wasm.gz"))
 	}
 
 	static let artifact = ".build/out/Products/Release-webassembly-wasm32/WebUIChartIsland.wasm"
 	static let gzip = artifact + ".gz"
+	static let bundleArtifact = ".build/out/Products/Release-webassembly-wasm32/WebUISmokeBundle.wasm"
+	static let bundleGzip = bundleArtifact + ".gz"
 
 	var manifestURL: URL { root.appendingPathComponent(".build/wasm-islands/IslandsManifest.json") }
 	var outputURL: URL { root.appendingPathComponent(".build/embedded/IslandAssets+Generated.swift") }
@@ -75,6 +85,35 @@ private struct IslandFixture {
 		)
 		let data = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
 		try data.write(to: manifestURL)
+	}
+
+	/// a schema-2 bundle entry in the shape `plugin wasm-island` writes. the digests
+	/// default to the bundle bytes on disk; passing one overrides it to prove the
+	/// builder holds the bundle artifact to its record.
+	func bundleEntry(
+		name: String = "smoke",
+		members: [String] = ["counter", "width-probe"],
+		artifact: String = IslandFixture.bundleArtifact,
+		bytes: Int? = nil,
+		sha256: String? = nil,
+		gzip: String = IslandFixture.bundleGzip,
+		gzipBytes: Int? = nil,
+		gzipSha256: String? = nil
+	) -> [String: Any] {
+		[
+			"name": name,
+			"product": "WebUISmokeBundle",
+			"artifact": artifact,
+			"bytes": bytes ?? bundleBytes.count,
+			"sha256": sha256 ?? hexSHA256(bundleBytes),
+			"gzip": gzip,
+			"gzipBytes": gzipBytes ?? bundleGzipBytes.count,
+			"gzipSha256": gzipSha256 ?? hexSHA256(bundleGzipBytes),
+			"exports": ["_start", "memory", "webui_bundle_info", "webui_render_region"],
+			"sdk": "swift-6.4.0-RELEASE_wasm-embedded",
+			"stripped": true,
+			"members": members,
+		]
 	}
 
 	/// emit the table for this fixture and hand back the source plus the receipts.
@@ -276,6 +315,189 @@ struct IslandAssetEmbeddingTests {
 		// no *Bundle product exists yet in this package: the schema-2 list is present
 		// and empty, and every island entry still loads.
 		#expect(manifest.bundles.isEmpty)
+	}
+
+	// MARK: - bundles
+
+	@Test("a bundle emits one row per member sharing the bundle asset and the bundle alias")
+	func bundleEmitsMemberRowsSharingTheBundleAsset() throws {
+		let fixture = try IslandFixture()
+		try fixture.writeManifest(schema: 2, bundles: [fixture.bundleEntry()])
+		let manifest = try IslandsManifest.load(from: fixture.manifestURL)
+		#expect(manifest.bundles.count == 1)
+		let (source, receipts) = try fixture.emit()
+		let sha8 = String(hexSHA256(fixture.bundleBytes).prefix(8))
+		let bundleRoute = "/__assets/webui-smoke.\(sha8).wasm"
+
+		// standalone row first, then one row per member (sorted by name).
+		#expect(receipts.map(\.name) == ["chart", "counter", "width-probe"])
+		for receipt in receipts.dropFirst() {
+			#expect(receipt.path == bundleRoute)
+			#expect(receipt.sha8 == sha8)
+			#expect(receipt.bytes == fixture.bundleBytes.count)
+			#expect(receipt.gzipBytes == fixture.bundleGzipBytes.count)
+		}
+
+		// the member rows share the one bundle asset and alias at the bundle's name.
+		#expect(source.contains("asset: bundleSmokeAsset,"))
+		#expect(source.components(separatedBy: "asset: bundleSmokeAsset,").count - 1 == 2)
+		#expect(source.contains("aliasRouteName: \"smoke\""))
+		#expect(source.components(separatedBy: "aliasRouteName: \"smoke\"").count - 1 == 2)
+		#expect(!source.contains("aliasRouteName: \"counter\""))
+		#expect(!source.contains("aliasRouteName: \"width-probe\""))
+		#expect(source.contains("public var aliasPath: String { \"/__assets/webui-\" + aliasRouteName + \".wasm\" }"))
+
+		// one payload constant per artifact: the bundle bytes live under bundleSmoke,
+		// never duplicated under a member identifier.
+		#expect(!source.contains("counterBytesBase64"))
+		#expect(!source.contains("widthProbeBytesBase64"))
+		#expect(try base64Literal(named: "bundleSmokeBytesBase64", in: source) == fixture.bundleBytes)
+		#expect(try base64Literal(named: "bundleSmokeGzipBase64", in: source) == fixture.bundleGzipBytes)
+		#expect(try base64Literal(named: "chartBytesBase64", in: source) == fixture.bytes)
+	}
+
+	@Test("all lists the bundle's two routes once and urls maps every member to the bundle route")
+	func bundleDedupesAllAndMapsURLs() throws {
+		let fixture = try IslandFixture()
+		try fixture.writeManifest(schema: 2, bundles: [fixture.bundleEntry()])
+		let (source, _) = try fixture.emit()
+		let sha8 = String(hexSHA256(fixture.bundleBytes).prefix(8))
+		let bundleRoute = "/__assets/webui-smoke.\(sha8).wasm"
+		let chartSha8 = String(hexSHA256(fixture.bytes).prefix(8))
+		let chartRoute = "/__assets/webui-chart.\(chartSha8).wasm"
+
+		// the all list carries each asset pair exactly once — the bundle pair is not
+		// repeated per member.
+		let allStart = try #require(source.range(of: "public static let all: [WebUIAsset] = ["))
+		let allEnd = try #require(source.range(of: "]", range: allStart.upperBound..<source.endIndex))
+		let allBlock = String(source[allStart.lowerBound..<allEnd.upperBound])
+		#expect(allBlock.components(separatedBy: "chartAsset.registration,").count - 1 == 1)
+		#expect(allBlock.components(separatedBy: "aliasAsset(chartAsset, routeName: \"chart\"),").count - 1 == 1)
+		#expect(allBlock.components(separatedBy: "bundleSmokeAsset.registration,").count - 1 == 1)
+		#expect(allBlock.components(separatedBy: "aliasAsset(bundleSmokeAsset, routeName: \"smoke\"),").count - 1 == 1)
+
+		// urls maps both members to the bundle's hashed route; the standalone island
+		// keeps its own.
+		#expect(source.contains("\"counter\": \"\(bundleRoute)\""))
+		#expect(source.contains("\"width-probe\": \"\(bundleRoute)\""))
+		#expect(source.contains("\"chart\": \"\(chartRoute)\""))
+		#expect(!source.contains("\"counter\": \"/__assets/webui-counter"))
+	}
+
+	@Test("a bundle artifact whose digest or size left the record is refused naming the bundle")
+	func bundleDigestMismatchFailsNamingTheBundle() throws {
+		let digestFixture = try IslandFixture()
+		try digestFixture.writeManifest(
+			schema: 2,
+			bundles: [digestFixture.bundleEntry(sha256: String(repeating: "0", count: 64))]
+		)
+		let digestManifest = try IslandsManifest.load(from: digestFixture.manifestURL)
+		do {
+			_ = try WebUIIslandAssetsBuilder.embed(
+				manifest: digestManifest, packageRoot: digestFixture.root, to: digestFixture.outputURL
+			)
+			Issue.record("a bundle artifact that no longer matches its digest embedded anyway")
+		} catch let error as WebUIIslandsError {
+			let text = error.description
+			#expect(text.contains("bundle smoke"))
+			#expect(text.contains("artifact sha-256"))
+			#expect(text.contains("plugin wasm-island --all"))
+		}
+
+		let sizeFixture = try IslandFixture()
+		try sizeFixture.writeManifest(
+			schema: 2,
+			bundles: [sizeFixture.bundleEntry(bytes: sizeFixture.bundleBytes.count + 1)]
+		)
+		let sizeManifest = try IslandsManifest.load(from: sizeFixture.manifestURL)
+		do {
+			_ = try WebUIIslandAssetsBuilder.embed(
+				manifest: sizeManifest, packageRoot: sizeFixture.root, to: sizeFixture.outputURL
+			)
+			Issue.record("a bundle artifact whose size disagrees with the record embedded anyway")
+		} catch let error as WebUIIslandsError {
+			let text = error.description
+			#expect(text.contains("bundle smoke"))
+			#expect(text.contains("artifact size"))
+			#expect(text.contains("plugin wasm-island --all"))
+		}
+	}
+
+	@Test("a bundle naming an absent artifact fails naming the bundle")
+	func bundleMissingArtifactFails() throws {
+		let fixture = try IslandFixture()
+		try fixture.writeManifest(
+			schema: 2,
+			bundles: [fixture.bundleEntry(artifact: ".build/out/missing/WebUISmokeBundle.wasm")]
+		)
+		let manifest = try IslandsManifest.load(from: fixture.manifestURL)
+		do {
+			_ = try WebUIIslandAssetsBuilder.embed(
+				manifest: manifest, packageRoot: fixture.root, to: fixture.outputURL
+			)
+			Issue.record("a bundle naming an absent artifact embedded anyway")
+		} catch let error as WebUIIslandsError {
+			let text = error.description
+			#expect(text.contains("bundle smoke"))
+			#expect(text.contains("WebUISmokeBundle.wasm"))
+			#expect(text.contains("plugin wasm-island --all"))
+		}
+	}
+
+	@Test("a bundle member colliding with an island name is refused at load")
+	func bundleMemberCollidesWithIslandName() throws {
+		let fixture = try IslandFixture()
+		try fixture.writeManifest(
+			schema: 2,
+			bundles: [fixture.bundleEntry(members: ["chart", "width-probe"])]
+		)
+		do {
+			_ = try IslandsManifest.load(from: fixture.manifestURL)
+			Issue.record("a bundle member named after an island loaded")
+		} catch let error as WebUIIslandsError {
+			#expect(error.description.contains("bundle member 'chart'"))
+			#expect(error.description.contains("already declared by island chart"))
+		}
+	}
+
+	@Test("a schema-2 manifest with bundles: [] emits byte-identically to a schema-1 manifest")
+	func emptyBundlesEmitByteIdentically() throws {
+		let fixture = try IslandFixture()
+		try fixture.writeManifest(schema: 1)
+		let legacy = try fixture.emit().source
+		try fixture.writeManifest(schema: 2)
+		let schemaTwo = try fixture.emit().source
+		#expect(schemaTwo == legacy)
+		// the legacy emission keeps the derived alias and the flatMap all.
+		#expect(schemaTwo.contains("public var aliasPath: String { \"/__assets/webui-\" + name + \".wasm\" }"))
+		#expect(schemaTwo.contains("public static let all: [WebUIAsset] = islands.flatMap { [$0.hashed, $0.alias] }"))
+		#expect(!schemaTwo.contains("aliasRouteName"))
+	}
+
+	@Test("the shipped manifest (bundles: []) emits the legacy table",
+	      .enabled(if: FileManager.default.fileExists(atPath: shippedManifestURL.path)))
+	func shippedManifestEmitsLegacyTable() throws {
+		let manifest = try IslandsManifest.load(from: shippedManifestURL)
+		let output = FileManager.default.temporaryDirectory
+			.appendingPathComponent("webui-islands-shipped-\(UUID().uuidString)/IslandAssets+Generated.swift")
+		let receipts = try WebUIIslandAssetsBuilder.embed(
+			manifest: manifest,
+			packageRoot: packageRootURL(),
+			to: output
+		)
+		let source = try String(contentsOf: output, encoding: .utf8)
+		#expect(manifest.bundles.isEmpty)
+		#expect(receipts.count == 8)
+		#expect(source.contains("public var aliasPath: String { \"/__assets/webui-\" + name + \".wasm\" }"))
+		#expect(source.contains("public static let all: [WebUIAsset] = islands.flatMap { [$0.hashed, $0.alias] }"))
+		#expect(!source.contains("aliasRouteName"))
+	}
+
+	@Test("the embed plugin declares bundle artifacts as build inputs too")
+	func embedPluginTracksBundleArtifacts() throws {
+		let plugin = try packageSource("Plugins/WebUIEmbedPlugin/WebUIEmbedPlugin.swift")
+		#expect(plugin.contains("root[\"bundles\"] as? [[String: Any]]"))
+		#expect(plugin.contains("(root[\"islands\"] as? [[String: Any]] ?? [])"))
 	}
 
 	// MARK: - the engine

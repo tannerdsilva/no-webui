@@ -275,9 +275,11 @@ public enum WebUIIslandsError: Error, CustomStringConvertible {
 		case .unsafeName(let name):
 			return "islands manifest: island name '\(name)' is not a route segment (expected lowercase letters, digits and hyphens)"
 		case .missingArtifact(let island, let path):
-			return "islands manifest: island \(island) names no artifact at \(path) — run `swift package --disable-sandbox plugin wasm-island --all`"
+			// `island` carries the owner label the resolver built (`island chart` or
+			// `bundle smoke`) so a bundle refusal names the bundle, not an island.
+			return "islands manifest: \(island) names no artifact at \(path) — run `swift package --disable-sandbox plugin wasm-island --all`"
 		case .mismatch(let island, let field, let expected, let measured):
-			return "islands manifest: island \(island): \(field) is \(measured), the manifest declares \(expected) — the artifact changed under the record; rebuild it with `swift package --disable-sandbox plugin wasm-island --all`"
+			return "islands manifest: \(island): \(field) is \(measured), the manifest declares \(expected) — the artifact changed under the record; rebuild it with `swift package --disable-sandbox plugin wasm-island --all`"
 		}
 	}
 }
@@ -314,13 +316,19 @@ public enum WebUIIslandAssetsBuilder {
 		let gzip: [UInt8]?
 	}
 
+	/// one bundle resolved to the bytes that ship plus the capability names it carries.
+	struct ResolvedBundle {
+		let asset: Loaded
+		let members: [String]
+	}
+
 	/// the empty table. a host builds one when nothing has been cross-built yet — the type
 	/// must exist for the host to compile, and it must mount nothing.
 	public static func embedNone(to url: URL) throws {
 		try write(source(islands: []), to: url)
 	}
 
-	/// resolve, verify and emit every island the manifest names.
+	/// resolve, verify and emit every island (and bundle member) the manifest names.
 	@discardableResult
 	public static func embed(
 		manifest: IslandsManifest,
@@ -342,7 +350,25 @@ public enum WebUIIslandAssetsBuilder {
 				)
 			)
 		}
-		try write(source(islands: loaded), to: url)
+		var bundles: [ResolvedBundle] = []
+		for bundle in manifest.bundles.sorted(by: { $0.name < $1.name }) {
+			let entry = try resolve(bundle, packageRoot: packageRoot)
+			bundles.append(entry)
+			// one row per member: the member name owns the url, the row shares the
+			// bundle's asset and the bundle's alias route.
+			for member in entry.members {
+				receipts.append(
+					Emitted(
+						name: member,
+						path: route(for: entry.asset),
+						sha8: entry.asset.sha8,
+						bytes: entry.asset.bytes.count,
+						gzipBytes: entry.asset.gzip?.count ?? 0
+					)
+				)
+			}
+		}
+		try write(source(islands: loaded, bundles: bundles), to: url)
 		return receipts
 	}
 
@@ -358,52 +384,99 @@ public enum WebUIIslandAssetsBuilder {
 	/// module at a url that lies about it.
 	static func resolve(_ island: IslandsManifest.Island, packageRoot: URL) throws -> Loaded {
 		guard isRouteSegment(island.name) else { throw WebUIIslandsError.unsafeName(island.name) }
-		guard isHexDigest(island.sha256), isHexDigest(island.gzipSha256) else {
+		return try resolve(
+			owner: "island \(island.name)",
+			name: island.name,
+			artifact: island.artifact,
+			bytes: island.bytes,
+			sha256: island.sha256,
+			gzip: island.gzip,
+			gzipBytes: island.gzipBytes,
+			gzipSha256: island.gzipSha256,
+			packageRoot: packageRoot
+		)
+	}
+
+	/// read one bundle's bytes and hold them to the record with the same validation an
+	/// island gets: route-segment name and members, hex digests, artifact+gzip size/sha.
+	/// a refusal names the bundle, not an island.
+	static func resolve(_ bundle: IslandsManifest.Bundle, packageRoot: URL) throws -> ResolvedBundle {
+		guard isRouteSegment(bundle.name) else { throw WebUIIslandsError.unsafeName(bundle.name) }
+		for member in bundle.members where !isRouteSegment(member) {
+			throw WebUIIslandsError.unsafeName(member)
+		}
+		let loaded = try resolve(
+			owner: "bundle \(bundle.name)",
+			name: bundle.name,
+			artifact: bundle.artifact,
+			bytes: bundle.bytes,
+			sha256: bundle.sha256,
+			gzip: bundle.gzip,
+			gzipBytes: bundle.gzipBytes,
+			gzipSha256: bundle.gzipSha256,
+			packageRoot: packageRoot
+		)
+		return ResolvedBundle(asset: loaded, members: bundle.members.sorted())
+	}
+
+	/// the shared artifact check: one record shape, one set of refusals.
+	static func resolve(
+		owner: String,
+		name: String,
+		artifact: String,
+		bytes declaredBytes: Int,
+		sha256: String,
+		gzip gzipPath: String,
+		gzipBytes declaredGzipBytes: Int,
+		gzipSha256: String,
+		packageRoot: URL
+	) throws -> Loaded {
+		guard isHexDigest(sha256), isHexDigest(gzipSha256) else {
 			throw WebUIIslandsError.malformed(
-				"island \(island.name): sha-256 fields must be 64 lowercase hex characters"
+				"\(owner): sha-256 fields must be 64 lowercase hex characters"
 			)
 		}
-		let bytes = try read(island.artifact, island: island.name, packageRoot: packageRoot)
-		guard bytes.count == island.bytes else {
+		let bytes = try read(artifact, owner: owner, packageRoot: packageRoot)
+		guard bytes.count == declaredBytes else {
 			throw WebUIIslandsError.mismatch(
-				island: island.name, field: "artifact size",
-				expected: "\(island.bytes) bytes", measured: "\(bytes.count) bytes"
+				island: owner, field: "artifact size",
+				expected: "\(declaredBytes) bytes", measured: "\(bytes.count) bytes"
 			)
 		}
 		let measured = sha256Hex(bytes)
-		guard measured == island.sha256 else {
+		guard measured == sha256 else {
 			throw WebUIIslandsError.mismatch(
-				island: island.name, field: "artifact sha-256",
-				expected: island.sha256, measured: measured
+				island: owner, field: "artifact sha-256",
+				expected: sha256, measured: measured
 			)
 		}
-		let gzip = try read(island.gzip, island: island.name, packageRoot: packageRoot)
-		guard gzip.count == island.gzipBytes else {
+		let gzip = try read(gzipPath, owner: owner, packageRoot: packageRoot)
+		guard gzip.count == declaredGzipBytes else {
 			throw WebUIIslandsError.mismatch(
-				island: island.name, field: "gzip size",
-				expected: "\(island.gzipBytes) bytes", measured: "\(gzip.count) bytes"
+				island: owner, field: "gzip size",
+				expected: "\(declaredGzipBytes) bytes", measured: "\(gzip.count) bytes"
 			)
 		}
 		let measuredGzip = sha256Hex(gzip)
-		guard measuredGzip == island.gzipSha256 else {
+		guard measuredGzip == gzipSha256 else {
 			throw WebUIIslandsError.mismatch(
-				island: island.name, field: "gzip sha-256",
-				expected: island.gzipSha256, measured: measuredGzip
+				island: owner, field: "gzip sha-256",
+				expected: gzipSha256, measured: measuredGzip
 			)
 		}
 		// the digest is the address, so its first 8 characters are the route's.
 		return Loaded(
-			name: island.name,
-			sha8: String(island.sha256.prefix(8)),
+			name: name,
+			sha8: String(sha256.prefix(8)),
 			bytes: bytes,
 			gzip: gzip.isEmpty ? nil : gzip
 		)
 	}
 
-	static func read(_ path: String, island: String, packageRoot: URL) throws -> [UInt8] {
+	static func read(_ path: String, owner: String, packageRoot: URL) throws -> [UInt8] {
 		let url = resolve(path, against: packageRoot)
 		guard let data = FileManager.default.contents(atPath: url.path) else {
-			throw WebUIIslandsError.missingArtifact(island: island, path: url.path)
+			throw WebUIIslandsError.missingArtifact(island: owner, path: url.path)
 		}
 		return [UInt8](data)
 	}
@@ -538,6 +611,153 @@ public enum WebUIIslandAssetsBuilder {
 			}
 			lines.append("\t]")
 		}
+		lines.append("}")
+		return lines.joined(separator: "\n") + "\n"
+	}
+
+	/// the identifier a bundle's payload constants are named with: `bundle` + the
+	/// capitalized island identifier, so a bundle constant can never collide with a
+	/// standalone island's payload constant (`smoke` → `bundleSmoke`).
+	static func bundleIdentifier(_ name: String) -> String {
+		let base = identifier(name)
+		guard let first = base.first else { return "bundle" }
+		return "bundle" + first.uppercased() + base.dropFirst()
+	}
+
+	/// the table when the manifest carries bundles. a bundle member row shares the
+	/// bundle's `WebUIAsset` and aliases at the bundle's route; `all` lists each asset's
+	/// hashed+alias pair once; `urls` maps every member to the bundle's hashed route.
+	/// a manifest with no bundles takes the legacy emission above byte-for-byte.
+	static func source(islands: [Loaded], bundles: [ResolvedBundle]) -> String {
+		if bundles.isEmpty { return source(islands: islands) }
+		var lines: [String] = []
+		lines.append("// generated by WebUIBuild — do not edit.")
+		lines.append("//")
+		lines.append("// every prebuilt capability island and bundle, embedded from `.build/wasm-islands/IslandsManifest.json`.")
+		lines.append("// `islands` carries one row per capability name: a bundle member row shares the bundle's")
+		lines.append("// asset and answers at the bundle's alias. `all` lists every route once; `urls` is the")
+		lines.append("// name → hashed route map a page publishes.")
+		lines.append("")
+		lines.append("import Foundation")
+		lines.append("import WebUIServer")
+		lines.append("")
+		lines.append("public enum WebUIIslandAssets {")
+		lines.append("\t/// one prebuilt island: its manifest name, its bytes, and both routes it answers.")
+		lines.append("\t/// a bundle member shares the bundle's asset; `aliasRouteName` is the bundle name.")
+		lines.append("\tpublic struct Island: Sendable {")
+		lines.append("\t\tpublic let name: String")
+		lines.append("\t\tpublic let asset: WebUIAsset")
+		lines.append("\t\t/// the name the alias route is spelled with — the island's own name, or the")
+		lines.append("\t\t/// bundle's name for a member row.")
+		lines.append("\t\tlet aliasRouteName: String")
+		lines.append("\t\t/// `/__assets/webui-<name>.<sha8>.wasm` — the content-addressed route.")
+		lines.append("\t\tpublic var hashedPath: String { asset.path }")
+		lines.append("\t\t/// `/__assets/webui-<route>.wasm` — the stable alias an older page asks for.")
+		lines.append("\t\tpublic var aliasPath: String { \"/__assets/webui-\" + aliasRouteName + \".wasm\" }")
+		lines.append("\t\t/// the immutable registration the hashed path answers with.")
+		lines.append("\t\tpublic var hashed: WebUIAsset { asset.registration }")
+		lines.append("\t\t/// the no-store registration the alias answers with — same bytes, never cached.")
+		lines.append("\t\tpublic var alias: WebUIAsset {")
+		lines.append("\t\t\tWebUIAsset(")
+		lines.append("\t\t\t\tpath: aliasPath, bytes: asset.bytes,")
+		lines.append("\t\t\t\tgzip: asset.gzip, contentType: asset.contentType")
+		lines.append("\t\t\t)")
+		lines.append("\t\t}")
+		lines.append("\t}")
+		lines.append("")
+		lines.append("\tprivate static func decode(_ text: String) -> [UInt8] {")
+		lines.append("\t\tguard !text.isEmpty, let data = Data(base64Encoded: text) else { return [] }")
+		lines.append("\t\treturn [UInt8](data)")
+		lines.append("\t}")
+		lines.append("")
+		lines.append("\tprivate static func decodeVariant(_ text: String) -> [UInt8]? {")
+		lines.append("\t\tguard !text.isEmpty, let data = Data(base64Encoded: text) else { return nil }")
+		lines.append("\t\treturn [UInt8](data)")
+		lines.append("\t}")
+		lines.append("")
+		lines.append("\t/// the no-store alias registration for an asset at `routeName`.")
+		lines.append("\tprivate static func aliasAsset(_ asset: WebUIAsset, routeName: String) -> WebUIAsset {")
+		lines.append("\t\tWebUIAsset(")
+		lines.append("\t\t\tpath: \"/__assets/webui-\" + routeName + \".wasm\",")
+		lines.append("\t\t\tbytes: asset.bytes, gzip: asset.gzip, contentType: asset.contentType")
+		lines.append("\t\t)")
+		lines.append("\t}")
+
+		func appendPayload(_ ident: String, label: String, loaded: Loaded) {
+			lines.append("")
+			lines.append("\t/// \(label): \(loaded.bytes.count) bytes, \(loaded.gzip?.count ?? 0) gz.")
+			lines.append("\tprivate static let \(ident)BytesBase64 = \(literal(Data(loaded.bytes).base64EncodedString()))")
+			let gzipBase64 = loaded.gzip.map { Data($0).base64EncodedString() } ?? ""
+			lines.append("\tprivate static let \(ident)GzipBase64 = \(literal(gzipBase64))")
+		}
+		func appendAsset(_ ident: String, loaded: Loaded) {
+			lines.append("\tprivate static let \(ident)Asset = WebUIAsset(")
+			lines.append("\t\tpath: \(literal(route(for: loaded))),")
+			lines.append("\t\tbytes: decode(\(ident)BytesBase64),")
+			lines.append("\t\tgzip: decodeVariant(\(ident)GzipBase64),")
+			lines.append("\t\tcontentType: \"application/wasm\"")
+			lines.append("\t)")
+		}
+
+		for island in islands {
+			let ident = identifier(island.name)
+			appendPayload(ident, label: island.name, loaded: island)
+			appendAsset(ident, loaded: island)
+		}
+		for bundle in bundles {
+			let ident = bundleIdentifier(bundle.asset.name)
+			appendPayload(ident, label: "bundle \(bundle.asset.name)", loaded: bundle.asset)
+			appendAsset(ident, loaded: bundle.asset)
+		}
+
+		lines.append("")
+		lines.append("\tpublic static let islands: [Island] = [")
+		for island in islands {
+			lines.append("\t\tIsland(")
+			lines.append("\t\t\tname: \(literal(island.name)),")
+			lines.append("\t\t\tasset: \(identifier(island.name))Asset,")
+			lines.append("\t\t\taliasRouteName: \(literal(island.name))")
+			lines.append("\t\t),")
+		}
+		for bundle in bundles {
+			let ident = bundleIdentifier(bundle.asset.name)
+			for member in bundle.members {
+				lines.append("\t\tIsland(")
+				lines.append("\t\t\tname: \(literal(member)),")
+				lines.append("\t\t\tasset: \(ident)Asset,")
+				lines.append("\t\t\taliasRouteName: \(literal(bundle.asset.name))")
+				lines.append("\t\t),")
+			}
+		}
+		lines.append("\t]")
+		lines.append("")
+		lines.append("\t/// the deduplicated asset list: each bundle's hashed+alias pair appears once,")
+		lines.append("\t/// no matter how many member rows share the bundle asset.")
+		lines.append("\tpublic static let all: [WebUIAsset] = [")
+		for island in islands {
+			let ident = identifier(island.name) + "Asset"
+			lines.append("\t\t\(ident).registration,")
+			lines.append("\t\taliasAsset(\(ident), routeName: \(literal(island.name))),")
+		}
+		for bundle in bundles {
+			let ident = bundleIdentifier(bundle.asset.name) + "Asset"
+			lines.append("\t\t\(ident).registration,")
+			lines.append("\t\taliasAsset(\(ident), routeName: \(literal(bundle.asset.name))),")
+		}
+		lines.append("\t]")
+		lines.append("")
+		lines.append("\t/// the map a page publishes as `RuntimeConfig.islandURLs`: name → hashed route.")
+		lines.append("\tpublic static let urls: [String: String] = [")
+		for island in islands {
+			lines.append("\t\t\(literal(island.name)): \(literal(route(for: island))),")
+		}
+		for bundle in bundles {
+			let hashedRoute = route(for: bundle.asset)
+			for member in bundle.members {
+				lines.append("\t\t\(literal(member)): \(literal(hashedRoute)),")
+			}
+		}
+		lines.append("\t]")
 		lines.append("}")
 		return lines.joined(separator: "\n") + "\n"
 	}

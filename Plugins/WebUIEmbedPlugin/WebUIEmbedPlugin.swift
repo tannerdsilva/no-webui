@@ -140,15 +140,17 @@ struct WebUIEmbedPlugin: BuildToolPlugin {
 		return false
 	}
 
-	/// every artifact and gzip twin the manifest names, so a rebuilt island re-runs the
-	/// command. `plugin wasm-island` writes package-relative paths; a path that no longer
-	/// exists is skipped rather than declared — the tool reports it by name.
+	/// every artifact and gzip twin the manifest names — standalone islands and bundles
+	/// alike — so a rebuilt island or bundle re-runs the command. `plugin wasm-island`
+	/// writes package-relative paths; a path that no longer exists is skipped rather than
+	/// declared — the tool reports it by name.
 	static func islandArtifacts(manifest: URL, packageRoot: URL) -> [URL] {
 		guard
 			let data = try? Data(contentsOf: manifest),
-			let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-			let entries = root["islands"] as? [[String: Any]]
+			let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
 		else { return [] }
+		let entries = (root["islands"] as? [[String: Any]] ?? [])
+			+ (root["bundles"] as? [[String: Any]] ?? [])
 		var inputs: [URL] = []
 		for entry in entries {
 			for key in ["artifact", "gzip"] {
