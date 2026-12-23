@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-23: 12249 symbols across 12 modules.
+# re-measured 2026-12-23: 12314 symbols across 13 modules.
 
 ## WebUIWire
 
@@ -12296,3 +12296,71 @@ WebUIBlocks.indexDocument(dir:runtime:)
 WebUIBlocks.indexPage(dir:)
 WebUIBlocks.page(for:dir:)
 WebUIBlocks.view(for:)
+
+## WebUIClientRuntime
+
+BundleRegistry
+BundleRegistry.infoJSON
+BundleRegistry.install(_:)
+BundleRegistry.member(forChannel:)
+BundleRegistry.member(forRegion:)
+BundleRegistry.member(named:)
+BundleRegistry.register(channel:member:)
+BundleRegistry.register(region:member:)
+ClientFeature
+ClientFeature.capabilities
+ClientFeature.channels
+ClientFeature.frame(_:sink:)
+ClientFeature.handle(_:sink:)
+ClientFeature.name
+FeatureEvent
+FeatureEvent.channel
+FeatureEvent.featureChannel
+FeatureEvent.init(channel:payload:)
+FeatureEvent.init(channel:pointer:length:)
+FeatureEvent.isEmpty
+FeatureEvent.payload
+FeatureEvent.text
+FeatureOutcome
+FeatureOutcome.encodedOps
+FeatureOutcome.handled
+FeatureOutcome.ops(_:)
+FeatureOutcome.reply(_:)
+InteractiveRegionTable
+InteractiveRegionTable.computeWorker(pointer:length:)
+InteractiveRegionTable.dispatch(region:wireAction:value:)
+InteractiveRegionTable.handle(channel:pointer:length:)
+InteractiveRegionTable.init()
+InteractiveRegionTable.render(region:input:width:)
+InteractiveRegionTable.renderHost(nowMilliseconds:)
+IslandBundle
+IslandBundle.capabilities
+IslandBundle.islands
+IslandBundle.main()
+IslandBundleBuilder
+IslandBundleBuilder.buildBlock(_:)
+IslandBundleBuilder.buildEither(first:)
+IslandBundleBuilder.buildEither(second:)
+IslandBundleBuilder.buildExpression(_:)
+IslandBundleBuilder.buildLimitedAvailability(_:)
+IslandBundleBuilder.buildOptional(_:)
+IslandDispatchRequest
+IslandDispatchRequest.action
+IslandDispatchRequest.init(json:)
+IslandDispatchRequest.init(region:action:value:)
+IslandDispatchRequest.json
+IslandDispatchRequest.region
+IslandDispatchRequest.value
+IslandEntry
+IslandEntry.run(_:)
+IslandEntry.runArgs(_:)
+IslandList
+IslandList.empty
+IslandList.members
+IslandMember
+IslandMember.channels
+IslandMember.grant
+IslandMember.isFeature
+IslandMember.isInteractive
+IslandMember.name
+IslandMember.resizes

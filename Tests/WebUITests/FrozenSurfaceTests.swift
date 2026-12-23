@@ -62,12 +62,18 @@ enum FrozenSurface {
 		// manifest) and the standalone page scaffolds. both are `.library`
 		// products a consumer can depend on, so both are pinned.
 		"WebUIBuild", "WebUIBlocks",
+		// the island runtime and app-bundle leaf: `IslandEntry`, `IslandBundle`,
+		// `IslandList`/`IslandMember`, `IslandBundleBuilder`, `BundleRegistry`,
+		// `ClientFeature`/`FeatureEvent`, `FeatureChannel`, `DOMApply`. a
+		// `.library` product a bundle target depends on, so its public surface is
+		// pinned like every other product's. it builds and links on the host
+		// (`IslandEntry.run` installs nothing there) and the declarations are not
+		// behind `#if os(WASI)` — only the wasm body is — so a host extraction
+		// sees the whole surface. it used to be omitted on the stale belief that
+		// a host build extracted zero symbols; wave C's bundle/feature API moved
+		// it in (C6-C nit N1).
+		"WebUIClientRuntime",
 	]
-
-	// `WebUIClientRuntime` is a `.library` product but is deliberately absent
-	// from the list above: its whole body sits behind `#if os(WASI)`, so a host
-	// build of it extracts zero symbols. recording "not pinned, by decision"
-	// here keeps the omission from reading as an oversight.
 
 	static let fileName = "Documentation/frozen-surface.symbols"
 

@@ -1219,6 +1219,13 @@ host build of the island target but fails the wasm32 cross-build. the fix is to 
 one of the 31, or `StyleDecl.raw(.custom(…))` / `rawIfValid` (whose value the island
 already ships) — never to add a declaration to author an island. a typed style
 catalog built from `Style([...])` therefore stays inside the embedded vocabulary.
+the island's inline-style spelling is the audited `ElementAttribute` door
+`.custom(name: "style", value: "…")` (the `.custom(name:value:)` row in `API.md`) —
+the typed `ElementAttribute.style(CSSProperty, String)` case above is host-only —
+with the typed alternatives `padding(vertical:horizontal:)`, `gap(_:)`,
+`marginInlineStart`/`marginInlineEnd` and `StyleDecl.raw(.custom(…))` covering the
+common spacing; the embedded-visible subset table above is the complete list of
+what an island may name.
 
 ### the unicode-free opt-in
 
