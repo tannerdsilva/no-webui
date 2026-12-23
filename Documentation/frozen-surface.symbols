@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-23: 12241 symbols across 12 modules.
+# re-measured 2026-12-23: 12249 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -12119,8 +12119,8 @@ KernelFreeze.verify(manifestText:root:)
 KernelFreeze.verify(root:)
 KernelFreeze.verify(root:manifestAt:)
 LeanSymbolAuditReport
-LeanSymbolAuditReport.audit(nmListing:product:)
-LeanSymbolAuditReport.audit(symbols:product:)
+LeanSymbolAuditReport.audit(nmListing:product:unicodeFree:)
+LeanSymbolAuditReport.audit(symbols:product:unicodeFree:)
 LeanSymbolAuditReport.deferred
 LeanSymbolAuditReport.deferredRules
 LeanSymbolAuditReport.defined
@@ -12133,18 +12133,26 @@ LeanSymbolAuditReport.product
 LeanSymbolAuditReport.rules
 LeanSymbolAuditReport.symbols(fromNMListing:)
 LeanSymbolAuditReport.text()
+LeanSymbolAuditReport.unicodeFree
 LeanSymbolHit
 LeanSymbolHit.module
 LeanSymbolHit.rule
 LeanSymbolHit.symbol
 LeanSymbolRule
-LeanSymbolRule.init(name:module:prefix:tier:note:)
+LeanSymbolRule.init(name:module:prefix:tier:note:prefixes:substrings:scope:)
+LeanSymbolRule.isFamily
 LeanSymbolRule.module
 LeanSymbolRule.name
 LeanSymbolRule.note
 LeanSymbolRule.owner
 LeanSymbolRule.prefix
+LeanSymbolRule.prefixes
+LeanSymbolRule.scope
+LeanSymbolRule.substrings
 LeanSymbolRule.tier
+LeanSymbolScope
+LeanSymbolScope.all
+LeanSymbolScope.unicodeFree
 LeanSymbolTier
 LeanSymbolTier.deferred(owner:)
 LeanSymbolTier.enforced

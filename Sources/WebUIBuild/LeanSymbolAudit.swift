@@ -29,32 +29,62 @@ public enum LeanSymbolTier: Sendable, Equatable {
 	case deferred(owner: String)
 }
 
-/// one host-only symbol prefix in the lean-symbol table.
+/// which products a rule applies to.
+public enum LeanSymbolScope: Sendable, Equatable {
+	/// every island and bundle artifact.
+	case all
+	/// only a product that opted into the unicode-free contract
+	/// (`ISLANDS.md` §6, "the unicode-free opt-in"); skipped otherwise.
+	case unicodeFree
+}
+
+/// one symbol family in the lean-symbol table: either a host-only nominal
+/// type (matched by its mangled token) or the unicode-table family (matched by
+/// `IslandUnicodeAudit`'s prefixes + substrings).
 public struct LeanSymbolRule: Sendable, Equatable {
-	/// the unmangled nominal type name (`StyleDecl`, `DocumentManifest`, …).
+	/// the unmangled nominal type name (`StyleDecl`, `DocumentManifest`, …) or
+	/// the family id (`unicode-table`).
 	public let name: String
-	/// the Swift module that owns the type.
+	/// the Swift module that owns the type (the stdlib for `unicode-table`).
 	public let module: String
-	/// the canonical mangled prefix (`$e<moduleLen><module><nameLen><name>`).
+	/// the canonical mangled prefix (`$e<moduleLen><module><nameLen><name>`);
+	/// empty for a family row, which matches `prefixes` + `substrings`.
 	public let prefix: String
 	/// enforced now, or deferred to `owner`.
 	public let tier: LeanSymbolTier
 	/// baseline note for the table (e.g. `no symbol at 7e6f1fb`).
 	public let note: String?
+	/// symbol prefixes matched at the start of a symbol; empty for a
+	/// mangled-type row.
+	public let prefixes: [String]
+	/// substrings matched anywhere in a symbol; empty for a mangled-type row.
+	public let substrings: [String]
+	/// `.all` for a host-only row, `.unicodeFree` for the unicode-table row.
+	public let scope: LeanSymbolScope
 
 	public init(
 		name: String,
 		module: String = "WebUIWire",
-		prefix: String,
+		prefix: String = "",
 		tier: LeanSymbolTier,
-		note: String? = nil
+		note: String? = nil,
+		prefixes: [String] = [],
+		substrings: [String] = [],
+		scope: LeanSymbolScope = .all
 	) {
 		self.name = name
 		self.module = module
 		self.prefix = prefix
 		self.tier = tier
 		self.note = note
+		self.prefixes = prefixes
+		self.substrings = substrings
+		self.scope = scope
 	}
+
+	/// whether the row is a family row (the unicode-table row) rather than a
+	/// mangled nominal-type row.
+	public var isFamily: Bool { !prefixes.isEmpty || !substrings.isEmpty }
 
 	/// the clearing child for a deferred row; `nil` for an enforced row.
 	public var owner: String? {
@@ -76,7 +106,13 @@ public struct LeanSymbolRule: Sendable, Equatable {
 	}
 
 	func matches(_ symbol: String) -> Bool {
-		symbol.contains(qualifiedToken) || symbol.contains(sameModuleToken)
+		// a family row (the unicode-table row) matches through the canonical
+		// `IslandUnicodeAudit` predicate: the GOT wrapper is stripped, then a
+		// prefix or substring hit flags it.
+		if isFamily {
+			return IslandUnicodeAudit.matches(symbol, prefixes: prefixes, substrings: substrings)
+		}
+		return symbol.contains(qualifiedToken) || symbol.contains(sameModuleToken)
 	}
 }
 
@@ -96,13 +132,19 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 	public let defined: Int
 	public let enforced: [LeanSymbolHit]
 	public let deferred: [LeanSymbolHit]
+	/// whether the product opted into the unicode-free contract: when true the
+	/// `unicode-table` row is applied, when false it is skipped.
+	public let unicodeFree: Bool
 
 	/// the artifact passes when no enforced prefix hit it; deferred hits are pending.
 	public var passed: Bool { enforced.isEmpty }
 
 	// MARK: - the prefix table
 
-	/// the one lean-symbol prefix table, two tiers. enforced rows must appear
+	/// the one lean-symbol table, 24 rows: 23 host-only mangled-type rows
+	/// (scope `.all`) plus the unicode-table family row (scope `.unicodeFree`,
+	/// C1-D, enforced only for a product that opted into the unicode-free
+	/// contract). enforced rows must appear
 	/// zero times in every island artifact; deferred rows are present today and
 	/// name the child that clears them. C2-A fenced StyleDecl/CSSProperty,
 	/// C2-B split the harvest walk out of embedded (DocumentManifest/
@@ -281,9 +323,29 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 			tier: .enforced,
 			note: "C2-C html-string split; typed-bag fold (mergeAttributes/mergeSmallBag/appendClassList/appendParsed) retained"
 		),
+		// C1-D: the unicode-table family (the 24th row). the match set is
+		// `IslandUnicodeAudit`'s prefixes + substrings — not copied literals —
+		// and the row is enforced only for a product that opted into the
+		// unicode-free contract (`scope: .unicodeFree`). a product that did not
+		// opt in still links the tables and skips this row; an opted-in product
+		// that links one fails. the table families are `_swift_stdlib_*`
+		// (normalization, scalar-props, grapheme, emoji), the hashing seed
+		// `$es32_swift_stdlib_*`, and the normalization-aware String
+		// compare/hash symbols.
+		LeanSymbolRule(
+			name: "unicode-table",
+			module: "Swift",
+			tier: .enforced,
+			note: "C1-D unicode-free rule; enforced only for an opted-in product (ISLANDS §6 the unicode-free opt-in)",
+			prefixes: IslandUnicodeAudit.forbiddenPrefixes,
+			substrings: IslandUnicodeAudit.forbiddenSubstrings,
+			scope: .unicodeFree
+		),
 	]
 
-	/// the enforced rows of the table.
+	/// the enforced rows of the table: 23 host-only rows (scope `.all`) plus
+	/// the unicode-table row (scope `.unicodeFree`, enforced only when the
+	/// audit runs with `unicodeFree: true`).
 	public static var enforcedRules: [LeanSymbolRule] {
 		rules.filter { $0.tier == .enforced }
 	}
@@ -298,11 +360,14 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 	/// classify one artifact's defined symbols. Every rule is tested against
 	/// every symbol (a symbol may name two host-only types — e.g.
 	/// `DocumentManifest.record(... IslandDescriptor ...)` — and counts under
-	/// each), in table order, so output is deterministic.
-	public static func audit(symbols: [String], product: String) -> LeanSymbolAuditReport {
+	/// each), in table order, so output is deterministic. a row whose scope is
+	/// `.unicodeFree` (the `unicode-table` row) is applied only when
+	/// `unicodeFree` is true; every other row is applied always.
+	public static func audit(symbols: [String], product: String, unicodeFree: Bool = false) -> LeanSymbolAuditReport {
 		var enforced: [LeanSymbolHit] = []
 		var deferred: [LeanSymbolHit] = []
 		for rule in rules {
+			if rule.scope == .unicodeFree && !unicodeFree { continue }
 			for symbol in symbols where rule.matches(symbol) {
 				let hit = LeanSymbolHit(symbol: symbol, module: rule.module, rule: rule)
 				switch rule.tier {
@@ -317,13 +382,14 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 			product: product,
 			defined: symbols.count,
 			enforced: enforced,
-			deferred: deferred
+			deferred: deferred,
+			unicodeFree: unicodeFree
 		)
 	}
 
 	/// classify raw `llvm-nm --defined-only` output.
-	public static func audit(nmListing: String, product: String) -> LeanSymbolAuditReport {
-		audit(symbols: symbols(fromNMListing: nmListing), product: product)
+	public static func audit(nmListing: String, product: String, unicodeFree: Bool = false) -> LeanSymbolAuditReport {
+		audit(symbols: symbols(fromNMListing: nmListing), product: product, unicodeFree: unicodeFree)
 	}
 
 	/// extract symbol names from `llvm-nm --defined-only` lines
@@ -347,10 +413,16 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 	// MARK: - messages
 
 	/// the violation lines, the pending lines, then the per-product summary.
+	/// a hit on a `.unicodeFree` row names the rule (`(rule unicode-table)`)
+	/// instead of a owning module; a host-only hit keeps `(module <module>)`.
 	public func messageLines() -> [String] {
 		var lines: [String] = []
 		for hit in enforced {
-			lines.append("lean-symbol violation: \(hit.symbol) (module \(hit.module)) in \(product)")
+			if hit.rule.scope == .unicodeFree {
+				lines.append("lean-symbol violation: \(hit.symbol) (rule \(hit.rule.name)) in \(product)")
+			} else {
+				lines.append("lean-symbol violation: \(hit.symbol) (module \(hit.module)) in \(product)")
+			}
 		}
 		for hit in deferred {
 			let owner = hit.rule.owner ?? "unowned"
@@ -363,6 +435,11 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 		let pending = counts.keys.sorted().map { "\($0): \(counts[$0] ?? 0)" }.joined(separator: ", ")
 		var summary = "lean-symbol audit: \(product) — \(defined) defined, \(enforced.count) enforced violation(s), \(deferred.count) deferred pending"
 		if !pending.isEmpty { summary += " (\(pending))" }
+		// the rule-count / conditional note: 24 rows = 23 host-only + 1
+		// unicode-table row, and the unicode row ran (enforced) or was skipped.
+		let unicodeRows = Self.rules.filter { $0.scope == .unicodeFree }
+		let hostOnlyRows = Self.rules.count - unicodeRows.count
+		summary += " (\(Self.rules.count) rules: \(hostOnlyRows) host-only + \(unicodeRows.count) unicode-free \(unicodeFree ? "enforced" : "skipped"))"
 		lines.append(summary)
 		return lines
 	}
@@ -403,10 +480,12 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 			"product": product,
 			"defined": defined,
 			"passed": passed,
+			"unicodeFree": unicodeFree,
 			"enforced": enforcedJSON,
 			"deferred": deferredJSON,
 			"rules": [
-				"enforced": Self.enforcedRules.map(\.prefix),
+				"enforced": Self.rules.filter { $0.tier == .enforced && $0.scope == .all }.map(\.prefix),
+				"unicodeFree": Self.rules.filter { $0.scope == .unicodeFree }.map(\.name),
 				"deferred": deferredRulesJSON,
 			],
 		]

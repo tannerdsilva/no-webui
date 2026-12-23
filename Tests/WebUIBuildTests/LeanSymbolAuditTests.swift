@@ -215,6 +215,8 @@ struct LeanSymbolAuditTests {
 			let rule = try #require(prefixes[prefix], "missing enforced prefix \(prefix)")
 			#expect(rule.tier == .enforced)
 			#expect(rule.owner == nil)
+			#expect(rule.scope == .all)
+			#expect(!rule.isFamily)
 		}
 		#expect(Self.deferredPrefixes.isEmpty)
 		#expect(LeanSymbolAuditReport.deferredRules.isEmpty)
@@ -235,8 +237,9 @@ struct LeanSymbolAuditTests {
 		// nominal-type member carries the type token between them
 		// (`$e9WebUIWire10HTMLBufferV21writeMergedAttributes`). the module
 		// head and the name tail must both match, otherwise the rule matches
-		// nothing and is dead
-		for rule in rules {
+		// nothing and is dead. the family rows (the `unicode-table` row) carry
+		// prefixes/substrings instead of a mangled token and have no prefix.
+		for rule in rules where !rule.isFamily {
 			let head = "$e\(rule.module.count)\(rule.module)"
 			#expect(
 				rule.prefix.hasPrefix(head),
@@ -247,10 +250,167 @@ struct LeanSymbolAuditTests {
 				"bad mangled name tail \(rule.prefix) for \(rule.module).\(rule.name)"
 			)
 		}
-		// the rule-count pin: 17 rows before the C2-C html-string split, plus
-		// the five string helpers and the host-gated HTMLBuffer method.
-		#expect(LeanSymbolAuditReport.enforcedRules.count == 23)
+		for rule in rules where rule.isFamily {
+			#expect(rule.prefix.isEmpty, "a family row has no mangled prefix")
+			#expect(rule.scope == .unicodeFree)
+		}
+		// the rule-count pin: 24 rows = 23 host-only mangled-type rows before
+		// the C1-D unicode-table row (17 rows before the C2-C html-string
+		// split, plus the five string helpers and the host-gated HTMLBuffer
+		// method) + the one conditional unicode-table row. every row's tier is
+		// enforced; the unicode row's applicability is its scope, not its tier.
+		#expect(rules.count == 24)
+		#expect(LeanSymbolAuditReport.enforcedRules.count == 24)
 		#expect(LeanSymbolAuditReport.enforcedRules.count == rules.count)
+		#expect(LeanSymbolAuditReport.deferredRules.isEmpty)
+		#expect(rules.filter { $0.scope == .all }.count == 23)
+		#expect(rules.filter { $0.scope == .unicodeFree }.count == 1)
+	}
+
+	// MARK: - the unicode-table rule (C1-D)
+
+	static let unicodeFreeBaselineSymbols: [String] = [
+		"_swift_stdlib_getBinaryProperties",
+		"_swift_stdlib_getComposition",
+		"_swift_stdlib_getDecompositionEntry",
+		"_swift_stdlib_getGraphemeBreakProperty",
+		"_swift_stdlib_getMapping",
+		"_swift_stdlib_getMphIdx",
+		"_swift_stdlib_getNormData",
+		"_swift_stdlib_getNumericType",
+		"_swift_stdlib_getScalarBitArrayIdx",
+		"_swift_stdlib_getSpecialMapping",
+		"_swift_stdlib_isExtendedPictographic",
+		"_swift_stdlib_isInCB_Consonant",
+		"_swift_stdlib_nfd_decompositions",
+		"GOT.data.internal._swift_stdlib_nfd_decompositions",
+		"$es32_swift_stdlib_Hashing_parameters_WZ",
+		"$es18_stringCompareSlow",
+		"$es16_StringGutsSliceV15_normalizedHash4intoys6HasherVz_tF",
+		"$eSRss5UInt8VRszlE24hasNormalizationBoundary6beforeSbSi_tF",
+	]
+
+	@Test("the unicode-table rule is the 24th row and carries the IslandUnicodeAudit tables")
+	func unicodeTableRuleCarriesTheOracle() throws {
+		let rule = try #require(LeanSymbolAuditReport.rules.first { $0.name == "unicode-table" })
+		#expect(LeanSymbolAuditReport.rules.last == rule, "the unicode-table row is the 24th row")
+		#expect(rule.tier == .enforced)
+		#expect(rule.owner == nil)
+		#expect(rule.scope == .unicodeFree)
+		#expect(rule.isFamily)
+		#expect(rule.prefix.isEmpty)
+		#expect(rule.module == "Swift")
+		// the match set is the oracle's two lists, not copied literals
+		#expect(rule.prefixes == IslandUnicodeAudit.forbiddenPrefixes)
+		#expect(rule.substrings == IslandUnicodeAudit.forbiddenSubstrings)
+		#expect(rule.prefixes == ["_swift_stdlib_", "$es32_swift_stdlib_"])
+		#expect(rule.substrings == ["stringCompareSlow", "normalizedHash", "hasNormalizationBoundary"])
+		#expect(rule.note?.contains("C1-D") == true)
+		// exactly one row is conditional; every other row applies to every artifact
+		let conditional = LeanSymbolAuditReport.rules.filter { $0.scope == .unicodeFree }
+		#expect(conditional.map(\.name) == ["unicode-table"])
+	}
+
+	@Test("the C1-A baseline symbols fail only when the product is unicode-free")
+	func unicodeTableRuleIsConditionalOnTheOptIn() throws {
+		let symbols = Self.unicodeFreeBaselineSymbols
+		let optedIn = LeanSymbolAuditReport.audit(
+			symbols: symbols,
+			product: "WebUIWidthProbeIsland",
+			unicodeFree: true
+		)
+		#expect(!optedIn.passed)
+		#expect(optedIn.unicodeFree)
+		#expect(optedIn.deferred.isEmpty)
+		#expect(optedIn.enforced.count == symbols.count)
+		#expect(optedIn.enforced.allSatisfy { $0.rule.name == "unicode-table" })
+		#expect(optedIn.enforced.allSatisfy { $0.rule.scope == .unicodeFree })
+		#expect(optedIn.text().contains("lean-symbol violation: _swift_stdlib_getNormData (rule unicode-table) in WebUIWidthProbeIsland"))
+		#expect(optedIn.text().contains("lean-symbol violation: GOT.data.internal._swift_stdlib_nfd_decompositions (rule unicode-table) in WebUIWidthProbeIsland"))
+		#expect(optedIn.text().contains("(24 rules: 23 host-only + 1 unicode-free enforced)"))
+		#expect(!optedIn.text().contains("(module Swift)"))
+
+		// the same list, not opted in (explicit false and the defaulted call):
+		// the unicode-table row is skipped and the artifact passes.
+		let plain = LeanSymbolAuditReport.audit(
+			symbols: symbols,
+			product: "WebUIWidthProbeIsland",
+			unicodeFree: false
+		)
+		let defaulted = LeanSymbolAuditReport.audit(symbols: symbols, product: "WebUIWidthProbeIsland")
+		for report in [plain, defaulted] {
+			#expect(report.passed)
+			#expect(!report.unicodeFree)
+			#expect(report.enforced.isEmpty)
+			#expect(report.deferred.isEmpty)
+			#expect(!report.text().contains("lean-symbol violation:"))
+			#expect(report.text().contains("(24 rules: 23 host-only + 1 unicode-free skipped)"))
+		}
+		// the nm-listing door carries the same condition
+		let listing = symbols.map { "0000000000000000 T \($0)" }.joined(separator: "\n")
+		let listedOptedIn = LeanSymbolAuditReport.audit(nmListing: listing, product: "WebUIWidthProbeIsland", unicodeFree: true)
+		#expect(!listedOptedIn.passed)
+		#expect(listedOptedIn.enforced.count == symbols.count)
+		#expect(LeanSymbolAuditReport.audit(nmListing: listing, product: "WebUIWidthProbeIsland").passed)
+	}
+
+	@Test("a clean symbol list passes the unicode-free audit")
+	func unicodeFreeCleanListPasses() {
+		let clean = [
+			"$e9WebUIWire8ViewNodeV5groupyACSayACGFZ",
+			"$e9WebUIWire22appendStyleDeclaration8existing11declarationS2S_SStF",
+			"$es23_ContiguousArrayStorageCfD9WebUIWire3TagV",
+			"memcpy",
+			"_start",
+			"__stdio_write",
+		]
+		let report = LeanSymbolAuditReport.audit(symbols: clean, product: "WebUIWidthProbeIsland", unicodeFree: true)
+		#expect(report.passed)
+		#expect(report.unicodeFree)
+		#expect(report.enforced.isEmpty)
+		#expect(report.text().contains("(24 rules: 23 host-only + 1 unicode-free enforced)"))
+		#expect(!report.text().contains("lean-symbol violation:"))
+	}
+
+	@Test("the unicode-table rule flags a hit in each family, GOT stubs included")
+	func unicodeTableFamiliesAreFlagged() throws {
+		let hits = [
+			"_swift_stdlib_getScalarBitArrayIdx",
+			"_swift_stdlib_isExtendedPictographic",
+			"GOT.data.internal.$es32_swift_stdlib_Hashing_parameters_Wz",
+			"$es18_stringCompareSlow33_835F230159459CFFE280B5F8E69D8077LL__9expectingSbSRys5UInt8VG_AFs23_StringComparisonResultOtF",
+			"$es16_StringGutsSliceV15_normalizedHash4intoys6HasherVz_tF",
+			"$eSRss5UInt8VRszlE24hasNormalizationBoundary6beforeSbSi_tF",
+		]
+		let report = LeanSymbolAuditReport.audit(symbols: hits, product: "C1CLeafIsland", unicodeFree: true)
+		#expect(!report.passed)
+		#expect(report.enforced.count == hits.count)
+		let flagged = Set(report.enforced.map(\.symbol))
+		for symbol in hits {
+			#expect(flagged.contains(symbol), "unicode-table symbol \(symbol) was not flagged")
+		}
+		// partial words are not the family and do not trip the rule
+		let nearMisses = ["stringCompare", "normalizationBoundary", "_swift_stdlibX", "GOT.data.internal.$e9WebUIWire8ViewNodeV"]
+		let clean = LeanSymbolAuditReport.audit(symbols: nearMisses, product: "C1CLeafIsland", unicodeFree: true)
+		#expect(clean.passed)
+		#expect(clean.enforced.isEmpty)
+	}
+
+	@Test("the 23 host-only rules still fire for a unicode-free product")
+	func hostOnlyRulesUnchangedWhenUnicodeFree() throws {
+		let styleSymbol = "$e9WebUIWire9StyleDeclO10rawIfValidyACSgAA11CSSPropertyO_SStFZ"
+		let unicodeSymbol = "_swift_stdlib_getNormData"
+		let report = LeanSymbolAuditReport.audit(
+			symbols: [styleSymbol, unicodeSymbol],
+			product: "WebUIWidthProbeIsland",
+			unicodeFree: true
+		)
+		#expect(!report.passed)
+		let hostHits = report.enforced.filter { $0.rule.scope == .all }
+		let unicodeHits = report.enforced.filter { $0.rule.scope == .unicodeFree }
+		#expect(hostHits.map(\.rule.name).sorted() == ["CSSProperty", "StyleDecl"])
+		#expect(unicodeHits.map(\.rule.name) == ["unicode-table"])
+		#expect(report.text().contains("lean-symbol violation: \(styleSymbol) (module WebUIWire) in WebUIWidthProbeIsland"))
 	}
 
 	@Test("no deferred rows remain and the harvest vocabulary is enforced")
@@ -292,14 +452,18 @@ struct LeanSymbolAuditTests {
 		#expect(root["product"] as? String == "WebUIEditorIsland")
 		#expect(root["defined"] as? Int == 1)
 		#expect(root["passed"] as? Bool == false)
+		#expect(root["unicodeFree"] as? Bool == false)
 		let enforced = try #require(root["enforced"] as? [[String: Any]])
 		#expect(enforced.count == 1)
 		#expect(enforced[0]["symbol"] as? String == symbol)
 		#expect(enforced[0]["module"] as? String == "WebUIWire")
 		#expect(enforced[0]["rule"] as? String == "DiffExclusion")
 		#expect(enforced[0]["prefix"] as? String == "$e9WebUIWire13DiffExclusion")
-		let deferredRules = try #require((root["rules"] as? [String: Any])?["deferred"] as? [[String: Any]])
+		let rulesJSON = try #require(root["rules"] as? [String: Any])
+		let deferredRules = try #require(rulesJSON["deferred"] as? [[String: Any]])
 		#expect(deferredRules.isEmpty)
+		#expect(rulesJSON["unicodeFree"] as? [String] == ["unicode-table"])
+		#expect((rulesJSON["enforced"] as? [String])?.count == 23)
 	}
 
 	// MARK: - tool CLI
@@ -408,6 +572,24 @@ struct LeanSymbolAuditTests {
 		#expect(root["product"] as? String == "WebUIChartIsland")
 		#expect(root["passed"] as? Bool == false)
 		#expect((root["enforced"] as? [[String: Any]])?.count == 1)
+	}
+
+	@Test("the lean-audit verb applies the unicode-table rule only with --unicode-free",
+	      .enabled(if: toolAvailable, unavailable))
+	func cliUnicodeTableIsConditional() throws {
+		let symbol = "_swift_stdlib_getNormData"
+		let path = try writeListing("0000000000000000 T \(symbol)\n", name: "unicode-free")
+		defer { try? FileManager.default.removeItem(atPath: path) }
+		let plain = try runTool(["--lean-audit", "--symbols", path, "--product", "WebUIWidthProbeIsland"])
+		#expect(plain.status == 0)
+		#expect(plain.out.contains("0 enforced violation(s)"))
+		#expect(plain.out.contains("(24 rules: 23 host-only + 1 unicode-free skipped)"))
+		let optedIn = try runTool([
+			"--lean-audit", "--symbols", path, "--product", "WebUIWidthProbeIsland", "--unicode-free",
+		])
+		#expect(optedIn.status == 1)
+		#expect(optedIn.out.contains("lean-symbol violation: \(symbol) (rule unicode-table) in WebUIWidthProbeIsland"))
+		#expect(optedIn.out.contains("(24 rules: 23 host-only + 1 unicode-free enforced)"))
 	}
 
 	@Test("the lean-audit verb rejects a missing --symbols argument",

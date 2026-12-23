@@ -48,6 +48,7 @@ enum WebUIWasmTool {
         var anatomyInput: String?
         var anatomyJSON = false
         var leanAudit = false
+        var leanAuditUnicodeFree = false
         var symbolsInput: String?
         var namePairing = WasmNamePairing.waveC
         var capabilityModules = WasmAnatomyReport.defaultCapabilityModules
@@ -79,6 +80,10 @@ enum WebUIWasmTool {
                 }
             case "--lean-audit":
                 leanAudit = true
+            case "--unicode-free":
+                // the lean audit applies the `unicode-table` row only for a
+                // product that opted into the unicode-free contract (C1-D).
+                leanAuditUnicodeFree = true
             case "--symbols":
                 symbolsInput = iterator.next()
                 if symbolsInput == nil {
@@ -151,7 +156,11 @@ enum WebUIWasmTool {
                     exit(1)
                 }
             }
-            let report = LeanSymbolAuditReport.audit(nmListing: listing, product: productName)
+            let report = LeanSymbolAuditReport.audit(
+                nmListing: listing,
+                product: productName,
+                unicodeFree: leanAuditUnicodeFree
+            )
             print(anatomyJSON ? report.jsonString() : report.text())
             exit(report.passed ? 0 : 1)
         }
@@ -209,7 +218,7 @@ enum WebUIWasmTool {
         }
 
         guard let outputPath else {
-            print("usage: WebUIWasmTool --wasm-input <path> [--missing] --output <path> [--sdk <id>] [--product <name>] | --strip-input <wasm> --strip-output <wasm> | --gzip-input <wasm> --gzip-output <wasm.gz> | --anatomy <wasm> [--json] [--name-pairing wave-c|function-index] [--capability-module <name>] | --lean-audit --symbols <nm-output-file|-> --product <name> [--json]")
+            print("usage: WebUIWasmTool --wasm-input <path> [--missing] --output <path> [--sdk <id>] [--product <name>] | --strip-input <wasm> --strip-output <wasm> | --gzip-input <wasm> --gzip-output <wasm.gz> | --anatomy <wasm> [--json] [--name-pairing wave-c|function-index] [--capability-module <name>] | --lean-audit --symbols <nm-output-file|-> --product <name> [--unicode-free] [--json]")
             exit(2)
         }
 
@@ -316,9 +325,12 @@ enum WebUIWasmTool {
         --json prints the schema-1 object documented at the top of WasmAnatomy.swift.
 
         lean-symbol audit (the island plugin's host-only prefix gate):
-          --lean-audit --symbols <nm-output-file|-> --product <name> [--json]
-        classifies `llvm-nm --defined-only` output against the prefix table in
+          --lean-audit --symbols <nm-output-file|-> --product <name>
+          [--unicode-free] [--json]
+        classifies `llvm-nm --defined-only` output against the rule table in
         WebUIBuild/LeanSymbolAudit.swift; an enforced host-only hit exits 1.
+        `--unicode-free` applies the conditional `unicode-table` row (only an
+        opted-in product may carry zero unicode-table symbols).
         """)
     }
 

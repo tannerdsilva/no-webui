@@ -19,8 +19,9 @@
 // wrapper is stripped before matching so the stub matches its own symbol's
 // prefix (`GOT.data.internal._swift_stdlib_nfd_decompositions`).
 //
-// the signature is stable: `LeanSymbolAudit` calls `violations(in:)` from its
-// own rule table, and the island plugin mirrors the same two arrays (a command
+// the signature is stable: `LeanSymbolAudit`'s `unicode-table` row carries
+// these two arrays and its matcher calls `matches(_:prefixes:substrings:)`
+// (C1-D), and the island plugin mirrors the same two arrays (a command
 // plugin cannot import a library) — `IslandUnicodeOptInTests` pins the mirror.
 
 /// the unicode-table symbol oracle for the unicode-free opt-in.
@@ -47,12 +48,20 @@ package enum IslandUnicodeAudit {
 	/// the `llvm-nm` wrapper a defined GOT stub carries.
 	private static let gotWrapper = "GOT.data.internal."
 
-	/// whether one `llvm-nm` symbol names a unicode table.
-	package static func isViolation(_ symbol: String) -> Bool {
+	/// whether one `llvm-nm` symbol matches the `prefixes` + `substrings`
+	/// families: the GOT wrapper is stripped, then a prefix or substring hit
+	/// flags it. `isViolation` passes the canonical tables; the
+	/// `unicode-table` rule row passes the lists it carries.
+	package static func matches(_ symbol: String, prefixes: [String], substrings: [String]) -> Bool {
 		var name = symbol
 		if name.hasPrefix(gotWrapper) { name.removeFirst(gotWrapper.count) }
-		if forbiddenPrefixes.contains(where: { name.hasPrefix($0) }) { return true }
-		return forbiddenSubstrings.contains(where: { name.contains($0) })
+		if prefixes.contains(where: { name.hasPrefix($0) }) { return true }
+		return substrings.contains(where: { name.contains($0) })
+	}
+
+	/// whether one `llvm-nm` symbol names a unicode table.
+	package static func isViolation(_ symbol: String) -> Bool {
+		matches(symbol, prefixes: forbiddenPrefixes, substrings: forbiddenSubstrings)
 	}
 
 	/// the offending symbols among `symbols`, deduplicated and sorted so the

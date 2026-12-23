@@ -103,14 +103,26 @@ struct IslandPluginConsumerTests {
 		let audit = try Self.source("Sources/WebUIBuild/LeanSymbolAudit.swift")
 		#expect(plugin.contains("private func auditLeanSymbols("))
 		#expect(Self.occurrences(of: "private func auditLeanSymbols(", in: plugin) == 1)
-		#expect(plugin.contains("try auditLeanSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin, context: context)"))
+		#expect(plugin.contains("try auditLeanSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin, context: context, unicodeFree: unicodeFree)"))
 		#expect(plugin.contains("\"wasm\", \"--lean-audit\", \"--symbols\", \"-\", \"--product\", product"))
+		#expect(plugin.contains("\"--unicode-free\""))
 		#expect(plugin.contains("lean-symbol audit FAILED"))
 		#expect(plugin.contains("lean-symbol audit SKIPPED"))
 		#expect(plugin.contains(#"WebUIIslandError.artifactViolation("\(product) carries host-only lean symbols")"#))
 		// the violation/pending messages live in the pure matcher the tool runs
 		#expect(audit.contains(#"lean-symbol violation: \(hit.symbol) (module \(hit.module)) in \(product)"#))
+		#expect(audit.contains(#"lean-symbol violation: \(hit.symbol) (rule \(hit.rule.name)) in \(product)"#))
 		#expect(audit.contains(#"lean-symbol pending (\(owner)): \(hit.symbol) in \(product)"#))
+		// the conditional unicode-table row: one row, scope `.unicodeFree`,
+		// skipped unless the audit runs with unicodeFree: true
+		#expect(audit.contains("name: \"unicode-table\""))
+		#expect(audit.contains("prefixes: IslandUnicodeAudit.forbiddenPrefixes"))
+		#expect(audit.contains("substrings: IslandUnicodeAudit.forbiddenSubstrings"))
+		#expect(audit.contains("scope: .unicodeFree"))
+		#expect(audit.contains("if rule.scope == .unicodeFree && !unicodeFree { continue }"))
+		// the summary states the rule count and whether the unicode row ran
+		#expect(audit.contains("unicodeFree ? \"enforced\" : \"skipped\""))
+		#expect(audit.contains("\\(Self.rules.count) rules: \\(hostOnlyRows) host-only + \\(unicodeRows.count) unicode-free"))
 		// the prefix table: enforced rows first, deferred rows naming their child
 		for prefix in [
 			"$e9WebUIWire13DiffExclusion",
@@ -139,7 +151,8 @@ struct IslandPluginConsumerTests {
 		] {
 			#expect(audit.contains("\"\(prefix)\""), "lean-symbol table is missing prefix \(prefix)")
 		}
-		#expect(audit.contains("tier: .enforced"))
+		// 24 enforced rows: the 23 host-only prefixes above + the unicode-table row
+		#expect(Self.occurrences(of: "tier: .enforced,", in: audit) == 24)
 		#expect(!audit.contains("tier: .deferred(owner: \"C2-A\")"))
 		#expect(!audit.contains("tier: .deferred(owner: \"C2-B\")"))
 		#expect(!audit.contains("tier: .deferred(owner:"))

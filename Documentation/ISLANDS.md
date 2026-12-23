@@ -828,6 +828,22 @@ symbols, imports and exports. every violation fails the build that produced it:
   every defined symbol's module must be shared or in this product's own closure; a
   foreign module fails the build. reads `llvm-nm`, resolved from `WEBUI_LLVM_NM`, the
   active toolchain, `xcrun`, or the installed toolchains.
+- **lean-symbol audit** (on the unstripped artifact, beside the symbol audit). the rule
+  table lives in `Sources/WebUIBuild/LeanSymbolAudit.swift`
+  (`LeanSymbolAuditReport.rules`) and has **24 rows**: 23 host-only mangled-type prefixes
+  (`DiffExclusion`, `StyleCompiler`, `ProseGuard`, `DocumentAttributes`, the `WS*` codecs,
+  `Keymap`, `CSSRule`/`CSSRuleBuilder`, `StyleDecl`/`CSSProperty`,
+  `DocumentManifest`/`IslandDescriptor`, the C2-C html-string helpers `parseOpeningTag`/
+  `parseAttributeString`/`serializeAttr`/`mergedAttributeText`/
+  `trimmingHTMLWhitespace`/`writeMergedAttributes`), each applied to every island and
+  bundle artifact, plus one **conditional** row, `unicode-table` (scope
+  `.unicodeFree`), applied only to a product that opted into the unicode-free contract —
+  see "the unicode-free opt-in" below. an enforced hit prints `lean-symbol violation:
+  <symbol> (module <module>) in <product>` — or `(rule unicode-table)` for the
+  conditional row — and fails the build; the summary line ends with the rule count and
+  whether the conditional row ran (`(24 rules: 23 host-only + 1 unicode-free
+  skipped|enforced)`). deferred rows print pending and name the child that clears them;
+  the deferred tier is empty.
 - **export audit** (on the artifact that ships). the surface must equal the shape its
   grant and closure require, exactly (see "the export audit" above).
 - **import audit**. every `webui_*` import must be declared and covered by the
@@ -869,7 +885,11 @@ hook for future `#if` fences.
 
 before stripping, the verb audits the artifact's unstripped name section
 (`llvm-nm --defined-only`) against the unicode-table symbol families — `IslandUnicodeAudit`
-in `Sources/WebUIBuild` is the pure oracle, mirrored in the plugin and pinned in sync by
+in `Sources/WebUIBuild` is the pure oracle. the lean-symbol audit's conditional 24th rule
+`unicode-table` (§6, "building — `wasm-island`") carries its two lists verbatim
+(`IslandUnicodeAudit.forbiddenPrefixes` + `forbiddenSubstrings`) and is applied only for
+an opted-in product (`WebUITool wasm --lean-audit --unicode-free`); the plugin mirrors the
+same two arrays as a fail-closed cross-check, pinned byte-for-byte in sync by
 `IslandUnicodeOptInTests`. **zero** matching symbols are allowed:
 
 - prefixes: `_swift_stdlib_` (the normalization, scalar-props, grapheme and emoji table
@@ -879,12 +899,19 @@ in `Sources/WebUIBuild` is the pure oracle, mirrored in the plugin and pinned in
 - substrings: `stringCompareSlow`, `normalizedHash`, `hasNormalizationBoundary` (the
   normalization-aware String compare/hash path).
 
-any match fails the build: `unicode-free audit FAILED for <Product>: <N>
-unicode-table symbol(s)`, up to eight offending symbol names, and a remedy line
-(`unicode-free audit FAILED for …`). a missing `llvm-nm` or an empty listing fails closed
-too. the audit is symbol-based, not block-sha: a partial-table artifact (only `String ==`
-/ hash, or only `String.count`) references one table family and the full four-family
-data-block digest does not match it.
+any match fails the build through the lean-symbol audit:
+`lean-symbol violation: <symbol> (rule unicode-table) in <Product>` (one per symbol), the
+summary line, `lean-symbol audit FAILED — '<Product>' carries host-only or unicode-table
+symbols`, up to eight offending symbol names (`  unicode-table: <symbol>`) and the remedy
+line (make the graph byte-clean per §9). the rule is symbol-based, not block-sha: a
+partial-table artifact (only `String ==` / hash, or only `String.count`) references one
+table family and the full four-family data-block digest does not match it. fail-closed:
+an opted-in product whose `llvm-nm` is missing or whose name listing is empty fails naming
+the product (`lean-symbol audit FAILED for <Product>: no llvm-nm …` / `…: llvm-nm reported
+no symbols`) instead of taking the audit's SKIPPED path — SKIPPED is reserved for a product
+that did not opt in. a `WebUITool` built before `--unicode-free` existed would ignore the
+flag, so the plugin's pinned mirror also fails a symbol the tool skipped
+(`… (the audit tool skipped the unicode-table rule)`).
 
 **the current state:** no shipped product is eligible yet — all eight islands and
 `WebUISmokeBundle` still link the tables because the island-reachable closure references
@@ -1157,9 +1184,10 @@ scalar-props, grapheme, emoji — 74,628 B of `.rodata` in a grant-less island),
 table block rides every island and bundle artifact. an island whose reachable closure
 avoids all of them can opt into the **unicode-free contract** per product —
 `webui-islands.json` `unicodeFree` or `--unicode-free <Product>` (§6, "the unicode-free
-opt-in"): the verb defines `WEBUI_UNICODE_FREE` and fails the build when the unstripped
-name section still carries a unicode-table symbol (`_swift_stdlib_*`,
-`$es32_swift_stdlib_*`, `stringCompareSlow`, `normalizedHash`, `hasNormalizationBoundary`).
+opt-in"): the verb defines `WEBUI_UNICODE_FREE` and fails the build through the
+lean-symbol audit's conditional `unicode-table` rule when the unstripped name section
+still carries a unicode-table symbol (`_swift_stdlib_*`, `$es32_swift_stdlib_*`,
+`stringCompareSlow`, `normalizedHash`, `hasNormalizationBoundary`).
 **no shipped product is eligible today** — the envelope `JSONValue` parse, the wire
 attribute/style tables and the enum switches are still String-keyed on the island path.
 allowed and table-free are String literals, `String.utf8` iteration, `utf8.count` and

@@ -105,13 +105,16 @@ import PackagePlugin
 ///   `--no-unicode-free`.
 ///
 /// the artifact is audited on its unstripped name section (`llvm-nm`, beside the
-/// foreign and lean-symbol audits, before stripping): every `_swift_stdlib_*` symbol,
-/// `$es32_swift_stdlib_*`, `stringCompareSlow`, `normalizedHash` and
-/// `hasNormalizationBoundary` is forbidden (`IslandUnicodeAudit` in `WebUIBuild` is the
-/// canonical table; this plugin mirrors it and the tests pin the two in sync). any
-/// match fails the build: `unicode-free audit FAILED for <Product>: <N>
-/// unicode-table symbol(s)` plus the offending names and a remedy; a missing
-/// `llvm-nm` or an empty listing fails closed too. a non-opted-in product is untouched.
+/// foreign and lean-symbol audits, before stripping): the lean-symbol audit applies its
+/// conditional 24th rule, `unicode-table` (C1-D), when `unicodeFree` is true — every
+/// `_swift_stdlib_*` symbol, `$es32_swift_stdlib_*`, `stringCompareSlow`, `normalizedHash`
+/// and `hasNormalizationBoundary` is forbidden (`IslandUnicodeAudit` in `WebUIBuild` is the
+/// canonical table the rule row carries; this plugin mirrors it and the tests pin the two
+/// in sync). any match fails the build: `lean-symbol violation: <symbol> (rule
+/// unicode-table) in <Product>` plus the summary line, a `lean-symbol audit FAILED`
+/// line and the remedy; a missing `llvm-nm` or an empty listing fails closed naming the
+/// product too. a non-opted-in product skips the unicode-table rule (its summary line says
+/// `unicode-free skipped`) and carries the tables as before.
 /// the `swiftUnicodeDataTables` linked-library setting stays on `WebUIWire` (the linker
 /// only extracts referenced archive members, so it is inert when unreferenced), and an
 /// opted-in product builds in its own scratch shape (`plain-unicode-free`,
@@ -554,15 +557,12 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// island; fail the build rather than ship it.
 		try auditSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin, context: context, shared: shared)
 		// artifact contract, part 1b — no host-only wire symbol may appear in an
-		// island. also reads the unstripped artifact's name section: an enforced
-		// prefix hit fails this product, a deferred hit prints pending.
-		try auditLeanSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin, context: context)
-		// artifact contract, part 1c — an opted-in product (C1-C) must link zero
-		// unicode-table symbols. the name section is the oracle, so the audit runs
-		// before stripping, beside the foreign and lean-symbol audits.
-		if unicodeFree {
-			try auditUnicodeSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin)
-		}
+		// island, and an opted-in product (C1-C) must link zero unicode-table
+		// symbols: the lean-symbol audit applies the conditional
+		// `unicode-table` rule when `unicodeFree` is true (C1-D). also reads
+		// the unstripped artifact's name section: an enforced prefix hit fails
+		// this product, a deferred hit prints pending.
+		try auditLeanSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin, context: context, unicodeFree: unicodeFree)
 
 		let destination = destinationOverride
 			?? packageDir + "/.build/out/Products/Release-webassembly-wasm32/" + product + ".wasm"
@@ -1131,29 +1131,57 @@ struct WebUIIslandPlugin: CommandPlugin {
 		print("WebUIIsland: symbol audit: \(defined) defined, 0 foreign (forbidden: \(forbidden.sorted()))")
 	}
 
-	/// the lean-symbol audit (C0-B): the host-only prefix table lives in
+	/// the lean-symbol audit (C0-B, C1-D): the rule table lives in
 	/// `WebUIBuild/LeanSymbolAudit.swift` and is applied by
 	/// `WebUITool wasm --lean-audit`. runs on the unstripped artifact in the
 	/// same window as ``auditSymbols`` because only the name section carries
 	/// symbol names. an enforced hit prints `lean-symbol violation: <symbol>
-	/// (module <module>) in <product>` and fails this product's build; a
+	/// (module <module>) in <product>` — or `(rule unicode-table)` for the
+	/// conditional unicode-table row — and fails this product's build; a
 	/// deferred hit prints `lean-symbol pending (<owner>): <symbol> in
 	/// <product>` and does not fail yet.
+	///
+	/// the unicode-free opt-in (C1-C) is one gate with this audit (C1-D):
+	/// `unicodeFree` passes `--unicode-free` to the tool so the conditional
+	/// `unicode-table` row runs for an opted-in product only. the fail-closed
+	/// guarantees of the old separate step stay — a product opted in with a
+	/// missing `llvm-nm` or an empty name listing fails naming the product
+	/// instead of taking the SKIPPED path, which is reserved for products
+	/// that did not opt in.
 	private func auditLeanSymbols(
 		artifact: String,
 		product: String,
 		swiftBin: String,
-		context: PluginContext
+		context: PluginContext,
+		unicodeFree: Bool
 	) throws {
 		guard let nm = Self.llvmNM(swiftBin: swiftBin) else {
-			print("WebUIIsland: lean-symbol audit SKIPPED (no llvm-nm; set WEBUI_LLVM_NM)")
-			return
+			guard unicodeFree else {
+				print("WebUIIsland: lean-symbol audit SKIPPED (no llvm-nm; set WEBUI_LLVM_NM)")
+				return
+			}
+			print("WebUIIsland: lean-symbol audit FAILED for \(product): no llvm-nm to read the name section (set WEBUI_LLVM_NM)")
+			throw WebUIIslandError.artifactViolation("lean-symbol audit FAILED for \(product): no llvm-nm (set WEBUI_LLVM_NM)")
 		}
 		let listing = try Self.run(nm, ["--defined-only", artifact])
+		if unicodeFree {
+			// fail closed: an opted-in product whose name section reads empty has
+			// nothing to audit, so it fails rather than passing on zero symbols.
+			let listed = listing.split(whereSeparator: { $0.isNewline }).filter {
+				$0.split(separator: " ", omittingEmptySubsequences: true).count == 3
+			}
+			guard !listed.isEmpty else {
+				print("WebUIIsland: lean-symbol audit FAILED for \(product): llvm-nm reported no symbols")
+				throw WebUIIslandError.artifactViolation("lean-symbol audit FAILED for \(product): llvm-nm reported no symbols")
+			}
+		}
 		let tool = try context.tool(named: "WebUITool")
 		let audit = Process()
 		audit.executableURL = tool.url
 		audit.arguments = ["wasm", "--lean-audit", "--symbols", "-", "--product", product]
+		if unicodeFree {
+			audit.arguments?.append("--unicode-free")
+		}
 		let inPipe = Pipe()
 		let outPipe = Pipe()
 		audit.standardInput = inPipe
@@ -1173,14 +1201,39 @@ struct WebUIIslandPlugin: CommandPlugin {
 			print(output.hasSuffix("\n") ? String(output.dropLast()) : output)
 		}
 		guard audit.terminationStatus == 0 else {
+			if unicodeFree {
+				if output.contains("(rule unicode-table)") {
+					print("WebUIIsland: remedy — the island-reachable closure still references String ==/hash/switch, Dictionary<String, _>, Character/scalar properties, or String.count; make the graph byte-clean per ISLANDS §9 (the unicode-free opt-in subsection).")
+				}
+				print("WebUIIsland: lean-symbol audit FAILED — '\(product)' carries host-only or unicode-table symbols (see violations above)")
+				throw WebUIIslandError.artifactViolation("\(product) carries host-only or unicode-table lean symbols")
+			}
 			print("WebUIIsland: lean-symbol audit FAILED — '\(product)' carries host-only symbols (see violations above)")
 			throw WebUIIslandError.artifactViolation("\(product) carries host-only lean symbols")
+		}
+		// a `WebUITool` built before the `--unicode-free` door existed ignores the
+		// flag and passes an opted-in product unaudited. the pinned mirror is the
+		// plugin-side cross-check: a symbol the mirror forbids fails closed naming
+		// the product and the symbol instead of shipping.
+		if unicodeFree {
+			let missed = Self.unicodeTableViolations(in: listing)
+			guard missed.isEmpty else {
+				print("WebUIIsland: lean-symbol audit FAILED for \(product): \(missed.count) unicode-table symbol(s) (the audit tool skipped the unicode-table rule)")
+				for symbol in missed.prefix(8) {
+					print("  unicode-table: \(symbol)")
+				}
+				throw WebUIIslandError.artifactViolation("lean-symbol audit FAILED for \(product): \(missed.count) unicode-table symbol(s)")
+			}
 		}
 	}
 
 	/// the unicode-table symbol families (C1-C). a command plugin cannot import
-	/// the `WebUIBuild` library, so the table is mirrored from
-	/// `IslandUnicodeAudit` and pinned in sync by `IslandUnicodeOptInTests`.
+	/// the `WebUIBuild` library: `IslandUnicodeAudit` is the single oracle and
+	/// the `unicode-table` rule row carries its arrays, applied by
+	/// `WebUITool wasm --lean-audit --unicode-free`. this mirror stays pinned
+	/// byte-for-byte against the helper by `IslandUnicodeOptInTests` and is the
+	/// plugin-side cross-check that fails an opted-in product when the tool
+	/// skipped the conditional row.
 	private static let unicodeFreeForbiddenPrefixes: [String] = [
 		"_swift_stdlib_",
 		"$es32_swift_stdlib_",
@@ -1203,45 +1256,17 @@ struct WebUIIslandPlugin: CommandPlugin {
 		return unicodeFreeForbiddenSubstrings.contains(where: { name.contains($0) })
 	}
 
-	/// the unicode-free audit (C1-C): an opted-in product must link zero
-	/// unicode-table symbols. runs on the unstripped artifact in the same window
-	/// as the foreign and lean-symbol audits because only the name section
-	/// carries symbol names. fail-closed: a missing `llvm-nm` or an empty symbol
-	/// listing fails the product rather than skipping the audit.
-	private func auditUnicodeSymbols(
-		artifact: String,
-		product: String,
-		swiftBin: String
-	) throws {
-		guard let nm = Self.llvmNM(swiftBin: swiftBin) else {
-			print("WebUIIsland: unicode-free audit FAILED for \(product): no llvm-nm to read the name section (set WEBUI_LLVM_NM)")
-			throw WebUIIslandError.artifactViolation("unicode-free audit FAILED for \(product): no llvm-nm (set WEBUI_LLVM_NM)")
-		}
-		let listing = try Self.run(nm, ["--defined-only", artifact])
-		var symbols: [String] = []
-		for line in listing.split(separator: "\n") {
+	/// the unicode-table symbols in one `llvm-nm --defined-only` listing,
+	/// deduplicated and sorted (the plugin-side mirror of the tool's rule).
+	private static func unicodeTableViolations(in listing: String) -> [String] {
+		var hits: Set<String> = []
+		for line in listing.split(whereSeparator: { $0.isNewline }) {
 			let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
 			guard parts.count == 3 else { continue }
-			symbols.append(String(parts[2]))
+			let symbol = String(parts[2])
+			if Self.isUnicodeTableSymbol(symbol) { hits.insert(symbol) }
 		}
-		guard !symbols.isEmpty else {
-			print("WebUIIsland: unicode-free audit FAILED for \(product): llvm-nm reported no symbols")
-			throw WebUIIslandError.artifactViolation("unicode-free audit FAILED for \(product): llvm-nm reported no symbols")
-		}
-		var violations: [String] = []
-		var seen: Set<String> = []
-		for symbol in symbols.filter(Self.isUnicodeTableSymbol).sorted() where seen.insert(symbol).inserted {
-			violations.append(symbol)
-		}
-		guard violations.isEmpty else {
-			print("WebUIIsland: unicode-free audit FAILED for \(product): \(violations.count) unicode-table symbol(s)")
-			for symbol in violations.prefix(8) {
-				print("  unicode-table: \(symbol)")
-			}
-			print("WebUIIsland: remedy — the island-reachable closure still references String ==/hash/switch, Dictionary<String, _>, Character/scalar properties, or String.count; make the graph byte-clean per ISLANDS §9 (the unicode-free opt-in subsection).")
-			throw WebUIIslandError.artifactViolation("unicode-free audit FAILED for \(product): \(violations.count) unicode-table symbol(s)")
-		}
-		print("WebUIIsland: unicode-free audit: \(product) — \(symbols.count) defined, 0 unicode-table symbols")
+		return hits.sorted()
 	}
 
 	/// the wire's canonical entry points. the gate ships with the framework, so it

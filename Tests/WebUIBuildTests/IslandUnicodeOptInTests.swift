@@ -2,12 +2,13 @@ import Foundation
 import Testing
 import WebUIBuild
 
-// tests for the unicode-free opt-in (C1-C): the pure `IslandUnicodeAudit`
-// matcher over `llvm-nm` symbol names, its prefix/substring families, the
-// GOT stub wrapper, and the plugin source pins for the two opt-in doors
-// (`webui-islands.json` `unicodeFree`, `--unicode-free`/`--no-unicode-free`),
-// the `-DWEBUI_UNICODE_FREE` define, the scratch shape, the fail-closed audit
-// and the mirrored symbol table.
+// tests for the unicode-free opt-in (C1-C) and its lean-symbol rule (C1-D): the
+// pure `IslandUnicodeAudit` matcher over `llvm-nm` symbol names, its
+// prefix/substring families, the GOT stub wrapper, and the plugin source pins
+// for the two opt-in doors (`webui-islands.json` `unicodeFree`,
+// `--unicode-free`/`--no-unicode-free`), the `-DWEBUI_UNICODE_FREE` define, the
+// scratch shape, the folded lean-audit enforcement (fails closed) and the
+// mirrored symbol table.
 @Suite("unicode-free opt-in")
 struct IslandUnicodeOptInTests {
 
@@ -176,24 +177,50 @@ struct IslandUnicodeOptInTests {
 		#expect(plugin.contains("unicodeFree: Bool"))
 	}
 
-	@Test("the unicode-free audit runs before stripping and fails closed")
+	@Test("the unicode-free audit is folded into the lean-symbol audit and fails closed")
 	func pluginAuditPlacementAndMessage() throws {
 		let plugin = try Self.source(Self.pluginPath)
-		#expect(plugin.contains("private func auditUnicodeSymbols("))
-		#expect(plugin.contains("try auditUnicodeSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin)"))
-		let auditCall = try #require(plugin.range(of: "try auditUnicodeSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin)"))
+		// one enforcement site (C1-D): the C1-C separate step is gone. the lean
+		// audit reads the opt-in and passes `--unicode-free` to the tool, whose
+		// rule table applies the conditional `unicode-table` row.
+		#expect(!plugin.contains("auditUnicodeSymbols"))
+		#expect(plugin.contains("private func auditLeanSymbols("))
+		#expect(Self.occurrences(of: "private func auditLeanSymbols(", in: plugin) == 1)
+		#expect(plugin.contains("unicodeFree: Bool"))
+		#expect(plugin.contains("audit.arguments?.append(\"--unicode-free\")"))
+		let toolArguments = try #require(plugin.range(of: "\"wasm\", \"--lean-audit\", \"--symbols\", \"-\", \"--product\", product"))
+		let unicodeFlag = try #require(plugin.range(of: "audit.arguments?.append(\"--unicode-free\")"))
+		#expect(toolArguments.lowerBound < unicodeFlag.lowerBound)
+		let auditCall = try #require(plugin.range(of: "try auditLeanSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin, context: context, unicodeFree: unicodeFree)"))
 		let stripCall = try #require(plugin.range(of: "\"wasm\", \"--strip-input\", builtArtifact, \"--strip-output\", stripped"))
 		#expect(auditCall.lowerBound < stripCall.lowerBound)
-		// the fail line, the offending names, the remedy
-		#expect(plugin.contains("unicode-free audit FAILED for \\(product): \\(violations.count) unicode-table symbol(s)"))
-		#expect(plugin.contains("unicode-table: \\(symbol)"))
+		// the tool prints the rule + symbol + product; the plugin prints the
+		// failure and the remedy when the unicode-table rule fired
+		#expect(plugin.contains("output.contains(\"(rule unicode-table)\")"))
 		#expect(plugin.contains("make the graph byte-clean per ISLANDS §9"))
-		#expect(plugin.contains("violations.prefix(8)"))
-		// fail-closed: a missing llvm-nm or an empty listing fails the build
-		#expect(plugin.contains("unicode-free audit FAILED for \\(product): no llvm-nm to read the name section"))
-		#expect(plugin.contains("unicode-free audit FAILED for \\(product): llvm-nm reported no symbols"))
-		#expect(plugin.contains("unicode-free audit: \\(product) — \\(symbols.count) defined, 0 unicode-table symbols"))
+		#expect(plugin.contains("lean-symbol audit FAILED — '\\(product)' carries host-only or unicode-table symbols (see violations above)"))
+		#expect(plugin.contains("WebUIIslandError.artifactViolation(\"\\(product) carries host-only or unicode-table lean symbols\")"))
+		// fail-closed: an opted-in product with no llvm-nm or an empty listing
+		// fails naming the product; SKIPPED is reserved for a product that did
+		// not opt in.
+		#expect(plugin.contains("guard unicodeFree else {"))
+		#expect(plugin.contains("lean-symbol audit SKIPPED (no llvm-nm; set WEBUI_LLVM_NM)"))
+		#expect(plugin.contains("lean-symbol audit FAILED for \\(product): no llvm-nm to read the name section (set WEBUI_LLVM_NM)"))
+		#expect(plugin.contains("lean-symbol audit FAILED for \\(product): llvm-nm reported no symbols"))
 		#expect(plugin.contains("Self.run(nm, [\"--defined-only\", artifact])"))
+		// the stale-tool cross-check: a tool that skipped the conditional row
+		// still fails closed through the pinned mirror, naming product + symbol
+		#expect(plugin.contains("private static func unicodeTableViolations(in listing: String) -> [String]"))
+		#expect(plugin.contains("Self.unicodeTableViolations(in: listing)"))
+		#expect(plugin.contains("the audit tool skipped the unicode-table rule"))
+		#expect(plugin.contains("  unicode-table: \\(symbol)"))
+		// the rule row carries the oracle's lists; the audit skips it unless
+		// the product opted in
+		let audit = try Self.source("Sources/WebUIBuild/LeanSymbolAudit.swift")
+		#expect(audit.contains("name: \"unicode-table\""))
+		#expect(audit.contains("prefixes: IslandUnicodeAudit.forbiddenPrefixes"))
+		#expect(audit.contains("substrings: IslandUnicodeAudit.forbiddenSubstrings"))
+		#expect(audit.contains("if rule.scope == .unicodeFree && !unicodeFree { continue }"))
 	}
 
 	@Test("the plugin mirrors the helper's forbidden tables and predicate")
@@ -221,6 +248,11 @@ struct IslandUnicodeOptInTests {
 
 	private static func source(_ path: String) throws -> String {
 		try String(contentsOf: packageRoot.appendingPathComponent(path), encoding: .utf8)
+	}
+
+	private static func occurrences(of needle: String, in text: String) -> Int {
+		guard !needle.isEmpty else { return 0 }
+		return text.components(separatedBy: needle).count - 1
 	}
 
 	private static var packageRoot: URL {
