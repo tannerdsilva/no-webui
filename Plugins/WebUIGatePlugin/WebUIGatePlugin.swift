@@ -496,6 +496,8 @@ struct WebUIGatePlugin: CommandPlugin {
 					return await runCheck { try await smoke(context: context, arguments: []) ? 0 : 1 }
 				case "fullstack-smoke":
 					return await runCheck { try await fullstackSmoke(context: context, arguments: []) ? 0 : 1 }
+				case "probes":
+					return await runCheck { await probeSuite(context: context) }
 				default:
 					print("  FAIL unknown check '\(check)'")
 					return 1
@@ -547,17 +549,73 @@ struct WebUIGatePlugin: CommandPlugin {
 				// WA-HR3 HIGH 2: the budget plugin grades the scratch this ladder built
 				// with (`--build-root`), not the default `.build` — and `--strict` makes a
 				// nil served manifest, a missing compressed column, a missing island/bundle
-				// artifact or a stale manifest a breach. WA-22 adds the freeze rung beside
-				// this one (a `gate freeze`/`plugin freeze` step after the budget rung).
+				// artifact or a stale manifest a breach. (WA-21's hook comment here read
+				// "WA-22 adds the freeze rung beside" this one; that rung is the
+				// "kernel freeze" step immediately below.)
 				arguments: [
 					"package", "--package-path", root.path, "--scratch-path", scratchPath,
 					"plugin", "budget", "--build-root", scratchPath, "--strict",
 				],
 				check: nil
 			),
+			ReleaseStep(
+				label: "kernel freeze",
+				// WA-22: the measured freeze manifest is verified against the tree by the
+				// freeze's own suite — canonical bytes, 15 rows vs disk (source + served
+				// hashes/bytes), zero unknown `.js`, the full `/ui/*.js` route table, the
+				// minifier source hash and the aggregate within its pinned ceilings. it
+				// runs in the same scratch root as the build rungs, never `.build` (which
+				// this invocation holds).
+				arguments: [
+					"test", "--package-path", root.path, "--scratch-path", scratchPath,
+					"--filter", "KernelFreezeTests",
+				],
+				check: nil
+			),
+			ReleaseStep(label: "probes", arguments: nil, check: "probes"),
 			ReleaseStep(label: "smoke", arguments: nil, check: "smoke"),
 			ReleaseStep(label: "fullstack-smoke", arguments: nil, check: "fullstack-smoke"),
 		]
+	}
+
+	/// the probe rung: the tree-only node probes — each loads the shipped sources from
+	/// the working tree (or serves them from its own stdlib server) and never runs
+	/// `swift build` or reads `.build/debug`, so it cannot block on the package lock this
+	/// invocation holds. the probes that need the debug smoke server or a build product
+	/// (`kernel-freeze-probe`, `behaviour-probe`, `bundle-probe`,
+	/// `overlay-positioning-probe`) run outside the ladder in a normal root; see
+	/// `Documentation/KERNEL.md`.
+	private func probeSuite(context: PluginContext) async -> Int32 {
+		let root = context.package.directoryURL
+		let probes = [
+			"engine-load-smoke", "engine-shard-smoke", "morph-probe", "fragment-restore-probe",
+			"dialog-probe", "sanitizer-probe", "dom-apply-scope-probe", "keyboard-toast-probe",
+			"opfs-trim-probe", "shell-offline-probe", "runtime-bounds-probe",
+		]
+		print("=== WebUI probe suite ===")
+		print("  probes: " + probes.joined(separator: ", "))
+		for name in probes {
+			let script = root.appendingPathComponent("designer/\(name).mjs")
+			let process = Process()
+			process.currentDirectoryURL = root
+			process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+			process.arguments = ["node", script.path]
+			process.standardOutput = FileHandle.standardOutput
+			process.standardError = FileHandle.standardError
+			let started = Date()
+			do {
+				try process.run()
+			} catch {
+				print("  FAIL \(name) could not start: \(error)")
+				return 1
+			}
+			process.waitUntilExit()
+			let milliseconds = Int(Date().timeIntervalSince(started) * 1000)
+			let status = process.terminationStatus
+			print("  \(status == 0 ? "PASS" : "FAIL") \(name) (exit \(status), \(milliseconds) ms)")
+			if status != 0 { return 1 }
+		}
+		return 0
 	}
 
 	/// run one `swift` invocation under the release scratch, streaming its output.

@@ -1,19 +1,222 @@
 {
   "aggregate": {
-    "brotliBytes": 0,
-    "ceilingBrotliBytes": 59200,
-    "ceilingBytes": 231000,
-    "ceilingGzipBytes": 67200,
-    "gzipBytes": 0,
-    "servedBytes": 0
+    "brotliBytes": 73203,
+    "ceilingBrotliBytes": 74000,
+    "ceilingBytes": 301500,
+    "ceilingGzipBytes": 84200,
+    "gzipBytes": 83273,
+    "servedBytes": 298457
   },
-  "files": [],
+  "files": [
+    {
+      "brotliBytes": 1594,
+      "exports": [],
+      "frozen": false,
+      "gzipBytes": 1862,
+      "path": "Sources/WebUIAuth/Assets/passkeys.js",
+      "role": "passkeys",
+      "servedBytes": 5583,
+      "servedSha256": "334fbeb80b4cab1797e0cd296350a2dc6da4614031a5bb6ed1314c5deaa407c2",
+      "sourceBytes": 5583,
+      "sourceSha256": "334fbeb80b4cab1797e0cd296350a2dc6da4614031a5bb6ed1314c5deaa407c2"
+    },
+    {
+      "brotliBytes": 1689,
+      "exports": [],
+      "frozen": false,
+      "gzipBytes": 1929,
+      "path": "designer/assets/engine/features/a11y-ext.js",
+      "role": "feature-a11y-ext",
+      "servedBytes": 5463,
+      "servedSha256": "1a20179115f7e0e590a983f6433c57d918777287656b22a39b80d8fa01766230",
+      "sourceBytes": 7231,
+      "sourceSha256": "ca352dc2124303fa21798b82df9c2269d62912f0503d20c8d9dbfda940d5c3b8"
+    },
+    {
+      "brotliBytes": 554,
+      "exports": [],
+      "frozen": false,
+      "gzipBytes": 681,
+      "path": "designer/assets/engine/features/dnd.js",
+      "role": "feature-dnd",
+      "servedBytes": 1640,
+      "servedSha256": "8093d46dd100240f80bb8677e9919a438d21d9df965a6518ee00aeb20d73b801",
+      "sourceBytes": 2532,
+      "sourceSha256": "13a69a94da16f7d0094ea3d5488ec8c77efca911c4e4559caad2d9dda5488608"
+    },
+    {
+      "brotliBytes": 3457,
+      "exports": [],
+      "frozen": false,
+      "gzipBytes": 3895,
+      "path": "designer/assets/engine/features/extensions.js",
+      "role": "feature-extensions",
+      "servedBytes": 12652,
+      "servedSha256": "0452c4ff27fcada3d5ecef90e6e8462fd1218290d981cf328743a59b5db81ced",
+      "sourceBytes": 16985,
+      "sourceSha256": "169a3fc698e8ff3ea70778d8f4a3222eeebc55674ecb595c61aca5708af0d89a"
+    },
+    {
+      "brotliBytes": 8469,
+      "exports": [],
+      "frozen": false,
+      "gzipBytes": 9411,
+      "path": "designer/assets/engine/features/islands.js",
+      "role": "feature-islands",
+      "servedBytes": 41242,
+      "servedSha256": "f5a7b79a2c8db22f568b13f385fedb8f6283b188bf4abd1f5c4afe4ae782d608",
+      "sourceBytes": 52696,
+      "sourceSha256": "f690ba1373fb70c4cdd1d835b739e00189ded18af4e38dd66803f31f3fe1e1e7"
+    },
+    {
+      "brotliBytes": 1351,
+      "exports": [],
+      "frozen": false,
+      "gzipBytes": 1603,
+      "path": "designer/assets/engine/features/selection.js",
+      "role": "feature-selection",
+      "servedBytes": 4947,
+      "servedSha256": "4d4bd8dea8383b8f36ec9020410792845fb822249687191455920291c13f8c77",
+      "sourceBytes": 6258,
+      "sourceSha256": "91a73cd69c1abb8f4cb238753b070ed1a0ae51a0d9912757cfeb621cb7a8ee2a"
+    },
+    {
+      "brotliBytes": 1152,
+      "exports": [],
+      "frozen": false,
+      "gzipBytes": 1323,
+      "path": "designer/assets/engine/features/split.js",
+      "role": "feature-split",
+      "servedBytes": 4043,
+      "servedSha256": "386da0df20327c83d78ea93a3570c6d61240b18c81d0c2e523c14aeb1b91d566",
+      "sourceBytes": 5676,
+      "sourceSha256": "7e8f09fd9c0083db17e27d29d0196cd83894e759b1612fa8c4f2770fbc672c8a"
+    },
+    {
+      "brotliBytes": 4546,
+      "exports": [],
+      "frozen": false,
+      "gzipBytes": 5193,
+      "path": "designer/assets/engine/features/upload.js",
+      "role": "feature-upload",
+      "servedBytes": 15223,
+      "servedSha256": "3e9bbadaeb52acadfb58c8cc7a60eff2ca23d43290a6807e4c7ad377cbf838ad",
+      "sourceBytes": 21586,
+      "sourceSha256": "4ee5699d91b6f8c387478d1ac3babf25976b09fb132837884c178381061f828b"
+    },
+    {
+      "brotliBytes": 3974,
+      "exports": [
+        "WebUIABILink"
+      ],
+      "frozen": true,
+      "gzipBytes": 4429,
+      "path": "designer/assets/webui-abi-link.js",
+      "role": "link",
+      "servedBytes": 16054,
+      "servedSha256": "a4208cf2c72d2122ff5559528da949cbe994561b4d9866bb18aa712756748bb2",
+      "sourceBytes": 21291,
+      "sourceSha256": "5655482a9ba2557d0c53f0d894b6946283fb899258aeb78bd34c3d3f17567d4e"
+    },
+    {
+      "brotliBytes": 13592,
+      "exports": [
+        "WebUIABISurface",
+        "WebUIEngineGfx"
+      ],
+      "frozen": true,
+      "gzipBytes": 15275,
+      "path": "designer/assets/webui-abi-surface.js",
+      "role": "surface",
+      "servedBytes": 54642,
+      "servedSha256": "85c1dcd43b4a6329fec9978c7e26a770bcdd12f62e7dc1e196b9497c794d8885",
+      "sourceBytes": 65347,
+      "sourceSha256": "44a9c59f9de743dadd08aa7018d4dc83feb7a5d4d7093604c00629c410949c1d"
+    },
+    {
+      "brotliBytes": 1326,
+      "exports": [
+        "WebUIAnchorFallback"
+      ],
+      "frozen": true,
+      "gzipBytes": 1503,
+      "path": "designer/assets/webui-anchor-fallback.js",
+      "role": "anchor-fallback",
+      "servedBytes": 3381,
+      "servedSha256": "e55bfc8031f2ca1a14be10afbecb3d9ca716cf6753e8588f2a0015bcf77f035a",
+      "sourceBytes": 3434,
+      "sourceSha256": "8b70f9a60a98600040c5b892a037aaeefed137ceee7e87ef655756f5632b9ec6"
+    },
+    {
+      "brotliBytes": 2822,
+      "exports": [],
+      "frozen": false,
+      "gzipBytes": 3192,
+      "path": "designer/assets/webui-dev-hud.js",
+      "role": "dev-hud",
+      "servedBytes": 8754,
+      "servedSha256": "919f5e935bc7a5b7a8ddbc83e91a333036348991a683edab1549863f37bafcf6",
+      "sourceBytes": 11306,
+      "sourceSha256": "afeb000320bbd820980c3020833fc62dfa3b47664c0863a729222778af878834"
+    },
+    {
+      "brotliBytes": 25207,
+      "exports": [
+        "WebUIEngine",
+        "WebUIEngineExt",
+        "WebUIEngineExtModules",
+        "WebUIEngineHost",
+        "WebUIEngineIslands",
+        "ws_send_binary"
+      ],
+      "frozen": true,
+      "gzipBytes": 29037,
+      "path": "designer/assets/webui-kernel.js",
+      "role": "kernel",
+      "servedBytes": 112520,
+      "servedSha256": "2c07724dbb792f2f729bfad7db93b70c1840b273e9e810c8c3863f72d6b07a4f",
+      "sourceBytes": 152995,
+      "sourceSha256": "befde590913d9e45876369f4e27f1fe93a440dce2aa6328cc6cceed7bbc395c6"
+    },
+    {
+      "brotliBytes": 1018,
+      "exports": [],
+      "frozen": false,
+      "gzipBytes": 1172,
+      "path": "designer/assets/webui-shell.js",
+      "role": "shell",
+      "servedBytes": 3560,
+      "servedSha256": "a190a93ed0e4124254dfb0745118901e7db8635f4f36b45e39869f94e89e7fac",
+      "sourceBytes": 4434,
+      "sourceSha256": "0043b808ad2773e8a5b7e56f2f1b2d39ca093a7a71687d0a69d5f037a53b5566"
+    },
+    {
+      "brotliBytes": 2281,
+      "exports": [],
+      "frozen": true,
+      "gzipBytes": 2547,
+      "path": "designer/assets/webui-worker.js",
+      "role": "worker",
+      "servedBytes": 8245,
+      "servedSha256": "041d6c71a35a17cfb8bb4131e1afcd8c014f54f57a2c4e7a572196fcee4c11af",
+      "sourceBytes": 10074,
+      "sourceSha256": "c50ea1354726c295eaf3b6fe1e4593c2f7492a76c1b4dd335d33eac0917ca770"
+    }
+  ],
   "kernelVersion": "webui-kernel/1",
+  "minifierSha256": "1935b33a6a6f55bd4579dbac58bba110a3fa854fdecab669a661b391176808a5",
   "minifierVersion": "jsmin/1",
   "routes": {
+    "/ui/passkeys.js": "passkeys.js",
+    "/ui/webui-abi-link.js": "webui-abi-link.js",
+    "/ui/webui-abi-surface.js": "webui-abi-surface.js",
+    "/ui/webui-anchor-fallback.js": "webui-anchor-fallback.js",
+    "/ui/webui-dev-hud.js": "webui-dev-hud.js",
     "/ui/webui-engine.js": "webui-kernel.js",
-    "/ui/webui-kernel.js": "webui-kernel.js"
+    "/ui/webui-kernel.js": "webui-kernel.js",
+    "/ui/webui-shell.js": "webui-shell.js",
+    "/ui/webui-worker.js": "webui-worker.js"
   },
-  "schema": 1,
-  "state": "placeholder"
+  "schema": 2,
+  "state": "measured"
 }

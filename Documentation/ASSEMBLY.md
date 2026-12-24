@@ -56,10 +56,12 @@ live shards `feature-a11y-ext` → `engine/features/a11y-ext.js`,
 `feature-dnd` → `engine/features/dnd.js`, `feature-selection` →
 `engine/features/selection.js`, `feature-split` →
 `engine/features/split.js`), and `passkeys`. the five frozen surfaces are the
-kernel, anchor-fallback, surface, link and worker. at this tree the manifest is
-the placeholder (`state: "placeholder"`, `files: []`), so `verify` runs its
-structural checks only; a measured verify also runs the unknown-file scan over
-every role path.
+kernel, anchor-fallback, surface, link and worker. the checked-in manifest is
+measured (`state: "measured"`, schema 2, 15 rows, the full `/ui/*.js` route
+table and the minifier source hash), so `verify` runs every check — disk hashes,
+the unknown-file scan over every role path, routes, aggregate ceilings and the
+minifier hash — on every build; `Documentation/KERNEL.md` documents the freeze
+ceremony, the aggregate fold and the re-emit command.
 
 the tool also *composes* what ships. the served sheet is the layer order
 statement, then the layout primitives wrapped in `@layer webui.utilities`, then

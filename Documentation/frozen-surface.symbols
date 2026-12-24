@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-24: 12436 symbols across 13 modules.
+# re-measured 2026-12-24: 12444 symbols across 13 modules.
 
 ## WebUIWire
 
@@ -12150,13 +12150,17 @@ KernelFreeze.Failure.frozenFlagMismatch(role:expected:found:)
 KernelFreeze.Failure.kernelVersionMismatch(expected:found:)
 KernelFreeze.Failure.malformedJSON(_:)
 KernelFreeze.Failure.malformedManifest(_:)
+KernelFreeze.Failure.minifierHashMismatch(expected:found:)
 KernelFreeze.Failure.minifierVersionMismatch(expected:found:)
 KernelFreeze.Failure.minifyFailed(path:detail:)
 KernelFreeze.Failure.missingFile(_:)
 KernelFreeze.Failure.missingRole(_:)
 KernelFreeze.Failure.nonCanonical(_:)
 KernelFreeze.Failure.retiredFilePresent(_:)
+KernelFreeze.Failure.routeMissing(url:)
 KernelFreeze.Failure.routeTargetMissing(url:target:)
+KernelFreeze.Failure.routeUnknown(url:)
+KernelFreeze.Failure.rowHasNoRoute(role:)
 KernelFreeze.Failure.servedBytesMismatch(path:expected:actual:)
 KernelFreeze.Failure.servedHashMismatch(path:expected:actual:)
 KernelFreeze.Failure.sourceBytesMismatch(path:expected:actual:)
@@ -12169,8 +12173,9 @@ KernelFreeze.Failure.unsupportedSchema(_:)
 KernelFreeze.Manifest
 KernelFreeze.Manifest.aggregate
 KernelFreeze.Manifest.files
-KernelFreeze.Manifest.init(schema:state:kernelVersion:minifierVersion:files:routes:aggregate:)
+KernelFreeze.Manifest.init(schema:state:kernelVersion:minifierVersion:minifierSha256:files:routes:aggregate:)
 KernelFreeze.Manifest.kernelVersion
+KernelFreeze.Manifest.minifierSha256
 KernelFreeze.Manifest.minifierVersion
 KernelFreeze.Manifest.routes
 KernelFreeze.Manifest.schema
@@ -12186,6 +12191,7 @@ KernelFreeze.Role.featureIslands
 KernelFreeze.Role.featureSelection
 KernelFreeze.Role.featureSplit
 KernelFreeze.Role.featureUpload
+KernelFreeze.Role.hasOwnRoute
 KernelFreeze.Role.init(rawValue:)
 KernelFreeze.Role.isFrozen
 KernelFreeze.Role.kernel
@@ -12221,6 +12227,7 @@ KernelFreeze.canonicalText(of:)
 KernelFreeze.ceilingBrotliBytes
 KernelFreeze.ceilingBytes
 KernelFreeze.ceilingGzipBytes
+KernelFreeze.clientShardRoutePrefix
 KernelFreeze.emit(root:to:)
 KernelFreeze.emitEnvironmentKey
 KernelFreeze.emitIfRequested(root:to:environment:)
@@ -12230,6 +12237,7 @@ KernelFreeze.installerOverheadGzipBytes
 KernelFreeze.kernelVersion
 KernelFreeze.manifestPath
 KernelFreeze.measure(root:)
+KernelFreeze.minifierSourcePath
 KernelFreeze.parse(_:)
 KernelFreeze.passkeysPath
 KernelFreeze.placeholder()

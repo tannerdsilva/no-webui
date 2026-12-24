@@ -6,8 +6,19 @@ import Foundation
 // checked-in manifest records, for every file the framework ships as javascript plus the
 // passkeys asset, its role, whether it is frozen, its source sha-256 and bytes, its served
 // (minified) sha-256 and bytes, the compressed sizes, and — for the frozen drivers — the
-// export surface it must keep. `verify` recomputes what it can from disk and refuses any
-// drift; `emit` is the one writer (the `WEBUI_KERNEL_FREEZE_EMIT=1` ceremony).
+// export surface it must keep. it also pins the minifier it was measured with: the
+// semantic `minifierVersion` (`jsmin/1`) plus `minifierSha256`, the sha-256 of the
+// minifier source file (`minifierSourcePath`) — any change to that file, comments
+// included, is a new minifier and needs the re-emit ceremony (schema 2).
+// `verify` recomputes what it can from disk and refuses any drift; `emit` is the one
+// writer (the `WEBUI_KERNEL_FREEZE_EMIT=1` ceremony).
+//
+// `routes` is the complete `/ui/*.js` route table the server answers: every route is
+// declared, every route names a measured row basename, and every row that has its own
+// route is covered. the seven feature shards are the exception with a reason: they are
+// not individually routed — `ClientAssets` assembles them into a per-page
+// content-addressed shard served by the `/__assets/client.<tag>.js` prefix route — so
+// `Role.hasOwnRoute` is false for them and their bytes are frozen through the rows.
 //
 // the manifest is canonical json: sorted keys, two-space indent, rows sorted by path,
 // export arrays sorted, one trailing newline. a re-emit that changes no bytes therefore
@@ -36,7 +47,8 @@ public enum KernelFreeze {
 	/// else (including unset) never rewrites the manifest.
 	public static let emitEnvironmentKey = "WEBUI_KERNEL_FREEZE_EMIT"
 
-	public static let schemaVersion = 1
+	/// schema 2 added `minifierSha256` (WA-22); schema 1 is refused.
+	public static let schemaVersion = 2
 
 	/// bumped when exports, routes or wire ops change; a byte-only edit leaves it alone.
 	public static let kernelVersion = "webui-kernel/1"
@@ -45,11 +57,31 @@ public enum KernelFreeze {
 	/// asset. it is a manifest row so the unknown-file scan has one rule, not two.
 	public static let passkeysPath = "Sources/WebUIAuth/Assets/passkeys.js"
 
+	/// the minifier source the manifest hashes into `minifierSha256`. the whole file is
+	/// hashed (not an extracted function): a one-line edit to the scanner or the emitter
+	/// changes the digest, and so does a comment edit — re-emit after any change here.
+	public static let minifierSourcePath = "Sources/WebUIBuild/JSMinify.swift"
+
+	/// the client shard route the seven feature shards are served through: the build
+	/// assembles the page's selected modules plus the installer into one content-addressed
+	/// shard at this prefix (`AssetRoutes.swift`), so no `Role` path owns a `/ui/*.js`
+	/// route of its own. `KernelFreezeTests` pins the prefix against the route source.
+	public static let clientShardRoutePrefix = "/__assets/client."
+
 	/// the aggregate ceilings, pinned in code rather than trusted from the manifest: a
 	/// manifest that re-pins its own ceiling is refused, not obeyed.
-	public static let ceilingBytes = 231_000
-	public static let ceilingGzipBytes = 67_200
-	public static let ceilingBrotliBytes = 59_200
+	///
+	/// measured 2026-12-23 (WA-22) over the 15 measured rows plus the 508/221/171 B
+	/// installer overhead: served 298,457 B / gzip 83,273 B / brotli 73,203 B. re-pinned
+	/// from 231,000 / 67,200 / 59,200 (the pre-role-fold placeholder ceilings, ~30%
+	/// low) with the WA-HR3 L1 headroom policy: smallest hundred at or above
+	/// `max(measured + 100, ceil(1% of measured))` -> 301,500 (+3,043) / 84,200 (+927) /
+	/// 74,000 (+797). the budget's whole-js fold (299,289 B) is 832 B higher because it
+	/// measures the seven feature modules inside their `ClientAssets` envelope; the
+	/// freeze measures the bare shard files. `Documentation/KERNEL.md` records both.
+	public static let ceilingBytes = 301_500
+	public static let ceilingGzipBytes = 84_200
+	public static let ceilingBrotliBytes = 74_000
 
 	/// the shard installer's share of the js aggregate (§4.2), measured from
 	/// `ClientAssets.assemble` for the three active modules (islands, extensions, upload):
@@ -63,11 +95,22 @@ public enum KernelFreeze {
 	public static let installerOverheadGzipBytes = 221
 	public static let installerOverheadBrotliBytes = 171
 
-	/// the url routes that name a shipped row by basename. aliases share the row's bytes;
-	/// they never add to the aggregate.
+	/// the complete `/ui/*.js` route table: every url the framework serves javascript at,
+	/// mapped to the measured row basename whose bytes answer it. aliases share the row's
+	/// bytes; they never add to the aggregate. `/ui/passkeys.js` is the host-registered
+	/// `WebUIAuth` asset (`PasskeyRuntime.scriptPath`), not an `AssetRoutes` row.
+	/// `verify` refuses a missing route, an extra route, a route naming no measured row,
+	/// and a routed row with no route.
 	public static let routes: [String: String] = [
+		"/ui/passkeys.js": "passkeys.js",
+		"/ui/webui-abi-link.js": "webui-abi-link.js",
+		"/ui/webui-abi-surface.js": "webui-abi-surface.js",
+		"/ui/webui-anchor-fallback.js": "webui-anchor-fallback.js",
+		"/ui/webui-dev-hud.js": "webui-dev-hud.js",
 		"/ui/webui-engine.js": "webui-kernel.js",
 		"/ui/webui-kernel.js": "webui-kernel.js",
+		"/ui/webui-shell.js": "webui-shell.js",
+		"/ui/webui-worker.js": "webui-worker.js",
 	]
 
 	// MARK: - the shipped set
@@ -125,6 +168,21 @@ public enum KernelFreeze {
 			case .kernel, .anchorFallback, .surface, .link, .worker: return true
 			case .shell, .devHud, .featureIslands, .featureExtensions, .featureUpload,
 			     .featureA11yExt, .featureDnd, .featureSelection, .featureSplit, .passkeys:
+				return false
+			}
+		}
+
+		/// whether the role owns a `/ui/*.js` route of its own in `KernelFreeze.routes`.
+		/// the drivers, the shell, the dev hud and passkeys each answer one exact path;
+		/// the seven feature shards do not — `ClientAssets` assembles them into the
+		/// content-addressed `/__assets/client.<tag>.js` shard, so their bytes are
+		/// frozen through the row, not through a route.
+		public var hasOwnRoute: Bool {
+			switch self {
+			case .kernel, .anchorFallback, .surface, .link, .worker, .shell, .devHud, .passkeys:
+				return true
+			case .featureIslands, .featureExtensions, .featureUpload,
+			     .featureA11yExt, .featureDnd, .featureSelection, .featureSplit:
 				return false
 			}
 		}
@@ -241,6 +299,10 @@ public enum KernelFreeze {
 		public let state: State
 		public let kernelVersion: String
 		public let minifierVersion: String
+		/// sha-256 of the minifier source file (`minifierSourcePath`) the manifest was
+		/// measured with. empty only on a placeholder manifest (schema-only: no file is
+		/// hashed and `verify` stops before the measured checks).
+		public let minifierSha256: String
 		public let files: [Row]
 		public let routes: [String: String]
 		public let aggregate: Aggregate
@@ -250,6 +312,7 @@ public enum KernelFreeze {
 			state: State,
 			kernelVersion: String = KernelFreeze.kernelVersion,
 			minifierVersion: String,
+			minifierSha256: String,
 			files: [Row],
 			routes: [String: String],
 			aggregate: Aggregate
@@ -258,6 +321,7 @@ public enum KernelFreeze {
 			self.state = state
 			self.kernelVersion = kernelVersion
 			self.minifierVersion = minifierVersion
+			self.minifierSha256 = minifierSha256
 			self.files = files
 			self.routes = routes
 			self.aggregate = aggregate
@@ -295,6 +359,7 @@ public enum KernelFreeze {
 		case frozenFlagMismatch(role: String, expected: Bool, found: Bool)
 		case minifierVersionMismatch(expected: String, found: String)
 		case kernelVersionMismatch(expected: String, found: String)
+		case minifierHashMismatch(expected: String, found: String)
 		case sourceHashMismatch(path: String, expected: String, actual: String)
 		case servedHashMismatch(path: String, expected: String, actual: String)
 		case sourceBytesMismatch(path: String, expected: Int, actual: Int)
@@ -304,6 +369,9 @@ public enum KernelFreeze {
 		case ceilingExceeded(field: String, measured: Int, ceiling: Int)
 		case exportMismatch(role: String, expected: [String], found: [String])
 		case routeTargetMissing(url: String, target: String)
+		case routeMissing(url: String)
+		case routeUnknown(url: String)
+		case rowHasNoRoute(role: String)
 		case retiredFilePresent(String)
 		case minifyFailed(path: String, detail: String)
 		case compressionUnavailable(path: String)
@@ -343,6 +411,8 @@ public enum KernelFreeze {
 				return "kernel freeze manifest: minifierVersion is '\(found)' but JSMinify.version is '\(expected)' — bump the manifest with the minifier"
 			case .kernelVersionMismatch(let expected, let found):
 				return "kernel freeze manifest: kernelVersion is '\(found)' but the contract is '\(expected)' — bump KernelFreeze.kernelVersion when exports, routes or wire ops change"
+			case .minifierHashMismatch(let expected, let found):
+				return "kernel freeze: minifier source \(KernelFreeze.minifierSourcePath) sha256 is \(found), manifest pins \(expected)\(Self.ceremonyHint)"
 			case .sourceHashMismatch(let path, let expected, let actual):
 				return "kernel freeze: \(path) source sha256 is \(actual), manifest pins \(expected)\(Self.ceremonyHint)"
 			case .servedHashMismatch(let path, let expected, let actual):
@@ -361,6 +431,12 @@ public enum KernelFreeze {
 				return "kernel freeze: role '\(role)' exports \(found), the frozen surface is \(expected)\(Self.ceremonyHint)"
 			case .routeTargetMissing(let url, let target):
 				return "kernel freeze manifest: route '\(url)' names '\(target)', which is not the basename of a measured row"
+			case .routeMissing(let url):
+				return "kernel freeze manifest: required route '\(url)' is missing — every /ui/*.js route must be declared\(Self.ceremonyHint)"
+			case .routeUnknown(let url):
+				return "kernel freeze manifest: route '\(url)' is not in the pinned route table — add it to KernelFreeze.routes or stop serving it\(Self.ceremonyHint)"
+			case .rowHasNoRoute(let role):
+				return "kernel freeze manifest: role '\(role)' owns a /ui/*.js route but has none in the routes table\(Self.ceremonyHint)"
 			case .retiredFilePresent(let path):
 				return "kernel freeze: \(path) is a retired zero row but the file is on disk again — a retired module cannot reappear silently"
 			case .minifyFailed(let path, let detail):
@@ -375,12 +451,15 @@ public enum KernelFreeze {
 
 	// MARK: - placeholder
 
-	/// the schema-valid placeholder manifest: no rows yet (the real kernel lands at WA-20),
-	/// the real route and version skeleton, zero aggregate, the pinned ceilings.
+	/// the schema-valid placeholder manifest: no rows, the real route and version
+	/// skeleton, an empty minifier hash (no file is hashed in the schema-only state),
+	/// zero aggregate, the pinned ceilings. the checked-in manifest is measured since
+	/// WA-22; the placeholder stays as the checker's schema-only contract.
 	public static func placeholder() -> Manifest {
 		Manifest(
 			state: .placeholder,
 			minifierVersion: JSMinify.version,
+			minifierSha256: "",
 			files: [],
 			routes: routes,
 			aggregate: Aggregate(servedBytes: 0, gzipBytes: 0, brotliBytes: 0)
@@ -469,6 +548,12 @@ public enum KernelFreeze {
 			throw Failure.missingRole(role.rawValue)
 		}
 
+		// the minifier the manifest was measured with: its source sha-256 must still match.
+		let minifierSha = try minifierSourceHash(root: root)
+		guard manifest.minifierSha256 == minifierSha else {
+			throw Failure.minifierHashMismatch(expected: manifest.minifierSha256, found: minifierSha)
+		}
+
 		// unknown-file scan: every .js under designer/assets/** plus the passkeys asset
 		// must be named by a row.
 		let declared = Set(manifest.files.map(\.path))
@@ -518,8 +603,9 @@ public enum KernelFreeze {
 			}
 		}
 
-		// routes name a measured row by basename; aliases share its bytes, never add to
-		// the aggregate.
+		// routes: the manifest's route table is the pinned /ui/*.js table, every route
+		// names a measured row by basename (aliases share its bytes, never add to the
+		// aggregate), and every row that owns a route is covered by at least one route.
 		let basenames = Set(manifest.files.filter { !$0.isRetired }.map { basename($0.path) })
 		for url in manifest.routes.keys.sorted(by: utf8Less) {
 			guard url.hasPrefix("/ui/") else {
@@ -528,6 +614,22 @@ public enum KernelFreeze {
 			guard let target = manifest.routes[url], basenames.contains(target) else {
 				throw Failure.routeTargetMissing(url: url, target: manifest.routes[url] ?? "")
 			}
+		}
+		for row in manifest.files where !row.isRetired {
+			guard let role = Role(rawValue: row.role), role.hasOwnRoute else { continue }
+			let covered = manifest.routes.values.contains { $0 == basename(row.path) }
+			guard covered else { throw Failure.rowHasNoRoute(role: row.role) }
+		}
+		for url in routes.keys.sorted(by: utf8Less) {
+			guard let declared = manifest.routes[url] else {
+				throw Failure.routeMissing(url: url)
+			}
+			guard let expected = routes[url], declared == expected else {
+				throw Failure.routeTargetMissing(url: url, target: declared)
+			}
+		}
+		for url in manifest.routes.keys.sorted(by: utf8Less) where routes[url] == nil {
+			throw Failure.routeUnknown(url: url)
 		}
 
 		// aggregate = sum of rows + installer overhead; ceilings pinned in code.
@@ -627,6 +729,7 @@ public enum KernelFreeze {
 		return Manifest(
 			state: .measured,
 			minifierVersion: JSMinify.version,
+			minifierSha256: try minifierSourceHash(root: root),
 			files: rows,
 			routes: routes,
 			aggregate: Aggregate(servedBytes: served, gzipBytes: gz, brotliBytes: br)
@@ -664,7 +767,8 @@ public enum KernelFreeze {
 	// MARK: - parse
 
 	static let manifestKeys: Set<String> = [
-		"schema", "state", "kernelVersion", "minifierVersion", "files", "routes", "aggregate",
+		"schema", "state", "kernelVersion", "minifierVersion", "minifierSha256",
+		"files", "routes", "aggregate",
 	]
 	static let rowKeys: Set<String> = [
 		"path", "role", "frozen", "sourceSha256", "servedSha256",
@@ -699,6 +803,9 @@ public enum KernelFreeze {
 		guard case .string(let minifierVersion)? = object["minifierVersion"] else {
 			throw Failure.malformedManifest("'minifierVersion' must be a string")
 		}
+		guard case .string(let minifierSha256)? = object["minifierSha256"] else {
+			throw Failure.malformedManifest("'minifierSha256' must be a string")
+		}
 		guard case .array(let fileValues)? = object["files"] else {
 			throw Failure.malformedManifest("'files' must be an array")
 		}
@@ -726,6 +833,7 @@ public enum KernelFreeze {
 			state: state,
 			kernelVersion: kernelVersion,
 			minifierVersion: minifierVersion,
+			minifierSha256: minifierSha256,
 			files: files,
 			routes: routes,
 			aggregate: aggregate
@@ -835,6 +943,7 @@ public enum KernelFreeze {
 			"state": .string(manifest.state.rawValue),
 			"kernelVersion": .string(manifest.kernelVersion),
 			"minifierVersion": .string(manifest.minifierVersion),
+			"minifierSha256": .string(manifest.minifierSha256),
 			"files": .array(rows.map(json(of:))),
 			"routes": .object(routeObject),
 			"aggregate": .object([
@@ -946,6 +1055,19 @@ public enum KernelFreeze {
 		} catch {
 			throw Failure.unreadable(path: path, detail: "\(error)")
 		}
+	}
+
+	/// the sha-256 of the minifier source file (`minifierSourcePath`) under `root`: the
+	/// whole file's bytes, no extraction. a missing file is an unreadable failure.
+	static func minifierSourceHash(root: URL) throws -> String {
+		let url = root.appendingPathComponent(minifierSourcePath)
+		guard FileManager.default.fileExists(atPath: url.path) else {
+			throw Failure.unreadable(
+				path: minifierSourcePath,
+				detail: "missing minifier source under \(root.path)"
+			)
+		}
+		return sha256Hex(try fileBytes(url, path: minifierSourcePath))
 	}
 
 	/// every `.js` file under `designer/assets/**` plus the passkeys asset when present,

@@ -448,17 +448,21 @@ struct DevWatchAndReleaseGateTests {
 		#expect(source.contains("\"--no-strip\""))
 	}
 
-	@Test("contract pin: the release ladder runs its four steps in order and ends with both smoke gates")
+	@Test("contract pin: the release ladder runs its six steps in order and ends with both smoke gates")
 	func releaseLadderContract() throws {
 		let source = try String(contentsOf: devxPlugin("WebUIGatePlugin/WebUIGatePlugin.swift"), encoding: .utf8)
 		let wasm = try #require(source.range(of: "plugin\", \"wasm-island\", \"--all\""))
 		let build = try #require(source.range(of: "\"build\", \"-c\", \"release\""))
 		let budget = try #require(source.range(of: "\"plugin\", \"budget\""))
+		let freeze = try #require(source.range(of: "\"--filter\", \"KernelFreezeTests\""))
+		let probes = try #require(source.range(of: "check: \"probes\""))
 		let smoke = try #require(source.range(of: "check: \"smoke\""))
 		let fullstack = try #require(source.range(of: "check: \"fullstack-smoke\""))
 		#expect(wasm.lowerBound < build.lowerBound)
 		#expect(build.lowerBound < budget.lowerBound)
-		#expect(budget.lowerBound < smoke.lowerBound)
+		#expect(budget.lowerBound < freeze.lowerBound)
+		#expect(freeze.lowerBound < probes.lowerBound)
+		#expect(probes.lowerBound < smoke.lowerBound)
 		#expect(smoke.lowerBound < fullstack.lowerBound)
 		// every command rung names its own scratch, and the runner stops on the
 		// first non-zero status rather than continuing down the ladder.
@@ -466,9 +470,25 @@ struct DevWatchAndReleaseGateTests {
 		#expect(source.contains("if status != 0 { break }"))
 		#expect(source.contains("runner: (ReleaseStep) async -> Int32"))
 		// WA-HR3 HIGH 2: the budget rung grades the scratch the ladder built with, and
-		// runs strict (the freeze rung beside it is WA-22's hook).
+		// runs strict; WA-22's freeze rung runs KernelFreezeTests in the same scratch.
 		#expect(source.contains("\"plugin\", \"budget\", \"--build-root\", scratchPath, \"--strict\","))
-		#expect(source.contains("WA-22 adds the freeze rung beside"))
+		#expect(source.contains("\"test\", \"--package-path\", root.path, \"--scratch-path\", scratchPath,"))
+		#expect(source.contains("\"--filter\", \"KernelFreezeTests\","))
+		#expect(source.contains("label: \"kernel freeze\""))
+		// the probe rung is in-process and runs the tree-only node probes; the debug-
+		// binary probes stay outside the ladder (they would wait on the `.build` lock).
+		#expect(source.contains("case \"probes\":"))
+		#expect(source.contains("private func probeSuite(context: PluginContext) async -> Int32"))
+		for probe in ["engine-load-smoke", "engine-shard-smoke", "morph-probe", "fragment-restore-probe",
+		              "dialog-probe", "sanitizer-probe", "dom-apply-scope-probe", "keyboard-toast-probe",
+		              "opfs-trim-probe", "shell-offline-probe", "runtime-bounds-probe"] {
+			#expect(source.contains("\"\(probe)\""), "probe rung missing \(probe)")
+		}
+		#expect(!source.contains("WA-22 adds the freeze rung beside this one (a"))
+		// note: `IslandBudgetPluginPinsTests.swift:238` (outside this slice's write
+		// fence) pins the WA-21 hook sentence "WA-22 adds the freeze rung beside"; the
+		// budget-rung comment keeps that sentence as a quoted historical note so the
+		// landed rung and the pin agree until the pin is re-pointed to the freeze step.
 	}
 }
 

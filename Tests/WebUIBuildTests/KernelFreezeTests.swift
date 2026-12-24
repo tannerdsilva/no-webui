@@ -10,12 +10,13 @@ import WebUIBuild
 // sizes and — for the frozen drivers — the export surface it must keep; `verify`
 // recomputes them from disk.
 //
-// the fixture is a scratch tree with one tiny distinct script per role; its manifest is
-// emitted canonically (`measure` → `canonicalText`), and each negative mutates the model
+// the fixture is a scratch tree with one tiny distinct script per role (plus a stub
+// minifier source at `KernelFreeze.minifierSourcePath`); its manifest is emitted
+// canonically (`measure` → `canonicalText`), and each negative mutates the model
 // and re-serializes, so a test asserts the semantic refusal rather than a hand-edited
-// text shape. the checked-in placeholder is asserted byte-for-byte against
-// `placeholderText`, and placeholder verify must pass against the real repo root (it
-// skips the disk checks while the kernel does not exist yet).
+// text shape. the checked-in manifest is the measured freeze and must verify against
+// the repo tree (canonical, 15 rows, full route table, minifier hash, ceilings); the
+// placeholder model stays exercised as the schema-only contract.
 
 @Suite("kernel freeze")
 struct KernelFreezeTests {
@@ -53,7 +54,13 @@ struct KernelFreezeTests {
 		return "// \(role.rawValue) fixture script\nwindow.WebUIProbe_\(marker) = { value: 1 };\n"
 	}
 
-	/// a scratch tree with `designer/assets/` and the passkeys asset, one script per role.
+	/// the stub minifier source every scratch fixture carries at
+	/// `KernelFreeze.minifierSourcePath`: `measure` and `verify` hash that file for
+	/// `minifierSha256`, so a fixture root must hold one.
+	static let minifierFixture = "// jsmin fixture source\npublic enum JSMinify { public static let version = \"jsmin/1\" }\n"
+
+	/// a scratch tree with `designer/assets/`, the passkeys asset and the minifier source,
+	/// one script per role.
 	static func fixture(kernel: String? = nil) throws -> URL {
 		let root = try buildScratchDirectory(prefix: "webui-kernel-freeze")
 		for role in KernelFreeze.Role.allCases {
@@ -62,6 +69,11 @@ struct KernelFreezeTests {
 			let text = role == .kernel ? (kernel ?? script(for: role)) : script(for: role)
 			try text.write(to: url, atomically: true, encoding: .utf8)
 		}
+		let minifierURL = root.appendingPathComponent(KernelFreeze.minifierSourcePath)
+		try FileManager.default.createDirectory(
+			at: minifierURL.deletingLastPathComponent(), withIntermediateDirectories: true
+		)
+		try minifierFixture.write(to: minifierURL, atomically: true, encoding: .utf8)
 		return root
 	}
 
@@ -125,6 +137,7 @@ struct KernelFreezeTests {
 		state: KernelFreeze.State? = nil,
 		kernelVersion: String? = nil,
 		minifierVersion: String? = nil,
+		minifierSha256: String? = nil,
 		files: [KernelFreeze.Row]? = nil,
 		routes: [String: String]? = nil,
 		aggregate: KernelFreeze.Aggregate? = nil
@@ -133,6 +146,7 @@ struct KernelFreezeTests {
 			state: state ?? manifest.state,
 			kernelVersion: kernelVersion ?? manifest.kernelVersion,
 			minifierVersion: minifierVersion ?? manifest.minifierVersion,
+			minifierSha256: minifierSha256 ?? manifest.minifierSha256,
 			files: files ?? manifest.files,
 			routes: routes ?? manifest.routes,
 			aggregate: aggregate ?? manifest.aggregate
@@ -153,40 +167,96 @@ struct KernelFreezeTests {
 		}
 	}
 
-	// MARK: - placeholder
+	// MARK: - the checked-in measured manifest
 
-	@Test("the checked-in manifest is the canonical placeholder and verifies on the repo tree")
-	func checkedInPlaceholder() throws {
+	@Test("the checked-in manifest is the measured freeze: canonical, 15 rows, full routes, verifies on the repo tree")
+	func checkedInMeasured() throws {
 		let url = Self.repoRoot.appendingPathComponent(KernelFreeze.manifestPath)
 		let text = try String(contentsOf: url, encoding: .utf8)
-		#expect(text == KernelFreeze.placeholderText)
 		let manifest = try KernelFreeze.parse(text)
-		#expect(manifest.state == .placeholder)
-		#expect(manifest.schema == 1)
-		#expect(manifest.files.isEmpty)
+		#expect(KernelFreeze.canonicalText(of: manifest) == text, "the checked-in manifest must be canonical")
+		#expect(manifest.state == .measured)
+		#expect(manifest.schema == 2)
+		#expect(manifest.files.count == KernelFreeze.Role.allCases.count)
+		#expect(manifest.files.count == 15)
 		#expect(manifest.kernelVersion == "webui-kernel/1")
 		#expect(manifest.minifierVersion == JSMinify.version)
-		#expect(manifest.routes["/ui/webui-engine.js"] == "webui-kernel.js")
-		#expect(manifest.routes["/ui/webui-kernel.js"] == "webui-kernel.js")
-		#expect(manifest.aggregate.servedBytes == 0)
-		#expect(manifest.aggregate.ceilingBytes == 231_000)
+		#expect(KernelFreeze.schemaVersion == 2)
 
-		// the placeholder must pass against the real tree — the kernel does not exist yet,
-		// and the legacy flat files on disk must not fail an unmeasured manifest.
+		// the minifier hash is the whole `JSMinify.swift` file's sha-256.
+		let minifierURL = Self.repoRoot.appendingPathComponent(KernelFreeze.minifierSourcePath)
+		let minifierBytes = Array(try Data(contentsOf: minifierURL))
+		#expect(manifest.minifierSha256 == Self.sha256Hex(minifierBytes))
+
+		// the full /ui/*.js route table: nine routes over eight routed rows.
+		#expect(manifest.routes == KernelFreeze.routes)
+		#expect(manifest.routes.count == 9)
+		#expect(manifest.routes["/ui/webui-kernel.js"] == "webui-kernel.js")
+		#expect(manifest.routes["/ui/webui-engine.js"] == "webui-kernel.js")
+		#expect(manifest.routes["/ui/webui-anchor-fallback.js"] == "webui-anchor-fallback.js")
+		#expect(manifest.routes["/ui/webui-abi-surface.js"] == "webui-abi-surface.js")
+		#expect(manifest.routes["/ui/webui-abi-link.js"] == "webui-abi-link.js")
+		#expect(manifest.routes["/ui/webui-worker.js"] == "webui-worker.js")
+		#expect(manifest.routes["/ui/webui-shell.js"] == "webui-shell.js")
+		#expect(manifest.routes["/ui/webui-dev-hud.js"] == "webui-dev-hud.js")
+		#expect(manifest.routes["/ui/passkeys.js"] == "passkeys.js")
+
+		// the aggregate fold and the re-pinned ceilings (WA-HR3 L1 headroom policy).
+		#expect(manifest.aggregate.servedBytes == 298_457)
+		#expect(manifest.aggregate.gzipBytes == 83_273)
+		#expect(manifest.aggregate.brotliBytes == 73_203)
+		#expect(manifest.aggregate.ceilingBytes == KernelFreeze.ceilingBytes)
+		#expect(manifest.aggregate.ceilingGzipBytes == KernelFreeze.ceilingGzipBytes)
+		#expect(manifest.aggregate.ceilingBrotliBytes == KernelFreeze.ceilingBrotliBytes)
+		#expect(manifest.aggregate.ceilingBytes <= manifest.aggregate.servedBytes + 3_100)
+		#expect(manifest.aggregate.ceilingGzipBytes <= manifest.aggregate.gzipBytes + 1_000)
+		#expect(manifest.aggregate.ceilingBrotliBytes <= manifest.aggregate.brotliBytes + 1_000)
+
+		// the checked-in bytes verify against the real tree — every disk hash, the
+		// unknown-file scan, the route table, the aggregate and the minifier hash.
 		let verification = try KernelFreeze.verify(root: Self.repoRoot)
+		#expect(verification.state == .measured)
+		#expect(verification.rowCount == 15)
+		#expect(verification.notes.count == 1)
+		#expect(verification.notes[0].contains("kernel freeze verified: 15 rows"))
+		#expect(verification.notes[0].contains("298457/301500"))
+
+		// a fresh measure of the repo tree is byte-identical: a re-emit is a no-op diff.
+		let measured = try KernelFreeze.measure(root: Self.repoRoot)
+		#expect(measured == manifest)
+		#expect(KernelFreeze.canonicalText(of: measured) == text)
+	}
+
+	@Test("the placeholder stays a schema-only contract: no rows, empty minifier hash, routes pinned")
+	func placeholderContract() throws {
+		let manifest = KernelFreeze.placeholder()
+		#expect(manifest.state == .placeholder)
+		#expect(manifest.schema == 2)
+		#expect(manifest.files.isEmpty)
+		#expect(manifest.minifierSha256.isEmpty)
+		#expect(manifest.kernelVersion == "webui-kernel/1")
+		#expect(manifest.minifierVersion == JSMinify.version)
+		#expect(manifest.routes == KernelFreeze.routes)
+		#expect(manifest.aggregate.servedBytes == 0)
+		#expect(manifest.aggregate.ceilingBytes == KernelFreeze.ceilingBytes)
+		let text = KernelFreeze.placeholderText
+		#expect(text == KernelFreeze.canonicalText(of: KernelFreeze.placeholder()))
+		let verification = try KernelFreeze.verify(manifestText: text, root: Self.repoRoot)
 		#expect(verification.state == .placeholder)
 		#expect(verification.rowCount == 0)
 		#expect(verification.notes.count == 1)
 		#expect(verification.notes[0].contains("placeholder"))
 	}
 
-	@Test("JSMinify.version parity: the placeholder pins the minifier version the checker reads")
+	@Test("JSMinify.version parity: the manifest pins the minifier version and source the checker reads")
 	func minifierParity() throws {
 		#expect(JSMinify.version == "jsmin/1")
 		#expect(KernelFreeze.placeholder().minifierVersion == JSMinify.version)
 		let (root, manifest, _) = try Self.emitted()
 		defer { try? FileManager.default.removeItem(at: root) }
 		#expect(manifest.minifierVersion == JSMinify.version)
+		#expect(manifest.minifierSha256 == Self.sha256Hex(Array(Self.minifierFixture.utf8)))
+		#expect(manifest.minifierSha256.count == 64)
 	}
 
 	// MARK: - positive
@@ -281,6 +351,59 @@ struct KernelFreezeTests {
 		let manifest = try KernelFreeze.measure(root: root)
 		#expect(manifest.files.count == KernelFreeze.Role.allCases.count)
 		#expect(Set(manifest.files.map(\.role)) == Set(KernelFreeze.Role.allCases.map(\.rawValue)))
+
+		// route ownership: the five frozen drivers, shell, dev hud and passkeys each
+		// own a /ui/*.js route; the seven feature shards ship through the client shard.
+		let routed = KernelFreeze.Role.allCases.filter(\.hasOwnRoute)
+		let shardOnly = KernelFreeze.Role.allCases.filter { !$0.hasOwnRoute }
+		#expect(routed.count == 8)
+		#expect(shardOnly.count == 7)
+		for role in shardOnly { #expect(role.rawValue.hasPrefix("feature-")) }
+		let routeTargets = Set(KernelFreeze.routes.values)
+		for role in routed {
+			let name = role.path.split(separator: "/").last.map(String.init) ?? role.path
+			#expect(routeTargets.contains(name), "routed role \(role.rawValue) has no route")
+		}
+		#expect(routeTargets.count == 8)
+		for target in routeTargets {
+			#expect(!shardOnly.contains { $0.path.hasSuffix("/" + target) },
+				"feature shard \(target) must not own a /ui route")
+		}
+	}
+
+	@Test("the route table matches every /ui route the server answers and the client shard prefix covers the feature rows")
+	func routeTableMatchesServerSource() throws {
+		// read the actual route table: eight exact /ui/*.js routes in AssetRoutes.swift
+		// plus the host-registered passkeys route; the feature shards are assembled into
+		// the /__assets/client.<tag>.js prefix route instead of one route each.
+		let assetRoutes = try String(
+			contentsOf: Self.repoRoot.appendingPathComponent("Sources/WebUIServer/AssetRoutes.swift"),
+			encoding: .utf8
+		)
+		let passkeyViews = try String(
+			contentsOf: Self.repoRoot.appendingPathComponent("Sources/WebUIAuth/PasskeyViews.swift"),
+			encoding: .utf8
+		)
+		#expect(assetRoutes.contains(".exact(\"/ui/webui-kernel.js\")"))
+		#expect(assetRoutes.contains(".exact(\"/ui/webui-engine.js\")"))
+		#expect(assetRoutes.contains(".exact(\"/ui/webui-anchor-fallback.js\")"))
+		#expect(assetRoutes.contains(".exact(\"/ui/webui-abi-surface.js\")"))
+		#expect(assetRoutes.contains(".exact(\"/ui/webui-abi-link.js\")"))
+		#expect(assetRoutes.contains(".exact(\"/ui/webui-worker.js\")"))
+		#expect(assetRoutes.contains(".exact(\"/ui/webui-dev-hud.js\")"))
+		#expect(assetRoutes.contains(".exact(\"/ui/webui-shell.js\")"))
+		#expect(assetRoutes.contains(".prefix(\"/__assets/client.\")"))
+		#expect(KernelFreeze.clientShardRoutePrefix == "/__assets/client.")
+		#expect(passkeyViews.contains("public static let scriptPath = \"/ui/passkeys.js\""))
+		// every server exact route is declared, and the only route without an
+		// AssetRoutes `.exact` row is the host-registered passkeys path.
+		var serverRoutes: Set<String> = []
+		for url in KernelFreeze.routes.keys where url != "/ui/passkeys.js" {
+			serverRoutes.insert(url)
+			#expect(assetRoutes.contains(".exact(\"\(url)\")"), "\(url) is declared but not routed")
+		}
+		#expect(serverRoutes.count == 8)
+		#expect(KernelFreeze.routes.keys.contains("/ui/passkeys.js"))
 	}
 
 	// MARK: - determinism
@@ -306,7 +429,7 @@ struct KernelFreezeTests {
 		#expect(text.hasSuffix("}\n"))
 		// top-level keys appear in utf-8 sorted order.
 		var cursor = text.startIndex
-		for key in ["\"aggregate\"", "\"files\"", "\"kernelVersion\"", "\"minifierVersion\"", "\"routes\"", "\"schema\"", "\"state\""] {
+		for key in ["\"aggregate\"", "\"files\"", "\"kernelVersion\"", "\"minifierSha256\"", "\"minifierVersion\"", "\"routes\"", "\"schema\"", "\"state\""] {
 			guard let range = text.range(of: key, range: cursor..<text.endIndex) else {
 				Issue.record("missing key \(key)")
 				return
@@ -606,6 +729,27 @@ struct KernelFreezeTests {
 		#expect(try KernelFreeze.verify(manifestText: KernelFreeze.canonicalText(of: ratcheted), root: root).state == .measured)
 	}
 
+	@Test("a stale minifier source sha-256 is refused naming the source file")
+	func minifierHashMismatch() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let zero = String(repeating: "0", count: 64)
+		let tampered = Self.copy(manifest, minifierSha256: zero)
+		let actual = Self.sha256Hex(Array(Self.minifierFixture.utf8))
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: tampered), root: root)
+			== .minifierHashMismatch(expected: zero, found: actual))
+
+		// the other direction: the minifier source moved under a manifest that pins the old
+		// digest — the failure names the same source and carries the ceremony hint.
+		let minifierURL = root.appendingPathComponent(KernelFreeze.minifierSourcePath)
+		try "// edited minifier source\n".write(to: minifierURL, atomically: true, encoding: .utf8)
+		let edited = Self.sha256Hex(Array("// edited minifier source\n".utf8))
+		let failure = Self.verifyFailure(KernelFreeze.canonicalText(of: manifest), root: root)
+		#expect(failure == .minifierHashMismatch(expected: manifest.minifierSha256, found: edited))
+		#expect(failure?.description.contains("Sources/WebUIBuild/JSMinify.swift") == true)
+		#expect(failure?.description.contains(KernelFreeze.emitEnvironmentKey) == true)
+	}
+
 	@Test("a stale minifierVersion or kernelVersion is refused")
 	func versionMismatch() throws {
 		let (root, manifest, _) = try Self.emitted()
@@ -670,8 +814,8 @@ struct KernelFreezeTests {
 
 	@Test("an aggregate over its ceiling fails even with correct arithmetic")
 	func ceilingExceeded() throws {
-		// 280,000 bytes of served js: over the 231,000 b served ceiling.
-		let big = String(repeating: "window.big=1;", count: 20_000)
+		// a big kernel pushes the served aggregate over its pinned ceiling.
+		let big = String(repeating: "window.big=1;", count: 40_000)
 		let root = try Self.fixture(kernel: big)
 		defer { try? FileManager.default.removeItem(at: root) }
 		let manifest = try KernelFreeze.measure(root: root)
@@ -694,16 +838,57 @@ struct KernelFreezeTests {
 			== .routeTargetMissing(url: "/ui/ghost.js", target: "ghost.js"))
 	}
 
+	@Test("a missing required route is refused: an unrouted row names the row, a dropped alias names the route")
+	func routeMissing() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+
+		// dropping the shell's only route leaves the shell row unrouted.
+		var withoutShell = manifest.routes
+		withoutShell.removeValue(forKey: "/ui/webui-shell.js")
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: Self.copy(manifest, routes: withoutShell)), root: root)
+			== .rowHasNoRoute(role: "shell"))
+
+		// the kernel answers two routes; dropping the alias still leaves it covered, so
+		// the completeness check names the missing route.
+		var withoutAlias = manifest.routes
+		withoutAlias.removeValue(forKey: "/ui/webui-engine.js")
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: Self.copy(manifest, routes: withoutAlias)), root: root)
+			== .routeMissing(url: "/ui/webui-engine.js"))
+
+		// retargeting a route away from its row leaves that row unrouted.
+		var retargeted = manifest.routes
+		retargeted["/ui/webui-shell.js"] = "webui-kernel.js"
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: Self.copy(manifest, routes: retargeted)), root: root)
+			== .rowHasNoRoute(role: "shell"))
+
+		// an empty route table is refused: the first routed row (passkeys, sorted by
+		// path) is uncovered before the completeness check.
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: Self.copy(manifest, routes: [:])), root: root)
+			== .rowHasNoRoute(role: "passkeys"))
+	}
+
+	@Test("an extra route outside the pinned table is refused even when it names a measured row")
+	func routeUnknown() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		var routes = manifest.routes
+		routes["/ui/webui-extra.js"] = "webui-kernel.js"
+		let tampered = Self.copy(manifest, routes: routes)
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: tampered), root: root)
+			== .routeUnknown(url: "/ui/webui-extra.js"))
+	}
+
 	// MARK: - negatives: canonical form
 
 	@Test("a non-canonical manifest is refused: shuffled keys, unsorted rows, missing newline")
 	func nonCanonicalRefusals() throws {
-		let (root, _, text) = try Self.emitted()
+		let (root, manifest, text) = try Self.emitted()
 		defer { try? FileManager.default.removeItem(at: root) }
 
 		// two top-level keys swapped: still valid json, not the canonical byte order.
 		let kernelLine = "  \"kernelVersion\": \"webui-kernel/1\",\n"
-		let minifierLine = "  \"minifierVersion\": \"jsmin/1\",\n"
+		let minifierLine = "  \"minifierSha256\": \"\(manifest.minifierSha256)\",\n"
 		#expect(text.contains(kernelLine + minifierLine))
 		let swappedKeys = text.replacingOccurrences(of: kernelLine + minifierLine, with: minifierLine + kernelLine)
 		#expect(swappedKeys != text)
@@ -756,7 +941,7 @@ struct KernelFreezeTests {
 		let (root, _, text) = try Self.emitted()
 		defer { try? FileManager.default.removeItem(at: root) }
 
-		guard case .malformedJSON? = Self.verifyFailure("{ \"schema\": 1", root: root) else {
+		guard case .malformedJSON? = Self.verifyFailure("{ \"schema\": 2", root: root) else {
 			Issue.record("expected malformedJSON for a truncated object")
 			return
 		}
@@ -765,7 +950,7 @@ struct KernelFreezeTests {
 			return
 		}
 		guard case .malformedManifest? = Self.verifyFailure(text.replacingOccurrences(
-			of: "\"schema\": 1", with: "\"schema\": 1, \"extra\": 1"
+			of: "\"schema\": 2", with: "\"schema\": 2, \"extra\": 1"
 		), root: root) else {
 			Issue.record("expected malformedManifest for an unknown top-level key")
 			return
@@ -776,12 +961,18 @@ struct KernelFreezeTests {
 			Issue.record("expected malformedManifest for an unknown state")
 			return
 		}
-		#expect(Self.verifyFailure(text.replacingOccurrences(of: "\"schema\": 1", with: "\"schema\": 2"), root: root)
-			== .unsupportedSchema(2))
+		#expect(Self.verifyFailure(text.replacingOccurrences(of: "\"schema\": 2", with: "\"schema\": 3"), root: root)
+			== .unsupportedSchema(3))
 		guard case .malformedManifest? = Self.verifyFailure(text.replacingOccurrences(
-			of: "\"schema\": 1", with: "\"schema\": \"1\""
+			of: "\"schema\": 2", with: "\"schema\": \"2\""
 		), root: root) else {
 			Issue.record("expected malformedManifest for a string schema")
+			return
+		}
+		guard case .malformedManifest? = Self.verifyFailure(text.replacingOccurrences(
+			of: "\"minifierSha256\": \"", with: "\"minifierSha256\": 7, \"x\": \""
+		), root: root) else {
+			Issue.record("expected malformedManifest for a non-string minifierSha256")
 			return
 		}
 		let parsed = try KernelFreeze.parse(text)
@@ -795,7 +986,7 @@ struct KernelFreezeTests {
 		}
 		// an unknown top-level key fails parse directly, before verify.
 		#expect(throws: KernelFreeze.Failure.self) {
-			_ = try KernelFreeze.parse(text.replacingOccurrences(of: "\"schema\": 1", with: "\"schema\": 1, \"extra\": 1"))
+			_ = try KernelFreeze.parse(text.replacingOccurrences(of: "\"schema\": 2", with: "\"schema\": 2, \"extra\": 1"))
 		}
 	}
 }
