@@ -16,16 +16,20 @@
 // where the language says one can start.
 //
 // known limit, stated rather than hidden: javascript regex literals are
-// disambiguated from division by the previous significant character. a regex
-// whose *body* contains `//` (e.g. `/a\/\//`) is therefore read as a line
-// comment and reported; build the pattern from a string when that comes up.
-// false positives are otherwise structurally impossible, and every comment that
-// opens in code position is reported.
+// disambiguated from division by the previous significant character or
+// keyword (`= /re/`, `return /re/`). a regex whose *body* opens a comment
+// delimiter after a token that cannot precede one (e.g. `foo()/a\/\//`) is
+// therefore read as a comment and reported; build the pattern from a string
+// when that comes up. false positives are otherwise structurally impossible,
+// and every comment that opens in code position is reported.
 //
 // classic scripts also admit two html-like comments (Annex B): `<!--` opens a
 // line comment anywhere a token can start, and `-->` opens one at the start of
-// a line (only whitespace, comments or a line terminator before it). both are
-// reported here so prose cannot ride them past the build gate.
+// a line (only whitespace, comments or a line terminator before it). every
+// javascript line terminator ends a line here — `\n`, `\r`, the `\r\n` grapheme,
+// U+2028 and U+2029 — in every mode, so the line numbers and the `-->` branch
+// match the minifier. both are reported here so prose cannot ride them past
+// the build gate.
 #if !hasFeature(Embedded) // host-only: ProseGuard is the build's prose gate, never an island path
 package enum ProseGuard {
 
@@ -62,10 +66,30 @@ package enum ProseGuard {
 		private enum Mode { case code, singleQuote, doubleQuote, template, lineComment, blockComment }
 
 		/// characters that cannot end an expression, so a following `/` opens a
-		/// regex literal rather than a division (`= /re/`, `return /re/`).
+		/// regex literal rather than a division (`= /re/`).
 		private static let regexPreceders: Set<Character> = [
 			"(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", "+", "-", "*", "%", "^", "<", ">", "~",
 		]
+
+		/// keywords that cannot end an expression, so a `/` after one opens a
+		/// regex literal too (`return /re/`, `typeof /re/`). without these a
+		/// regex body carrying `<!--` is scanned as division and reported.
+		private static let keywordPreceders: Set<String> = [
+			"return", "typeof", "case", "throw", "delete", "void", "new", "in", "of", "else", "do",
+			"yield", "await", "instanceof",
+		]
+
+		/// every javascript line terminator: `\n`, `\r`, `\r\n` (one grapheme in
+		/// swift), U+2028 and U+2029. the annex B `-->` branch and the line
+		/// counter both reset on each of them.
+		private static func isLineTerminator(_ c: Character) -> Bool {
+			c == "\n" || c == "\r" || c == "\r\n" || c == "\u{2028}" || c == "\u{2029}"
+		}
+
+		/// ascii identifier characters, so a preceder word can be read back.
+		private static func isIdentifierPart(_ c: Character) -> Bool {
+			c == "_" || c == "$" || c.isLetter || c.isNumber
+		}
 
 		mutating func run(_ text: String) -> [Finding] {
 			let chars = Array(text)
@@ -85,11 +109,29 @@ package enum ProseGuard {
 				return j >= 0 ? chars[j] : nil
 			}
 
+			/// the identifier word immediately before `at`, skipping whitespace.
+			func identifierBefore(_ at: Int) -> String? {
+				var j = at - 1
+				while j >= 0, chars[j].isWhitespace { j -= 1 }
+				guard j >= 0, Scanner.isIdentifierPart(chars[j]) else { return nil }
+				var start = j
+				while start > 0, Scanner.isIdentifierPart(chars[start - 1]) { start -= 1 }
+				return String(chars[start...j])
+			}
+
+			/// whether a `/` at `at` opens a regex literal: after a punctuator
+			/// that cannot end an expression, or after a keyword that cannot.
+			func regexPreceded(_ at: Int) -> Bool {
+				if let prev = previousSignificant(at), Scanner.regexPreceders.contains(prev) { return true }
+				if let word = identifierBefore(at), Scanner.keywordPreceders.contains(word) { return true }
+				return false
+			}
+
 			while i < chars.count {
 				let c = chars[i]
 				switch modes[modes.count - 1] {
 				case .code:
-					if c == "\n" { line += 1; lineHasCode = false; i += 1; continue }
+					if Scanner.isLineTerminator(c) { line += 1; lineHasCode = false; i += 1; continue }
 					if language == .javaScript,
 					   c == "<", i + 3 < chars.count, chars[i + 1] == "!", chars[i + 2] == "-", chars[i + 3] == "-" {
 						record(chars, from: i, delimiter: 4, label: "<!--", line: line)
@@ -119,14 +161,13 @@ package enum ProseGuard {
 						i += 2
 						continue
 					}
-					if language == .javaScript, c == "/", let prev = previousSignificant(i),
-					   Scanner.regexPreceders.contains(prev) {
+					if language == .javaScript, c == "/", regexPreceded(i) {
 						i += 1
 						var inClass = false
 						while i < chars.count {
 							let r = chars[i]
 							if r == "\\" { i += 2; continue }
-							if r == "\n" { line += 1; break }
+							if Scanner.isLineTerminator(r) { break }
 							if r == "[" { inClass = true }
 							else if r == "]" { inClass = false }
 							else if r == "/", !inClass { i += 1; break }
@@ -153,22 +194,25 @@ package enum ProseGuard {
 				case .singleQuote, .doubleQuote:
 					let quote: Character = modes[modes.count - 1] == .doubleQuote ? "\"" : "'"
 					if c == "\\" { i += 2; continue }
-					if c == "\n" { line += 1 }
+					if Scanner.isLineTerminator(c) { line += 1; lineHasCode = false }
+					else if !c.isWhitespace { lineHasCode = true }
 					if c == quote { modes.removeLast() }
 					i += 1
 				case .template:
 					if c == "\\" { i += 2; continue }
-					if c == "\n" { line += 1; i += 1; continue }
-					if c == "`" { modes.removeLast(); i += 1; continue }
+					if Scanner.isLineTerminator(c) { line += 1; lineHasCode = false; i += 1; continue }
+					if c == "`" { modes.removeLast(); lineHasCode = true; i += 1; continue }
 					if c == "$", i + 1 < chars.count, chars[i + 1] == "{" {
 						holes.append(1)
 						modes.append(.code)
+						lineHasCode = true
 						i += 2
 						continue
 					}
+					if !c.isWhitespace { lineHasCode = true }
 					i += 1
 				case .lineComment:
-					if c == "\n" { modes.removeLast(); line += 1; lineHasCode = false }
+					if Scanner.isLineTerminator(c) { modes.removeLast(); line += 1; lineHasCode = false }
 					i += 1
 				case .blockComment:
 					if c == "*", i + 1 < chars.count, chars[i + 1] == "/" {
@@ -176,7 +220,7 @@ package enum ProseGuard {
 						i += 2
 						continue
 					}
-					if c == "\n" { line += 1; lineHasCode = false }
+					if Scanner.isLineTerminator(c) { line += 1; lineHasCode = false }
 					i += 1
 				}
 			}
@@ -187,10 +231,14 @@ package enum ProseGuard {
 			let start = from + delimiter
 			let end = min(chars.count, start + 96)
 			let body = String(chars[start..<end])
-			let firstLine = body.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)[0]
+			var firstLine = ""
+			for character in body {
+				if Scanner.isLineTerminator(character) { break }
+				firstLine.append(character)
+			}
 			var trimmed = Substring(firstLine)
-			while let f = trimmed.first, f == " " || f == "\t" { trimmed = trimmed.dropFirst() }
-			while let l = trimmed.last, l == " " || l == "\t" { trimmed = trimmed.dropLast() }
+			while let f = trimmed.first, f.isWhitespace { trimmed = trimmed.dropFirst() }
+			while let l = trimmed.last, l.isWhitespace { trimmed = trimmed.dropLast() }
 			findings.append(Finding(line: line, text: label + " " + trimmed))
 		}
 	}

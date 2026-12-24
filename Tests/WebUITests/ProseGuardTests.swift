@@ -91,14 +91,59 @@ struct ProseGuardTests {
 		#expect(ProseGuard.findings(in: js, language: .javaScript).isEmpty)
 	}
 
-	@Test("a regex after a keyword is the documented false positive, reported not hidden")
+	@Test("a regex after a keyword-preceder is a literal, so `return /<!--/` is not prose")
 	func regexAfterKeyword() {
-		// the preceder set is deliberately conservative (`)` is division far more
-		// often than a regex follows a paren), so `return /…/` reads as division and
-		// a `//` inside the body is reported. the trade is one-sided: a false failure
-		// names its line and is local, a false negative ships the prose.
-		let js = "return /a\\/\\//;\n"
-		#expect(ProseGuard.findings(in: js, language: .javaScript).count == 1)
+		// `return`, `typeof`, `case`, `throw`, … cannot end an expression, so the
+		// `/` after one opens a regex literal and its body is not scanned for
+		// comments — an html-like `<!--` inside the pattern is not prose.
+		for js in [
+			"function f(){ return /<!--/; }",
+			"x = typeof /<!--/;",
+			"x = /<!--/;",
+			"switch (x) { case /<!--/: break; }",
+			"throw /a\\/\\//;",
+			"delete /<!--/;",
+			"x = /<!--/ in y;",
+		] {
+			#expect(ProseGuard.findings(in: js, language: .javaScript).isEmpty,
+			        "\(js) is a regex literal, not prose")
+		}
+		// a regex after a token that can end an expression is still the documented
+		// false positive: `foo()/a\/\//` reads as division and the `//` is reported.
+		#expect(ProseGuard.findings(in: "foo()/a\\/\\//;\n", language: .javaScript).count == 1)
+	}
+
+	// MARK: line terminators
+
+	@Test("every javascript line terminator ends a line: LF, CRLF, CR, U+2028, U+2029")
+	func lineTerminatorsOpenAnnexBCloseComment() {
+		let terminators: [(name: String, text: String)] = [
+			("LF", "\n"),
+			("CRLF", "\r\n"),
+			("CR", "\r"),
+			("LS", "\u{2028}"),
+			("PS", "\u{2029}"),
+		]
+		for (name, terminator) in terminators {
+			let topLevel = "var a = 1;\(terminator)--> secret prose\(terminator)var b = 2;\(terminator)"
+			let topFindings = ProseGuard.findings(in: topLevel, language: .javaScript)
+			#expect(topFindings.count == 1, "\(name): the annex B close comment at line start must be reported")
+			#expect(topFindings.first?.line == 2, "\(name): the finding is on line 2, got \(String(describing: topFindings.first?.line))")
+			#expect(topFindings.first?.text.hasPrefix("-->") == true, "\(name): the finding keeps the --> label")
+			#expect(topFindings.first?.text.contains("secret prose") == true, "\(name): the finding quotes the prose")
+
+			// the same comment inside a template `${ … }` hole rides the template
+			// token verbatim through the minifier; both sides must report it.
+			let hole = "var v = `x${a\(terminator)--> prose in hole\(terminator) + 1}y`;\(terminator)var z = 2;\(terminator)"
+			let holeFindings = ProseGuard.findings(in: hole, language: .javaScript)
+			#expect(holeFindings.count == 1, "\(name): a hole comment must be reported")
+			#expect(holeFindings.first?.line == 2, "\(name): the hole finding is on line 2")
+			#expect(holeFindings.first?.text.hasPrefix("-->") == true, "\(name): the hole finding keeps the --> label")
+		}
+		// CRLF folds to one grapheme: the counter must advance once per line
+		let drift = "var a = 1;\r\n// one\r\nvar b = 2;\r\n--> two\r\nvar c = 3;\r\n// three\r\n"
+		let findings = ProseGuard.findings(in: drift, language: .javaScript)
+		#expect(findings.map(\.line) == [2, 4, 6], "CRLF line numbers: \(findings.map(\.line))")
 	}
 
 	@Test("a css block comment is found; `//` is not a css comment")

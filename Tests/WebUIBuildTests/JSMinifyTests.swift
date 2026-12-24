@@ -170,6 +170,21 @@ struct JSMinifyTests {
 		Hazard("html-like markers inside a template are literal text",
 		        "var t = `a <!-- b --> c`;",
 		        exact: "var t=`a <!-- b --> c`;"),
+		Hazard("annex b close comment with crlf line endings",
+		        "var a = 1;\r\n--> legacy close\r\nvar b = 2;",
+		        exact: "var a=1;var b=2;", proseCleanSource: false),
+		Hazard("annex b close comment with cr line endings",
+		        "var a = 1;\r--> legacy close\rvar b = 2;",
+		        exact: "var a=1;var b=2;", proseCleanSource: false),
+		Hazard("annex b close comment with line separator endings",
+		        "var a = 1;\u{2028}--> legacy close\u{2028}var b = 2;",
+		        exact: "var a=1;var b=2;", proseCleanSource: false),
+		Hazard("annex b close comment with paragraph separator endings",
+		        "var a = 1;\u{2029}--> legacy close\u{2029}var b = 2;",
+		        exact: "var a=1;var b=2;", proseCleanSource: false),
+		Hazard("annex b open comment with crlf line endings",
+		        "var a = 1;\r\n<!-- legacy open\r\nvar b = 2;",
+		        exact: "var a=1;var b=2;", proseCleanSource: false),
 	]
 
 	/// unicode identifiers/numbers, CRLF, empty input, and comment-only input.
@@ -183,6 +198,8 @@ struct JSMinifyTests {
 		Hazard("empty input", "", exact: ""),
 		Hazard("line comment only", "// only a comment", exact: "", proseCleanSource: false),
 		Hazard("line and block comment only", "// a\n/* b */", exact: "", proseCleanSource: false),
+		Hazard("leading hashbang line is skipped", "#!/usr/bin/env node\nvar a = 1;\n", exact: "var a=1;"),
+		Hazard("leading hashbang with crlf is skipped", "#!/usr/bin/env node\r\nvar a = 1;", exact: "var a=1;"),
 	]
 
 	static var allHazards: [Hazard] {
@@ -327,6 +344,28 @@ struct JSMinifyTests {
 		#expect(annexBMinified == "var t=`a${x<!--c\n} b`;", "hole bytes are verbatim: \(String(reflecting: annexBMinified))")
 		#expect(!ProseGuard.findings(in: annexBSource, language: .javaScript).isEmpty)
 		#expect(!ProseGuard.findings(in: annexBMinified, language: .javaScript).isEmpty)
+
+		// the same hole comment behind every javascript line terminator: the
+		// hole bytes are copied verbatim, so the comment ships unless both the
+		// source and the output guard report it.
+		let terminators: [(name: String, text: String)] = [
+			("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r"), ("LS", "\u{2028}"), ("PS", "\u{2029}"),
+		]
+		for (name, terminator) in terminators {
+			let holeSource = "var v = `x${a\(terminator)--> prose in hole\(terminator) + 1}y`;\(terminator)var z = 2;"
+			let holeMinified = try JSMinify.minify(holeSource)
+			#expect(holeMinified.contains("--> prose in hole"),
+			        "\(name): the hole comment bytes are copied verbatim: \(String(reflecting: holeMinified))")
+			let sourceFindings = ProseGuard.findings(in: holeSource, language: .javaScript)
+			let outputFindings = ProseGuard.findings(in: holeMinified, language: .javaScript)
+			#expect(sourceFindings.count == 1,
+			        "\(name): the source guard must report the hole comment: \(sourceFindings.map(\.description))")
+			#expect(outputFindings.count == 1,
+			        "\(name): the output guard must report the hole comment: \(outputFindings.map(\.description))")
+			#expect(outputFindings.first?.line == 2, "\(name): the hole comment sits on line 2 of the output")
+			#expect(try JSMinify.tokens(holeSource) == JSMinify.tokens(holeMinified),
+			        "\(name): the hole stays one template token on both sides")
+		}
 	}
 
 	@Test("unicode identifiers and numbers, CRLF, empty and comment-only input")
@@ -380,7 +419,10 @@ struct JSMinifyTests {
 		var out: [(name: String, source: String)] = [
 			("annex-b corpus",
 			 "var a = 1;\n--> this is a legacy HTML close comment\nvar b = 2;\n<!-- another legacy comment\nvar c = 3;\nvar d = a<!--b;\n"),
+			("annex-b crlf corpus",
+			 "var a = 1;\r\n--> this is a legacy HTML close comment\r\nvar b = 2;\r\n"),
 			("template hole", "var t = `a${b /* c */ + 1} d`;\n"),
+			("hashbang", "#!/usr/bin/env node\nvar a = 1;\n"),
 		]
 		for payload in try shippedPayloads() { out.append((payload.name, payload.source)) }
 		return out
@@ -640,7 +682,12 @@ struct JSMinifyTests {
 		// and blob reply checks; the worker gained the answer() catch, the
 		// atomic put and the index rebuild:
 		// payloads 15, raw 372,687 -> 385,036, minified 286,919 -> 296,278.
-		#expect(rawTotal == 385_036, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 296_278, "assembled minified payload bytes: \(minifiedTotal)")
+		// re-measured 2026-12-23 (WA-HR1-r-fix): the kernel gained the shared
+		// sanitizer policy's `<style>` element denial, srcset candidate-list +
+		// poster/background/dynsrc url checks, ping refusal, an own-key tag
+		// lookup and the applyBinding 'style' STYLE_URL guard:
+		// payloads 15, raw 385,036 -> 385,607, minified 296,278 -> 296,737.
+		#expect(rawTotal == 385_607, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 296_737, "assembled minified payload bytes: \(minifiedTotal)")
 	}
 }

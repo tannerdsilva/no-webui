@@ -638,7 +638,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // force<=2 refusals in the binary decoder; measured 110,051 raw /
         // 28,496 gz / 24,744 br. ceilings move to the smallest hundred strictly
         // above each measurement — 110,100 / 28,500 / 24,800.
-        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 111_900, gz: 28_900, br: 25_100),
+        // re-pinned 2026-12-23 (WA-HR1-r-fix): the shared sanitizer policy gains
+        // the `<style>` element denial (document-wide css), the srcset
+        // candidate-list check plus poster/background/dynsrc in URL_ATTRS and
+        // the `ping` name refusal, an own-key `hasOwnProperty` tag lookup, and
+        // the applyBinding 'style' STYLE_URL guard; measured 112,301 raw /
+        // 28,977 gz / 25,151 br. ceilings move to the smallest hundred strictly
+        // above each measurement — 112,400 / 29,000 / 25,200.
+        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 112_400, gz: 29_000, br: 25_200),
         // WA-05: the retired flat `webui-engine-ext.js` row is renamed to the
         // anchor fallback row (its replacement) with the OLD numbers kept as a
         // loose stopgap — the 127 B placeholder passes trivially. WA-21 owns the

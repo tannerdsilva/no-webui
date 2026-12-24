@@ -629,28 +629,38 @@ applies one shared element/attribute policy (the helpers `tagRefused`,
 
 - **removes, with the whole subtree**: `script` in any namespace and any case
   (`localName`, so an `<svg><script>` or `<math><script>` is caught too),
-  `iframe`, `object`, `embed`, `base`, `meta` and `link`;
-- **removes the attribute**: any name matching `/^on/i`, `srcdoc`, and the
-  `data` attribute on an `object` element;
-- **for `href`, `src`, `action`, `formaction` and `xlink:href`**: sets the value
-  to `""` when it is not a safe url. a url is unsafe when, after stripping
-  control characters (`U+0000`–`U+001F`, `U+007F`) and trimming spaces, it
-  matches `/^(javascript|data|vbscript):/i`;
+  `style` (so an injected stylesheet — an html `<style>` or an `<svg><style>`,
+  with or without `@import` — cannot apply document-wide css; the only `<style>`
+  the framework emits is the page-level one `HTMLDocument` writes, outside the
+  sanitizer), `iframe`, `object`, `embed`, `base`, `meta` and `link`. the element
+  guard tests the denylist's own keys (`Object.prototype.hasOwnProperty.call`),
+  so a custom element named `constructor` or `__proto__` is not over-refused;
+- **removes the attribute**: any name matching `/^on/i`, `srcdoc`, `ping` (the
+  beacon attribute), and the `data` attribute on an `object` element;
+- **for `href`, `src`, `action`, `formaction`, `xlink:href`, `poster`,
+  `background` and `dynsrc`**: sets the value to `""` when it is not a safe url;
+  for `srcset` every candidate's url is checked (comma-separated candidates,
+  the url up to the first whitespace) and the attribute is blanked when any
+  candidate is unsafe. a url is unsafe when, after stripping control characters
+  (`U+0000`–`U+001F`, `U+007F`) and trimming spaces, it matches
+  `/^(javascript|data|vbscript):/i`;
 - **for inline `style`**: removes the attribute when its value matches
   `url(javascript:…)` or `url(vbscript:…)` (the same check `setStyle` uses).
 
 any other element or attribute survives — that is the denylist's consequence and
 why server markup must still be authored from typed views. the surgical ops and
-the state-binding door reuse the same guards: `setAttr` refuses `on*` names,
-`srcdoc`, `object data` and unsafe url/style values (warn, no write); `setStyle`
-refuses a value containing `url(javascript:…)`/`url(vbscript:…)`; `setProp`
-accepts only the allow-list (`value`, `checked`, `disabled`, `readOnly`,
+the state-binding doors reuse the same guards: `setAttr` refuses `on*` names,
+`srcdoc`, `ping`, `object data` and unsafe url/style values (warn, no write);
+`setStyle` refuses a value containing `url(javascript:…)`/`url(vbscript:…)`;
+`setProp` accepts only the allow-list (`value`, `checked`, `disabled`, `readOnly`,
 `selected`, `hidden`, `open`, `textContent`, `scrollTop`, `scrollLeft`,
 `indeterminate`, `muted`, `volume`, `currentTime`); `toggleClass` refuses a
-whitespace class; `reorder` skips ids that are not children of the target; and
+whitespace class; `reorder` skips ids that are not children of the target;
 `applyBinding 'attr'` (the `data-bind-attr` writer) refuses the same attribute
 names and url/style values before `setAttribute` — a state value can never
-install an `onclick`, a `srcdoc` or a `javascript:` href. the hostile corpus is
+install an `onclick`, a `srcdoc` or a `javascript:` href; and `applyBinding
+'style'` (the `data-bind-style` writer) refuses a value matching `STYLE_URL` and
+removes the property instead of writing it. the hostile corpus is
 exercised in a real browser by `designer/sanitizer-probe.mjs` (chromium +
 webkit) and pinned in `SanitizerPolicyTests`.
 
@@ -661,11 +671,15 @@ webkit) and pinned in `SanitizerPolicyTests`.
 (12–14); the Swift codec encodes them when asked (`DOMApply.encode(_:version:)`
 defaults to `.v1`), but the engine does not decode a v2 frame — a documented
 deferral: a v2 frame handed to the engine is refused as malformed and applies
-nothing. the decoder enforces the same caps as the Swift codec: 1024 ops, 256
+nothing — the JS decoder refuses version 2 and therefore opcodes 12–14
+(`focus`, `scroll`, `dispatch`). for the opcodes it does decode the JS decoder
+enforces the same caps as the Swift codec: 1024 ops, 256
 **utf-8 bytes** per id (not UTF-16 chars), 1 MiB per frame (inside the decoder,
 not only at the island memory door), strict utf-8 (no U+FFFD substitution), a
-`toggleClass` force byte of 0/1/2 only, the `dispatch` event-name grammar, and
-no trailing bytes. attribute names (`setAttr`/`removeAttr`) and style names
+`toggleClass` force byte of 0/1/2 only, and no trailing bytes. the `dispatch`
+event-name grammar is the Swift codec's (it is the side that encodes and
+decodes opcode 14); no JS dispatch decode exists to enforce it. attribute names
+(`setAttr`/`removeAttr`) and style names
 (`setStyle`) must match the codec grammar (`[-A-Za-z_:][A-Za-z0-9_.:-]*` and
 `[A-Za-z_-][A-Za-z0-9_-]*` with a letter or `_`); the Swift encoder/decoder and
 the JS decoder refuse empty or invalid names as malformed, and every op applies
@@ -689,9 +703,17 @@ after `webui_alloc`, and `islandBudgetExceeded` kills the module on a breach.
 anywhere a token can start and `-->` at the start of a line (first line
 included) — are line comments to the browser, the minifier and the prose guard
 alike: `JSMinify` strips them, and `ProseGuard` reports them on the source and on
-the minified output. a comment inside a template `${ … }` hole is copied
-verbatim by the minifier (the hole is a nested expression the emitter does not
-rewrite) and fails the prose guard on both sides, so it cannot ship.
+the minified output. both tools treat every javascript line terminator as a line
+end — `\n`, `\r`, the `\r\n` pair, U+2028 and U+2029 — so a `-->` after any of
+them opens a comment and the two line counters agree. a comment inside a template
+`${ … }` hole is copied verbatim by the minifier (the hole is a nested expression
+the emitter does not rewrite) and fails the prose guard on both sides, so it
+cannot ship. a `/` after a keyword that cannot end an expression (`return`,
+`typeof`, `case`, `throw`, `delete`, `void`, `new`, `in`, `of`, `else`, `do`) is
+read as a regex literal by the prose guard, so `return /<!--/;` is a pattern, not
+prose. a leading hashbang line (`#!…`) is skipped by the minifier like a comment
+(node accepts it; no shipped payload carries one) and is ordinary code to the
+prose guard.
 
 **the wrapper-id post-condition:** a `replace` re-parses the fragment and
 re-stamps the target id. if the replacement root's `id` differs from the target
@@ -778,8 +800,10 @@ that path updates in place. a fragment patch that inserts or replaces a bound
 node re-establishes its binding in the same bind pass every other behavior
 runs in, so a streamed row and a boot-time row behave alike. the `'attr'`
 binding routes through the sanitizer's shared attribute guards (see the
-fragment sanitizer above): `onclick`, `srcdoc`, `javascript:` hrefs and style
-urls from a state frame are refused before `setAttribute`. inside an island
+fragment sanitizer above): `onclick`, `srcdoc`, `ping`, `javascript:` hrefs and
+style urls from a state frame are refused before `setAttribute`, and the
+`'style'` binding refuses a value matching the shared `STYLE_URL` check (it
+removes the property instead of writing it). inside an island
 region they are inert, like every other behavior (§19.1).
 
 ## engine-owned surfaces (not behavior vocabulary)

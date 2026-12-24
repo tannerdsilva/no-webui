@@ -6,17 +6,19 @@
 // hostile shape is driven through the real doors:
 //
 //   A. fragmentPatcher.sanitize(payload, el) — the shared element/attribute
-//      policy: script in any namespace, iframe/object/embed/base/meta/link
-//      removed with their subtree, srcdoc/on* stripped, unsafe URL attrs
-//      blanked, inline style url(javascript|vbscript) dropped.
+//      policy: script in any namespace, iframe/object/embed/base/meta/link and
+//      a <style> element (html or svg namespace) removed with their subtree,
+//      srcdoc/on*/ping stripped, unsafe URL attrs (href/src/action/formaction/
+//      xlink:href/srcset/poster/background/dynsrc) blanked, inline style
+//      url(javascript|vbscript) dropped.
 //   B. the morph path: sanitized nodes are cloned into the live DOM (the
 //      morphChildren cloneNode(true) path) and must neither survive as
 //      forbidden nodes nor execute (window.__xss stays unset).
 //   C. dom_apply ops 1 (replace), 2 (append), 4 (morph), 5 (setAttr),
 //      7 (setStyle), 8 (toggleClass) through fragmentPatcher.binary.
-//   D. applyBinding 'attr' (data-bind-attr) from a server state frame:
-//      onclick / javascript: href / srcdoc refused, a safe attribute still
-//      applies.
+//   D. applyBinding 'attr' (data-bind-attr) and 'style' (data-bind-style) from
+//      a server state frame: onclick / javascript: href / srcdoc / a style
+//      url() refused, a safe attribute and safe style still apply.
 //   E. JS decoder parity: toggleClass force > 2, invalid UTF-8, id over 256
 //      bytes (measured in bytes, not UTF-16 chars) and a frame over 1 MiB are
 //      all refused as malformed.
@@ -81,6 +83,7 @@ const BODY = `
 <a id="bind-href" data-bind-attr="href:pwnHref">link</a>
 <iframe id="bind-srcdoc" data-bind-attr="srcdoc:pwnSrc"></iframe>
 <span id="bind-safe" data-bind-attr="title:safeTitle">t</span>
+<div id="bind-style" data-bind-style="background-image:pwnStyle">s</div>
 <div id="mount"></div>
 `;
 
@@ -291,6 +294,41 @@ const CORPUS = [
     payload: `<div style="background:url(vbscript:msgbox(1))">x</div>`,
     forbiddenAttrSubstrings: [":style"],
   },
+  {
+    name: "style element",
+    payload: `<style>#styled{background-color:rgb(255,0,0)}</style>`,
+    forbiddenTags: ["style"],
+  },
+  {
+    name: "svg-namespace style",
+    payload: `<svg><style>#styled{background-color:rgb(0,255,0)}</style></svg>`,
+    forbiddenTags: ["style"],
+  },
+  {
+    name: "style element import",
+    payload: `<style>@import url(https://evil.example/x.css);</style>`,
+    forbiddenTags: ["style"],
+  },
+  {
+    name: "img srcset javascript",
+    payload: `<img src="x" srcset="javascript:window.__xss='srcset'">`,
+    expectAttrValue: { tag: "img", attr: "srcset", value: "" },
+  },
+  {
+    name: "img srcset candidate list javascript",
+    payload: `<img src="x" srcset="x.png 1x, javascript:window.__xss='srcset' 2x">`,
+    expectAttrValue: { tag: "img", attr: "srcset", value: "" },
+  },
+  {
+    name: "video poster javascript",
+    payload: `<video poster="javascript:window.__xss='poster'"></video>`,
+    expectAttrValue: { tag: "video", attr: "poster", value: "" },
+  },
+  {
+    name: "a ping beacon",
+    payload: `<a href="/ok" ping="https://evil.example/track">x</a>`,
+    forbiddenAttrSubstrings: [":ping"],
+  },
 ];
 
 async function runSuite(browserType, name) {
@@ -337,6 +375,17 @@ async function runSuite(browserType, name) {
       }
       check(`${item.name}: window.__xss never set`, xss === undefined, JSON.stringify({ xss }));
     }
+
+    // no <style> payload installed a stylesheet or a document-wide rule
+    const sheetState = await base.page.evaluate(() => ({
+      sheets: document.styleSheets.length,
+      bg: getComputedStyle(document.getElementById("styled")).backgroundColor,
+    }));
+    check(
+      "style element: no stylesheet installed and #styled unstyled",
+      sheetState.sheets === 0 && sheetState.bg !== "rgb(255, 0, 0)" && sheetState.bg !== "rgb(0, 255, 0)",
+      JSON.stringify(sheetState)
+    );
 
     const baseAfter = await base.page.evaluate(() => document.baseURI);
     check("base href: document.baseURI unchanged", baseAfter === baseURI, JSON.stringify({ baseURI, baseAfter }));
@@ -415,6 +464,21 @@ async function runSuite(browserType, name) {
     }));
     check("dom_apply op 2 append: iframe srcdoc removed and refused (empty fragment)",
       r.malformed === false && r.refused === 1 && st.kids === 0 && st.xss === undefined,
+      JSON.stringify({ r, st }));
+
+    await applyRun.page.evaluate(() => window.__resetXss());
+    r = await apply([{ code: 1, id: "reg", html: '<div id="reg"><style>#styled{background-color:rgb(1,2,3)}</style><p id="inner">op1style</p></div>' }]);
+    await applyRun.page.waitForTimeout(40);
+    st = await applyRun.page.evaluate(() => ({
+      styles: document.querySelectorAll('#reg style').length,
+      sheets: document.styleSheets.length,
+      bg: getComputedStyle(document.getElementById('styled')).backgroundColor,
+      text: (document.getElementById('inner') || {}).textContent,
+      xss: window.__xss,
+    }));
+    check("dom_apply op 1 replace: style element stripped, no document CSS applied",
+      r.applied === 1 && r.malformed === false && st.styles === 0 && st.sheets === 0
+        && st.text === "op1style" && st.bg !== "rgb(1, 2, 3)" && st.xss === undefined,
       JSON.stringify({ r, st }));
 
     r = await apply([{ code: 2, id: "list", html: '<iframe srcdoc="x"></iframe><span id="app">hi</span>' }]);
@@ -497,13 +561,14 @@ async function runSuite(browserType, name) {
     check("decoder: id over 256 utf-8 bytes malformed (bytes, not chars)", parity.longId.malformed === true, JSON.stringify(parity.longId));
     check("decoder: frame over 1 MiB malformed", parity.oversized.malformed === true, JSON.stringify(parity.oversized));
 
-    // ---------- D. applyBinding attr from a state frame ----------
+    // ---------- D. applyBinding attr + style from a state frame ----------
     await applyRun.page.evaluate(() => {
       window.__resetXss();
       window.__pushState("pwnOn", "window.__xss='onclick'");
       window.__pushState("pwnHref", "javascript:void(window.__xss='href')");
       window.__pushState("pwnSrc", "<script>parent.__xss='srcdoc'</script>");
       window.__pushState("safeTitle", "ok");
+      window.__pushState("pwnStyle", "url(javascript:alert(1))");
     });
     await applyRun.page.waitForTimeout(60);
     const bindState = await applyRun.page.evaluate(() => {
@@ -511,12 +576,14 @@ async function runSuite(browserType, name) {
       const link = document.getElementById('bind-href');
       const frameEl = document.getElementById('bind-srcdoc');
       const safe = document.getElementById('bind-safe');
+      const styled = document.getElementById('bind-style');
       btn.click();
       return {
         onclick: btn.getAttribute('onclick'),
         href: link.getAttribute('href'),
         srcdoc: frameEl.getAttribute('srcdoc'),
         title: safe.getAttribute('title'),
+        style: styled.style.backgroundImage,
         xss: window.__xss,
       };
     });
@@ -526,7 +593,21 @@ async function runSuite(browserType, name) {
     check("applyBinding attr: javascript href from state refused", bindState.href === null, JSON.stringify(bindState));
     check("applyBinding attr: srcdoc from state refused", bindState.srcdoc === null, JSON.stringify(bindState));
     check("applyBinding attr: safe title from state applies (positive control)", bindState.title === "ok", JSON.stringify(bindState));
+    check("applyBinding style: url(javascript:) from state refused", bindState.style === "", JSON.stringify(bindState));
     check("applyBinding attr: no handler ran", bindXss === undefined && bindState.xss === undefined, JSON.stringify({ bindState, bindXss }));
+
+    await applyRun.page.evaluate(() => {
+      window.__pushState("pwnStyle", "linear-gradient(rgb(1, 2, 3), rgb(4, 5, 6))");
+    });
+    await applyRun.page.waitForTimeout(40);
+    const bindStyleSafe = await applyRun.page.evaluate(
+      () => document.getElementById("bind-style").style.backgroundImage
+    );
+    check(
+      "applyBinding style: a safe value from state applies (positive control)",
+      bindStyleSafe.indexOf("linear-gradient") === 0,
+      JSON.stringify({ bindStyleSafe })
+    );
 
     check("no page errors", applyRun.pageErrors.length === 0, applyRun.pageErrors.join("; "));
     await applyRun.context.close();

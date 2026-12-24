@@ -23,7 +23,8 @@ import WebUIWire
 // anywhere a token can start and `-->` at the start of a line (after a line
 // terminator). the lexer treats both as line comments, so they are stripped like
 // `//` rather than re-emitted as code tokens; ProseGuard reports them on the
-// source and on the output.
+// source and on the output. a leading hashbang line (`#!…`) is skipped the same
+// way: node accepts it, it is not a token, and no shipped payload carries one.
 
 public enum JSMinify {
 
@@ -413,6 +414,13 @@ public enum JSMinify {
 			// object-literal brace always ends an expression (division).
 			var braceStack: [Bool] = []
 			var prev: Token?
+
+			// a classic script may open with a hashbang line (`#!/usr/bin/env node`).
+			// node accepts it and it is not a token, so the lexer skips the whole
+			// line: `tokens` and `minify` both see the script after it.
+			if i == 0, peek(0) == "#", peek(1) == "!" {
+				while !isAtEnd, !JSMinify.isLineTerminator(scalars[i]) { advance() }
+			}
 
 			while true {
 				// whitespace and comments between tokens

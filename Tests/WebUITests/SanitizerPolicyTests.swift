@@ -42,6 +42,13 @@ struct SanitizerPolicyTests {
 		("vbscript href", #"<a href="vbscript:msgbox(1)">x</a>"#),
 		("svg xlink:href", #"<svg><a xlink:href="javascript:void(window.__xss='xlink')"><text>x</text></a></svg>"#),
 		("style url javascript", #"<div style="background:url(javascript:alert(1))">x</div>"#),
+		("style element", #"<style>#styled{background-color:rgb(255,0,0)}</style>"#),
+		("svg-namespace style", #"<svg><style>#styled{background-color:rgb(0,255,0)}</style></svg>"#),
+		("style element import", #"<style>@import url(https://evil.example/x.css);</style>"#),
+		("img srcset javascript", #"<img src="x" srcset="javascript:window.__xss='srcset'">"#),
+		("img srcset candidate list javascript", #"<img src="x" srcset="x.png 1x, javascript:window.__xss='srcset' 2x">"#),
+		("video poster javascript", #"<video poster="javascript:window.__xss='poster'"></video>"#),
+		("a ping beacon", #"<a href="/ok" ping="https://evil.example/track">x</a>"#),
 	]
 
 	// MARK: - the probe carries the pinned corpus
@@ -53,43 +60,50 @@ struct SanitizerPolicyTests {
 		for entry in Self.hostilePayloads {
 			#expect(probe.contains(entry.payload), "designer/sanitizer-probe.mjs lost the `\(entry.name)` payload")
 		}
-		// the probe also drives the binary applier, the morph path and the binding
-		for needle in ["fragmentPatcher.binary", "morphInto", "__pushState", "window.__xss"] {
+		// the probe also drives the binary applier, the morph path, the binding
+		// doors and the document-wide stylesheet assertion the `<style>` payloads need
+		for needle in ["fragmentPatcher.binary", "morphInto", "__pushState", "window.__xss", "data-bind-style", "styleSheets"] {
 			#expect(probe.contains(needle), "designer/sanitizer-probe.mjs lost `\(needle)`")
 		}
 	}
 
 	// MARK: - the shared element/attribute policy
 
-	@Test("the shared element denylist covers every script-bearing and document-changing tag")
+	@Test("the shared element denylist covers every script-bearing and document-changing tag, style included")
 	func elementDenylist() throws {
 		let kernel = WebUIAssets.kernel
 		let denylist = try JSMinify.minify(
-			"var HTML_BLOCKED_TAGS = { script: 1, iframe: 1, object: 1, embed: 1, base: 1, meta: 1, link: 1 };")
+			"var HTML_BLOCKED_TAGS = { script: 1, style: 1, iframe: 1, object: 1, embed: 1, base: 1, meta: 1, link: 1 };")
 		#expect(kernel.contains(denylist), "the shared element denylist lost a tag")
+		#expect(denylist.contains("style:1"), "the denylist must refuse the style element (document-wide CSS): \(denylist)")
 		// case-insensitive, every namespace: tagRefused reads localName first
 		let guardBody = try Self.functionBody(named: "tagRefused", in: kernel)
 		#expect(guardBody.contains("localName"), "the element guard must read localName (svg/mathml script is lowercase): \(guardBody)")
 		#expect(guardBody.contains("toLowerCase"), "the element guard must be case-insensitive: \(guardBody)")
-		#expect(guardBody.contains("HTML_BLOCKED_TAGS["), "the element guard must consult the denylist: \(guardBody)")
+		#expect(guardBody.contains("Object.prototype.hasOwnProperty.call(HTML_BLOCKED_TAGS"),
+		        "the element guard must consult the denylist's own keys, never the prototype chain: \(guardBody)")
 		// the old case-sensitive tagName === 'SCRIPT' check is gone
 		#expect(!kernel.contains("==='SCRIPT'") && !kernel.contains("===\"SCRIPT\""),
 		        "the case-sensitive SCRIPT check must not survive in the served kernel")
 	}
 
-	@Test("the shared attribute policy refuses srcdoc, on* and object data by name and unsafe values by value")
+	@Test("the shared attribute policy refuses srcdoc, on*, ping and object data by name and unsafe values by value")
 	func attributePolicy() throws {
 		let kernel = WebUIAssets.kernel
 		let nameGuard = try Self.functionBody(named: "attrNameRefused", in: kernel)
 		#expect(nameGuard.contains("/^on/i"), "the name guard must refuse on* handlers: \(nameGuard)")
 		#expect(nameGuard.contains("srcdoc"), "the name guard must refuse srcdoc: \(nameGuard)")
+		#expect(nameGuard.contains("ping"), "the name guard must refuse the ping beacon attribute: \(nameGuard)")
 		#expect(nameGuard.contains("OBJECT"), "the name guard must refuse the object data attribute: \(nameGuard)")
 		let valueGuard = try Self.functionBody(named: "attrValueRefused", in: kernel)
 		#expect(valueGuard.contains("isSafeUrl("), "the value guard must refuse unsafe urls: \(valueGuard)")
 		#expect(valueGuard.contains("STYLE_URL"), "the value guard must refuse a style url(): \(valueGuard)")
+		#expect(valueGuard.contains("srcsetSafe("), "the value guard must route srcset through the candidate-list check: \(valueGuard)")
+		let srcsetGuard = try Self.functionBody(named: "srcsetSafe", in: kernel)
+		#expect(srcsetGuard.contains("isSafeUrl("), "every srcset candidate must pass the shared url check: \(srcsetGuard)")
 		#expect(kernel.contains(try JSMinify.minify(
-			"var URL_ATTRS = ['href', 'src', 'action', 'formaction', 'xlink:href'];")),
-		        "the url-attribute list must cover href/src/action/formaction/xlink:href")
+			"var URL_ATTRS = ['href', 'src', 'action', 'formaction', 'xlink:href', 'srcset', 'poster', 'background', 'dynsrc'];")),
+		        "the url-attribute list must cover href/src/action/formaction/xlink:href plus srcset/poster/background/dynsrc")
 		#expect(kernel.contains(try JSMinify.minify(
 			"var STYLE_URL = /url\\s*\\(\\s*['\"]?\\s*(javascript|vbscript):/i;")),
 		        "the style url check must cover javascript: and vbscript:")
@@ -117,6 +131,13 @@ struct SanitizerPolicyTests {
 		let guardCall = try #require(applyBinding.range(of: "attrNameRefused(el,name)"))
 		let writeCall = try #require(applyBinding.range(of: "el.setAttribute(name,attribute)"))
 		#expect(guardCall.lowerBound < writeCall.lowerBound, "the guard must run before the attribute write")
+
+		// applyBinding 'style' (data-bind-style) is the style door: a state value
+		// carrying url(javascript:) must be refused the way setStyle refuses it.
+		#expect(applyBinding.contains("STYLE_URL.test(css)"), "applyBinding style must reuse the shared style url check: \(applyBinding)")
+		let styleGuardCall = try #require(applyBinding.range(of: "STYLE_URL.test(css)"))
+		let styleWriteCall = try #require(applyBinding.range(of: "el.style.setProperty(name,css)"))
+		#expect(styleGuardCall.lowerBound < styleWriteCall.lowerBound, "the style guard must run before the style write")
 	}
 
 	// MARK: - the binary applier is sanitized and its decoder mirrors the Swift codec

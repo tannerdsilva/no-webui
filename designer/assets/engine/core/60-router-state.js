@@ -220,6 +220,7 @@
         return;
       }
       var css = bindValue(value);
+      if (STYLE_URL.test(css)) { css = ''; }
       try {
         if (!css) { el.style.removeProperty(name); }
         else { el.style.setProperty(name, css); }
