@@ -387,7 +387,14 @@ carries the full-sheet fallback `<link rel="stylesheet" href="<full url>"
 data-webui-shard-fallback>` once per session — as the first child of the
 fragment's root, so the region root an in-place patch addresses keeps its id — while
 a covered fragment, an unknown class, and a full-sheet page add nothing, and a
-fresh document render (a reload) arms the guard again.
+fresh document render (a reload) arms the guard again. The kernel's fragment
+sanitizer admits exactly that `<link>` shape — a `link` element whose `rel`
+(lowercased, trimmed, single token) is `stylesheet` and whose `href` is the
+content-addressed same-origin `/__assets/css.<64 lowercase hex>` — so the browser
+fetches the full sheet from the guard's link; every other `<link>` (any other
+`rel`, an external / protocol-relative / `data:` / `javascript:` url, another
+path, a query or fragment suffix, or a missing `rel`/`href`) is still stripped
+from fragment html.
 
 ## attributes the engine reads today
 
@@ -415,6 +422,7 @@ fresh document render (a reload) arms the guard again.
 | `data-scheme-choice` | a scheme picker's mode; the engine reads it beside the theme choice and reconciles `aria-pressed` | generated `ClientAttribute.schemeChoice`; engine read |
 | `data-webui-key` | keyed reconciliation: the engine remembers a node's state by this key across patches (ids match first in a morph, `data-webui-key` next) | `.webuiKey(_:)` |
 | `data-webui-transition` | `"off"` on the region or an ancestor applies a patch synchronously, bypassing the view-transition wrapper | fragment patches / host policy; generated `ClientAttribute.webuiTransition` |
+| `data-webui-shard-fallback` | marks the server's full-sheet fallback `<link>`: the kernel's sanitizer admits a `<link>` element only when `rel` (lowercased, trimmed, single token) is `stylesheet` and `href` matches `/^\/__assets\/css\.[0-9a-f]{64}$/` (the content-addressed same-origin sheet url), keeping this attribute with it; every other `<link>` (any other `rel`, an external / protocol-relative / `data:` / `javascript:` url, another path, a query or fragment suffix, or a missing `rel`/`href`) is refused | `WebUIServer` (`ShardGuard`, once per session on a fragment class miss; first child of the fragment root) |
 | `data-webui-island` | mounts a wasm capability island by name | `IslandView<I>` for an `Island` or `InteractiveIsland` |
 | `data-webui-island-resize` | `"true"` marks a resizable island (the engine re-renders at the measured container width) | `IslandView<I>` for a conformer whose `resizes` is `true` |
 | `data-webui-island-state` | the mount state the engine writes back (`mounted`, `unmapped`, …) | engine (written) |

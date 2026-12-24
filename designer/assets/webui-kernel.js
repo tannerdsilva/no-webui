@@ -3144,11 +3144,23 @@ window.WebUIEngine = (function () {
     return !UNSAFE_PROTOCOLS.test(stripUrlControlChars(url));
   }
   var HTML_BLOCKED_TAGS = { script: 1, style: 1, iframe: 1, object: 1, embed: 1, base: 1, meta: 1, link: 1 };
+  var SHARD_LINK = /^\/__assets\/css\.[0-9a-f]{64}$/;
   var URL_ATTRS = ['href', 'src', 'action', 'formaction', 'xlink:href', 'srcset', 'poster', 'background', 'dynsrc'];
   var STYLE_URL = /url\s*\(\s*['"]?\s*(javascript|vbscript):/i;
 
+  function shardLinkAllowed(node) {
+    var rel = node.getAttribute('rel');
+    var href = node.getAttribute('href');
+    if (rel === null || href === null) { return false; }
+    if (String(rel).replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '').toLowerCase() !== 'stylesheet') { return false; }
+    return SHARD_LINK.test(href);
+  }
+
   function tagRefused(node) {
-    return Object.prototype.hasOwnProperty.call(HTML_BLOCKED_TAGS, String(node.localName || node.tagName || '').toLowerCase());
+    var tag = String(node.localName || node.tagName || '').toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(HTML_BLOCKED_TAGS, tag)) { return false; }
+    if (tag === 'link' && shardLinkAllowed(node)) { return false; }
+    return true;
   }
 
   function attrNameRefused(el, name) {

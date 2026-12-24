@@ -738,8 +738,13 @@ struct JSMinifyTests {
 		// takes the two-argument form); source 9,471 → 10,074 B, minified 7,758 →
 		// 8,245 B. payloads 15, raw 386,533 -> 387,136, minified 297,453 -> 297,940,
 		// shipped 298,294 -> 298,781.
-		#expect(rawTotal == 387_136, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 297_940, "assembled minified payload bytes: \(minifiedTotal)")
-		#expect(shippedTotal == 298_781, "shipped payload bytes (passkeys served == source): \(shippedTotal)")
+		// re-measured 2026-12-24 (round 2, D-C5-fix): the kernel sanitizer admits the
+		// shard guard's fallback stylesheet link (rel=stylesheet + content-addressed
+		// same-origin href; every other <link> refused); source 152,995 -> 153,497 B,
+		// minified 112,520 -> 112,939 B. payloads 15, raw 387,136 -> 387,638,
+		// minified 297,940 -> 298,359, shipped 298,781 -> 299,200.
+		#expect(rawTotal == 387_638, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 298_359, "assembled minified payload bytes: \(minifiedTotal)")
+		#expect(shippedTotal == 299_200, "shipped payload bytes (passkeys served == source): \(shippedTotal)")
 	}
 }

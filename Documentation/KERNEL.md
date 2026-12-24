@@ -34,7 +34,7 @@ their ceiling is what bites; their export list is empty.
 | `surface` | `designer/assets/webui-abi-surface.js` | frozen | 65,347 | 54,642 | 15,275 | 13,592 | `44a9c59f9de7…` | `85c1dcd43b4a…` |
 | `anchor-fallback` | `designer/assets/webui-anchor-fallback.js` | frozen | 3,434 | 3,381 | 1,503 | 1,326 | `8b70f9a60a98…` | `e55bfc8031f2…` |
 | `dev-hud` | `designer/assets/webui-dev-hud.js` | ratcheted | 11,306 | 8,754 | 3,192 | 2,822 | `afeb000320bb…` | `919f5e935bc7…` |
-| `kernel` | `designer/assets/webui-kernel.js` | frozen | 152,995 | 112,520 | 29,037 | 25,207 | `befde590913d…` | `2c07724dbb79…` |
+| `kernel` | `designer/assets/webui-kernel.js` | frozen | 153,497 | 112,939 | 29,161 | 25,347 | `bacce9edc262…` | `dbe9c3240e42…` |
 | `shell` | `designer/assets/webui-shell.js` | ratcheted | 4,434 | 3,560 | 1,172 | 1,018 | `0043b808ad27…` | `a190a93ed0e4…` |
 | `worker` | `designer/assets/webui-worker.js` | frozen | 10,074 | 8,245 | 2,547 | 2,281 | `c50ea1354726…` | `041d6c71a35a…` |
 
@@ -65,9 +65,9 @@ modules with):
 
 | column | measured fold | ceiling | headroom |
 |---|---:|---:|---:|
-| served (raw) | 298,457 | 301,500 | +3,043 |
-| gzip | 83,273 | 84,200 | +927 |
-| brotli | 73,203 | 74,000 | +797 |
+| served (raw) | 298,876 | 301,500 | +2,624 |
+| gzip | 83,397 | 84,200 | +803 |
+| brotli | 73,343 | 74,000 | +657 |
 
 the ceilings are pinned in code (`KernelFreeze.ceilingBytes/GzipBytes/BrotliBytes`) and
 mirrored into the manifest, which `verify` refuses if it disagrees with the code. they
@@ -194,8 +194,8 @@ and both stay green:
 
 | fold | members | raw | gzip | brotli | ceiling |
 |---|---|---:|---:|---:|---|
-| budget whole-js (`WebUIBudgetPlugin`) | 7 surfaces + 7 live client modules + passkeys + installer | 299,289 | 83,539 | 73,445 | 302,300 raw / 74,200 brotli |
-| freeze aggregate (`KernelFreeze`) | 15 rows + installer (508/221/171) | 298,457 | 83,273 | 73,203 | 301,500 / 84,200 / 74,000 |
+| budget whole-js (`WebUIBudgetPlugin`) | 7 surfaces + 7 live client modules + passkeys + installer | 299,708 | 83,663 | 73,585 | 302,800 raw / 74,400 brotli |
+| freeze aggregate (`KernelFreeze`) | 15 rows + installer (508/221/171) | 298,876 | 83,397 | 73,343 | 301,500 / 84,200 / 74,000 |
 
 the 832 B difference is the seven feature-shard envelopes: the budget measures the
 wrapped `window.WebUIEngineExtModules["<name>"]=function(host){…}` fragment `ClientAssets`

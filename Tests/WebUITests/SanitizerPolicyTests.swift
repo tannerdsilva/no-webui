@@ -22,6 +22,10 @@ struct SanitizerPolicyTests {
 		try String(contentsOf: packageRoot.appendingPathComponent(relative), encoding: .utf8)
 	}
 
+	/// the content-addressed same-origin stylesheet href the shard guard emits.
+	private static let shardHex = String(repeating: "a", count: 64)
+	private static let shardHref = "/__assets/css.\(shardHex)"
+
 	/// the hostile payload list, verbatim from `designer/sanitizer-probe.mjs`.
 	/// each entry must appear in the probe source (the browser gate) and the
 	/// policy pins below name the shape it exercises.
@@ -55,6 +59,27 @@ struct SanitizerPolicyTests {
 		("img srcset tab-prefixed data candidate", #"<img src="x" srcset="\tdata:text/html,<b>srcset-data</b> 1x">"#),
 		("video poster javascript", #"<video poster="javascript:window.__xss='poster'"></video>"#),
 		("a ping beacon", #"<a href="/ok" ping="https://evil.example/track">x</a>"#),
+		// every <link> that is not the shard guard's exact stylesheet link is refused.
+		("link preload stylesheet path", "<link rel=\"preload\" href=\"\(Self.shardHref)\">"),
+		("link icon stylesheet path", "<link rel=\"icon\" href=\"\(Self.shardHref)\">"),
+		("link preconnect", "<link rel=\"preconnect\" href=\"https://evil.example/\">"),
+		("link prefetch stylesheet path", "<link rel=\"prefetch\" href=\"\(Self.shardHref)\">"),
+		("link alternate stylesheet path", "<link rel=\"alternate\" href=\"\(Self.shardHref)\">"),
+		("link import stylesheet path", "<link rel=\"import\" href=\"\(Self.shardHref)\">"),
+		("link stylesheet multi-token rel", "<link rel=\"stylesheet preload\" href=\"\(Self.shardHref)\">"),
+		("link stylesheet protocol-relative", "<link rel=\"stylesheet\" href=\"//evil.example\(Self.shardHref)\">"),
+		("link stylesheet https", "<link rel=\"stylesheet\" href=\"https://evil.example\(Self.shardHref)\">"),
+		("link stylesheet http", "<link rel=\"stylesheet\" href=\"http://evil.example\(Self.shardHref)\">"),
+		("link stylesheet data url", "<link rel=\"stylesheet\" href=\"data:text/css,body{color:red}\">"),
+		("link stylesheet javascript url", "<link rel=\"stylesheet\" href=\"javascript:window.__xss='link'\">"),
+		("link stylesheet other path", "<link rel=\"stylesheet\" href=\"/__assets/other.css.\(Self.shardHex)\">"),
+		("link stylesheet query suffix", "<link rel=\"stylesheet\" href=\"\(Self.shardHref)?v=1\">"),
+		("link stylesheet fragment suffix", "<link rel=\"stylesheet\" href=\"\(Self.shardHref)#x\">"),
+		("link stylesheet uppercase hex", "<link rel=\"stylesheet\" href=\"/__assets/css.\(String(repeating: "A", count: 64))\">"),
+		("link stylesheet short hex", "<link rel=\"stylesheet\" href=\"/__assets/css.\(String(repeating: "a", count: 63))\">"),
+		("link stylesheet long hex", "<link rel=\"stylesheet\" href=\"/__assets/css.\(String(repeating: "a", count: 65))\">"),
+		("link stylesheet missing rel", "<link href=\"\(Self.shardHref)\">"),
+		("link stylesheet missing href", "<link rel=\"stylesheet\">"),
 	]
 
 	// MARK: - the probe carries the pinned corpus
@@ -68,7 +93,7 @@ struct SanitizerPolicyTests {
 		}
 		// the probe also drives the binary applier, the morph path, the binding
 		// doors and the document-wide stylesheet assertion the `<style>` payloads need
-		for needle in ["fragmentPatcher.binary", "morphInto", "__pushState", "window.__xss", "data-bind-style", "styleSheets"] {
+		for needle in ["fragmentPatcher.binary", "morphInto", "__pushState", "window.__xss", "data-bind-style", "styleSheets", "data-webui-shard-fallback", "shard-fallback-target"] {
 			#expect(probe.contains(needle), "designer/sanitizer-probe.mjs lost `\(needle)`")
 		}
 	}
@@ -91,6 +116,84 @@ struct SanitizerPolicyTests {
 		// the old case-sensitive tagName === 'SCRIPT' check is gone
 		#expect(!kernel.contains("==='SCRIPT'") && !kernel.contains("===\"SCRIPT\""),
 		        "the case-sensitive SCRIPT check must not survive in the served kernel")
+	}
+
+	@Test("the kernel admits only the content-addressed same-origin stylesheet fallback link")
+	func shardFallbackLinkAllowance() throws {
+		// the denylist keeps `link` (every other <link> is refused); the allowance
+		// lives in tagRefused and is the one content-addressed stylesheet shape.
+		let kernel = WebUIAssets.kernel
+		let denylist = try JSMinify.minify(
+			"var HTML_BLOCKED_TAGS = { script: 1, style: 1, iframe: 1, object: 1, embed: 1, base: 1, meta: 1, link: 1 };")
+		#expect(kernel.contains(denylist), "the shared element denylist must keep link:1")
+		let pattern = #"/^\/__assets\/css\.[0-9a-f]{64}$/"#
+		#expect(kernel.contains(#"SHARD_LINK="# + pattern), "the stylesheet href pattern must be pinned: \(pattern)")
+		#expect(kernel.contains("SHARD_LINK.test(href)"), "the stylesheet href must be tested against the pinned pattern")
+
+		let guardBody = try Self.functionBody(named: "tagRefused", in: kernel)
+		#expect(guardBody.contains("tag==='link'&&shardLinkAllowed(node)"),
+		        "tagRefused must admit only the stylesheet fallback link: \(guardBody)")
+		#expect(guardBody.contains("Object.prototype.hasOwnProperty.call(HTML_BLOCKED_TAGS"),
+		        "tagRefused must keep consulting the denylist's own keys: \(guardBody)")
+
+		let allowance = try Self.functionBody(named: "shardLinkAllowed", in: kernel)
+		#expect(allowance.contains("getAttribute('rel')") && allowance.contains("getAttribute('href')"),
+		        "the allowance must read rel and href: \(allowance)")
+		#expect(allowance.contains("rel===null||href===null"),
+		        "a missing rel or href must be refused: \(allowance)")
+		#expect(allowance.contains(#"replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g,'')"#),
+		        "rel must be trimmed on html ascii whitespace: \(allowance)")
+		#expect(allowance.contains(".toLowerCase()!=='stylesheet'"),
+		        "rel must be lowercased and be the single token stylesheet: \(allowance)")
+		#expect(!allowance.contains("shard-fallback"),
+		        "the allowance must be the rel+href shape, not the marker attribute: \(allowance)")
+		let nameGuard = try Self.functionBody(named: "attrNameRefused", in: kernel)
+		#expect(!nameGuard.contains("shard-fallback"),
+		        "attrNameRefused must permit data-webui-shard-fallback: \(nameGuard)")
+
+		// mirror the predicate's shape table: the href pattern and the rel rule.
+		let regex = try NSRegularExpression(pattern: #"^/__assets/css\.[0-9a-f]{64}$"#)
+		func hrefAllowed(_ value: String) -> Bool {
+			regex.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) != nil
+		}
+		func relAllowed(_ value: String) -> Bool {
+			let asciiSpace = CharacterSet(charactersIn: "\t\n\u{0C}\r ")
+			let trimmed = value.trimmingCharacters(in: asciiSpace)
+			return trimmed.lowercased() == "stylesheet"
+		}
+		func linkAllowed(rel: String?, href: String?) -> Bool {
+			guard let rel, let href else { return false }
+			return relAllowed(rel) && hrefAllowed(href)
+		}
+		#expect(hrefAllowed(Self.shardHref))
+		#expect(linkAllowed(rel: "stylesheet", href: Self.shardHref))
+		#expect(linkAllowed(rel: " StyleSheet ", href: Self.shardHref))
+		#expect(linkAllowed(rel: "\tstyleSheet\n", href: Self.shardHref))
+		#expect(!linkAllowed(rel: nil, href: Self.shardHref))
+		#expect(!linkAllowed(rel: "stylesheet", href: nil))
+		#expect(!linkAllowed(rel: "stylesheet preload", href: Self.shardHref))
+		#expect(!linkAllowed(rel: "stylesheet,import", href: Self.shardHref))
+		for rel in ["preload", "icon", "preconnect", "prefetch", "alternate", "import", "", "style"] {
+			#expect(!linkAllowed(rel: rel, href: Self.shardHref), "link rel=\(rel) must be refused")
+		}
+		for href in [
+			"/__assets/css." + String(repeating: "A", count: 64),
+			"/__assets/css." + String(repeating: "a", count: 63),
+			"/__assets/css." + String(repeating: "a", count: 65),
+			"/__assets/css." + String(repeating: "g", count: 64),
+			Self.shardHref + "?v=1",
+			Self.shardHref + "#x",
+			"https://evil.example" + Self.shardHref,
+			"//evil.example" + Self.shardHref,
+			"http://evil.example" + Self.shardHref,
+			"data:text/css,body{color:red}",
+			"javascript:void(0)",
+			"/__assets/other.css." + Self.shardHex,
+			" " + Self.shardHref,
+			Self.shardHref + " ",
+		] {
+			#expect(!linkAllowed(rel: "stylesheet", href: href), "stylesheet href \(href) must be refused")
+		}
 	}
 
 	@Test("the shared attribute policy refuses srcdoc, on*, ping and object data by name and unsafe values by value")

@@ -202,9 +202,9 @@ struct KernelFreezeTests {
 		#expect(manifest.routes["/ui/passkeys.js"] == "passkeys.js")
 
 		// the aggregate fold and the re-pinned ceilings (WA-HR3 L1 headroom policy).
-		#expect(manifest.aggregate.servedBytes == 298_457)
-		#expect(manifest.aggregate.gzipBytes == 83_273)
-		#expect(manifest.aggregate.brotliBytes == 73_203)
+		#expect(manifest.aggregate.servedBytes == 298_876)
+		#expect(manifest.aggregate.gzipBytes == 83_397)
+		#expect(manifest.aggregate.brotliBytes == 73_343)
 		#expect(manifest.aggregate.ceilingBytes == KernelFreeze.ceilingBytes)
 		#expect(manifest.aggregate.ceilingGzipBytes == KernelFreeze.ceilingGzipBytes)
 		#expect(manifest.aggregate.ceilingBrotliBytes == KernelFreeze.ceilingBrotliBytes)
@@ -219,7 +219,7 @@ struct KernelFreezeTests {
 		#expect(verification.rowCount == 15)
 		#expect(verification.notes.count == 1)
 		#expect(verification.notes[0].contains("kernel freeze verified: 15 rows"))
-		#expect(verification.notes[0].contains("298457/301500"))
+		#expect(verification.notes[0].contains("298876/301500"))
 
 		// a fresh measure of the repo tree is byte-identical: a re-emit is a no-op diff.
 		let measured = try KernelFreeze.measure(root: Self.repoRoot)

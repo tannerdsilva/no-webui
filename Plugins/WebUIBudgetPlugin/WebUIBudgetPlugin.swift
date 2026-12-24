@@ -661,7 +661,12 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // max(measured + 100, ceil(1% of measured)), so no pin is a one-token
         // window. measured 112,520 raw / 29,037 gz / 25,207 br -> 113,700 (+1,180) /
         // 29,400 (+363) / 25,500 (+293).
-        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 113_700, gz: 29_400, br: 25_500),
+        // re-pinned 2026-12-24 (round 2, D-C5-fix): the sanitizer admits the shard
+        // guard's fallback stylesheet link (`shardLinkAllowed`/SHARD_LINK in
+        // tagRefused: rel=stylesheet + href /^\/__assets\/css\.[0-9a-f]{64}$/, every
+        // other <link> still refused); measured 112,939 raw / 29,161 gz / 25,347 br
+        // -> headroomPin 114,100 (+1,161) / 29,500 (+339) / 25,700 (+353).
+        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 114_100, gz: 29_500, br: 25_700),
         // WA-05: the retired flat `webui-engine-ext.js` row is renamed to the
         // anchor fallback row (its replacement) with the OLD numbers kept as a
         // loose stopgap — the 127 B placeholder passes trivially. WA-21 owns the
@@ -843,8 +848,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// re-measured 2026-12-23 (WA-23-fix, the worker's cross-engine `renameTemp`):
     /// fold 299,289 raw / 83,539 gz / 73,445 br -> headroomPin 302,300 (+3,011) /
     /// 74,200 (+755).
-    private static let jsAggregateRaw = 302_300
-    private static let jsAggregateBrotli = 74_200
+    /// re-measured 2026-12-24 (round 2, D-C5-fix, the kernel's shard fallback link):
+    /// fold 299,708 raw / 83,663 gz / 73,585 br -> headroomPin 302,800 (+3,092) /
+    /// 74,400 (+815).
+    private static let jsAggregateRaw = 302_800
+    private static let jsAggregateBrotli = 74_400
     /// the fold's member count: 7 surfaces + 7 non-retired client modules + passkeys.
     private static let jsAggregateMembers = 15
     /// the shard installer's overhead (`KernelFreeze.installerOverhead*`), held here so

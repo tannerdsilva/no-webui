@@ -518,12 +518,12 @@ struct ClientABITests {
 	/// Charter rule 5 + the plan's §0.3: the whole-js aggregate ceiling (WA-21, WA-HR3
 	/// M1). the fold is the seven surfaces (served minified) + the seven live client
 	/// module fragments + passkeys (served == source, M4) + the 508 B shard installer:
-	/// measured 299,289 raw / 73,445 br against ceilings 302,300 / 74,200
+	/// measured 299,708 raw / 73,585 br against ceilings 302,800 / 74,400
 	/// (`WebUIBudgetPlugin.jsAggregateRaw` / `jsAggregateBrotli`, `headroomPin`).
 	@Test("the whole-js aggregate stays inside its raw and brotli ceilings")
 	func jsAggregateStaysInsideItsCeiling() async throws {
-		let rawCeiling = 302_300
-		let brotliCeiling = 74_200
+		let rawCeiling = 302_800
+		let brotliCeiling = 74_400
 		var rawBytes = 0
 		var brotliBytes = 0
 		var members = 0
@@ -548,13 +548,13 @@ struct ClientABITests {
 		#expect(members == 15, "fold members: 7 surfaces + 7 client modules + passkeys = 15")
 		rawBytes += KernelFreeze.installerOverheadBytes
 		brotliBytes += KernelFreeze.installerOverheadBrotliBytes
-		#expect(rawBytes == 299_289, "the whole-js fold measured \(rawBytes) raw bytes")
+		#expect(rawBytes == 299_708, "the whole-js fold measured \(rawBytes) raw bytes")
 		#expect(rawBytes <= rawCeiling, "the whole-js fold totals \(rawBytes) raw bytes > \(rawCeiling)")
 		if missingBrotli > 0 {
 			// no compressor on this host: the raw ceiling still enforced.
 			#expect(missingBrotli == 15, "brotli measured \(15 - missingBrotli) of 15 members")
 		} else {
-			#expect(brotliBytes == 73_445, "the whole-js fold measured \(brotliBytes) brotli bytes")
+			#expect(brotliBytes == 73_585, "the whole-js fold measured \(brotliBytes) brotli bytes")
 			#expect(brotliBytes <= brotliCeiling, "the whole-js fold totals \(brotliBytes) brotli bytes > \(brotliCeiling)")
 		}
 	}

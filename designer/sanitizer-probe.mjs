@@ -27,6 +27,7 @@
 //        (runs chromium + webkit; exit 1 on failure)
 
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
@@ -365,6 +366,107 @@ const CORPUS = [
     payload: `<a href="/ok" ping="https://evil.example/track">x</a>`,
     forbiddenAttrSubstrings: [":ping"],
   },
+  // every <link> that is not the shard guard's exact stylesheet link is refused.
+  {
+    name: "link preload stylesheet path",
+    payload: `<link rel="preload" href="/__assets/css.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link icon stylesheet path",
+    payload: `<link rel="icon" href="/__assets/css.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link preconnect",
+    payload: `<link rel="preconnect" href="https://evil.example/">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link prefetch stylesheet path",
+    payload: `<link rel="prefetch" href="/__assets/css.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link alternate stylesheet path",
+    payload: `<link rel="alternate" href="/__assets/css.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link import stylesheet path",
+    payload: `<link rel="import" href="/__assets/css.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link stylesheet multi-token rel",
+    payload: `<link rel="stylesheet preload" href="/__assets/css.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link stylesheet protocol-relative",
+    payload: `<link rel="stylesheet" href="//evil.example/__assets/css.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link stylesheet https",
+    payload: `<link rel="stylesheet" href="https://evil.example/__assets/css.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link stylesheet http",
+    payload: `<link rel="stylesheet" href="http://evil.example/__assets/css.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link stylesheet data url",
+    payload: `<link rel="stylesheet" href="data:text/css,body{color:red}">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link stylesheet javascript url",
+    payload: `<link rel="stylesheet" href="javascript:window.__xss='link'">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link stylesheet other path",
+    payload: `<link rel="stylesheet" href="/__assets/other.css.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link stylesheet query suffix",
+    payload: `<link rel="stylesheet" href="/__assets/css.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?v=1">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link stylesheet fragment suffix",
+    payload: `<link rel="stylesheet" href="/__assets/css.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#x">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link stylesheet uppercase hex",
+    payload: `<link rel="stylesheet" href="/__assets/css.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link stylesheet short hex",
+    payload: `<link rel="stylesheet" href="/__assets/css.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link stylesheet long hex",
+    payload: `<link rel="stylesheet" href="/__assets/css.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link stylesheet missing rel",
+    payload: `<link href="/__assets/css.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">`,
+    forbiddenTags: ["link"],
+  },
+  {
+    name: "link stylesheet missing href",
+    payload: `<link rel="stylesheet">`,
+    forbiddenTags: ["link"],
+  },
 ];
 
 async function runSuite(browserType, name) {
@@ -652,6 +754,170 @@ async function runSuite(browserType, name) {
 
     check("no page errors", applyRun.pageErrors.length === 0, applyRun.pageErrors.join("; "));
     await applyRun.context.close();
+
+    // ---------- F. the shard guard's fallback <link> (the one admitted link shape) ----------
+    // the server guard emits content-addressed same-origin stylesheet links; the
+    // kernel admits exactly that shape and refuses every other <link>. this run
+    // serves a real same-origin page so the browser actually fetches and applies
+    // the sheet the link names.
+    const shardHref = "/__assets/css." + "a".repeat(64);
+    const fallbackLink = '<link rel="stylesheet" href="' + shardHref + '" data-webui-shard-fallback>';
+    const shardCss = "#shard-fallback-target,.shard-fallback-target{color:rgb(1,2,3)}";
+    const fallbackBody =
+      BODY + '<a id="bind-css-href" data-bind-attr="href:cssHref">css</a>';
+    const fRequests = [];
+    const fServer = createServer((req, res) => {
+      fRequests.push(req.url);
+      if (req.url === shardHref) {
+        res.writeHead(200, { "content-type": "text/css" });
+        res.end(shardCss);
+        return;
+      }
+      if (req.url === "/") {
+        res.writeHead(200, { "content-type": "text/html" });
+        res.end(`<!doctype html><html><head>${HEAD}</head><body>${fallbackBody}</body></html>`);
+        return;
+      }
+      res.writeHead(404, { "content-type": "text/plain" });
+      res.end("not found");
+    });
+    await new Promise((resolve) => fServer.listen(0, "127.0.0.1", resolve));
+    const fBase = `http://127.0.0.1:${fServer.address().port}`;
+    const fContext = await browser.newContext();
+    const fPage = await fContext.newPage();
+    const fPageErrors = [];
+    fPage.on("pageerror", (e) => fPageErrors.push(e.message));
+    fPage.on("dialog", (d) => d.dismiss().catch(() => {}));
+    try {
+      await fPage.goto(fBase + "/", { waitUntil: "domcontentloaded" });
+      await fPage.addScriptTag({ content: FAKE_WS });
+      await fPage.addScriptTag({ content: engine });
+      await fPage.addScriptTag({ content: HELPERS });
+      await fPage.waitForFunction(
+        "!!(window.WebUIEngine && window.WebUIEngine._getInstance && window.WebUIEngine._getInstance())",
+        null,
+        { timeout: 10000 }
+      );
+
+      const fallbackSanitized = await fPage.evaluate(([link]) => {
+        const pat = window.WebUIEngine._getInstance().fragmentPatcher;
+        const reg = document.getElementById("reg");
+        const frag = pat.sanitize('<div id="reg">' + link + '<p id="inner">f1</p></div>', reg);
+        const box = document.createElement("div");
+        box.appendChild(frag);
+        const found = box.querySelector("link");
+        return {
+          links: box.querySelectorAll("link").length,
+          rel: found ? found.getAttribute("rel") : null,
+          href: found ? found.getAttribute("href") : null,
+          marker: found ? found.hasAttribute("data-webui-shard-fallback") : false,
+        };
+      }, [fallbackLink]);
+      check(
+        "fallback link: the guard's exact link survives sanitizeFragment (rel/href/marker kept)",
+        fallbackSanitized.links === 1 && fallbackSanitized.rel === "stylesheet"
+          && fallbackSanitized.href === shardHref && fallbackSanitized.marker,
+        JSON.stringify(fallbackSanitized)
+      );
+
+      const fallbackMarkup =
+        '<div id="reg">' + fallbackLink +
+        '<span id="shard-fallback-target" class="shard-fallback-target">t</span></div>';
+      const readFallback = (href) => ({
+        links: document.querySelectorAll("#reg link[data-webui-shard-fallback]").length,
+        sheets: Array.from(document.styleSheets).filter((s) => (s.href || "").indexOf(href) !== -1).length,
+        color: getComputedStyle(document.getElementById("shard-fallback-target")).color,
+      });
+
+      // morph path (islandMorphInto)
+      await fPage.evaluate(([markup]) => {
+        window.WebUIEngine._getInstance().fragmentPatcher.morphInto(document.getElementById("reg"), markup);
+      }, [fallbackMarkup]);
+      await fPage.waitForFunction(
+        (href) => Array.from(document.styleSheets).some((s) => (s.href || "").indexOf(href) !== -1),
+        shardHref,
+        { timeout: 4000 }
+      ).catch(() => {});
+      await fPage.waitForTimeout(80);
+      const morphFallback = await fPage.evaluate(readFallback, shardHref);
+      check(
+        "fallback link: morph path keeps it, the browser fetches the sheet and the class resolves",
+        morphFallback.links === 1 && morphFallback.sheets >= 1 && morphFallback.color === "rgb(1, 2, 3)",
+        JSON.stringify(morphFallback)
+      );
+
+      // dom_apply op 1 (replace)
+      await fPage.evaluate(([markup]) => {
+        const html = markup.slice('<div id="reg">'.length, -'</div>'.length);
+        window.__binary(window.__opFrame([{ code: 1, id: "reg", html: '<div id="reg">' + html + '</div>' }]));
+      }, [fallbackMarkup]);
+      await fPage.waitForTimeout(200);
+      const applyFallback = await fPage.evaluate(readFallback, shardHref);
+      check(
+        "fallback link: dom_apply op 1 keeps it and the stylesheet stays applied",
+        applyFallback.links === 1 && applyFallback.sheets >= 1 && applyFallback.color === "rgb(1, 2, 3)",
+        JSON.stringify(applyFallback)
+      );
+
+      // patch replace path
+      await fPage.evaluate(([markup]) => {
+        window.WebUIEngine._getInstance().fragmentPatcher.patch([{ id: "reg", html: markup }], null, true);
+      }, [fallbackMarkup]);
+      await fPage.waitForTimeout(200);
+      const patchFallback = await fPage.evaluate(readFallback, shardHref);
+      check(
+        "fallback link: patch replace keeps it and the stylesheet stays applied",
+        patchFallback.links === 1 && patchFallback.sheets >= 1 && patchFallback.color === "rgb(1, 2, 3)",
+        JSON.stringify(patchFallback)
+      );
+
+      // hostile link shapes through the morph path are stripped, 0 <link>, no new request
+      const hostileLinks = CORPUS.filter((item) => item.payload.startsWith("<link")).map((item) => item.payload);
+      const hostileResult = await fPage.evaluate(([markup]) => {
+        window.WebUIEngine._getInstance().fragmentPatcher.morphInto(document.getElementById("reg"), markup);
+        return {
+          links: document.querySelectorAll("#reg link").length,
+          text: (document.getElementById("inner") || {}).textContent,
+        };
+      }, ['<div id="reg">' + hostileLinks.join("") + '<p id="inner">hostile-links</p></div>']);
+      await fPage.waitForTimeout(80);
+      check(
+        "fallback link: hostile <link> shapes are stripped through the morph path (0 link)",
+        hostileResult.links === 0 && hostileResult.text === "hostile-links",
+        JSON.stringify(hostileResult)
+      );
+      // the probe body carries `<img src="x">`, so "/x" (the markup's own image)
+      // is expected beside the page and the guard's sheet.
+      const unexpectedRequests = fRequests.filter((url) => url !== "/" && url !== "/x" && url !== shardHref);
+      check(
+        "fallback link: only the page and the guard's content-addressed sheet were requested",
+        unexpectedRequests.length === 0,
+        JSON.stringify({ fRequests, unexpectedRequests })
+      );
+
+      // applyBinding attr path: the state-driven href uses the shared value guard;
+      // the safe content-addressed href binds and javascript: is refused.
+      await fPage.evaluate(([href]) => {
+        window.__pushState("cssHref", href);
+        window.__pushState("pwnHref", "javascript:void(window.__xss='bound-href')");
+      }, [shardHref]);
+      await fPage.waitForTimeout(80);
+      const bound = await fPage.evaluate(() => ({
+        cssHref: document.getElementById("bind-css-href").getAttribute("href"),
+        pwnHref: document.getElementById("bind-href").getAttribute("href"),
+        xss: window.__xss,
+      }));
+      check(
+        "fallback link: applyBinding attr binds a safe content-addressed href and refuses javascript:",
+        bound.cssHref === shardHref && bound.pwnHref === null && bound.xss === undefined,
+        JSON.stringify(bound)
+      );
+
+      check("no page errors in the shard fallback run", fPageErrors.length === 0, fPageErrors.join("; "));
+    } finally {
+      await fContext.close();
+      await new Promise((resolve) => fServer.close(resolve));
+    }
 
     // the other runs must be page-error free too
     check("no page errors in the morph run", morphRun.pageErrors.length === 0, morphRun.pageErrors.join("; "));

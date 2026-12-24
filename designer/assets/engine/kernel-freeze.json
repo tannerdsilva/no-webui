@@ -1,11 +1,11 @@
 {
   "aggregate": {
-    "brotliBytes": 73203,
+    "brotliBytes": 73343,
     "ceilingBrotliBytes": 74000,
     "ceilingBytes": 301500,
     "ceilingGzipBytes": 84200,
-    "gzipBytes": 83273,
-    "servedBytes": 298457
+    "gzipBytes": 83397,
+    "servedBytes": 298876
   },
   "files": [
     {
@@ -160,7 +160,7 @@
       "sourceSha256": "afeb000320bbd820980c3020833fc62dfa3b47664c0863a729222778af878834"
     },
     {
-      "brotliBytes": 25207,
+      "brotliBytes": 25347,
       "exports": [
         "WebUIEngine",
         "WebUIEngineExt",
@@ -170,13 +170,13 @@
         "ws_send_binary"
       ],
       "frozen": true,
-      "gzipBytes": 29037,
+      "gzipBytes": 29161,
       "path": "designer/assets/webui-kernel.js",
       "role": "kernel",
-      "servedBytes": 112520,
-      "servedSha256": "2c07724dbb792f2f729bfad7db93b70c1840b273e9e810c8c3863f72d6b07a4f",
-      "sourceBytes": 152995,
-      "sourceSha256": "befde590913d9e45876369f4e27f1fe93a440dce2aa6328cc6cceed7bbc395c6"
+      "servedBytes": 112939,
+      "servedSha256": "dbe9c3240e423a2ef9bd35c38ecbba343b23bb6e7bd719fce113ffd212a181db",
+      "sourceBytes": 153497,
+      "sourceSha256": "bacce9edc262133779f4eacfa6b492967c0e3e5af067c7d39e754d97f14ede24"
     },
     {
       "brotliBytes": 1018,

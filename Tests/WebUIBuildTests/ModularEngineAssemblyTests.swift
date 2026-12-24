@@ -100,8 +100,8 @@ struct ModularEngineAssemblyTests {
 			"designer/assets/webui-kernel.js must exist as the single kernel source")
 		let source = try Self.kernelSource()
 		#expect(!source.isEmpty)
-		#expect(source.utf8.count == 152_995,
-			"the single kernel source is 152,995 bytes (measured \(source.utf8.count))")
+		#expect(source.utf8.count == 153_497,
+			"the single kernel source is 153,497 bytes (measured \(source.utf8.count))")
 		// the partial directory was joined into this file and deleted: neither it
 		// nor a partial may reappear beside the single source.
 		let partialDirectory = Self.packageRoot
