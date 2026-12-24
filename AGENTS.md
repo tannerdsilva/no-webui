@@ -10,11 +10,11 @@ one Package.swift, one family — the swiftui-for-web stack:
    modifiers, css system, html document assembly, websocket protocol, js
    runtime. the host of the design-system assets (embedded at build time).
    actively developed — this is where most work happens.
-2. **WebUIDesignSystem** — the nexus design system: 174 css custom properties
-   (the `:root` token vocabulary) and 97 component types. mature, stable. the
+2. **WebUIDesignSystem** — the nexus design system: 176 css custom properties
+   (the `:root` token vocabulary) and 98 component types. mature, stable. the
    counts are measured, not asserted — re-measure rather than trust them:
    the authoritative token count is `DesignToken.tokenCount` in the generated
-   `DesignTokens+Generated.swift` (every `swift build` prints it: "generated … (174
+   `DesignTokens+Generated.swift` (every `swift build` prints it: "generated … (176
    tokens)"), and
    `grep -rhoE '^public struct WebUI[A-Za-z]+' Sources/WebUIDesignSystem/*.swift | sort -u | wc -l`.
 3. **WebUIAuth** — authentication + sessions: identity model, session tokens,
@@ -31,9 +31,9 @@ one Package.swift, one family — the swiftui-for-web stack:
 the low-level core libraries (ip, futures, fifo, pthread) were removed from
 the manifest — the package is web-ui only now.
 
-the manifest declares 44 targets (17 library targets, 13 executable targets,
-6 test targets, 1 macro target, 7 plugin targets) and 22 products (15 library,
-5 executable, 2 plugin) — count the declaration lines in the `targets:` and
+the manifest declares 46 targets (18 regular targets, 14 executable targets,
+6 test targets, 1 macro target, 7 plugin targets) and 23 products (15 library,
+6 executable, 2 plugin) — count the declaration lines in the `targets:` and
 `products:` arrays, not a bare grep for `.target(` (dependency entries match).
 
 ## first law — comments allowed in swift, none in shipped bytes
@@ -44,7 +44,8 @@ are fine anywhere a comment helps — libraries, executables, plugins, tests.
 
 the one place comments stay forbidden is the bytes a client receives: the served
 html, css, and js. `WebUITool assets` enforces it — `WebUIWire.ProseGuard` scans
-the payloads it embeds (`webui-engine.js`, `webui-shell.js`, and the minified
+the payloads it embeds (the kernel `webui-kernel.js`, the feature shards,
+`webui-shell.js`, and the minified
 sheet) on every build and fails naming file, line and text. the
 css working file is the one place prose may *live*: `design-system.css` carries
 the designer's notes and the build minifies them away, so the file the designer
@@ -58,7 +59,7 @@ inline comments explain code, markdown files explain architecture and APIs.
 
 ```bash
 swift build             # includes WebUIBuildPlugin (auto-generates Assets+Generated.swift, DesignTokens+Generated.swift, SheetClass+Generated.swift, PageScope+Generated.swift and IconLibrary.swift; WebUIEmbedPlugin for a target shipping its own Assets/webui-assets.json)
-swift test              # 4735 @Test declarations — re-count rather than trust: grep -rc '@Test' Tests/ | awk -F: '{s+=$2} END {print s}'
+swift test              # 5,449 @Test lines / 5,447 executed tests — re-count rather than trust: grep -rc '@Test' Tests/ | awk -F: '{s+=$2} END {print s}'
 swift run WebUIExample  # example server on :9090
 ```
 
@@ -89,15 +90,17 @@ before those probes are meaningful. `WebUITool wasm` — the executable the
 carrier enum over it. there is no build-tool wasm plugin, and nothing
 wasm-related runs during a normal host build.
 
-pages are engine-first: the default client runtime is `webui-engine.js`
-(`HTMLDocument`/`WebUIDocument` emit the `webui-config` meta + engine script
+pages are engine-first: the default client runtime is the kernel
+`webui-kernel.js` (served at `/ui/webui-kernel.js` and the `/ui/webui-engine.js`
+alias; `HTMLDocument`/`WebUIDocument` emit the `webui-config` meta + engine script
 automatically; `includeRuntime: false` ships no client at all — no script, no
 config meta). the wasm monolith client was deleted — the engine is the client runtime, and
 wasm survives as capability islands declared per page (see `Documentation/ISLANDS.md`).
 
-capability islands have three doors: `Island` (render once), `ResizableIsland` (the
-client re-render loop), and `TypedIsland`/`TypedResizableIsland` (a versioned binary
-frame in `data-webui-args`, decoded without a json parse). the island side is four
+capability islands mount with `IslandView<I>` (a typed `IslandMount` in front of
+it; the old `Island`/`ResizableIsland`/`TypedIsland` doors are gone since 5.0.0).
+a mount may carry a versioned binary `data-webui-args` frame, decoded without a
+json parse. the island side is four
 narrow groups — `WebUIWire` (the foundation-free wire leaf both sides implement),
 `WebUIClientRuntime` (the wasi harness), one target per capability, and
 `WebUIIslandFixtures` — with library products `WebUIWire` + `WebUIClientRuntime`
@@ -115,13 +118,25 @@ for the designer workflow.
 | `dev serve` | `swift package --disable-sandbox plugin dev serve [--port 9123]` | hosts the WebUISmokeTest server on :9123 (long-running; Ctrl+C stops, no orphans). binds require the sandbox to be disabled. |
 | `gate smoke` | `swift package --disable-sandbox plugin gate smoke` | self-contained gate: spawns the server, checks served-asset byte integrity + page signatures + CSP + interactive-component count, tears down. |
 | `gate fullstack-smoke` | `swift package --disable-sandbox plugin gate fullstack-smoke` | self-contained gate: spawns the server, drives live WebSocket round-trips (click/echo/redirect/optimistic) via node, tears down. |
-| `gate release` | `swift package --disable-sandbox plugin gate release` | the whole release rung list (build → test → budget → smoke → fullstack-smoke …) in its own `.build/release-gate` build root. |
+| `gate release` | `swift package --disable-sandbox plugin gate release` | the whole release rung list (wasm-island --all → release build → budget → kernel freeze → probes → smoke → fullstack-smoke) in its own `.build/release-gate` build root; the budget rung passes `--build-root <scratch> --strict`. |
 | `dev probe` | `swift package plugin dev probe [port]` | connect-based port check (bind-probe is sandbox-denied). |
 | `dev watch` | `swift package --disable-sandbox plugin dev watch [--port N] [--product P] [--dry-run]` | rebuild-and-reload loop that keeps a server up across edits. |
 | `showcase` | `swift package plugin showcase --allow-writing-to-package-directory` | regenerates `designer/previews/showcase.html` directly (declared `writeToPackageDirectory`). add `--output <path>` for ad-hoc targets. |
 | `dev showcase-serve` | `swift package --disable-sandbox plugin dev showcase-serve [--port 9092]` | hosts the live swift-generated showcase server on :9092. binds require the sandbox to be disabled. |
 | `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...` | cross-builds capability island products with the wasm SDK's embedded variant (`--all` is the default; `--product X` narrows to one), each sdk in its own scratch root `.build/wasm-island-scratch/<sdk>`, gates the artifact (dependency-graph shape, symbol provenance, export surface — any violation fails the build), strips custom sections (unless `--no-strip`), pre-gzips it and records every product in `.build/wasm-islands/IslandsManifest.json`; copies the artifact to `.build/out/Products/Release-webassembly-wasm32/<product>.wasm`. `--shared-module <Module>` (or a package-root `webui-islands.json` `{"schema": 1, "sharedModules": [...]}`) declares a consumer module shared with every island — see `Documentation/ISLANDS.md`. binds require the sandbox to be disabled. |
-| `budget` | `swift package plugin budget` | fails when any shipped surface (engine, sheet, shell, island artifact) exceeds its pinned size ceiling. read-only, no sandbox flag. |
+| `budget` | `swift package plugin budget [--build-root <dir>] [--strict]` | fails when any shipped surface (kernel, anchor fallback, design-system sheet, shell, worker, island/bundle artifact) or the whole-js aggregate (15 members + installer, pinned 302,300 raw / 74,200 br) exceeds its pinned size ceiling. `--build-root`/`WEBUI_BUDGET_BUILD_ROOT` name the scratch the build used, `--strict`/`WEBUI_BUDGET_STRICT=1` breaches on a missing or stale manifest; ceilings follow the headroom policy `smallest hundred at or above max(measured+100, ceil(1%))`. read-only, no sandbox flag. |
+
+the **kernel freeze** is the second size gate: `designer/assets/engine/kernel-freeze.json`
+(state `measured`, schema 2) records 15 roles — kernel, anchor-fallback, surface,
+link, worker, shell, dev-hud, the 7 feature shards (islands, extensions, upload,
+plus the deferred-live `feature-a11y-ext`/`feature-dnd`/`feature-selection`/
+`feature-split`) and passkeys — with served/source hashes, the aggregate
+(298,457 served / 83,273 gzip / 73,203 brotli ≤ 301,500 / 84,200 / 74,000), the
+minifier (`jsmin/1` + `minifierSha256`) and 9 `/ui/*.js` routes; the five frozen
+surfaces (kernel, anchor-fallback, surface, link, worker) must verify against
+disk. `swift test --filter KernelFreezeTests` refuses every drift (hash, bytes,
+compressed recompute, unknown file, route, export, ceiling, minifier); the
+re-measure/re-freeze ceremony is `Documentation/KERNEL.md`.
 
 svg icon toolset (an executable target, not a plugin — the plugin
 `WebUIBuildPlugin` runs `generate` automatically during every build):
@@ -460,8 +475,8 @@ see `Documentation/ICONS.md` for the full guide.
 
 ```bash
 swift build
-swift test                                  # 4735 @Test declarations — read the run's own summary
-swift package plugin budget                 # shipped-surface ceilings: engine/sheet/shell/island
+swift test                                  # 5,449 @Test lines / 5,447 executed tests — read the run's own summary
+swift package plugin budget                 # shipped-surface ceilings: kernel/sheet/shell/islands + whole-js aggregate
 swift package --disable-sandbox plugin gate smoke
 swift package --disable-sandbox plugin gate fullstack-smoke
 # a fresh clone builds the island artifacts first — the gates below read them:
@@ -480,7 +495,23 @@ node designer/a11y-audit.mjs                # the six-rule accessibility gate (r
 node designer/cascade-probe.mjs             # host StyleSheet wins by cascade origin
 node designer/theme-default-probe.mjs       # typed-theme contract on computed style
 node designer/engine-theme-default-probe.mjs # engine theme-default contract
-swift run WebUIShowcase --generate /tmp/showcase.html && wc -c < /tmp/showcase.html   # 183410
+node designer/kernel-freeze-probe.mjs       # served kernel == recomputed minified kernel; retired partial route 404s
+node designer/morph-probe.mjs               # clean-morph matrix, controlKey ladder, sanitizer strip during morph
+node designer/fragment-restore-probe.mjs    # scroll/focus/form state across a patch; dialog/popover Escape; forced fallbacks
+node designer/overlay-positioning-probe.mjs # native CSS anchor + frozen fallback driver, 375/1280
+node designer/behaviour-probe.mjs           # the served-page behaviour matrix
+node designer/dialog-probe.mjs              # native <dialog> bridge
+node designer/keyboard-toast-probe.mjs      # keyboard + toast contracts
+node designer/engine-contract-probe.mjs     # the engine theme/contract probe (1 known dark-mode red)
+node designer/sanitizer-probe.mjs           # fragment sanitizer hostile corpus, chromium+webkit
+node designer/runtime-bounds-probe.mjs      # decoder bounds, worker OPFS error replies
+node designer/dom-apply-scope-probe.mjs     # dom_apply region scope, foreign nested region refusal
+node designer/opfs-trim-probe.mjs           # worker trim/LRU/rebuild, put temp+rename, IDB byte log
+node designer/bundle-probe.mjs              # island bundle loader + shadow resolution, chromium+webkit
+node designer/shell-offline-probe.mjs       # offline shell/cache/stamp
+node designer/engine-shard-smoke.mjs        # core-only + core+shards install
+node designer/engine-load-smoke.mjs         # kernel evaluates, init + destroy
+swift run WebUIShowcase --generate /tmp/showcase.html && wc -c < /tmp/showcase.html   # 183540
 ```
 
 the dispatch gate exists because the other gates cannot see this failure: `smoke`
@@ -532,7 +563,7 @@ are measuring, and make every probe assert its own preconditions.
   none is hand-edited.
 - **Plugin failures** — if `swift build` fails with a plugin error, check that
   `designer/assets/` exists and contains both `design-system.css`
-  and `webui-engine.js`. if those files are deleted/renamed the build still
+  and `webui-kernel.js`. if those files are deleted/renamed the build still
   succeeds (the plugin warns and returns no commands) — the server then embeds
   empty assets.
 - **bind() is sandbox-denied** — `serve`/`smoke`/`fullstack-smoke` must run with
