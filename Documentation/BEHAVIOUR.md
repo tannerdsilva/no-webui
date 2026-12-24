@@ -379,6 +379,16 @@ token-driven colour is dark-correct, while a component whose dark tweak is a
 non-token value keeps its base declaration. a rule added inside the media block
 is not derived and ships as written.
 
+The server guards a page that linked a pruned shard (`.styleSharding(.automatic)`):
+every server-side fragment destined for that session is checked against the
+linked shard's class set (class attributes via `HTMLClassValidator`), and the
+first fragment that names a class the shard cannot style but the full sheet can
+carries the full-sheet fallback `<link rel="stylesheet" href="<full url>"
+data-webui-shard-fallback>` once per session — as the first child of the
+fragment's root, so the region root an in-place patch addresses keeps its id — while
+a covered fragment, an unknown class, and a full-sheet page add nothing, and a
+fresh document render (a reload) arms the guard again.
+
 ## attributes the engine reads today
 
 | attribute | read by the engine as | emitted by |

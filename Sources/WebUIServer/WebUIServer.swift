@@ -438,7 +438,12 @@ public actor WebUIServer {
 	/// refreshes a panel that changed on disk.
 	public func broadcast(_ updates: [FragmentUpdate]) async {
 		guard !updates.isEmpty else { return }
-		await sinks.broadcast(WSOutgoing.update(fragments: updates).jsonBytes)
+		let frame = WSOutgoing.update(fragments: updates)
+		guard let runner else {
+			await sinks.broadcast(frame.jsonBytes)
+			return
+		}
+		await runner.broadcast(frame)
 	}
 
 	/// push one frame to every socket bound to `session` — the session-scoped
@@ -446,7 +451,8 @@ public actor WebUIServer {
 	/// `start()` and when no socket is bound to `session`; never reaches a
 	/// socket bound to another session.
 	func pushFrame(_ frame: WSOutgoing, to session: RenderSessionID) async {
-		await runner?.fanOut(frame, session: session)
+		guard let runner else { return }
+		await runner.fanOut(runner.guarded(frame, for: session), session: session)
 	}
 
 	/// push one binary (WUI2) frame to every connected page.
@@ -1078,6 +1084,13 @@ final class ConnectionSinks: Sendable {
 		state.withLock { $0.count }
 	}
 
+	/// every registered connection id. a caller that must address the sockets
+	/// by id — the shard-guarded broadcast groups them by session — reads the
+	/// set here.
+	var connectionIDs: [Int] {
+		state.withLock { Array($0.keys) }
+	}
+
 	/// how many sockets this table has evicted as slow consumers.
 	var evictedCount: Int {
 		evictions.withLock { $0 }
@@ -1304,6 +1317,19 @@ final class Runner: Sendable {
 		let principal: SessionKey?
 	}
 
+	/// what the server-side shard guard needs to know about one session: the
+	/// pruned shard its page linked, and whether the full-sheet fallback
+	/// `<link>` has been sent to it (D-C5).
+	///
+	/// recorded from the document the session was served — never from a render
+	/// flag — so a full-sheet page has no entry and is never guarded. the
+	/// fallback is sent once per session: once the full sheet is on its way,
+	/// every later miss is already covered.
+	private struct ShardLink: Sendable {
+		let sheet: DesignSystemAssets.Sheet
+		var fallbackSent: Bool
+	}
+
 	/// a keyed table that remembers its newest `cap` entries and evicts the
 	/// oldest first, without a sort.
 	///
@@ -1350,6 +1376,12 @@ final class Runner: Sendable {
 			order.append((key, tick))
 			evictDownToCap()
 			compactIfNeeded()
+		}
+
+		/// drop `key` (a session that no longer holds the value). its queue
+		/// entries become stale and are skipped by the tick check.
+		mutating func remove(_ key: Key) {
+			live.removeValue(forKey: key)
 		}
 
 		/// drop the oldest live entries until the table holds `cap`.
@@ -1400,6 +1432,11 @@ final class Runner: Sendable {
 		/// what keeps this map from ever growing past the sessions that could
 		/// use it (plan risk 6).
 		var lastRenders: BoundedTickTable<RenderSessionID, LastRender>
+		/// the shard each session's document linked, and whether its full-sheet
+		/// fallback link has been sent. bounded and evicted like the baselines;
+		/// a session with no entry links the full sheet (or no sheet) and is
+		/// never guarded.
+		var shardLinks: BoundedTickTable<RenderSessionID, ShardLink>
 		/// connection id → the render session its page belongs to. the engine's
 		/// `navigate` frame carries no token (it is a client-side history
 		/// event), so the socket's last token-bearing frame is what a navigate
@@ -1416,6 +1453,7 @@ final class Runner: Sendable {
 		init(cap: Int) {
 			self.baselines = BoundedTickTable(cap: cap)
 			self.lastRenders = BoundedTickTable(cap: cap)
+			self.shardLinks = BoundedTickTable(cap: cap)
 		}
 	}
 
@@ -1458,6 +1496,90 @@ final class Runner: Sendable {
 	/// page has not been rendered by this server.
 	private func baseline(for session: RenderSessionID) -> RenderBaseline? {
 		diff.withLock { $0.baselines[session] }
+	}
+
+	// MARK: the shard guard (D-C5)
+
+	/// remember the stylesheet the document a render just served linked — the
+	/// pruned shard every fragment for that session is checked against.
+	///
+	/// the input is the served document's own `<link rel="stylesheet">` href
+	/// (``ShardGuard/linkedShard(in:)``), so a full-sheet page records nothing
+	/// and is never guarded. a session whose document is rendered again (a
+	/// reload, a fresh token) records a fresh link with the flag cleared, so a
+	/// miss in the new document prepends the fallback link again.
+	private func recordShardLink(inDocument markup: String, for session: RenderSessionID) {
+		let shard = ShardGuard.linkedShard(in: markup)
+		diff.withLock { state in
+			guard let shard else {
+				state.shardLinks.remove(session)
+				return
+			}
+			state.tick &+= 1
+			state.shardLinks.set(
+				ShardLink(sheet: shard, fallbackSent: false), for: session, tick: state.tick)
+		}
+	}
+
+	/// one update frame's fragments, checked against the session's linked
+	/// shard: the first fragment whose classes the shard cannot style (but the
+	/// full sheet can) carries the full-sheet fallback `<link>`, once per
+	/// session; every later fragment passes through unchanged.
+	///
+	/// the miss decision and the flag update are one critical section, so two
+	/// frames racing the same session cannot both ship the link. a session with
+	/// no linked shard (a full-sheet page, or one never rendered here) is not
+	/// guarded at all.
+	func guardedFragments(
+		_ fragments: [FragmentUpdate], for session: RenderSessionID
+	) -> [FragmentUpdate] {
+		guard !fragments.isEmpty else { return fragments }
+		return diff.withLock { state -> [FragmentUpdate] in
+			guard let link = state.shardLinks[session] else { return fragments }
+			let outcome = ShardGuard.guardFragments(
+				fragments, shard: link.sheet, fallbackSent: link.fallbackSent)
+			guard outcome.sendsFallback else { return outcome.fragments }
+			state.tick &+= 1
+			state.shardLinks.set(
+				ShardLink(sheet: link.sheet, fallbackSent: true), for: session, tick: state.tick)
+			return outcome.fragments
+		}
+	}
+
+	/// `frame` with every update fragment checked against `session`'s linked
+	/// shard. every other frame shape passes through unchanged.
+	func guarded(_ frame: WSOutgoing, for session: RenderSessionID) -> WSOutgoing {
+		guard case .update(let fragments, let seq) = frame else { return frame }
+		return .update(fragments: guardedFragments(fragments, for: session), seq: seq)
+	}
+
+	/// push one frame to every connected page, guarding each socket's update
+	/// fragments against the shard its own session linked: two pages in
+	/// different sessions can hold different sheets, so the frame is written
+	/// per session group rather than broadcast as one byte blob.
+	func broadcast(_ frame: WSOutgoing) async {
+		guard case .update = frame else {
+			await sinks.broadcast(frame.jsonBytes)
+			return
+		}
+		let groups = diff.withLock { state -> [RenderSessionID: [Int]] in
+			var bySession: [RenderSessionID: [Int]] = [:]
+			for (connection, session) in state.sessions {
+				bySession[session, default: []].append(connection)
+			}
+			return bySession
+		}
+		var bound = Set<Int>()
+		for (session, ids) in groups {
+			bound.formUnion(ids)
+			await sinks.send(guarded(frame, for: session).jsonBytes, to: ids)
+		}
+		// a socket that has not spoken for a session has no linked shard to
+		// guard against: it receives the frame unchanged, as before.
+		let unbound = sinks.connectionIDs.filter { !bound.contains($0) }
+		if !unbound.isEmpty {
+			await sinks.send(frame.jsonBytes, to: unbound)
+		}
 	}
 
 	/// bind a socket to the render session its frames speak for.
@@ -1524,7 +1646,7 @@ final class Runner: Sendable {
 		if !patch.isFullPage {
 			guard !patch.changed.isEmpty else { return [] }
 			return updateFrames(
-				.update(fragments: patch.changed),
+				guarded(.update(fragments: patch.changed), for: session),
 				snapshot: snapshot,
 				priorAttributes: priorAttributes,
 				session: session,
@@ -1545,9 +1667,11 @@ final class Runner: Sendable {
 			]
 		}
 		return updateFrames(
-			.update(fragments: [
-				FragmentUpdate(id: region, html: WebUIServer.pageRegionFragment(html))
-			]),
+			guarded(
+				.update(fragments: [
+					FragmentUpdate(id: region, html: WebUIServer.pageRegionFragment(html))
+				]),
+				for: session),
 			snapshot: snapshot,
 			priorAttributes: priorAttributes,
 			session: session,
@@ -1845,7 +1969,7 @@ final class Runner: Sendable {
 					return true
 				}
 				for frame in frames(of: outcome) {
-					try await writeJSON(frame, outbound: outbound)
+					try await writeJSON(guarded(frame, for: session), outbound: outbound)
 				}
 			case .ping(let token):
 				guard let session = await authorizedSession(token, principal: principal) else {
@@ -2711,6 +2835,16 @@ final class Runner: Sendable {
 			recordBaseline(
 				RenderSnapshot.derived(fromMarkup: markup.html, policy: config.refreshPolicy),
 				for: session
+			)
+		}
+		// the shard guard's record: the stylesheet this document linked, so
+		// every later fragment for the session is checked against it (D-C5).
+		// a tokenless page's events route in the shared default session, so
+		// its guard state lives there; a token-bearing page keeps its own.
+		if case .html(let markup) = response.body {
+			recordShardLink(
+				inDocument: markup.html,
+				for: token.value.isEmpty ? RenderSessionID.default : session
 			)
 		}
 		// and the page this session is on, so `HandlerOutcome.refresh` knows

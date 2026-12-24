@@ -1,0 +1,625 @@
+import Foundation
+import Logging
+import Synchronization
+import Testing
+import WebUI
+import WebUIDesignSystem
+import WebUIWire
+@testable import WebUIServer
+
+// MARK: - the server-side shard guard (D-C5)
+//
+// a page that links a pruned shard (`.styleSharding(.automatic)`) ships only
+// the rules its own render could reach. a server-side fragment can still name
+// a class the shard cannot style; the guard prepends the full-sheet fallback
+// `<link>` to that fragment, once per session, and leaves every covered frame
+// (and every full-sheet page) byte-identical.
+//
+// the pure suite drives `ShardGuard` directly over real sheets; the server
+// suite boots a real listener whose page is a `.automatic` document and reads
+// the fallback link off the frames a real socket receives (the dispatch path,
+// the refresh diff path, the push door and the broadcast door).
+
+#if !os(Linux)
+
+// MARK: - the page the server suite serves
+
+/// the minted id of the probe region (a token spelling, so the default region
+/// policy tracks it as a region the refresh diff can ship).
+private let probeRegionID = ComponentID(seed: "shard-probe").value
+
+/// the state a page render reads: the class on the probe region, the class the
+/// direct-fragment control answers with, and the count the refresh control
+/// bumps.
+private final class ShardFixture: Sendable {
+	private struct Values: Sendable {
+		var probeClass = "card"
+		var fragmentClass = "card"
+		var count = 0
+	}
+
+	private let values = Mutex(Values())
+
+	var probeClass: String {
+		get { values.withLock { $0.probeClass } }
+		set { values.withLock { $0.probeClass = newValue } }
+	}
+
+	var fragmentClass: String {
+		get { values.withLock { $0.fragmentClass } }
+		set { values.withLock { $0.fragmentClass = newValue } }
+	}
+
+	var count: Int { values.withLock { $0.count } }
+
+	func bump() { values.withLock { $0.count += 1 } }
+
+	/// the html the direct-fragment control answers: the probe region carrying
+	/// the class the test named.
+	func fragmentHTML() -> String {
+		let (klass, count) = values.withLock { ($0.fragmentClass, $0.count) }
+		return "<div id=\"\(probeRegionID)\" class=\"\(klass)\">patched \(count)</div>"
+	}
+}
+
+/// one page: a `.automatic` document (or `.full` when the request carries
+/// `?shard=full`), a probe region, one control answering a fragment directly
+/// (the dispatch path), and one that bumps a count and asks for `.refresh`
+/// (the re-render diff path).
+private struct ShardPage: Responder {
+	let fixture: ShardFixture
+	let router: EventRouter
+
+	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
+		let session = RenderSessionID(request.renderToken.value)
+		router.begin(session)
+		router.register(outcome: { _ in
+			.fragments([FragmentUpdate(id: probeRegionID, html: fixture.fragmentHTML())])
+		}, for: ComponentID(seed: "shard-patch"), in: session)
+		router.register(outcome: { _ in
+			fixture.bump()
+			return .refresh
+		}, for: ComponentID(seed: "shard-bump"), in: session)
+
+		let body = "<div id=\"\(probeRegionID)\" class=\"\(fixture.probeClass)\">count: \(fixture.count)</div>"
+			+ "<button id=\"patch\" data-component-id=\"\(ComponentID(seed: "shard-patch").value)\" data-event=\"click\">patch</button>"
+			+ "<button id=\"bump\" data-component-id=\"\(ComponentID(seed: "shard-bump").value)\" data-event=\"click\">bump</button>"
+		let document = WebUIDocument(
+			title: "shard guard",
+			body: { Raw(.trusted(body)) },
+			clientMode: ClientBoot(config: RuntimeConfig(renderToken: request.renderToken.value))
+		)
+		let sharded = request.query["shard"] == "full"
+			? document.styleSharding(.full)
+			: document.styleSharding(.automatic)
+		return HTTPResponse(body: .html(UnsafeMarkup.trusted(sharded.markup.html)))
+	}
+}
+
+// MARK: - the harness
+
+/// boot a real listener serving the guard page, run `body`, and always stop it.
+private func withShardServer<T: Sendable>(
+	_ label: String,
+	_ body: @Sendable (WebUIServer, Int, ShardFixture) async throws -> T
+) async throws -> T {
+	let port = try await hostFreePort()
+	let fixture = ShardFixture()
+	let router = EventRouter()
+	let page = ShardPage(fixture: fixture, router: router)
+	var config = WebUIServerConfig(requireRenderToken: true)
+	config.host = "127.0.0.1"
+	config.port = port
+	let server = WebUIServer(
+		router: Router { Route(method: .get, pattern: "/", responder: page) },
+		eventRouter: router,
+		config: config,
+		logger: Logger(label: label) { _ in SwiftLogNoOpLogHandler() }
+	)
+	let task = Task { try await server.start() }
+	do {
+		try await hostWaitForListening(port: port)
+		let value = try await body(server, port, fixture)
+		await server.stop()
+		task.cancel()
+		_ = try? await hostRun(bounded: .seconds(10), "the server to stop") { try await task.value }
+		try await hostAssertClosed(port: port)
+		return value
+	} catch {
+		await server.stop()
+		task.cancel()
+		throw error
+	}
+}
+
+/// the render token a served page published in its `webui-config` meta.
+private func servedRenderToken(of body: String) throws -> String {
+	let marker = "&quot;renderToken&quot;:&quot;"
+	let start = try #require(body.range(of: marker), "the page published no render token")
+	let rest = body[start.upperBound...]
+	let end = try #require(rest.range(of: "&quot;"), "the render token is unterminated")
+	return String(rest[..<end.lowerBound])
+}
+
+/// load the page (an `.automatic` one unless `full`), return its token and the
+/// shard the served document linked.
+private struct LoadedPage: Sendable {
+	let token: String
+	let shard: DesignSystemAssets.Sheet
+	let body: String
+}
+
+private func loadShardPage(port: Int, full: Bool = false) async throws -> LoadedPage {
+	let path = full ? "/?shard=full" : "/"
+	let served = try await hostGet(path, port: port, cookie: nil)
+	#expect(served.status == 200)
+	let token = try servedRenderToken(of: served.body)
+	if full {
+		#expect(served.body.contains(DesignSystemAssets.stylesheetURL), "a full-sheet page links the full sheet")
+		let shard = ShardGuard.linkedShard(in: served.body)
+		#expect(shard == nil, "a full-sheet page links no pruned shard")
+		return LoadedPage(token: token, shard: DesignSystemAssets.fullSheet, body: served.body)
+	}
+	let shard = try #require(ShardGuard.linkedShard(in: served.body), "the automatic page linked no pruned shard")
+	#expect(shard.url != DesignSystemAssets.stylesheetURL, "the automatic page must link a shard, not the full sheet")
+	#expect(served.body.contains(shard.url), "the served document carries the shard url")
+	#expect(!served.body.contains(DesignSystemAssets.stylesheetURL), "the clean path links no full sheet")
+	return LoadedPage(token: token, shard: shard, body: served.body)
+}
+
+/// classes the linked shard cannot style but the full sheet can — the miss
+/// pool a test draws from.
+private func missClasses(of shard: DesignSystemAssets.Sheet) -> [String] {
+	DesignSystemAssets.fullSheet.classes.subtracting(shard.classes).sorted()
+}
+
+/// open a socket bound to `token` (a ping is answered with a pong), so the
+/// session's frames are addressed to it.
+private func bindSocket(port: Int, token: String) async throws -> HostSocket {
+	let socket = try HostSocket(port: port, cookie: "")
+	try await socket.send("{\"type\":\"ping\",\"token\":\"\(token)\"}")
+	let pong = try await socket.receiveText(bounded: .seconds(5))
+	#expect(frameObject(pong)?["type"] as? String == "pong", "a bound ping must answer a pong; got \(pong.prefix(120))")
+	return socket
+}
+
+// MARK: - frame decoding
+
+private func frameObject(_ frame: String) -> [String: Any]? {
+	guard let data = frame.data(using: .utf8),
+		let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+	else { return nil }
+	return object
+}
+
+private func fragments(in frame: String) -> [[String: Any]] {
+	frameObject(frame)?["fragments"] as? [[String: Any]] ?? []
+}
+
+/// how many fallback links a fragment's html carries.
+private func fallbackLinkCount(in html: String) -> Int {
+	html.components(separatedBy: ShardGuard.fallbackAttribute).count - 1
+}
+
+/// the fallback link the guard prepends for the full sheet.
+private var expectedFallbackLink: String {
+	ShardGuard.fallbackLink(href: DesignSystemAssets.stylesheetURL)
+}
+
+// MARK: - the suite
+
+@Suite("shard guard")
+struct ShardGuardTests {
+
+	// MARK: the pure guard — the linked sheet
+
+	@Test("a rendered .automatic document's shard is the linked sheet the guard reads")
+	func linkedShardOfAutomaticDocument() throws {
+		let html = WebUIDocument(
+			title: "automatic",
+			body: { Raw(.trusted("<div class=\"card\">x</div>")) },
+			includeRuntime: false
+		).styleSharding(.automatic).markup.html
+		let shard = try #require(ShardGuard.linkedShard(in: html))
+		#expect(shard.url != DesignSystemAssets.stylesheetURL)
+		#expect(shard.url.hasPrefix(ShardGuard.sheetPathPrefix))
+		#expect(shard.tag == String(shard.url.dropFirst(ShardGuard.sheetPathPrefix.count)))
+		#expect(shard.classes.contains("card"), "the shard keeps the class its page declared")
+		#expect(shard.classes.isSubset(of: DesignSystemAssets.fullSheet.classes))
+		#expect(shard.fallbackURL == DesignSystemAssets.stylesheetURL)
+	}
+
+	@Test("a .full document links the full sheet, so the guard reads no shard")
+	func linkedShardOfFullDocument() {
+		let html = WebUIDocument(
+			title: "full",
+			body: { Raw(.trusted("<div class=\"card\">x</div>")) },
+			includeRuntime: false
+		).styleSharding(.full).markup.html
+		#expect(html.contains(DesignSystemAssets.stylesheetURL))
+		#expect(ShardGuard.linkedShard(in: html) == nil)
+	}
+
+	@Test("an inlined document (stylesheetURL nil) links no sheet and is never guarded")
+	func linkedShardOfInlineDocument() {
+		let html = WebUIDocument(
+			title: "inline",
+			body: { Raw(.trusted("<div class=\"card\">x</div>")) },
+			includeRuntime: false
+		).stylesheetURL(nil).styleSharding(.automatic).markup.html
+		#expect(ShardGuard.linkedShard(in: html) == nil)
+	}
+
+	@Test("an unknown shard tag and a body link are not a guarded shard")
+	func linkedShardIgnoresUnknownAndBodyLinks() {
+		let unknown = "<html><head><link rel=\"stylesheet\" href=\"/__assets/css.deadbeef\"></head><body>x</body></html>"
+		#expect(ShardGuard.linkedShard(in: unknown) == nil)
+		let bodyLink = "<html><head></head><body><link rel=\"stylesheet\" href=\"/__assets/css."
+			+ DesignSystemAssets.fullSheet.tag + "\"></body></html>"
+		#expect(ShardGuard.linkedShard(in: bodyLink) == nil)
+		let themeFirst = "<html><head>"
+			+ "<link rel=\"stylesheet\" href=\"/__assets/theme.abc.css\">"
+			+ "<link rel=\"stylesheet\" href=\"\(DesignSystemAssets.stylesheetURL)\">"
+			+ "</head><body></body></html>"
+		#expect(ShardGuard.linkedShard(in: themeFirst) == nil)
+	}
+
+	@Test("the sheet link is read from the head's attribute order and single quotes too")
+	func linkedShardReadsAttributesInAnyOrder() throws {
+		let shard = try #require(DesignSystemAssets.shards.first)
+		let single = "<html><head><link href='\(shard.url)' rel='stylesheet'></head><body></body></html>"
+		#expect(ShardGuard.linkedShard(in: single)?.tag == shard.tag)
+		let commented = "<html><head><!-- <link rel=\"stylesheet\" href=\"\(shard.url)\"> --></head><body></body></html>"
+		#expect(ShardGuard.linkedShard(in: commented) == nil)
+	}
+
+	// MARK: the pure guard — the miss, the link, the once flag
+
+	/// a two-class probe shard, so a miss is a class the probe sheet has no
+	/// rule for and the full sheet does.
+	private static let probeShard = DesignSystemAssets.Sheet(
+		name: "probe", css: ".card{color:red}.probe-only{color:blue}", gzip: nil, brotli: nil
+	)
+
+	@Test("a class the shard cannot style but the full sheet can is a miss")
+	func missClassesAreFullMinusShard() throws {
+		let miss = try #require(missClasses(of: Self.probeShard).first)
+		#expect(miss != "card")
+		#expect(Self.probeShard.classes.contains("card"))
+		#expect(ShardGuard.missedClasses(in: "<div class=\"card\">x</div>", shard: Self.probeShard).isEmpty)
+		#expect(ShardGuard.missedClasses(in: "<div class=\"\(miss)\">x</div>", shard: Self.probeShard) == [miss])
+		#expect(
+			ShardGuard.missedClasses(
+				in: "<div class=\"not-a-design-system-class\">x</div>", shard: Self.probeShard
+			).isEmpty,
+			"an unknown class is not a miss — the full sheet would not help it")
+		#expect(ShardGuard.missedClasses(in: "<p>no class attribute</p>", shard: Self.probeShard).isEmpty)
+	}
+
+	@Test("a miss prepends the fallback link as the first child of the fragment root")
+	func missCarriesOneFallbackLink() throws {
+		let miss = try #require(missClasses(of: Self.probeShard).first)
+		let fragment = FragmentUpdate(id: "i-probe", html: "<div id=\"i-probe\" class=\"\(miss)\">x</div>")
+		let outcome = ShardGuard.guardFragments([fragment], shard: Self.probeShard, fallbackSent: false)
+		#expect(outcome.sendsFallback)
+		let html = try #require(outcome.fragments.first?.html)
+		#expect(outcome.fragments.first?.id == "i-probe")
+		#expect(fallbackLinkCount(in: html) == 1)
+		#expect(
+			html == "<div id=\"i-probe\" class=\"\(miss)\">\(expectedFallbackLink)x</div>",
+			"the root keeps its id and the link is its first child; got \(html)")
+		#expect(
+			expectedFallbackLink
+				== "<link rel=\"stylesheet\" href=\"\(DesignSystemAssets.stylesheetURL)\" data-webui-shard-fallback>")
+	}
+
+	@Test("a covered, unknown or empty fragment carries no link and leaves the flag for a later miss")
+	func coveredFramesShipNoLink() throws {
+		let miss = try #require(missClasses(of: Self.probeShard).first)
+		let covered = FragmentUpdate(id: "a", html: "<div id=\"a\" class=\"card\">hit</div>")
+		let unknown = FragmentUpdate(id: "b", html: "<div id=\"b\" class=\"not-a-design-system-class\">u</div>")
+		let plain = FragmentUpdate(id: "c", html: "<p>no classes</p>")
+		for fragment in [covered, unknown, plain] {
+			let outcome = ShardGuard.guardFragments([fragment], shard: Self.probeShard, fallbackSent: false)
+			#expect(outcome.sendsFallback == false)
+			#expect(outcome.fragments == [fragment], "a non-missing fragment is byte-identical")
+			#expect(fallbackLinkCount(in: fragment.html) == 0)
+		}
+		// the frame after a covered one is still checked: the flag is the
+		// caller's, and nothing above set it.
+		let next = ShardGuard.guardFragments(
+			[FragmentUpdate(id: "d", html: "<div id=\"d\" class=\"\(miss)\">m</div>")],
+			shard: Self.probeShard, fallbackSent: false)
+		#expect(next.sendsFallback)
+	}
+
+	@Test("once the session has the fallback, a later miss ships no second link")
+	func secondMissShipsNoLink() throws {
+		let miss = try #require(missClasses(of: Self.probeShard).first)
+		let second = try #require(missClasses(of: Self.probeShard).dropFirst().first)
+		let first = ShardGuard.guardFragments(
+			[FragmentUpdate(id: "a", html: "<div id=\"a\" class=\"\(miss)\">m</div>")],
+			shard: Self.probeShard, fallbackSent: false)
+		#expect(first.sendsFallback)
+		let later = FragmentUpdate(id: "b", html: "<div id=\"b\" class=\"\(second)\">m2</div>")
+		let outcome = ShardGuard.guardFragments([later], shard: Self.probeShard, fallbackSent: true)
+		#expect(outcome.sendsFallback == false)
+		#expect(outcome.fragments == [later])
+	}
+
+	@Test("only the first missing fragment of a batch carries the link")
+	func firstMissingFragmentOfBatchCarriesTheLink() throws {
+		let miss = try #require(missClasses(of: Self.probeShard).first)
+		let hit = FragmentUpdate(id: "a", html: "<div id=\"a\" class=\"card\">hit</div>")
+		let missOne = FragmentUpdate(id: "b", html: "<div id=\"b\" class=\"\(miss)\">m1</div>")
+		let missTwo = FragmentUpdate(id: "c", html: "<div id=\"c\" class=\"\(miss)\">m2</div>")
+		let outcome = ShardGuard.guardFragments([hit, missOne, missTwo], shard: Self.probeShard, fallbackSent: false)
+		#expect(outcome.sendsFallback)
+		#expect(outcome.fragments.count == 3)
+		#expect(outcome.fragments[0] == hit)
+		#expect(fallbackLinkCount(in: outcome.fragments[1].html) == 1)
+		#expect(outcome.fragments[2] == missTwo, "one link per session, not one per fragment")
+	}
+
+	@Test("a void or self-closing root takes the link after it; other fragment fields survive")
+	func voidRootsAndFragmentFields() throws {
+		let miss = try #require(missClasses(of: Self.probeShard).first)
+		let void = FragmentUpdate(id: "a", html: "<img id=\"a\" class=\"\(miss)\" src=\"/x.png\">")
+		let outcome = ShardGuard.guardFragments([void], shard: Self.probeShard, fallbackSent: false)
+		#expect(outcome.fragments.first?.html == "<img id=\"a\" class=\"\(miss)\" src=\"/x.png\">\(expectedFallbackLink)")
+
+		let morphMiss = FragmentUpdate(
+			id: "b", html: "<div id=\"b\" class=\"\(miss)\">m</div>", transition: false, op: .morph)
+		let guarded = ShardGuard.guardFragments([morphMiss], shard: Self.probeShard, fallbackSent: false)
+		let rewritten = try #require(guarded.fragments.first)
+		#expect(rewritten.id == "b")
+		#expect(rewritten.op == .morph)
+		#expect(rewritten.transition == false)
+		#expect(fallbackLinkCount(in: rewritten.html) == 1)
+	}
+
+	// MARK: the server — the dispatch path
+
+	@Test("a miss on the dispatch path sends one fallback link, and a second miss sends none")
+	func dispatchMissOncePerSession() async throws {
+		try await withShardServer("shard.dispatch.miss") { server, port, fixture in
+			let page = try await loadShardPage(port: port)
+			#expect(missClasses(of: page.shard).count > 1, "the shard must leave classes the full sheet styles")
+			let misses = missClasses(of: page.shard)
+			let firstMiss = misses[0]
+			let secondMiss = misses[1]
+			let socket = try await bindSocket(port: port, token: page.token)
+			defer { socket.cancel() }
+
+			fixture.fragmentClass = firstMiss
+			try await socket.send(hostEventFrame(component: ComponentID(seed: "shard-patch").value, token: page.token))
+			let firstFrame = try await socket.receiveText(bounded: .seconds(5))
+			let firstFragments = fragments(in: firstFrame)
+			#expect(firstFragments.count == 1, "got \(firstFrame.prefix(200))")
+			let firstHTML = firstFragments.first?["html"] as? String ?? ""
+			#expect(firstFragments.first?["id"] as? String == probeRegionID)
+			#expect(firstHTML.contains("class=\"\(firstMiss)\""))
+			#expect(fallbackLinkCount(in: firstHTML) == 1, "one fallback link on the miss; got \(firstHTML)")
+			#expect(firstHTML.contains(expectedFallbackLink))
+
+			fixture.fragmentClass = secondMiss
+			try await socket.send(hostEventFrame(component: ComponentID(seed: "shard-patch").value, token: page.token))
+			let secondFrame = try await socket.receiveText(bounded: .seconds(5))
+			let secondFragments = fragments(in: secondFrame)
+			let secondHTML = secondFragments.first?["html"] as? String ?? ""
+			#expect(secondHTML.contains("class=\"\(secondMiss)\""), "got \(secondFrame.prefix(200))")
+			#expect(fallbackLinkCount(in: secondHTML) == 0, "the session already has the fallback; got \(secondHTML)")
+		}
+	}
+
+	@Test("a hit on the dispatch path sends no link and does not spend the session's fallback")
+	func dispatchHitThenMiss() async throws {
+		try await withShardServer("shard.dispatch.hit") { _, port, fixture in
+			let page = try await loadShardPage(port: port)
+			#expect(page.shard.classes.contains("card"))
+			let miss = try #require(missClasses(of: page.shard).first)
+			let socket = try await bindSocket(port: port, token: page.token)
+			defer { socket.cancel() }
+
+			fixture.fragmentClass = "card"
+			try await socket.send(hostEventFrame(component: ComponentID(seed: "shard-patch").value, token: page.token))
+			let hitFrame = try await socket.receiveText(bounded: .seconds(5))
+			let hitHTML = fragments(in: hitFrame).first?["html"] as? String ?? ""
+			#expect(hitHTML.contains("class=\"card\""), "got \(hitFrame.prefix(200))")
+			#expect(fallbackLinkCount(in: hitHTML) == 0, "a covered fragment carries no link; got \(hitHTML)")
+
+			fixture.fragmentClass = miss
+			try await socket.send(hostEventFrame(component: ComponentID(seed: "shard-patch").value, token: page.token))
+			let missFrame = try await socket.receiveText(bounded: .seconds(5))
+			let missHTML = fragments(in: missFrame).first?["html"] as? String ?? ""
+			#expect(missHTML.contains("class=\"\(miss)\""), "got \(missFrame.prefix(200))")
+			#expect(fallbackLinkCount(in: missHTML) == 1, "a hit leaves the fallback for the first miss; got \(missHTML)")
+		}
+	}
+
+	@Test("an unknown class travels without a link")
+	func dispatchUnknownClassShipsNoLink() async throws {
+		try await withShardServer("shard.dispatch.unknown") { _, port, fixture in
+			let page = try await loadShardPage(port: port)
+			let socket = try await bindSocket(port: port, token: page.token)
+			defer { socket.cancel() }
+
+			fixture.fragmentClass = "not-a-design-system-class"
+			try await socket.send(hostEventFrame(component: ComponentID(seed: "shard-patch").value, token: page.token))
+			let frame = try await socket.receiveText(bounded: .seconds(5))
+			let html = fragments(in: frame).first?["html"] as? String ?? ""
+			#expect(html.contains("class=\"not-a-design-system-class\""), "got \(frame.prefix(200))")
+			#expect(fallbackLinkCount(in: html) == 0, "an unknown class is not a miss; got \(html)")
+		}
+	}
+
+	// MARK: the server — the refresh diff path
+
+	@Test("a refresh re-render that introduces a missing class ships the fallback link once")
+	func refreshMissShipsLinkOnce() async throws {
+		try await withShardServer("shard.refresh.miss") { _, port, fixture in
+			let page = try await loadShardPage(port: port)
+			let misses = missClasses(of: page.shard)
+			let firstMiss = misses[0]
+			let secondMiss = misses[1]
+			let socket = try await bindSocket(port: port, token: page.token)
+			defer { socket.cancel() }
+
+			// the document was rendered with `class="card"`; the state-driven
+			// class moves to a class the linked shard cannot style, so the
+			// diff's fragment is the miss.
+			fixture.probeClass = firstMiss
+			try await socket.send(hostEventFrame(component: ComponentID(seed: "shard-bump").value, token: page.token))
+			let firstFrame = try await socket.receiveText(bounded: .seconds(5))
+			let firstHTML = fragments(in: firstFrame).first?["html"] as? String ?? ""
+			#expect(firstHTML.contains("class=\"\(firstMiss)\""), "got \(firstFrame.prefix(200))")
+			#expect(firstHTML.contains("count: 1"))
+			#expect(fallbackLinkCount(in: firstHTML) == 1, "the diff fragment carries the link; got \(firstHTML)")
+			#expect(firstHTML.hasPrefix("<div id=\"\(probeRegionID)\" class=\"\(firstMiss)\">"),
+				"the region root stays the fragment root; got \(firstHTML)")
+
+			// the re-render's document links a *different* shard for the new
+			// class set, but the browser never left the page load: the flag is
+			// the session's and the link is not sent twice.
+			fixture.probeClass = secondMiss
+			try await socket.send(hostEventFrame(component: ComponentID(seed: "shard-bump").value, token: page.token))
+			let secondFrame = try await socket.receiveText(bounded: .seconds(5))
+			let secondHTML = fragments(in: secondFrame).first?["html"] as? String ?? ""
+			#expect(secondHTML.contains("class=\"\(secondMiss)\""), "got \(secondFrame.prefix(200))")
+			#expect(fallbackLinkCount(in: secondHTML) == 0, "only once per session; got \(secondHTML)")
+		}
+	}
+
+	@Test("a clean journey — an automatic page and its normal patches — sends 0 fallbacks")
+	func cleanJourneySendsZeroFallbacks() async throws {
+		try await withShardServer("shard.clean-journey") { _, port, fixture in
+			let page = try await loadShardPage(port: port)
+			#expect(page.shard.classes.contains("card"))
+			let socket = try await bindSocket(port: port, token: page.token)
+			defer { socket.cancel() }
+
+			var fallbacks = 0
+			var frames = 0
+			// the direct-fragment control, twice, then the refresh control three
+			// times: the page's own declared class on every frame.
+			fixture.fragmentClass = "card"
+			for _ in 0..<2 {
+				try await socket.send(hostEventFrame(component: ComponentID(seed: "shard-patch").value, token: page.token))
+				let frame = try await socket.receiveText(bounded: .seconds(5))
+				let html = fragments(in: frame).first?["html"] as? String ?? ""
+				#expect(html.contains("class=\"card\""), "got \(frame.prefix(200))")
+				fallbacks += fallbackLinkCount(in: html)
+				frames += 1
+			}
+			for expected in 1...3 {
+				try await socket.send(hostEventFrame(component: ComponentID(seed: "shard-bump").value, token: page.token))
+				let frame = try await socket.receiveText(bounded: .seconds(5))
+				let html = fragments(in: frame).first?["html"] as? String ?? ""
+				#expect(html.contains("class=\"card\""), "got \(frame.prefix(200))")
+				#expect(html.contains("count: \(expected)"))
+				fallbacks += fallbackLinkCount(in: html)
+				frames += 1
+			}
+			#expect(frames == 5)
+			#expect(fallbacks == 0, "a clean journey must ship 0 fallback links")
+		}
+	}
+
+	// MARK: the server — the full-sheet page and a new document render
+
+	@Test("a full-sheet page is never guarded, even for a class the full sheet styles")
+	func fullSheetPageIsNeverGuarded() async throws {
+		try await withShardServer("shard.full-page") { _, port, fixture in
+			let page = try await loadShardPage(port: port, full: true)
+			let miss = try #require(DesignSystemAssets.fullSheet.classes.subtracting(["card"]).sorted().first)
+			let socket = try await bindSocket(port: port, token: page.token)
+			defer { socket.cancel() }
+
+			fixture.fragmentClass = miss
+			try await socket.send(hostEventFrame(component: ComponentID(seed: "shard-patch").value, token: page.token))
+			let frame = try await socket.receiveText(bounded: .seconds(5))
+			let html = fragments(in: frame).first?["html"] as? String ?? ""
+			#expect(html.contains("class=\"\(miss)\""), "got \(frame.prefix(200))")
+			#expect(fallbackLinkCount(in: html) == 0, "a full-sheet page is never guarded; got \(html)")
+		}
+	}
+
+	@Test("a fresh document render re-arms the guard: every page load may send its own fallback")
+	func freshDocumentRenderReArmsTheGuard() async throws {
+		try await withShardServer("shard.rearm") { _, port, fixture in
+			let first = try await loadShardPage(port: port)
+			let miss = try #require(missClasses(of: first.shard).first)
+			let firstSocket = try await bindSocket(port: port, token: first.token)
+			defer { firstSocket.cancel() }
+
+			fixture.fragmentClass = miss
+			try await firstSocket.send(hostEventFrame(component: ComponentID(seed: "shard-patch").value, token: first.token))
+			let firstHTML = fragments(in: try await firstSocket.receiveText(bounded: .seconds(5))).first?["html"] as? String ?? ""
+			#expect(fallbackLinkCount(in: firstHTML) == 1)
+
+			// a reload: a new document render, a new session, the shard link
+			// re-emitted — the guard is armed again for the new page load.
+			let second = try await loadShardPage(port: port)
+			#expect(second.token != first.token)
+			let secondSocket = try await bindSocket(port: port, token: second.token)
+			defer { secondSocket.cancel() }
+			fixture.fragmentClass = miss
+			try await secondSocket.send(hostEventFrame(component: ComponentID(seed: "shard-patch").value, token: second.token))
+			let secondHTML = fragments(in: try await secondSocket.receiveText(bounded: .seconds(5))).first?["html"] as? String ?? ""
+			#expect(fallbackLinkCount(in: secondHTML) == 1, "the new document's first miss sends the fallback again")
+		}
+	}
+
+	// MARK: the server — the push and broadcast doors
+
+	@Test("the push door guards a sharded session once and leaves another session alone")
+	func pushDoorGuardsOncePerSession() async throws {
+		try await withShardServer("shard.push") { server, port, _ in
+			let page = try await loadShardPage(port: port)
+			let misses = missClasses(of: page.shard)
+			let socket = try await bindSocket(port: port, token: page.token)
+			defer { socket.cancel() }
+			let session = RenderSessionID(page.token)
+
+			let missHTML = "<div id=\"\(probeRegionID)\" class=\"\(misses[0])\">pushed</div>"
+			await server.push([FragmentUpdate(id: probeRegionID, html: missHTML)], to: session)
+			let firstFrame = try await socket.receiveText(bounded: .seconds(5))
+			let firstHTML = fragments(in: firstFrame).first?["html"] as? String ?? ""
+			#expect(fallbackLinkCount(in: firstHTML) == 1, "the push door carries the link on the miss; got \(firstHTML)")
+
+			let secondHTML = "<div id=\"\(probeRegionID)\" class=\"\(misses[1])\">pushed again</div>"
+			await server.push([FragmentUpdate(id: probeRegionID, html: secondHTML)], to: session)
+			let secondFrame = try await socket.receiveText(bounded: .seconds(5))
+			let guarded = fragments(in: secondFrame).first?["html"] as? String ?? ""
+			#expect(fallbackLinkCount(in: guarded) == 0, "once per session; got \(guarded)")
+		}
+	}
+
+	@Test("a broadcast guards each session by its own linked sheet")
+	func broadcastGuardsPerSession() async throws {
+		try await withShardServer("shard.broadcast") { server, port, _ in
+			let sharded = try await loadShardPage(port: port)
+			let full = try await loadShardPage(port: port, full: true)
+			let miss = try #require(missClasses(of: sharded.shard).first)
+			let shardedSocket = try await bindSocket(port: port, token: sharded.token)
+			defer { shardedSocket.cancel() }
+			let fullSocket = try await bindSocket(port: port, token: full.token)
+			defer { fullSocket.cancel() }
+
+			let html = "<div id=\"\(probeRegionID)\" class=\"\(miss)\">broadcast</div>"
+			await server.broadcast([FragmentUpdate(id: probeRegionID, html: html)])
+
+			let shardedFrame = try await shardedSocket.receiveText(bounded: .seconds(5))
+			let shardedHTML = fragments(in: shardedFrame).first?["html"] as? String ?? ""
+			#expect(shardedHTML.contains("class=\"\(miss)\""), "got \(shardedFrame.prefix(200))")
+			#expect(fallbackLinkCount(in: shardedHTML) == 1, "the sharded session gets the link; got \(shardedHTML)")
+
+			let fullFrame = try await fullSocket.receiveText(bounded: .seconds(5))
+			let fullHTML = fragments(in: fullFrame).first?["html"] as? String ?? ""
+			#expect(fullHTML == html, "the full-sheet session gets the frame byte-identical; got \(fullHTML)")
+			#expect(fallbackLinkCount(in: fullHTML) == 0)
+		}
+	}
+}
+
+#endif
