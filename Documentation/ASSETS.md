@@ -88,7 +88,7 @@ catch-all, so a host file can never shadow the sheet, the engine or the shell.
 | route | bytes | cache policy |
 |---|---|---|
 | `/__assets/css` | the full minified design-system sheet (legacy stable path) | `public, max-age=<assetCacheSeconds>` |
-| `/__assets/css.<tag>` | a content-addressed sheet: the full sheet or a build-time page shard (`designer/assets/page-scopes.txt`); an unknown tag serves the full sheet | `public, max-age=31536000, immutable` |
+| `/__assets/css.<tag>` | a content-addressed sheet: the full sheet, a build-time page shard (`designer/assets/page-scopes.txt`) or a render-time declared shard registered by a `.styleSharding(.automatic)` document; an unknown tag serves the full sheet | `public, max-age=31536000, immutable` |
 | `/__assets/theme.<sha256>` | the host's `ThemeSheet` (`WebUIServerConfig.themeSheet`), built from `ThemeSheet(css:gzip:)`, `ThemeSheet(catalog:)` or `ThemeSheet(theme:mode:)` | `public, max-age=31536000, immutable` |
 | `/ui/webui-engine.js` | the engine runtime (the single kernel source `designer/assets/webui-kernel.js`) | short cache (`assetCacheSeconds`, default 3600) |
 | `/ui/webui-kernel.js` | the frozen kernel (the same cached bytes the `/ui/webui-engine.js` alias answers) | short cache |
@@ -125,6 +125,23 @@ host assets are matched after the request query is stripped, so `/ui/app.css?v=1
 resolves a host asset registered at `/ui/app.css`; the same rule means registering a
 stamped path (`/x.css?v=…`) answers 404 for the whole asset — the failure is pinned as a
 test, not a comment.
+
+the framework sheet behind `/__assets/css*` is built in three steps: the working file
+is authored with one dark pass (the explicit `[data-theme="dark"]` rules plus a token
+stub `@media (prefers-color-scheme: dark)` block the build fills with the derived
+token rule — see below), `expandDarkThemeRules` derives that media block, and `minifyCSS`
+collapses it. a page links the full sheet by default (`StyleSharding.full`); a document
+with `.styleSharding(.automatic)` prunes the sheet to its rendered body's classes and
+links that render-time shard alone (`DesignSystemAssets.stylesheetURL(declaringClassesIn:)`,
+memoised per class set), with `DesignSystemAssets.Sheet` carrying `tag`, `name`, `css`,
+`gzip`, `brotli`, `url`, `classes: Set<String>` and `fallbackURL`, and
+`DesignSystemAssets.sheet(tag:)` answering `/__assets/css.<tag>`. a sharded session is
+guarded server-side: when a fragment names a class the shard cannot style that the full
+sheet can, the server puts one `<link rel="stylesheet" href="<fallbackURL>"
+data-webui-shard-fallback>` inside the fragment's root, once per session. the kernel
+admits that link: its fragment sanitizer allows a `<link>` only when it carries
+`rel="stylesheet"` and a content-addressed `/__assets/css.<sha256>` href, and refuses
+every other `<link>`.
 
 ## recipe 1 — files: attach the plugin, write a manifest
 

@@ -121,7 +121,9 @@ equality check, not a signature.
   for the tab's lifetime. the holder opens the room's WebSocket `/ws` (binary
   WUI2 frames); the others mirror over `BroadcastChannel('webui-link:<room>')`.
   closing the tab releases the lock and the next waiter takes over — that is
-  the phase-3 takeover proof.
+  the phase-3 takeover proof. the leader's socket reconnect uses its own
+  exponential backoff: `BACKOFF_MIN` 250 ms, doubling per attempt with ±25%
+  jitter, capped at `BACKOFF_MAX` 5 s.
 - **bind on connect.** the shim's socket sends a control hello (lane 3,
   `msgKind` 4, the 4-byte peer id) as soon as it opens; `RoomIngress` binds
   that connection to the peer (`peer-<n>` session), answers control `msgKind`
@@ -130,7 +132,8 @@ equality check, not a signature.
 - **coalesced writes.** `logAppend` only queues; one `setTimeout` per 500 ms
   window writes the whole batch in a single IndexedDB transaction (database
   `webui-link`, store `log`, auto-increment keys). a failed or unavailable
-  transaction requeues the batch (the retry backs off from 500 ms to 5 s)
+  transaction requeues the batch (the retry backs off from 500 ms, doubling, to
+  a 5 s cap)
   instead of dropping it, and the queue itself is capped at 512 rows /
   4 MiB with oldest eviction.
 - **the log is the outbox.** on every (re)connect the shim walks the log cursor

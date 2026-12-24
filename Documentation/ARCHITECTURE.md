@@ -655,11 +655,13 @@ parameter and the slot that wins when both are set; `CascadeLayer` and the style
 compiler are in Layer 1.
 
 At render time the combined css (`styles` + `rawStyles`) is passed through
-`minifyCSS()` — `/* */` comments are stripped and whitespace is collapsed (runs
-to one space; around `{ } ; , > + ~` and a declaration's `:`, and the
-block-final `;`, to nothing; strings, `url(…)`, `calc(…)` and custom-property
-values untouched) before the `<style>` tag is emitted, so shipped pages carry no
-css comments and no redundant whitespace.
+`minifyCSSBytes()` — a single-pass scanner that strips `/* */` comments, collapses
+whitespace runs to one space, drops the whitespace around `{ } ; , > + ~` and around
+a declaration's `:`, and strips the block-final `;`. the exceptions keep their bytes:
+strings, `url(…)`, `var(--x)`, custom-property values, the spaces `calc()`/`min()`/
+`max()`/`clamp()` require around `+`/`-`, `!important`, attribute selectors, `@supports`
+and `@keyframes` preludes, escapes and the `@layer` comma list — before the `<style>`
+tag is emitted, so shipped pages carry no css comments and no redundant whitespace.
 
 the design sheet is **layered**: `@layer webui, webui.utilities;` wraps the
 framework's rules — components in `webui`, the layout primitives in
@@ -682,6 +684,22 @@ Composes an `HTMLDocument` with the design system: the layered sheet
 hoisted to `DesignSystemAssets.minifiedCss` and served content-addressed
 (`/__assets/css.<sha256>`, linked by default). Use this for apps that want the
 complete design system.
+
+the sheet ships one authored dark pass: the working file carries the explicit
+`[data-theme="dark"]` rules plus a stub `@media (prefers-color-scheme: dark)`
+block whose single rule (`:root:not([data-theme="light"])` — the dark token
+declarations and `color-scheme: dark`) is derived at build time by
+`WebUIWire.expandDarkThemeRules`; the 56 component overrides are not mirrored
+into the media block, so an `includeRuntime: false` page under OS dark gets the
+dark tokens alone. `styleSharding` is a stored field defaulting to `.full`; the
+fluent `.styleSharding(.automatic)` prunes the sheet to the rendered body's
+classes and links that content-addressed shard alone (`DesignSystemAssets.Sheet`
+carries `classes` and `fallbackURL`), memoised per declared class set — the
+representative blocks dashboard is 41,771 raw against 252,661. a session whose
+document linked a shard is guarded by `WebUIServer`: the first fragment that
+names a class the shard cannot style that the full sheet can carries one
+`<link rel="stylesheet" href="<Sheet.fallbackURL>" data-webui-shard-fallback>`
+inside the fragment's root, once per session.
 
 ### ClientBoot
 
@@ -1058,7 +1076,7 @@ runnable by one human:
 | gate | run as | passes expected |
 |---|---|---|
 | build | `swift build --build-tests` | clean, 0 warnings in `Sources/` and `Plugins/` |
-| test | `swift test` | 5,447 executed tests over 6 test targets (`WebUITests` · `WebUIServerTests` · `WebUIAuthTests` · `WebUIWorkspaceTests` · `WebUIBuildTests` · `WebUIDesignSystemMacroTests`) — includes the frozen-surface gate and the showcase byte pin. count with `grep -rc '@Test' Tests/` (sums to 5,449; 2 of those are comment-line mentions, so the declaration recipe discounts them → 5,447 declarations) |
+| test | `swift test` | 5,501 executed tests over 6 test targets (`WebUITests` · `WebUIServerTests` · `WebUIAuthTests` · `WebUIWorkspaceTests` · `WebUIBuildTests` · `WebUIDesignSystemMacroTests`) — includes the frozen-surface gate and the showcase byte pin. count with `grep -rc '@Test' Tests/` (sums to 5,503; 2 of those are comment-line mentions, so the declaration recipe discounts them → 5,501 declarations) |
 | smoke | `swift package --disable-sandbox plugin gate smoke` | 23/0 |
 | fullstack smoke | `swift package --disable-sandbox plugin gate fullstack-smoke` | 24/0 |
 | browser layout | `node designer/browser-smoke.mjs` | 113/2 — the 2 failures are the pre-existing clean-morph `scroll`/`details` checks (KNOWN-RED at the wave-A base) |
@@ -1100,7 +1118,7 @@ runnable by one human:
 | shell offline probe | `node designer/shell-offline-probe.mjs` | 30/0 (chromium + webkit) |
 | engine shard smoke | `node designer/engine-shard-smoke.mjs` | PASS — core-only + 7 feature modules install from host |
 | engine load smoke | `node designer/engine-load-smoke.mjs` | PASS — kernel source evaluates / init / destroy |
-| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | the pin is the in-process `WebUIDocument(title:body:includeRuntime:false)` render: exactly 172,827 bytes, asserted by `showcaseArtifactByteCountIsPinned` (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes). the `showcase` verb's committed `designer/previews/showcase.html` is a distinct artifact (it adds `rawStyles`/`styleSheets`/`stylesheetURL`; 183,540 bytes at HEAD) — re-measure it separately with `wc -c`, never conflate the two |
+| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | the pin is the in-process `WebUIDocument(title:body:includeRuntime:false)` render: exactly 172,736 bytes, asserted by `showcaseArtifactByteCountIsPinned` (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes). the `showcase` verb's committed `designer/previews/showcase.html` is a distinct artifact (it adds `rawStyles`/`styleSheets`/`stylesheetURL`; 183,540 bytes at HEAD) — re-measure it separately with `wc -c`, never conflate the two |
 
 `swift test` (the frozen surface + the byte pin) plus every gate above is run
 end-to-end before a wave commits; the byte pin and the frozen surface can each

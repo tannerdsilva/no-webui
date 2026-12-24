@@ -2,23 +2,25 @@
 
 The WebUI design system provides the nexus token set and styled components.
 the canonical token source is `designer/assets/design-system.css` — **176** css
-custom properties declared on `:root` (plus the dual dark re-keying rules) —
+custom properties declared on `:root` (plus the dark token re-keying rules) —
 embedded in the binary as `WebUIAssets.css` (the working file, verbatim:
 313,678 bytes) and minified at build time into the content-addressed sheet
 `/__assets/css.<sha256>` (immutable for a year; 252,661 bytes served as raw /
 37,741 gzip / 30,254 brotli — `plugin budget` pins the served sheet at ceilings
 of 255,200 raw / 38,200 gzip / 30,600 brotli).
-a page that declares its classes to the build tool gets a **pruned shard**
-instead of the full sheet (see `delivery: page-scoped shards` below). the
+a page gets a **pruned shard** instead of the full sheet — a build-time shard
+when it declares a `PageScope` to the build tool, or a render-time shard under
+`.styleSharding(.automatic)` (see `delivery: page-scoped shards` below). the
 design-token sections below are pinned by the `Design Token Integrity` suite and
 by a deployment guard that every backticked `--` token documented here exists in
 the shipped css.
 
-measured at the `12.0` cut: the package ships **15** `.library` products and
-**22** products in all (15 libraries, 5 executables, 2 plugins) across **44**
-targets (17 regular, 13 executable, 1 macro, 7 plugin, 6 test); this module
-declares **98** public `WebUI*` structs; the token vocabulary is **176**
-`DesignToken` cases (`swift build` prints the count on every run). the `12.0`
+measured at the `14.0` hardening epoch (re-count rather than trust): the package
+ships **15** `.library` products and **23** products in all (15 libraries, 6
+executables, 2 plugins) across **46** targets (18 regular, 14 executable, 1
+macro, 7 plugin, 6 test); this module declares **98** public `WebUI*` structs;
+the token vocabulary is **176** `DesignToken` cases (`swift build` prints the
+count on every run). the `12.0`
 retirement removed the deprecated component twins — `Button`, `TextField`,
 `Dialog`, `Drawer`, `Menu` and their siblings in `WebUI`, with `ProgressView` in
 `WebUIDesignSystem`, are the canonical controls now;
@@ -85,6 +87,38 @@ the census test — which lives outside this module — parses the file instead.
 task-local a hosted render installs for `StatefulPage.actions`. they live in
 different modules and never meet in one scope, but a file importing both must
 qualify the one it means.
+
+### render-time sharding — `StyleSharding.automatic` (D-C4)
+
+a page that knows no build-time `PageScope` can still link a pruned shard:
+`WebUIDocument.styleSharding(_:)` takes `.full` (the default on every init — the
+document is byte-identical to before) or `.automatic`. `.automatic` prunes the
+sheet to the classes the rendered body declares through
+`DesignSystemAssets.stylesheetURL(declaringClassesIn:)`, registers that shard
+under its content address and links it alone; the prune is memoised per declared
+class set, so a steady page pays one prune for the process. the representative
+page — the blocks dashboard body under `.styleSharding(.automatic)` — is
+**41,771 raw** bytes against the full sheet's 252,661 (**83.5% prune**).
+
+the sheet record is `DesignSystemAssets.Sheet`: `tag` (the content address that
+rides the url), `name`, `css`, `gzip`, `brotli`, `url` (`/__assets/css.<tag>`),
+`classes: Set<String>` (the class vocabulary the sheet's rules style, derived
+from the bytes at construction) and `fallbackURL` (the content-addressed url of
+the full sheet). `DesignSystemAssets.sheet(tag:)` answers a registered shard for
+a `/__assets/css.<tag>` request (`nil` — an unknown tag — serves the full sheet).
+
+**the server-side shard guard (D-C5).** a render session whose document linked a
+pruned shard records that shard. when a fragment the server sends for the session
+names a class the shard cannot style that the full sheet can, the server inserts
+one fallback link — `<link rel="stylesheet" href="<Sheet.fallbackURL>"
+data-webui-shard-fallback>` — as the first child of the fragment's root (a
+sibling before the root would become the replacement root and lose the region
+id). the link is sent **once per session**; a session whose document linked the
+full sheet is never guarded, and a page that links a declared shard and never
+misses ships zero fallbacks. the kernel admits the guard's link: its fragment
+sanitizer allows a `<link>` only when it carries `rel="stylesheet"` and a
+content-addressed `/__assets/css.<sha256>` href, and refuses every other
+`<link>`.
 
 ## WebUIDesignSystem
 
@@ -188,7 +222,7 @@ the sheet declares that **no** page can reach — is
 every class token any supplied html emits, minus an `extra` set that carries the
 js-only vocabulary and page-scoped names, with `defined` overriding the sheet under
 census. `HTMLClassValidator.engineClasses` is the js half — the classes
-`webui-engine.js` writes at runtime (the status chip, the upload tray, the drop
+`webui-kernel.js` writes at runtime (the status chip, the upload tray, the drop
 line), which no swift render can emit and which the pruner must therefore always
 keep.
 
@@ -246,7 +280,7 @@ the theme surface is exactly the set of custom properties declared on `:root`
 (176 tokens, light + the dark rules). two orthogonal attributes key the theme on
 `<html>`: `data-theme` is the **mode** (`light`, `dark`, or `system`) and
 `data-scheme` is the **catalog theme id** (`WebUIDocument(scheme:)`). the shipped
-sheet carries the dual dark selector: an explicit `:root[data-theme="dark"]`
+sheet carries both dark selector forms: an explicit `:root[data-theme="dark"]`
 block (with component rules re-keyed under `[data-theme="dark"]`) **and** an
 `@media (prefers-color-scheme: dark)` pass scoped to
 `:root:not([data-theme="light"])`, so an OS dark preference applies by pure css
@@ -594,7 +628,7 @@ its own frame.
 a `ViewNode` is 24 B and its subtree lives in heap chunks, so a composed page
 holds 24 bytes per level, not a nested value. `ShowcasePage.section` is
 non-generic and returns `ViewNode`; no page-boundary erasure is needed, and the
-showcase page's bytes are unchanged (172,827 B, `showcaseBytePin`).
+showcase page's bytes are unchanged (172,736 B, `showcaseBytePin`).
 
 app-invented property names bind to the token vocabulary with `TokenAlias`:
 `TokenAlias("--bg", .colorBg)` emits `--bg: var(--color-bg)` — an indirection, so
@@ -686,15 +720,21 @@ more than three levels of elevation.
 
 ### Dark Theme
 
-near-black-first, applied by the sheet's **dual dark selector** — the explicit
-`:root[data-theme="dark"]` block (plus `[data-theme="dark"]` component rules) and
-the `@media (prefers-color-scheme: dark)` pass scoped to
-`:root:not([data-theme="light"])` (plus its component twins), so an explicit dark
-choice and an OS dark preference both resolve and an explicit light choice opts
-out. the two forms are authored once: the media pass is generated from the
-explicit rules at build time, so a new remap is written as `[data-theme="dark"] X`
-only (and the media block in the working file is a token stub, not a second
-copy). `WebUITheme`'s `.root` stylesheet emits the same pair for the theme's
+near-black-first, applied by the sheet's **one authored dark pass** — the
+explicit `:root[data-theme="dark"]` block plus the component rules re-keyed under
+`[data-theme="dark"]` — and an `@media (prefers-color-scheme: dark)` block whose
+one rule (`:root:not([data-theme="light"])`) carries the dark token declarations
+and `color-scheme: dark` only. an explicit dark choice and an OS dark preference
+both resolve, and an explicit light choice opts out. the two forms are authored
+once: the media token rule is derived from the authored `:root[data-theme="dark"]`
+rule at build time (`WebUIWire.expandDarkThemeRules`), so a new remap is written
+as `[data-theme="dark"] X` only (the media block in the working file is a token
+stub, not a second copy), and the 56 component overrides are not mirrored into
+the media block. a page with the runtime resolves dark through the explicit
+attribute and gets the whole pass; an `includeRuntime: false` page under OS dark
+gets the dark tokens alone — token-driven colours are dark-correct, while a
+component's non-token dark tweak (a raw colour, shadow or border) does not apply
+without js. `WebUITheme`'s `.root` stylesheet emits the same pair for the theme's
 `dark` palette. every new surface gets a dark remap in the same commit.
 
 | token | dark value |

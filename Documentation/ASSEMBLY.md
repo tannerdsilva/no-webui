@@ -95,7 +95,7 @@ then `swift build`. see `Documentation/ICONS.md`.
 
 ## stage 2 — unit verification
 
-`swift test` — 5,435 executed tests (six test targets: `WebUITests`,
+`swift test` — 5,501 executed tests (six test targets: `WebUITests`,
 `WebUIServerTests`, `WebUIAuthTests`, `WebUIWorkspaceTests`, `WebUIBuildTests`,
 `WebUIDesignSystemMacroTests`) covering views, modifiers, event
 routing, sanitization, the svg icon catalog + api, design-system components,

@@ -31,23 +31,26 @@ the frozen surface is the consumer-facing API of the package's **fifteen**
 `.library` products — `WebUI`, `WebUIDesignSystem`, `WebUIChart`, `WebUIAuth`,
 `WebUIServer`, `WebUIHost`, `WebUIBuild`, `WebUIBlocks`, `WebUIWire`,
 `WebUICanvas`, `WebUICanvaWorkspace`, `WebUIWorkspaces`, `WebUISync`,
-`WebUIClientRuntime` and `WebUIChartSpec` — enforced over **twelve pinned
+`WebUIClientRuntime` and `WebUIChartSpec` — enforced over **thirteen pinned
 modules**. the twelfth is `WebUIChartSpec`: an exported `.library` product
 that `WebUIChart` re-exports, the unified chart engine — the value grammar, the
 scale and layout math, the SVG emitter, the `WUI1` codec, and the
 `ChartIsland` capability island — so its symbols are consumer-facing through
-that re-export and pinned for the same reason as any product's. three products
-sit **outside** the pin and are recorded here rather than left as a silent
-zero: `WebUICanvaWorkspace` and `WebUIWorkspaces` (embedded-clean leaves whose
-shape the workspace suites pin), and `WebUIClientRuntime` (its body is
-`#if os(WASI)`, so a host build extracts zero symbols from it). the pin is
+that re-export and pinned for the same reason as any product's. the thirteenth is
+`WebUIClientRuntime`: the wasi harness an island artifact links, whose
+host-visible bundle and feature types (`IslandBundle`, `BundleRegistry`,
+`ClientFeature`, `IslandDispatchRequest`, …) are public surface and pinned with
+the rest; its `#if os(WASI)` entry bodies contribute nothing to a host extraction.
+two products sit **outside** the pin and are recorded here rather than left as a
+silent zero: `WebUICanvaWorkspace` and `WebUIWorkspaces` (embedded-clean leaves
+whose shape the workspace suites pin). the pin is
 enforced by **two** mechanisms, and only what a mechanism demonstrably checks
 is claimed here as checked:
 
 **the generated pin list.** `Documentation/frozen-surface.symbols` is a
 generated, member-level enumeration of the frozen surface: every declared
 public init, method, property, subscript, enum case, typealias and macro in
-the twelve modules, emitted by the real toolchain tool
+the thirteen modules, emitted by the real toolchain tool
 `swift-symbolgraph-extract` (there is no `swift package api` verb, despite the
 earlier plan's claim — `swift package --help` has none, and the external
 `swift-package-tool` binary enumerates top-level declarations only).
@@ -59,8 +62,8 @@ left the tree. the list is generated, not hand-maintained: intentionally
 moving the surface means regenerating it (`FROZEN_SURFACE_EMIT=1 swift test
 --filter FrozenSurfaceTests` rewrites the file in place) and committing the
 regeneration in the same commit as the api change that forced it, justified
-re-measured 2026-12-19: **11,494 symbols across 12 modules**. the 13.0 pin
-was 11,278; the step since is +216 symbol lines. the 13.0 string-free release
+re-measured 2026-12-24: **12,452 symbols across 13 modules**. the 13.0 pin
+was 11,278; the step since is +1,174 symbol lines. the 13.0 string-free release
 accounted for the move before it: the numeric `Space` and the
 typed style vocabulary added 219 symbol lines (**11,059 → 11,278**) and the
 retired spacing-token vocabulary and its members left the record. the 12.0
@@ -194,7 +197,7 @@ two different lists wear the word "frozen", and keeping them apart is what makes
 the policy honest.
 
 **the record.** `Documentation/frozen-surface.symbols` *records* every public
-symbol of the twelve pinned modules — proven or not, exercised or not. it is
+symbol of the thirteen pinned modules — proven or not, exercised or not. it is
 a census, not a promise: a type nothing renders still contributes its lines, and
 redesigning one is a regeneration, not a break. the gate enforces only that the
 record and the tree agree, which is why a deliberate redesign inside the record
@@ -309,7 +312,7 @@ earned a promise, and binding a release to an unvalidated shape costs more than
 it buys. treat any new use as a design review — the first real consumer is what
 freezes them, and that is now a one-line edit to the list above. note that the
 generated pin list *does* capture their current shape — it enumerates every
-public symbol of the twelve modules, proven or not — but that is a record, not a
+public symbol of the thirteen modules, proven or not — but that is a record, not a
 promise: redesigning one in a minor means regenerating the list, and no gate
 argues against it. the semver promise applies to the frozen list, not to the
 record.
@@ -343,7 +346,7 @@ internal target layout.
 the showcase artifact — the page `swift run WebUIShowcase --generate` writes —
 is **183,540 bytes** at this epoch (measured at the hardening round-2 epoch;
 `renderShowcase()` adds `rawStyles`, `styleSheets` and `stylesheetURL` on top of
-the document). the in-process render the suite pins is **172,827 bytes**:
+the document). the in-process render the suite pins is **172,736 bytes**:
 `Tests/WebUITests/ShowcaseWiringTests.swift` renders
 `WebUIDocument(title:body:includeRuntime:false)` (without those three
 arguments) in-process (`RenderContext.$current` snapshot) and
@@ -429,7 +432,8 @@ frozen surface is a mistake:
    sessions must do so at login (`listSessions` / `invalidateAll` — see
    `ASSEMBLY.md`).
 2. **there is no wasm client runtime.** the monolith client was deleted; the
-   engine (`webui-engine.js`, the next-architecture default client for
+   engine (`webui-kernel.js`, served at `/ui/webui-kernel.js` and the
+   `/ui/webui-engine.js` alias — the next-architecture default client for
    server-rendered pages, see `NEXT_ARCHITECTURE.md` d2) is the only client
    runtime, and wasm survives as per-capability islands. `ClientBoot(flavor: .wasm, …)`
    does not exist — a page that used it does not compile, which is the honest
@@ -475,7 +479,7 @@ frozen surface is a mistake:
    enforcement (tests, the generated surface, the showcase byte-count pin)
    guarantees the *current* epoch's surface, not the *transition* between
    epochs. what *is* mechanical now is the removal act itself: deleting a
-   public symbol from one of the twelve modules fails the frozen-surface gate
+   public symbol from one of the thirteen modules fails the frozen-surface gate
    until the list is regenerated in a committing change — the timing rule
    ("one full minor of deprecation first") is the part that stays
    review-enforced.
@@ -623,7 +627,7 @@ toggle, its suppression and the mutual-exclusion matrix).
 
 - every public-surface change lands with (a) a test — in `APISurfaceTests`
   for the assembled W1-era surface, in the owning surface's suite otherwise —
-  plus, for any change touching one of the twelve pinned modules, a
+  plus, for any change touching one of the thirteen pinned modules, a
   **regenerated** `Documentation/frozen-surface.symbols` (the gate names what
   regenerating restores), (b) `Documentation/DESIGN_SYSTEM.md` / `API.md`
   updates, (c) a `CHANGELOG.md` entry under `[unreleased]`, and where a

@@ -426,7 +426,11 @@ the sheet (`design-system.css`, 252,661 raw / 37,741 gz / 30,254 br as served �
 minified from a 313,678-byte working file by the whitespace-collapsing minifier,
 with the dark media token rule derived from the authored `[data-theme="dark"]`
 rules — pinned raw ≤ 255,200 / gz ≤ 38,200 / br ≤ 30,600) is served alongside them but
-is not one of the seven: the boundary counts JS files.
+is not one of the seven: the boundary counts JS files. a document that opts into
+`.styleSharding(.automatic)` links a render-time pruned shard instead (the
+representative blocks dashboard: 41,771 raw, 83.5% pruned; the session's fragments
+are guarded server-side with a `data-webui-shard-fallback` full-sheet link once per
+session).
 
 the single-worker row is now literal: `webui-worker.js` carries both the chunked
 compute and the coalesced OPFS access in **one** lazy isolate. the

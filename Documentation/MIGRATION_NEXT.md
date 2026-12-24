@@ -1559,14 +1559,23 @@ sheet or called `minifyCSS`:
   token-driven colours resolve dark-correct, the non-token component tweaks are
   absent. a rule added inside the stub media block is not derived and ships as
   written.
-- **sheet sharding (`StyleSharding`, D-C4).** `WebUIDocument.styleSharding(_:)`
+- **sheet sharding (`StyleSharding`, D-C4) and the server-side guard (D-C5).**
+  `WebUIDocument.styleSharding(_:)`
   takes `.full` (the default on every init) or `.automatic`; `.automatic` prunes
   the sheet to the classes the rendered body declares and links that
   content-addressed shard alone (`DesignSystemAssets.stylesheetURL(declaringClassesIn:)`,
   memoised per declared class set). `DesignSystemAssets.Sheet` carries the shard
   record (`tag`, `name`, `css`, `gzip`, `brotli`, `url`, `classes: Set<String>`,
   `fallbackURL`), and `DesignSystemAssets.sheet(tag:)` answers the registry for a
-  `/__assets/css.<tag>` request (`nil` → the full sheet).
+  `/__assets/css.<tag>` request (`nil` → the full sheet). the server records the
+  shard a render session's document linked; on the first fragment naming a class
+  the shard cannot style that the full sheet can, it inserts one
+  `<link rel="stylesheet" href="<Sheet.fallbackURL>" data-webui-shard-fallback>`
+  as the first child of the fragment's root, once per session (a clean journey
+  ships zero fallbacks; a full-sheet page is never guarded). the kernel's
+  fragment sanitizer admits the guard's link: a `<link>` passes only with
+  `rel="stylesheet"` and a content-addressed `/__assets/css.<sha256>` href, and
+  every other `<link>` stays refused.
 
 ## provenance
 

@@ -76,10 +76,12 @@ config.crossOriginIsolation = true  // only when the page needs COOP/COEP
 | `maxRoomCacheBytes` | `64 MiB` | the ceiling `RoomDirectory` enforces when it evicts idle rooms to disk |
 | `maxBodyBytes` | `1 MiB` | the preset keeps the default; a chunked-upload route has its own per-chunk limit |
 
-the preset does **not** turn on `requireRenderToken` (it defaults to `false` for
-1.x source compatibility) or cross-origin isolation. a new deployment should set
-both deliberately: the first is a security bound, the second a page-wide
-subresource constraint.
+the preset does **not** turn on cross-origin isolation. it pins
+`requireRenderToken: true` — the same value `WebUIServerConfig()` defaults to — so
+a socket whose render token is absent or unknown answers a `token` error frame
+and closes; a host that must accept pre-token pages opts out explicitly with
+`requireRenderToken: false`. a new deployment should set cross-origin isolation
+deliberately: it is a page-wide subresource constraint.
 
 the server-only rss ceiling is **≤ 350 MiB** (`≤ 128 MiB` steady). that is a
 budget, not a measurement; the enforcement is the preset plus the room cache,
@@ -185,7 +187,13 @@ the
 island rows are stripped `.wasm` artifacts. the second table is the **per-page
 shard**: the design-system sheet pruned to the classes that page's markup
 declares, plus the shared kernel and feature shards, i.e. what a first load
-transfers before compression. a shard is pinned to its own measured ceiling.
+transfers before compression. a shard is pinned to its own measured ceiling. a
+document can also prune at render time with `.styleSharding(.automatic)`
+(representative blocks dashboard: 41,771 raw against the 252,661 full sheet,
+83.5% pruned), and a sharded session is guarded server-side: a fragment naming a
+class the shard cannot style that the full sheet can carries one
+`<link rel="stylesheet" href="<Sheet.fallbackURL>" data-webui-shard-fallback>`
+inside its root, once per session.
 `--build-root <dir>` (or `WEBUI_BUDGET_BUILD_ROOT`) names the scratch the build
 used and `--strict` (or `WEBUI_BUDGET_STRICT=1`) breaches on a missing or stale
 manifest; `gate release` passes both for its scratch root.
@@ -193,7 +201,7 @@ manifest; `gate release` passes both for its scratch root.
 a PASS means every shipped surface is under its pin. it does **not** mean the
 numbers were measured on a Pi 5 — the pins were taken on the build host and are
 ceilings, not board readings. the orphan ratchet is separate:
-`Tests/WebUITests/orphan-class-baseline.txt` currently records **235** classes
+`Tests/WebUITests/orphan-class-baseline.txt` currently records **226** classes
 that no shipped page reaches (down from 813 before rule-level pruning).
 
 ## cross-origin isolation (COOP/COEP)

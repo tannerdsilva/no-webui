@@ -49,6 +49,7 @@ public protocol Island: Sendable {
 	static var resizes: Bool { get }
 	static var capabilities: ClientCapabilities { get }
 	static var schemaVersion: UInt16 { get }
+	static var argsStyle: IslandArgsStyle { get }
 	static var handle: IslandHandle { get }
 	static func body(_ input: Input, width: Int?) -> ViewNode
 }

@@ -6,13 +6,13 @@ zero external CSS/JS frameworks — the entire UI compiles into the binary.
 
 ## Modules
 
-the package ships **44 targets** (17 libraries, 13 executables, 7 plugins,
-6 test targets, 1 macro) and **22 products** (15 libraries, 5 executables,
-2 plugins). **twelve modules** are pinned by the frozen surface (`WebUI`,
+the package ships **46 targets** (18 regular, 14 executables, 7 plugins,
+6 test targets, 1 macro) and **23 products** (15 libraries, 6 executables,
+2 plugins). **thirteen modules** are pinned by the frozen surface (`WebUI`,
 `WebUIDesignSystem`, `WebUIChart`, `WebUIAuth`, `WebUIServer`, `WebUIHost`,
 `WebUIBuild`, `WebUIBlocks`, `WebUIWire`, `WebUICanvas`, `WebUISync`,
-`WebUIChartSpec`); `WebUICanvaWorkspace`, `WebUIWorkspaces` and
-`WebUIClientRuntime` are library products outside the pin — see
+`WebUIChartSpec`, `WebUIClientRuntime`); `WebUICanvaWorkspace` and
+`WebUIWorkspaces` are library products outside the pin — see
 `Documentation/STABILITY.md`.
 
 | Module | Path | Purpose |

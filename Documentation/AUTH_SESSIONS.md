@@ -96,7 +96,7 @@ is a new layer, not a restructuring of the render model.
 
 The framework hijacks a `submit` event from a
 `[data-component-id]` element into a WebSocket event (except a POST form
-carrying a file input, which submits natively; `webui-engine.js`, the submit
+carrying a file input, which submits natively; `webui-kernel.js`, the submit
 branch of the event delegator). Verified: the delegator early-returns for
 events with no component element (`handleEvent`), so a login form rendered
 **without** an event-handler modifier submits natively.
@@ -772,7 +772,7 @@ public struct PasswordLoginCeremony: Sendable {
 | KDF off the event loop | Argon2id verification runs on a bounded `NIOThreadPool` (`PasswordThreadPoolService`, `--argon2-workers`, default 2) behind `BoundedPasswordVerifier`'s permit cap — a ~100-300 ms hash no longer stalls the event loop every other connection shares |
 | Tiny-host resource budget | `--argon2-workers` (default 2) and `--max-connections` (default 256) tune a 2 gb / 4-core box; `ConnectionGate` admission bounds concurrent sockets, `IdleStateHandler` (120 s read-idle default) covers plain http and websockets alike, and `WebUIServerConfig.pi5_2GB` pins the documented Pi 5 budgets |
 | Page render cost | `WebUIDocument` embeds the shipped minified design sheet through `preMinifiedStyles` (`DesignSystemAssets.minifiedCss`) instead of re-minifying the working css on every render |
-| Shipped css asset | `/__assets/css` serves the minified sheet (comment-free); the raw working file with designer notes never goes over the wire |
+| Shipped css asset | `/__assets/css` serves the minified sheet (comment-free, whitespace-collapsed); the raw working file with designer notes never goes over the wire |
 | Cache / bfcache leak | `Cache-Control: no-store` default + `X-Content-Type-Options: nosniff` on responses (keeps the authenticated dashboard out of the http cache and out of the back-forward cache after logout; asset responses carry their asset cache policy) |
 | Client fragment XSS | the fragment sanitizer parses each patch into a detached DOM subtree (target element as context) and strips `<script>` elements, `on*` handlers, and unsafe `href`/`src`/`action`/`formaction`/`xlink:href` values on the real nodes — the parser resolves character references and quoting, so entity- and whitespace-obfuscated schemes are neutralized client-side mirroring the server sanitizer |
 | Secret loss on restart | persisted HMAC secret + documented rotation (Decision 4) — **not yet implemented**; the example mints an in-memory secret per boot |
