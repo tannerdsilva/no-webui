@@ -120,6 +120,31 @@ receives the closed host surface (`host.behavior(name, fn)`, `host.on`,
 `host.toast(message, tone)`, `host.copyText`, `host.num`, `host.liveEngine`,
 `host.registerApi`, …).
 
+### client features in a bundle — channel 16 and `.ops` v1-only
+
+A `ClientFeature` (`Documentation/ISLANDS.md` §12.6) is the bundle member that runs
+wasm-side behaviour with no region. The engine delivers **one** feature event in
+this release: channel `16` (`FeatureChannel.domAction`), a document `click` or
+`input` on a `[data-island-action]` control inside a mounted
+`[data-webui-island]` region of a bundle that also has a mounted island member.
+Pointer, key, double-click, drag and selection-change events are never delivered
+to a feature; `dom_measure` and `dom_focus` are stubs that answer `0`; the
+`webui_frame` tick fires once at mount (further ticks call
+`WebUICore.requestFrame()`); and the host sink has no localStorage, selection
+read, create-element, toast or send-event door.
+
+A feature's answer may carry `dom_apply` ops, and `.ops` is **version-1 only**:
+opcodes 1–11 (`replace`, `append`, `text`, `morph`, `setAttr`, `removeAttr`,
+`setStyle`, `toggleClass`, `setProp`, `reorder`, `remove`). Version 2 adds
+`focus` / `scroll` / `dispatch` (12–14): the Swift codec encodes them only when
+asked explicitly (`DOMApply.encode(_:version: .v2)`), and the engine's JS decoder
+refuses a v2 frame and opcodes 12–14 as malformed, so a v2 opcode answered
+through `.ops` applies nothing. `dom_apply` target resolution is scoped to the
+calling module's mounted regions (see "the binary `dom_apply` applier" below).
+because no selection-create, pointer or key event reaches a feature, the four
+deferred shards (`a11y-ext`, `dnd`, `selection`, `split`) still own the behaviour
+they describe and keep shipping their fragments.
+
 ### table + filter-panel behaviour — server-side (WA-15)
 
 A table and a filter panel are server state transitions now, not client DOM
@@ -254,15 +279,26 @@ records the answer once on the document root as
 
 the safari 17 device smoke remains an open risk (no hardware in the run
 environment): the forced-fallback branch stubs `CSS.supports` false before boot
-and proves the js placement path on both engines. the fallback is automatic —
-no markup change — and the native css path is not claimed as the only anchor
+and proves the js placement path on both engines. the fallback is automatic — no
+markup change — and the native css path is not claimed as the only anchor
 resolver (risk r1).
+
+four notes on the native layers. two server-open `auto` popovers light-dismiss
+each other — the native default, so a panel that must stay open beside another
+names `popover="manual"`. `Menu(items:placement:)` emits `data-anchor` even with
+no `openSerial`, so the attribute lands on a plain `div` (inert in the bridge's
+css mode) — a placed menu needs `openSerial`, because the open panel is the
+native popover. two placed dropdowns with no id share the fallback panel id
+`webui-dropdown-panel`; give each one an id. and focus return on close is the
+browser's: chromium returns focus to the `commandfor` invoker or the popover
+trigger, while webkit 26.5 closes the layer and leaves focus on `body`
+(measured).
 
 `designer/assets/client-features.txt` is the single source of truth for the
 feature vocabulary. Its grammar is `feature: token token …` (indented
 continuation lines belong to the row above; `#` starts a comment). At this tree
 it declares twelve rows — `core`, `islands`, `extensions`, `upload`, `anchor`,
-`dnd`, `split`, `filter`, `selection`, `table`, `forms`, `a11yExt` — owning 139
+`dnd`, `split`, `filter`, `selection`, `table`, `forms`, `a11yExt` — owning 140
 unique attribute tokens. A row's position is its bit in `ClientFeatures`
 (`UInt16` OptionSet): the order is the wire, so a feature is never reordered or
 removed (a retired feature keeps its bit and its module becomes empty). A token
@@ -314,6 +350,34 @@ document carries a `canvas[data-webui-gfx]`; `/ui/webui-abi-link.js` loads for
 `sync` or `storage`; `/ui/webui-worker.js` is the one lazy worker; the offline
 `/ui/webui-shell.js` service worker registers for `offline`; and
 `RuntimeConfig.devHUD == true` fetches `/ui/webui-dev-hud.js`.
+
+## the shipped sheet: one authored dark pass and the css minifier
+
+The stylesheet a client receives is `designer/assets/design-system.css` minified
+by `minifyCSS`: a single-pass byte scanner that strips `/* */` comments,
+collapses every whitespace run to one space, drops the whitespace the grammar
+makes insignificant (around `{ } ; , > + ~`, before `)` / after `(`, after a
+declaration's `:` inside a declaration block only, and around `!` of
+`!important`), and strips a block-final `;`. quoted strings, unquoted `url(…)`, a
+custom property's value token spacing (`--foo: 1px 2px`), the spaces `calc()` /
+`min()` / `max()` / `clamp()` require around `+` / `-`, `var(--x)`, attribute
+selectors, `@supports` and `@keyframes` preludes, escapes and the `@layer` comma
+list are preserved. a page's inline `<style>` is written through the same
+grammar, so the two passes cannot drift.
+
+Dark is authored once, in the explicit `[data-theme="dark"]` rules: the
+`:root[data-theme="dark"]` token block and every component override re-keyed
+under `[data-theme="dark"]`. a page that ships the runtime resolves its theme in
+the pre-paint prelude (`data-theme-mode` preference → resolved `data-theme`), so
+those rules are the whole dark pass. the working file's
+`@media (prefers-color-scheme: dark)` block is a stub: the build fills its one
+`:root:not([data-theme="light"])` rule with the dark token declarations plus
+`color-scheme: dark`, derived from the authored token block. the 56 media
+component mirrors do not ship. consequence for a **no-JS** page
+(`includeRuntime: false`) under OS dark: the dark tokens apply, so every
+token-driven colour is dark-correct, while a component whose dark tweak is a
+non-token value keeps its base declaration. a rule added inside the media block
+is not derived and ships as written.
 
 ## attributes the engine reads today
 

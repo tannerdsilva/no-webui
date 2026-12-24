@@ -14,6 +14,8 @@ old → new, with the reason each cut exists.
 | targets | **46** — 18 regular, 14 executable, 6 test, 1 macro, 7 plugin |
 | client runtime | one kernel source (`designer/assets/webui-kernel.js`) + 7 feature modules under `designer/assets/engine/features/` (4 of them deferred live: `a11y-ext`, `dnd`, `selection`, `split`), selected by `client-features.txt` (attribute token → feature bit) |
 | flat engine files | deleted: the flat `webui-engine.js` and `webui-engine-ext.js` are gone, `/ui/webui-engine.js` is a zero-duplication alias of `/ui/webui-kernel.js` (same cached bytes), and `/ui/webui-engine-ext.js` answers 404; the client feature shards are served at `/__assets/client.<tag>.js` |
+| kernel source | one file: the eight `designer/assets/engine/core/*` partials were joined into `designer/assets/webui-kernel.js` and the partial directory is deleted (§6.1) |
+| feature shards | 7 live modules (`islands`, `extensions`, `upload` + the 4 deferred `a11y-ext`, `dnd`, `selection`, `split`); the `anchor.js`, `table.js`, `filter.js` and `forms.js` shards are deleted (§6.1) |
 | doc gate | every owned doc's `swift` fences compile outside the package; `MIGRATION_NEXT.md` is the one owned doc allowed to name retired doors |
 
 ## how to read this guide
@@ -43,6 +45,16 @@ left-hand side of a mapping or in a **before** block.
   `PasswordLoginCeremony`, sheet-table regions — and the **breaking** changes:
   `WebUIGantt` percent units, `VStack` `.stretch` default, `WebUIToast.milliseconds`
   now package, `PasswordLoginCeremony.csrfSecret` private.
+- hardening round 2 (Wave A engine cuts): see §6.1 — the kernel is one file, the
+  `anchor.js`/`table.js`/`filter.js`/`forms.js` shards are deleted (4 shards
+  deferred, not retired), and the retired `data-open`/`data-dismiss`/`data-table-*`/
+  `data-filter-*`/`data-drawer-toggle`/`data-autogrow`/`data-clear-on-submit`/
+  `data-inline-edit`/draft tokens are listed beside their replacements.
+- hardening round 2 (Wave C app bundles): see §14 — one `IslandBundle` artifact
+  hosts several members; per-island mode is unchanged.
+- hardening round 2 (Wave D css pass): see §15 — `minifyCSS` collapses whitespace
+  (custom-property / `@layer` / string / `url` / `calc` exceptions) and the
+  `@media` dark block carries the derived token rule only.
 
 ## 1. rendering & handlers
 
@@ -549,6 +561,57 @@ enum MigrationNextClientBits {
 why: a page pays only for the modules its attributes need, and a token's owner
 is one declaration instead of a hand list in the engine and the tests.
 
+### 6.1 hardening round 2 (Wave A): the engine cuts
+
+wave A deleted the client machinery the native primitives and the typed server
+behaviour replaced. every cut below is gone from the shipped bytes. a
+`WebUIWire` behaviour, conformer or attribute named here still exists as
+vocabulary (frozen) and still serializes, but no component emits it and no client
+JS binds it.
+
+**the kernel is one file.** `designer/assets/webui-kernel.js` is the single
+kernel source — the eight `designer/assets/engine/core/*` partials were joined
+into it and the partial directory is deleted (WA-20). the generated
+`WebUIAssets` enum names the embedded bytes `WebUIAssets.kernel` (with
+`kernelGzip` / `kernelBrotli`), replacing `WebUIAssets.engine`. the
+`engine` / `engineGzip` / `engineBrotli` statics survive as
+`@available(*, deprecated, renamed: …)` aliases for one release; the
+`WebUIAssets.engineExt` / `engineExtGzip` / `engineExtBrotli` statics are deleted
+with the flat extension asset.
+
+| deleted shard | cut | what replaced it |
+|---|---|---|
+| `designer/assets/engine/features/anchor.js` | WA-12 | the native css anchor rules in `designer/assets/design-system.css` + the frozen `designer/assets/webui-anchor-fallback.js` driver (`window.WebUIAnchorFallback`) |
+| `table.js` + `filter.js` | WA-15 | the typed server behaviour `TableBehaviour` / `FilterPanel` / `BehaviourPatch` (`WebUIServer`) |
+| `forms.js` | WA-16 | the typed server behaviour `FormSubmission` / `InlineEditBehaviour` / `AutogrowContract` / `DrawerToggleInvoker` / `DrawerBehaviour` / `SubmitGate` (`WebUIServer`) and native markup |
+
+the four **deferred** live shards (`a11y-ext`, `dnd`, `selection`, `split`) are
+not retired: they still ship their fragment (`client-features.txt` annotates them
+`# deferred:`) and the wasm `dom_apply` contract is to own their behaviour; the
+wasm side is blocked in this release, so the shards still own it. the deleted
+rows (`anchor`, `table`, `filter`, `forms`) keep their bit and ship zero bytes.
+
+| retired token | was | now |
+|---|---|---|
+| `data-open` | the client-owned layer-open marker (`forms.js` flipped it on a drawer, `filter.js` on the combo panel) | no core JS reads it; the frozen anchor fallback is its one remaining writer (`NativePrimitiveAttributes.layerOpen`, fallback-only). a layer's open state is native: `popover` + the `data-popover` server-open marker (`:popover-open` when open) for a popover, `[open]`/`:modal` for a `<dialog data-dialog>` |
+| `data-dismiss` | the hand-rolled dismiss stack's affordance marker | retired with the stack (WA-11); the components moved to native `popover`/`<dialog>` (WA-11b). the toast's close control is the one remaining emitter (`data-toast-expire` fires it when the toast declares no close event); elsewhere inert; `.dismissible(layer:focusReturn:)` and the `DismissStack` behaviour stay for a caller's own layer |
+| `data-filter-list`, `data-filter-panel`, `data-filter-insert`, `data-filter-template`, `data-filter-clear`, `data-highlight` | the deleted `filter.js` shard's panel vocabulary | the server `FilterPanel` (query, token gate, `highlight`, `insertion`, `openMarker` = `"data-popover"`); `data-highlight` is server-rendered by the page's filter-panel render |
+| `data-table-enhance`, `data-table-filter` | the deleted `table.js` shard's enhanced-table markers | the server `TableBehaviour` (a wired `th` click + a wired `input`) |
+| `data-drawer-toggle` | the `forms.js` toggle that flipped `data-open` on the drawer root | `DrawerToggleButton` is a native invoker (`commandfor` / `command="show-modal"`), or a wired click with `onOpen:`; `DrawerScrim` carries no marker; `.drawerToggle(_:)` and the `DrawerToggle` behaviour stay as vocabulary |
+| `data-autogrow` | the client autogrow binder | the native css hook (`textarea[data-autogrow] { field-sizing: content }`) + the `AutogrowContract.rows(for:minimum:maximum:)` server fallback; no client JS reads it |
+| `data-clear-on-submit` | the client clear-on-submit binder | the server `FormSubmission` (`renderedID(_:field:)`, `refocuses(_:)`); `WebUIComposer(clearOnSubmit:)` is the typed door |
+| `data-inline-edit` / `data-editing` | the client click-to-edit toggle and its phase marker | the server `InlineEditBehaviour` (`beginEdit()` → `commit(_:)` → `cancel()`, `editingMarker`); `data-editing` is server-rendered and keys the sheet's editing chrome |
+| `data-overlay-hover`, `data-overlay-trigger`, `data-overlay-open-class`, `data-submenu-for`, `data-active` | the deleted `anchor.js` overlay binders | stay in the frozen vocabulary and no component emits them: the tooltip is the css `:hover`/`:focus-within` door, a dropdown is the combo's native popover contract (`popovertarget` + a `popover` panel), a `Menu` submenu is fail-closed with one `Logger("webui.menu").warning`. `data-anchor-cursor` (the menu cursor marker) was dropped outright — it was never a `client-features.txt` token and `cursor: true` now emits nothing |
+| `data-draft-id`, `data-draft-value` (`DraftIdentity`, `DraftSeed`, `.draft(id:seed:)`) | the deleted draft binder | no-ops: the draft store and the `webui-draft:` key are deleted (WA-13) and the kernel reads neither attribute; the clean morph owns form-state preservation and `.noRestore()` is the opt-out |
+| `Island`, `ResizableIsland`, `TypedIsland` (page doors) | the pre-5.0 island mounts | `IslandView<I>` (typed) or `IslandMount` (handle-backed, for a conformance that is wasm-only); both emit the same region markup. the old doors are gone from `Sources/` |
+
+the native primitives that replaced the retired layers: the `data-dialog` bridge
+(`WebUILightbox(…, modal: true)`, `Drawer`), the `data-popover` bridge (`Popover`,
+an open `Menu`, `WebUICommandPalette`, the `WebUIComboBox` panel, the
+`.popover(isPresented:)` modifier), and the anchor capability check plus frozen
+fallback. a component call site usually needs no change — only hand-written
+`data-*` markup does.
+
 ## 7. theming, localization & CSS
 
 ### 7.1 `WebUITheme` dual dark selector
@@ -578,12 +641,13 @@ members (`sheetStage`, `sheetPeek`, `sheetHalf`, `sheetFull`, `sheetHandle`,
 `sheetTitle`, `sheetContent`, `sheetClose`) are removed; the data-sheet `.sheet`
 is the only `.sheet`. legacy `.kanban__col`/`.kanban__head`/`.kanban__card--active`
 duplicates are gone; lightbox `.lightbox__prev`/`__next` are deleted and
-`.lightbox__close` is a standalone toolbar tool. `@media (prefers-color-scheme: dark)`
-is present in the shipped sheet. showcase/demo chrome moved to
-`ShowcaseStyles.sheet` (`@layer host`).
+`.lightbox__close` is a standalone toolbar tool. the shipped sheet carries a
+single authored dark pass (`[data-theme="dark"]` rules) plus a derived
+`@media (prefers-color-scheme: dark)` token rule — see §15. showcase/demo chrome
+moved to `ShowcaseStyles.sheet` (`@layer host`).
 
 `WebUILightbox` gains `modal: Bool = false` (all three inits) emitting
-`.lightbox--modal`.
+`.lightbox--modal`; `modal: true` renders a native `<dialog data-dialog>` (§13.3).
 
 ## 8. canvas, workspaces & sheet table
 
@@ -724,8 +788,8 @@ the old flat verbs (`plugin serve`, `plugin smoke`, `plugin fullstack-smoke`,
 `plugin probe`) are gone; binds need `--disable-sandbox` because the plugin
 sandbox forbids `bind()`.
 
-package shape at this cut: **22 products** (15 library — including
-`WebUIChartSpec` — 5 executable, 2 plugin) over **44 targets** (17 regular, 13
+package shape at this cut: **23 products** (15 library — including
+`WebUIChartSpec` — 6 executable, 2 plugin) over **46 targets** (18 regular, 14
 executable, 6 test, 1 macro, 7 plugin). the build-tool plugins (`WebUIBuildPlugin`,
 `WebUIEmbedPlugin`) run during `swift build`; the generated token/class/scope/
 asset files are emitted by the build plugin, so no manual `WebUITool assets`
@@ -742,8 +806,16 @@ must name old → new. run the opt-in compile arm with:
 
 ```bash
 WEBUI_DOC_SNIPPET_GATE=1 WEBUI_EXTERNAL_CANARY=<path-to-external-canary> \
-  swift test --no-parallel --filter "DocTruthTests|DocSnippetCompileTests"
+  swift test --filter "DocTruthTests|DocSnippetCompileTests"
 ```
+
+`swift test` runs in parallel by default and needs no serial flag: the suite is
+green under plain parallel `swift test` (the round-2 flake fix — async NIO wire
+clients, a monotonic port allocator, bounded socket receives, background process
+helpers and thread-cpu-time scaling samples — took it to 5/5 green runs). the one
+residual is load-dependent: a timing-ratio assertion in `ArenaDepthTests` and an
+occasional `WireSeamTests` failure under extreme parallel load (both re-run
+green; neither is a suite dependency).
 
 fence grammar for owned docs: at column 0 only ```` ```swift ```` (a complete
 `defaultImports`-prefixed file body that must compile), ```` ```swift,body ````
@@ -765,9 +837,9 @@ delta.
 
 ### 13.1 typed style vocabulary
 
-`StyleDecl` stays a closed sum with no `String` in it (106 cases, 109 typed
-factories over 85 names; `MemoryLayout` stride pinned at 24 bytes) and
-`CSSProperty` grew from 40 to 60 cases (`cssProperty` stays total).
+`StyleDecl` stays a closed sum with no `String` in it (106 cases, 141 public
+`static func` factories over 86 names; `MemoryLayout` stride pinned at 24 bytes)
+and `CSSProperty` grew from 40 to 60 cases (`cssProperty` stays total).
 
 | door | replaces |
 |---|---|
@@ -871,9 +943,9 @@ non-positive inputs. the new `CSSProperty` cases (`transform`, `opacity`,
   `system` against `prefers-color-scheme`, and reflects both attributes; a
   server-rendered `data-theme="dark"`/`"light"` still resolves as that mode.
   `[data-theme-choice]` controls (`WebUIThemeToggle`) drive the preference, and
-  the sheet keys its dark rules on `:root[data-theme="dark"]` plus the
-  `@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) }`
-  block.
+  the sheet's dark component rules are keyed on `[data-theme="dark"]` only — the
+  `@media (prefers-color-scheme: dark)` block carries the derived token rule
+  alone (§15).
 
 ```text
 // before — 26-parameter document + a Raw seam over a finished body
@@ -1451,6 +1523,50 @@ declare `capabilities: [.domOps]` if it emits `dom_apply` (`.ops` stays version-
 opcode answers `0`), and keep `static let name = "…"` literal for the name audit. a new
 client behaviour inside a bundle costs its own code only. see `Documentation/ISLANDS.md`
 §12.6.
+
+## 15. hardening round 2 (Wave D): the css pass
+
+wave D changed how the shipped sheet's bytes are produced; no Swift API was
+removed and the cascade is the same. three cuts matter to a caller who read the
+sheet or called `minifyCSS`:
+
+- **`minifyCSS` is a real minifier now (D-C2).** it was a comment stripper that
+  trimmed lines; it is a single-pass byte scanner that drops `/* */` comments,
+  collapses every whitespace run to one space, drops the whitespace the grammar
+  makes insignificant (around `{ } ; , > + ~`, before `)` / after `(`, after a
+  declaration's `:` inside a declaration block only — a descendant-combinator
+  space before a pseudo-class survives — and around `!` of `!important`), and
+  strips a declaration block's final `;`. the exceptions it preserves: quoted
+  strings and unquoted `url(…)` bytes, a custom property's value token spacing
+  (`--foo: 1px 2px`), the spaces `calc()`/`min()`/`max()`/`clamp()` require around
+  `+`/`-`, `var(--x)`, attribute selectors, `@supports` and `@keyframes` preludes,
+  escapes, and the `@layer` comma list (the cascade probes read it literally). it
+  is pure, deterministic and idempotent, and a page's inline `<style>` writer
+  shares the same `package` byte door (`minifyCSSBytes`). code that parsed the old
+  output expecting one declaration per line or a trailing `;` must not. the served
+  sheet is 252,661 raw bytes after the pass.
+- **one authored dark pass; the `@media` block carries the token rule only
+  (D-C3, D-C3-fix).** the working sheet authors the explicit `[data-theme="dark"]`
+  rules once — the `:root[data-theme="dark"]` token block and every component
+  override re-keyed under `[data-theme="dark"]` — plus a stub
+  `@media (prefers-color-scheme: dark)` block. the build derives the media
+  block's one rule (`:root:not([data-theme="light"])` = the dark token
+  declarations plus `color-scheme: dark`) from the authored token block with the
+  package `WebUIWire.expandDarkThemeRules`. the 56 media component mirrors are not
+  shipped: a page with the runtime resolves dark through the explicit attribute
+  (its pre-paint prelude sets `data-theme`) and gets the whole dark pass, while an
+  `includeRuntime: false` page under OS dark gets the dark tokens alone —
+  token-driven colours resolve dark-correct, the non-token component tweaks are
+  absent. a rule added inside the stub media block is not derived and ships as
+  written.
+- **sheet sharding (`StyleSharding`, D-C4).** `WebUIDocument.styleSharding(_:)`
+  takes `.full` (the default on every init) or `.automatic`; `.automatic` prunes
+  the sheet to the classes the rendered body declares and links that
+  content-addressed shard alone (`DesignSystemAssets.stylesheetURL(declaringClassesIn:)`,
+  memoised per declared class set). `DesignSystemAssets.Sheet` carries the shard
+  record (`tag`, `name`, `css`, `gzip`, `brotli`, `url`, `classes: Set<String>`,
+  `fallbackURL`), and `DesignSystemAssets.sheet(tag:)` answers the registry for a
+  `/__assets/css.<tag>` request (`nil` → the full sheet).
 
 ## provenance
 
