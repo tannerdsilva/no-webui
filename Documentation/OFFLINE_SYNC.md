@@ -150,6 +150,11 @@ equality check, not a signature.
   `{t:'error', error}` so the island's pending request completes instead of
   hanging. `put` writes a temp file (`<name>.bin.tmp`) then renames it into
   place (a failed write reports `written:-1` and leaves the prior blob intact).
+  the rename is cross-engine: a handle whose `move` takes the two-argument form
+  (`move(destinationDirectory, newName)`, WebKit 26.5's only signature) is moved
+  with it, and a one-argument `move(name)` refusal (`TypeError` /
+  `NotSupportedError`) retries the two-argument form; a host without `move`
+  falls back to rewriting the target through a sync access handle.
   the worker holds one sync access handle at a time per blob behind
   `navigator.locks.request('webui-opfs:<id>')`. the index is rebuilt from
   `rootDir.values()` on first use, so a new worker instance (page reload)
@@ -267,15 +272,15 @@ struct RoomHost {
 ## asset routes and lazy loading
 
 `Sources/WebUIServer/AssetRoutes.swift` serves the real client pieces. the
-browser-facing assets in `designer/assets` are `webui-engine.js`,
-`webui-engine-ext.js`, `webui-abi-surface.js`, `webui-abi-link.js`,
+browser-facing assets in `designer/assets` are `webui-kernel.js`,
+`webui-anchor-fallback.js`, `webui-abi-surface.js`, `webui-abi-link.js`,
 `webui-worker.js`, `webui-dev-hud.js` and `webui-shell.js` (plus
 `design-system.css`, `client-features.txt`, `page-scopes.txt` and the `engine/`
-source shards the engine is built from). the routes are:
+feature shards the client shards are built from). the routes are:
 
-- `/ui/webui-engine.js` and `/ui/webui-engine-ext.js` — the engine and its
-  extension, same short cache policy; the engine loads the extension once at
-  boot.
+- `/ui/webui-kernel.js` and the `/ui/webui-engine.js` alias — the engine (one
+  kernel source, the same cached bytes on both routes), short cache policy; the
+  flat `webui-engine-ext.js` is deleted and its route answers 404.
 - `/ui/webui-abi-surface.js` — the surface shim (`WebUIABISurface` /
   `WebUIEngineGfx`), lazy when the runtime names `input` or a
   `canvas[data-webui-gfx]` is present.

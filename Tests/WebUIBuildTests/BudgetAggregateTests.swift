@@ -48,8 +48,8 @@ struct BudgetAggregateTests {
 		if fold.brMissing > 0 && strict { breaches.append("js aggregate: br missing") }
 		let raw = fold.raw + installer.raw
 		let br = fold.br + installer.br
-		if raw > 301_800 { breaches.append("js aggregate: \(raw) raw bytes > 301800 pinned") }
-		if fold.brMissing == 0 && br > 74_100 { breaches.append("js aggregate: \(br) brotli bytes > 74100 pinned") }
+		if raw > 302_300 { breaches.append("js aggregate: \(raw) raw bytes > 302300 pinned") }
+		if fold.brMissing == 0 && br > 74_200 { breaches.append("js aggregate: \(br) brotli bytes > 74200 pinned") }
 		return breaches
 	}
 
@@ -157,20 +157,21 @@ struct BudgetAggregateTests {
 		let modulesFold = Self.fold(modules, installer: (0, 0, 0))
 		let whole = Self.fold(surfaces + modules + [passkeys], installer: installer)
 
-		// measured at HEAD f0e7a70 (WA-HR3 M1's numbers, re-measured).
-		#expect(surfacesFold.raw == 206_669, "seven surfaces raw: \(surfacesFold.raw)")
-		#expect(surfacesFold.br == 50_104, "seven surfaces br: \(surfacesFold.br)")
+		// measured at HEAD f0e7a70 (WA-HR3 M1's numbers, re-measured); re-measured
+		// 2026-12-23 (WA-23-fix, the worker's cross-engine `renameTemp`).
+		#expect(surfacesFold.raw == 207_156, "seven surfaces raw: \(surfacesFold.raw)")
+		#expect(surfacesFold.br == 50_220, "seven surfaces br: \(surfacesFold.br)")
 		#expect(modulesFold.raw == 86_042, "seven client modules raw: \(modulesFold.raw)")
 		#expect(modulesFold.br == 21_460, "seven client modules br: \(modulesFold.br)")
 		#expect(passkeys.raw == 5_583, "passkeys ships as its source bytes (M4): \(passkeys.raw)")
 		#expect(whole.members == 15)
-		#expect(whole.raw == 298_802, "whole-js raw fold: \(whole.raw)")
-		#expect(whole.gz == 83_414, "whole-js gzip fold: \(whole.gz)")
-		#expect(whole.br == 73_329, "whole-js brotli fold: \(whole.br)")
+		#expect(whole.raw == 299_289, "whole-js raw fold: \(whole.raw)")
+		#expect(whole.gz == 83_539, "whole-js gzip fold: \(whole.gz)")
+		#expect(whole.br == 73_445, "whole-js brotli fold: \(whole.br)")
 
 		// the old aggregate was the seven-surface fold only — the fold strictly grows it,
 		// and the passkeys member is the source (4,742 minified != 5,583 shipped).
-		#expect(surfacesFold.raw == 206_669)
+		#expect(surfacesFold.raw == 207_156)
 		#expect(whole.raw > surfacesFold.raw + 86_000, "the whole-js fold carries the client modules")
 		let minifiedPasskeys = try JSMinify.minify(try Self.read("Sources/WebUIAuth/Assets/passkeys.js"))
 		#expect(minifiedPasskeys.utf8.count == 4_742)
@@ -178,16 +179,16 @@ struct BudgetAggregateTests {
 
 		// the pinned ceilings are headroomPin of the fold (WA-HR3 L1), never the old
 		// 363,700 / 73,300 seven-surface pair.
-		#expect(Self.headroomPin(whole.raw) == 301_800)
-		#expect(Self.headroomPin(whole.br) == 74_100)
-		#expect(301_800 - whole.raw >= 100 && 74_100 - whole.br >= 100)
+		#expect(Self.headroomPin(whole.raw) == 302_300)
+		#expect(Self.headroomPin(whole.br) == 74_200)
+		#expect(302_300 - whole.raw >= 100 && 74_200 - whole.br >= 100)
 	}
 
 	@Test("the plugin's aggregate constants equal the measured fold and its headroom pins")
 	func pluginConstantsMatchTheFold() throws {
 		let plugin = try Self.read(Self.pluginPath)
-		#expect(plugin.contains("private static let jsAggregateRaw = 301_800"))
-		#expect(plugin.contains("private static let jsAggregateBrotli = 74_100"))
+		#expect(plugin.contains("private static let jsAggregateRaw = 302_300"))
+		#expect(plugin.contains("private static let jsAggregateBrotli = 74_200"))
 		#expect(plugin.contains("private static let jsAggregateMembers = 15"))
 		#expect(plugin.contains("private static let jsInstallerOverhead = (raw: 508, gz: 221, br: 171)"))
 		#expect(plugin.contains("private static let passkeysSource = \"Sources/WebUIAuth/Assets/passkeys.js\""))
@@ -217,9 +218,9 @@ struct BudgetAggregateTests {
 				KernelFreeze.installerOverheadBrotliBytes
 			)
 		)
-		#expect(Self.headroomPin(whole.raw) == 301_800)
-		#expect(Self.headroomPin(whole.br) == 74_100)
-		#expect(whole.raw + (301_800 - whole.raw) == 301_800)
+		#expect(Self.headroomPin(whole.raw) == 302_300)
+		#expect(Self.headroomPin(whole.br) == 74_200)
+		#expect(whole.raw + (302_300 - whole.raw) == 302_300)
 	}
 
 	@Test("a missing member breaches: 14 members is not the pinned 15-member fold")
@@ -309,7 +310,7 @@ struct BudgetAggregateTests {
 		let rows: [(marker: String, measured: (raw: Int, gz: Int, br: Int), pinned: (raw: Int, gz: Int, br: Int))] = [
 			("Ceiling(surface: \"kernel\", label: \"webui-kernel.js\",", (112_520, 29_037, 25_207), (113_700, 29_400, 25_500)),
 			("Ceiling(surface: \"anchorFallback\", label: \"webui-anchor-fallback.js\",", (3_381, 1_503, 1_326), (3_500, 1_700, 1_500)),
-			("Ceiling(surface: \"worker\", label: \"webui-worker.js\",", (7_758, 2_422, 2_165), (7_900, 2_600, 2_300)),
+			("Ceiling(surface: \"worker\", label: \"webui-worker.js\",", (8_245, 2_547, 2_281), (8_400, 2_700, 2_400)),
 			("ClientModuleCeiling(name: \"islands\",", (41_361, 9_440, 8_496), (41_800, 9_600, 8_600)),
 		]
 		for row in rows {
@@ -343,8 +344,8 @@ struct BudgetAggregateTests {
 		// headroom policy arithmetic, pinned.
 		#expect(Self.headroomPin(100) == 200)
 		#expect(Self.headroomPin(1_000) == 1_100)
-		#expect(Self.headroomPin(298_802) == 301_800)
-		#expect(Self.headroomPin(73_329) == 74_100)
+		#expect(Self.headroomPin(299_289) == 302_300)
+		#expect(Self.headroomPin(73_445) == 74_200)
 	}
 
 	// MARK: - repo access

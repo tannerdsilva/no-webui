@@ -329,8 +329,8 @@ struct IslandBudgetPluginPinsTests {
 		#expect(plugin.contains("var installer: [String: Int]?"))
 		#expect(plugin.contains("shardInstaller \\(recorded[\"raw\"] ?? 0)/\\(recorded[\"gz\"] ?? 0)/\\(recorded[\"br\"] ?? 0) != pinned"))
 		// the whole-js fold: 7 surfaces + 7 live modules + passkeys + installer, 15 members.
-		#expect(plugin.contains("private static let jsAggregateRaw = 301_800"))
-		#expect(plugin.contains("private static let jsAggregateBrotli = 74_100"))
+		#expect(plugin.contains("private static let jsAggregateRaw = 302_300"))
+		#expect(plugin.contains("private static let jsAggregateBrotli = 74_200"))
 		#expect(plugin.contains("private static let jsAggregateMembers = 15"))
 		#expect(plugin.contains("if fold.members != Self.jsAggregateMembers {"))
 		#expect(plugin.contains("private static func headroomPin(_ measured: Int) -> Int {"))

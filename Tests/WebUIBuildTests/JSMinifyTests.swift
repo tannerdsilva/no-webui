@@ -733,8 +733,13 @@ struct JSMinifyTests {
 		// carries no minify flag), so the shipped total is the 14 minified payloads
 		// plus the 5,583 B passkeys source — 298,294 B, the whole-js fold minus the
 		// 508 B installer overhead. the minifier total stays 297,453 (all 15 minified).
-		#expect(rawTotal == 386_533, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 297_453, "assembled minified payload bytes: \(minifiedTotal)")
-		#expect(shippedTotal == 298_294, "shipped payload bytes (passkeys served == source): \(shippedTotal)")
+		// re-measured 2026-12-23 (WA-23-fix): the worker gained `renameTemp`, the
+		// cross-engine temp→target move (WebKit 26.5's FileSystemFileHandle.move only
+		// takes the two-argument form); source 9,471 → 10,074 B, minified 7,758 →
+		// 8,245 B. payloads 15, raw 386,533 -> 387,136, minified 297,453 -> 297,940,
+		// shipped 298,294 -> 298,781.
+		#expect(rawTotal == 387_136, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 297_940, "assembled minified payload bytes: \(minifiedTotal)")
+		#expect(shippedTotal == 298_781, "shipped payload bytes (passkeys served == source): \(shippedTotal)")
 	}
 }

@@ -69,6 +69,16 @@ struct IslandScopeCapPinsTests {
 		#expect(rebuild.contains("'.bin.tmp'") && rebuild.contains("removeEntry(name)"), "rebuild must delete orphan temp files")
 		let put = try Self.functionBody(named: "put", in: worker)
 		#expect(put.contains("root.removeEntry(path(id) + '.tmp')"), "a failed temp write must remove its own temp file")
+		// the temp→target move is cross-engine: WebKit 26.5's
+		// FileSystemFileHandle.move only accepts the two-argument form
+		// move(destinationDirectory, newName), so the rename prefers the two-arg
+		// call when the handle takes it and retries it after a one-arg refusal.
+		let rename = try Self.functionBody(named: "renameTemp", in: worker)
+		#expect(rename.contains("file.move.length >= 2"), "the rename must prefer the two-argument move: \(rename)")
+		#expect(rename.contains("file.move(root, target)") && rename.contains("file.move(target)"),
+		        "the rename must issue both move signatures")
+		#expect(rename.contains("'TypeError'") && rename.contains("'NotSupportedError'"),
+		        "a refused one-argument move must fall back to the two-argument form: \(rename)")
 		let served = WebUIAssets.worker
 		#expect(served.contains("lastModified"), "the served worker lost the lastModified rebuild stamp")
 		#expect(served.contains(".bin.tmp"), "the served worker lost the orphan temp cleanup")

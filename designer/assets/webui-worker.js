@@ -95,6 +95,20 @@
 			return written;
 		});
 	}
+	function renameTemp(root, file, target) {
+		if (typeof file.move !== 'function') { return Promise.resolve(false); }
+		var two = file.move.length >= 2;
+		function attempt(useTwo) {
+			return Promise.resolve().then(function () {
+				return useTwo ? file.move(root, target) : file.move(target);
+			});
+		}
+		return attempt(two).then(function () { return true; }, function (error) {
+			var name = error && error.name ? String(error.name) : '';
+			if (name !== 'TypeError' && name !== 'NotSupportedError') { throw error; }
+			return attempt(!two).then(function () { return true; });
+		});
+	}
 	function commitTemp(root, id, buffer, written) {
 		var target = path(id);
 		var temp = target + '.tmp';
@@ -103,19 +117,21 @@
 		}
 		return root.removeEntry(target).catch(function () { }).then(function () {
 			return root.getFileHandle(temp, { create: true }).then(function (file) {
-				if (typeof file.move === 'function') { return file.move(target).then(function () { return written; }); }
-				return root.getFileHandle(target, { create: true }).then(function (dest) {
-					return dest.createSyncAccessHandle().then(function (access) {
-						var view = new Uint8Array(buffer);
-						var w = -1;
-						try {
-							access.truncate(0);
-							w = access.write(view, { at: 0 });
-							access.flush();
-							if (w !== view.length) { w = -1; }
-						} catch (error) { w = -1; }
-						finally { try { access.close(); } catch (error) { } }
-						return root.removeEntry(temp).catch(function () { }).then(function () { return w; });
+				return renameTemp(root, file, target).then(function (moved) {
+					if (moved) { return written; }
+					return root.getFileHandle(target, { create: true }).then(function (dest) {
+						return dest.createSyncAccessHandle().then(function (access) {
+							var view = new Uint8Array(buffer);
+							var w = -1;
+							try {
+								access.truncate(0);
+								w = access.write(view, { at: 0 });
+								access.flush();
+								if (w !== view.length) { w = -1; }
+							} catch (error) { w = -1; }
+							finally { try { access.close(); } catch (error) { } }
+							return root.removeEntry(temp).catch(function () { }).then(function () { return w; });
+						});
 					});
 				});
 			});

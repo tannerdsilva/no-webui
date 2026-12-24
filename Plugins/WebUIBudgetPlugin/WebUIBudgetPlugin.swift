@@ -772,7 +772,12 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // 2,200.
         // re-pinned 2026-12-23 (WA-21, WA-HR3 L1 headroom policy): measured 7,758 raw /
         // 2,422 gz / 2,165 br -> headroomPin 7,900 (+142) / 2,600 (+178) / 2,300 (+135).
-        Ceiling(surface: "worker", label: "webui-worker.js", raw: 7_900, gz: 2_600, br: 2_300),
+        // re-pinned 2026-12-23 (WA-23-fix): `renameTemp` makes the temp→target move
+        // cross-engine (WebKit 26.5's `FileSystemFileHandle.move` only takes the
+        // two-argument `move(directory, name)` form; one-arg throws TypeError). measured
+        // 8,245 raw / 2,547 gz / 2,281 br -> headroomPin 8,400 (+155) / 2,700 (+153) /
+        // 2,400 (+119).
+        Ceiling(surface: "worker", label: "webui-worker.js", raw: 8_400, gz: 2_700, br: 2_400),
         // d21's development hud: fetched only by an engine whose runtime config
         // sets `devHUD`, so it is never part of a production page's bytes or
         // requests. measured on this tree: 11,226 raw / 3,478 gz / 3,042 br —
@@ -803,8 +808,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
     ///   fold           298,802 raw / 83,414 gz / 73,329 br  (15 members + installer)
     /// the ceilings are `headroomPin` of that fold: raw 301,800 (+2,998), br 74,100
     /// (+771). the old 363,700 / 73,300 pair was the seven-surface arithmetic.
-    private static let jsAggregateRaw = 301_800
-    private static let jsAggregateBrotli = 74_100
+    /// re-measured 2026-12-23 (WA-23-fix, the worker's cross-engine `renameTemp`):
+    /// fold 299,289 raw / 83,539 gz / 73,445 br -> headroomPin 302,300 (+3,011) /
+    /// 74,200 (+755).
+    private static let jsAggregateRaw = 302_300
+    private static let jsAggregateBrotli = 74_200
     /// the fold's member count: 7 surfaces + 7 non-retired client modules + passkeys.
     private static let jsAggregateMembers = 15
     /// the shard installer's overhead (`KernelFreeze.installerOverhead*`), held here so
