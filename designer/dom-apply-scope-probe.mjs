@@ -15,6 +15,10 @@
 //   4. M2: invalid attribute/style names are refused as malformed by the
 //      decoder; a per-op throw refuses that op, keeps applying the rest and
 //      does not escape dom_apply.
+//   5. F2: a nested [data-webui-island] region that is not in the scope (a
+//      foreign module's nested region, a same-name nested region, another
+//      island's root) refuses its root and every descendant; own-region ops
+//      still apply.
 //
 // Usage: node designer/dom-apply-scope-probe.mjs   (chromium + webkit; exit 1 on failure)
 
@@ -34,6 +38,8 @@ const BODY = `
     <div id="inner"><span id="leaf">x</span></div>
     <p id="ttext">t</p>
     <div id="list"><i id="c1">1</i><i id="c2">2</i></div>
+    <div data-webui-island="nested" id="nested-region"><p id="nested-leaf">n</p></div>
+    <div data-webui-island="probe" id="nested-probe"><p id="nested-probe-leaf">q</p></div>
   </div>
   <div data-webui-island="other" id="other-region"><p id="foreign">f</p></div>
 </div>
@@ -133,6 +139,29 @@ async function runSuite(browserType, name) {
       out.setAttrOutside = window.__scoped([{ code: 5, id: 'outside', name: 'title', value: 'nope' }], roots);
       out.outsideTitle = attr('outside', 'title');
 
+      // M1/F2: a nested foreign [data-webui-island] region inside the scope root is
+      // outside the scope — its root, its descendants and another island root all
+      // refuse, whether the nested region names another island or the same one.
+      out.removeNestedRegion = window.__scoped([{ code: 11, id: 'nested-region' }], roots);
+      out.nestedRegionExists = exists('nested-region');
+      out.replaceNestedRegion = window.__scoped([{ code: 1, id: 'nested-region', html: '<div></div>' }], roots);
+      out.morphNestedRegion = window.__scoped([{ code: 4, id: 'nested-region', html: '<div data-webui-island="nested" id="nested-region"></div>' }], roots);
+      out.setAttrNestedLeaf = window.__scoped([{ code: 5, id: 'nested-leaf', name: 'title', value: 'nope' }], roots);
+      out.nestedLeafTitle = attr('nested-leaf', 'title');
+      out.removeNestedLeaf = window.__scoped([{ code: 11, id: 'nested-leaf' }], roots);
+      out.nestedLeafExists = exists('nested-leaf');
+      out.textNestedLeaf = window.__scoped([{ code: 3, id: 'nested-leaf', text: 'nope' }], roots);
+      out.nestedLeafText = text('nested-leaf');
+      out.removeNestedProbe = window.__scoped([{ code: 11, id: 'nested-probe' }], roots);
+      out.nestedProbeExists = exists('nested-probe');
+      out.setAttrNestedProbeLeaf = window.__scoped([{ code: 5, id: 'nested-probe-leaf', name: 'title', value: 'nope' }], roots);
+      out.nestedProbeLeafTitle = attr('nested-probe-leaf', 'title');
+      out.removeOtherRegion = window.__scoped([{ code: 11, id: 'other-region' }], roots);
+      out.otherRegionExists = exists('other-region');
+      out.replaceOtherRegion = window.__scoped([{ code: 1, id: 'other-region', html: '<div></div>' }], roots);
+      out.setAttrOtherRegion = window.__scoped([{ code: 5, id: 'other-region', name: 'title', value: 'nope' }], roots);
+      out.otherRegionTitle = attr('other-region', 'title');
+
       // M1: an empty scope refuses everything
       out.emptyScope = window.__scoped([{ code: 5, id: 'leaf', name: 'title', value: 'nope' }], []);
 
@@ -185,6 +214,17 @@ async function runSuite(browserType, name) {
     check('scoped: replace(own region root) is refused', r.replaceRoot.applied === 0 && r.replaceRoot.refused === 1, JSON.stringify(r.replaceRoot));
     check('scoped: morph(own region root) is refused', r.morphRoot.applied === 0 && r.morphRoot.refused === 1, JSON.stringify(r.morphRoot));
     check('scoped: setAttr on an outside id is refused', r.setAttrOutside.applied === 0 && r.outsideTitle === null, JSON.stringify({ r: r.setAttrOutside, title: r.outsideTitle }));
+    check('F2: remove on a nested foreign region root is refused', r.removeNestedRegion.applied === 0 && r.removeNestedRegion.refused === 1 && r.nestedRegionExists, JSON.stringify({ r: r.removeNestedRegion, exists: r.nestedRegionExists }));
+    check('F2: replace on a nested foreign region root is refused', r.replaceNestedRegion.applied === 0 && r.replaceNestedRegion.refused === 1, JSON.stringify(r.replaceNestedRegion));
+    check('F2: morph on a nested foreign region root is refused', r.morphNestedRegion.applied === 0 && r.morphNestedRegion.refused === 1, JSON.stringify(r.morphNestedRegion));
+    check('F2: setAttr on a nested foreign region descendant is refused', r.setAttrNestedLeaf.applied === 0 && r.nestedLeafTitle === null, JSON.stringify({ r: r.setAttrNestedLeaf, title: r.nestedLeafTitle }));
+    check('F2: remove on a nested foreign region descendant is refused', r.removeNestedLeaf.applied === 0 && r.nestedLeafExists, JSON.stringify({ r: r.removeNestedLeaf, exists: r.nestedLeafExists }));
+    check('F2: text on a nested foreign region descendant is refused', r.textNestedLeaf.applied === 0 && r.nestedLeafText === 'n', JSON.stringify({ r: r.textNestedLeaf, text: r.nestedLeafText }));
+    check('F2: remove on a nested same-name region root is refused', r.removeNestedProbe.applied === 0 && r.nestedProbeExists, JSON.stringify({ r: r.removeNestedProbe, exists: r.nestedProbeExists }));
+    check('F2: setAttr on a nested same-name region descendant is refused', r.setAttrNestedProbeLeaf.applied === 0 && r.nestedProbeLeafTitle === null, JSON.stringify({ r: r.setAttrNestedProbeLeaf, title: r.nestedProbeLeafTitle }));
+    check('F2: remove on another island region root is refused', r.removeOtherRegion.applied === 0 && r.otherRegionExists, JSON.stringify({ r: r.removeOtherRegion, exists: r.otherRegionExists }));
+    check('F2: replace on another island region root is refused', r.replaceOtherRegion.applied === 0 && r.replaceOtherRegion.refused === 1, JSON.stringify(r.replaceOtherRegion));
+    check('F2: setAttr on another island region root is refused', r.setAttrOtherRegion.applied === 0 && r.otherRegionTitle === null, JSON.stringify({ r: r.setAttrOtherRegion, title: r.otherRegionTitle }));
     check('scoped: an empty scope refuses every op', r.emptyScope.applied === 0 && r.emptyScope.refused === 1, JSON.stringify(r.emptyScope));
     check('scoped: setAttr on the own region root applies (smoke feature path)', r.setAttrRoot.applied === 1 && r.rootAction === 'counter~increment', JSON.stringify({ r: r.setAttrRoot, action: r.rootAction }));
     check('scoped: setAttr on an own-region descendant applies', r.setAttrLeaf.applied === 1 && r.leafTitle === 'ok', JSON.stringify({ r: r.setAttrLeaf, title: r.leafTitle }));

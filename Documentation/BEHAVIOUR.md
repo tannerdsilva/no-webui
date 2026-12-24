@@ -685,19 +685,25 @@ decodes opcode 14); no JS dispatch decode exists to enforce it. attribute names
 the JS decoder refuse empty or invalid names as malformed, and every op applies
 under a per-op try/catch so one refused op never aborts the batch or skips the
 after-patch hooks. the `webui_core.dom_apply` host door also scopes target
-resolution to the calling module's mounted `[data-webui-island]` regions: an id
+resolution to the calling module's mounted `[data-webui-island]` regions (only
+regions whose `data-webui-island-state` is `mounted` enter the scope): an id
 outside those regions (the page wrapper, another region, `body`,
-`documentElement`) is refused, and remove/replace/morph of the region root
-itself is refused; a non-destructive op on the region root (the smoke feature's
-`setAttr` on its region) still applies.
+`documentElement`) is refused, a nested `[data-webui-island]` region that is not
+in the scope — its root and every descendant, whichever module it names — is
+refused, and remove/replace/morph of the region root itself is refused; a
+non-destructive op on the region root (the smoke feature's `setAttr` on its
+region) still applies.
 
 **bounded island memory:** the host and the artifact share one 64 MiB ceiling
 (`ISLAND_MEMORY_CEILING` / `MemoryAllocator.maxBytes` / wasm-ld
 `--max-memory=67108864`, 1024 pages declared in every artifact's memory
 section). the `/ws` transport and the link shim refuse an inbound binary frame
-over 1 MiB (the server's own inbound cap stays 128 KiB); `islandLinkSink` and
-`deliverBinaryToKernels` check the payload and `islandOverCeiling` before and
-after `webui_alloc`, and `islandBudgetExceeded` kills the module on a breach.
+over 1 MiB (the server's own inbound cap stays 128 KiB); `islandLinkSink` caps
+channel 9 (network frames) at 1 MiB and the local channels 10 (log replay) / 11
+(blob reply) / 12 (worker reply) at `ISLAND_MEMORY_CEILING`, so a local reply
+above 1 MiB still delivers. `islandLinkSink` and `deliverBinaryToKernels`
+check the payload and `islandOverCeiling` before and after `webui_alloc`, and
+`islandBudgetExceeded` kills the module on a breach.
 
 **shipped js comments:** the classic-script html-like comments (Annex B) — `<!--`
 anywhere a token can start and `-->` at the start of a line (first line

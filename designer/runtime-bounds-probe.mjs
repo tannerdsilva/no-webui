@@ -8,6 +8,8 @@
 //   A. H1 client frame caps — 20-ws-transport inbound cap, webui-abi-link
 //      inbound cap (leader + follower), islands.js handleBinaryFrame cap and
 //      islandLinkSink / deliverBinaryToKernels ceiling checks BEFORE webui_alloc.
+//      F1: the 1 MiB cap is channel-9 only; local channel 10/11/12 replies are
+//      bounded by ISLAND_MEMORY_CEILING (a 1.5 MiB local reply still delivers).
 //   B. L1 pointer guards — islandRange / islandEnsureCapacity refuse negative
 //      pointers and modules with no memory export.
 //   C. L2/M2 JS decoder parity — attr/style name grammar, toggleClass force,
@@ -16,10 +18,15 @@
 //      (when the artifacts exist under .build/out).
 //   E. M3/L4/L5 worker — rejected put posts an error reply, put is atomic
 //      (temp + move), a failed write preserves the prior blob, index rebuild
-//      from root.values(), trim stops at the budget.
+//      from root.values(), trim stops at the budget. F3: rebuild stamps `at`
+//      from file.lastModified (trim evicts oldest-touched, not directory
+//      order) and deletes orphan *.bin.tmp files; a rejected access handle
+//      removes its temp file.
 //   F. M4/L4 link shim — onBlobReply requires written === size for put and
 //      treats trim as ok without a size; the IDB byte log requeues a failed
 //      transaction, prunes past its row cap and deletes drained rows.
+//   G. F2 islandRegionRoots — only data-webui-island-state="mounted" regions
+//      enter the dom_apply scope.
 //
 // Usage: node designer/runtime-bounds-probe.mjs   (exit 1 on failure)
 
@@ -304,10 +311,13 @@ function makeLinkSandbox(mockIDB) {
 // ---------- E. worker: M3 error reply, L5 atomic put + index rebuild ----------
 function makeOpfs(options = {}) {
   const files = new Map();
+  const mtimes = new Map();
   const root = {
     files,
+    mtimes,
     failWrite: false,
     failMove: false,
+    rejectAccess: false,
     getFileHandle(name, opts) {
       if (!files.has(name) && !(opts && opts.create)) {
         return Promise.reject(Object.assign(new Error('not found'), { name: 'NotFoundError' }));
@@ -333,7 +343,7 @@ function makeOpfs(options = {}) {
               name,
               getFile() {
                 const bytes = files.get(name) || new Uint8Array(0);
-                return Promise.resolve({ size: bytes.length, arrayBuffer: () => Promise.resolve(bytes.slice().buffer) });
+                return Promise.resolve({ size: bytes.length, lastModified: mtimes.get(name) || 0, arrayBuffer: () => Promise.resolve(bytes.slice().buffer) });
               },
             },
           });
@@ -348,9 +358,10 @@ function makeFileHandle(root, name) {
     name,
     getFile() {
       const bytes = root.files.get(name) || new Uint8Array(0);
-      return Promise.resolve({ size: bytes.length, arrayBuffer: () => Promise.resolve(bytes.slice().buffer) });
+      return Promise.resolve({ size: bytes.length, lastModified: root.mtimes.get(name) || 0, arrayBuffer: () => Promise.resolve(bytes.slice().buffer) });
     },
     createSyncAccessHandle() {
+      if (root.rejectAccess) { return Promise.reject(Object.assign(new Error('denied'), { name: 'NoModificationAllowedError' })); }
       return Promise.resolve({
         write(view) {
           if (root.failWrite) throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' });
@@ -424,6 +435,48 @@ function makeWorker(root) {
   await tick(20);
   const trimReply = worker.posted.find((m) => m.request === 4);
   check('worker: trim applies an over-budget eviction and stops at the budget', !!trimReply && trimReply.t === 'trim' && trimReply.evicted >= 1 && trimReply.total <= 10, JSON.stringify(trimReply));
+
+  // F3: rebuild stamps `at` from file.lastModified (not root.values() order), so
+  // trim evicts the oldest-touched blob; orphan *.bin.tmp files are reclaimed.
+  const ordered = makeOpfs();
+  ordered.files.set('newer.bin', new Uint8Array(8));
+  ordered.mtimes.set('newer.bin', 5000);
+  ordered.files.set('older.bin', new Uint8Array(8));
+  ordered.mtimes.set('older.bin', 1000);
+  ordered.files.set('orphan.bin.tmp', new Uint8Array(4));
+  const reloaded = makeWorker(ordered);
+  reloaded.send({ t: 'stats', request: 11 });
+  await tick(30);
+  const statsF3 = reloaded.posted.find((m) => m.request === 11);
+  const atOf = (id) => {
+    const row = statsF3 && statsF3.ids ? statsF3.ids.find((r) => r.id === id) : null;
+    return row ? row.at : null;
+  };
+  check('F3: rebuild stamps entries from file.lastModified', !!statsF3 && atOf('newer') === 5000 && atOf('older') === 1000, JSON.stringify(statsF3));
+  check('F3: rebuild deletes orphan .bin.tmp files', !ordered.files.has('orphan.bin.tmp'), JSON.stringify(Array.from(ordered.files.keys())));
+  reloaded.send({ t: 'trim', request: 12, budget: 10 });
+  await tick(30);
+  const trimF3 = reloaded.posted.find((m) => m.request === 12);
+  check('F3: trim evicts the oldest-touched blob, not directory order', !!trimF3 && trimF3.evicted === 1 && !ordered.files.has('older.bin') && ordered.files.has('newer.bin'), JSON.stringify({ trimF3, files: Array.from(ordered.files.keys()) }));
+  reloaded.send({ t: 'put', request: 13, id: 'fresh', bytes: new Uint8Array(8).buffer, size: 8 });
+  await tick(40);
+  const putF3 = reloaded.posted.find((m) => m.request === 13);
+  check('F3: a put after rebuild is stamped newer than every rebuilt entry',
+    !!putF3 && putF3.written === 8 && ordered.files.has('fresh.bin') && !ordered.files.has('newer.bin'),
+    JSON.stringify({ putF3, files: Array.from(ordered.files.keys()) }));
+
+  // F3: a put whose createSyncAccessHandle rejects posts an error reply, removes
+  // the temp file and preserves the prior blob.
+  const denyRoot = makeOpfs();
+  denyRoot.files.set('keep.bin', new Uint8Array([1, 2, 3]));
+  denyRoot.rejectAccess = true;
+  const denyWorker = makeWorker(denyRoot);
+  denyWorker.send({ t: 'put', request: 21, id: 'keep', bytes: new Uint8Array(5).buffer, size: 5 });
+  await tick(30);
+  const denyReply = denyWorker.posted.find((m) => m.request === 21);
+  check('F3: a rejected access handle posts an error reply and removes the temp file',
+    !!denyReply && denyReply.t === 'error' && !denyRoot.files.has('keep.bin.tmp') && Array.from(denyRoot.files.get('keep.bin') || []).join(',') === '1,2,3',
+    JSON.stringify({ denyReply, files: Array.from(denyRoot.files.keys()) }));
 }
 
 // ---------- A3/B/C. islands.js caps + pointer guards + decoder parity ----------
@@ -486,6 +539,16 @@ function makeWorker(root) {
   const okResult = sink(9, new Uint8Array(16));
   check('islands: islandLinkSink delivers a small payload through webui_alloc + event', okResult === 1 && allocCalls === 1, JSON.stringify({ okResult, allocCalls }));
 
+  // F1: the 1 MiB cap is channel-9 only; local 10/11/12 replies are bounded by
+  // ISLAND_MEMORY_CEILING, so a 1.5 MiB reply still reaches webui_event.
+  const capFrame = new Uint8Array(1572864);
+  const capRefused = sink(9, capFrame);
+  check('F1: islandLinkSink still refuses a 1.5 MiB channel-9 frame before any alloc', capRefused === 0 && allocCalls === 1, JSON.stringify({ capRefused, allocCalls }));
+  const channelResults = [10, 11, 12].map((channel) => sink(channel, capFrame));
+  check('F1: islandLinkSink delivers a 1.5 MiB local reply on channels 10/11/12', channelResults.every((r) => r === 1), JSON.stringify({ channelResults, allocCalls }));
+  const overCeilingLocal = sink(11, new Uint8Array(67108865));
+  check('F1: islandLinkSink still refuses a local payload over the 64 MiB ceiling', overCeilingLocal === 0 && allocCalls === 4, JSON.stringify({ overCeilingLocal, allocCalls }));
+
   // over-ceiling module: refused before webui_alloc
   const huge = { buffer: new ArrayBuffer(67108864 + 65536), grow() { return 0; } };
   let hugeAlloc = 0;
@@ -496,6 +559,8 @@ function makeWorker(root) {
   const overSink = doors.islandLinkSink(overMod);
   const overResult = overSink(9, new Uint8Array(8));
   check('islands: islandLinkSink calls islandOverCeiling before webui_alloc and refuses', overResult === 0 && hugeAlloc === 0, JSON.stringify({ overResult, hugeAlloc }));
+  const overLocal = overSink(11, new Uint8Array(8));
+  check('F1: islandLinkSink still checks islandOverCeiling on a local channel reply', overLocal === 0 && hugeAlloc === 0, JSON.stringify({ overLocal, hugeAlloc }));
 
   // deliverBinaryToKernels refuses an over-cap frame before any alloc
   let kernelAlloc = 0;
@@ -520,6 +585,27 @@ function makeWorker(root) {
   check('islands: islandRange refuses negative and zero pointers', !doors.islandRange(mem, -1, 16) && !doors.islandRange(mem, -2147483648, 16) && !doors.islandRange(mem, 0, 16));
   check('islands: islandRange refuses a length past the buffer and accepts a valid range', !doors.islandRange(mem, 65000, 1000) && doors.islandRange(mem, 16, 16));
   check('islands: islandEnsureCapacity is false when the module exports no memory', doors.islandEnsureCapacity({ exports: {} }, 1024) === false && doors.islandEnsureCapacity({ exports: { memory: null } }, 1024) === false);
+}
+
+// G. F2: islandRegionRoots scopes only mounted regions
+{
+  const body = extractFunction(islandsSrc, 'islandRegionRoots');
+  const mk = (name, state) => ({
+    isConnected: true,
+    getAttribute: (n) => (n === 'data-webui-island' ? name : (n === 'data-webui-island-state' ? state : null)),
+  });
+  const mounted = mk('probe', 'mounted');
+  const unmapped = mk('probe', 'unmapped');
+  const foreign = mk('other', 'mounted');
+  const doc = { querySelectorAll: () => [mounted, unmapped, foreign] };
+  const islandRegionRoots = new Function('document', body + '\nreturn islandRegionRoots;')(doc);
+  const listed = islandRegionRoots({ names: ['probe'] });
+  check('F2: islandRegionRoots keeps only mounted regions in scope', listed.length === 1 && listed[0] === mounted, 'roots=' + listed.length);
+  check('F2: islandRegionRoots drops a region for a name the module does not own', islandRegionRoots({ names: ['missing'] }).length === 0);
+  const live = mk('probe', 'mounted');
+  const dead = mk('probe', 'unmapped');
+  const kernelRoots = islandRegionRoots({ regions: [live, dead] });
+  check('F2: islandRegionRoots drops an unmapped kernel region', kernelRoots.length === 1 && kernelRoots[0] === live, 'roots=' + kernelRoots.length);
 }
 
 // decoder parity: extract decodeBinaryOps + the name grammars from the working tree

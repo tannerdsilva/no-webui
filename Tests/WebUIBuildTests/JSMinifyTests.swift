@@ -687,7 +687,13 @@ struct JSMinifyTests {
 		// poster/background/dynsrc url checks, ping refusal, an own-key tag
 		// lookup and the applyBinding 'style' STYLE_URL guard:
 		// payloads 15, raw 385,036 -> 385,607, minified 296,278 -> 296,737.
-		#expect(rawTotal == 385_607, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 296_737, "assembled minified payload bytes: \(minifiedTotal)")
+		// re-measured 2026-12-23 (WA-HR2-r-fix): the kernel's scopeAllows refuses
+		// a nested [data-webui-island] region not in scope; the islands driver
+		// caps channel 9 at 1 MiB and local 10/11/12 at the ceiling and scopes
+		// only mounted regions; the worker rebuild stamps file.lastModified and
+		// deletes orphan *.bin.tmp files:
+		// payloads 15, raw 385,607 -> 386,503, minified 296,737 -> 297,423.
+		#expect(rawTotal == 386_503, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 297_423, "assembled minified payload bytes: \(minifiedTotal)")
 	}
 }

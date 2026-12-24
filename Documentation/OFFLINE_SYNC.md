@@ -153,7 +153,12 @@ equality check, not a signature.
   the worker holds one sync access handle at a time per blob behind
   `navigator.locks.request('webui-opfs:<id>')`. the index is rebuilt from
   `rootDir.values()` on first use, so a new worker instance (page reload)
-  sees the blobs already in OPFS. the budget is 128 MiB (`134_217_728` bytes);
+  sees the blobs already in OPFS; each entry's `at` comes from its
+  `file.lastModified` (the touch clock is seeded past the newest of them), so
+  the oldest-touched eviction order survives a reload regardless of directory
+  order, and an orphan `*.bin.tmp` (a crash between the temp write and the
+  rename, or a put whose access handle rejects) is deleted during the rebuild.
+  the budget is 128 MiB (`134_217_728` bytes);
   when `used` exceeds it, `trim()` sorts the tracked entries oldest-touched
   first and removes them one at a time until `used <= BUDGET`, keeping the
   entry just written as the lone oversized one and reporting `over: true`; a
@@ -324,7 +329,10 @@ names the `offline` capability.
   server's inbound cap stays 128 KiB (`maxBinaryFrameSize`); the client cap is
   the 1 MiB hard floor for a relayed frame.
 - **island memory ceiling.** `ISLAND_MEMORY_CEILING` is 64 MiB
-  (`67_108_864` bytes). `islandLinkSink` and `deliverBinaryToKernels` check the
+  (`67_108_864` bytes). `islandLinkSink` caps channel 9 (network frames) at the
+  1 MiB inbound cap and the local channels 10 (log replay) / 11 (blob reply) /
+  12 (worker reply) at `ISLAND_MEMORY_CEILING`, so a local reply above 1 MiB is
+  still delivered. `islandLinkSink` and `deliverBinaryToKernels` check the
   payload against the ceiling and `islandOverCeiling` BEFORE calling
   `webui_alloc` and again after the event, calling `islandBudgetExceeded`
   (module dead, regions `unmapped`) when crossed.
@@ -338,8 +346,11 @@ names the `offline` capability.
   all nine artifacts and is pinned by `IslandAnatomyPinsTests`.
 - **dom_apply region scope.** the `webui_core.dom_apply` host door resolves an
   op target only inside a mounted `[data-webui-island]` region owned by the
-  calling module; ids outside (the page wrapper, another region, `body`,
-  `documentElement`) are refused, and remove/replace/morph of the region root
+  calling module (only regions whose `data-webui-island-state` is `mounted`
+  enter the scope); ids outside (the page wrapper, another region, `body`,
+  `documentElement`) are refused, a nested `[data-webui-island]` region that
+  is not in the scope — its root and every descendant, whichever module it
+  names — is refused, and remove/replace/morph of the region root
   itself is refused. attribute and style names are validated by the Swift and
   JS codecs (empty/whitespace/invalid names are refused as malformed) and each
   op applies under a per-op try/catch so one refused op never aborts the batch.

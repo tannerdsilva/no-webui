@@ -645,7 +645,12 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // the applyBinding 'style' STYLE_URL guard; measured 112,301 raw /
         // 28,977 gz / 25,151 br. ceilings move to the smallest hundred strictly
         // above each measurement — 112,400 / 29,000 / 25,200.
-        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 112_400, gz: 29_000, br: 25_200),
+        // re-pinned 2026-12-23 (WA-HR2-r-fix): `scopeAllows` refuses any element
+        // whose nearest `[data-webui-island]` region is not in scope (a nested
+        // foreign region root and its descendants); measured 112,490 raw /
+        // 29,023 gz / 25,186 br. raw and gz move to the smallest hundred
+        // strictly above each measurement — 112,500 / 29,100; br holds 25,200.
+        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 112_500, gz: 29_100, br: 25_200),
         // WA-05: the retired flat `webui-engine-ext.js` row is renamed to the
         // anchor fallback row (its replacement) with the OLD numbers kept as a
         // loose stopgap — the 127 B placeholder passes trivially. WA-21 owns the
@@ -746,7 +751,13 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // post-N2a numbers); gz is pinned at §0.3's 2,600 allowance. the fold
         // retires a second worker isolate — `webui-abi-sync-opfs.js` and its
         // 4,363 B stay on disk only until N3a drops their last consumer.
-        Ceiling(surface: "worker", label: "webui-worker.js", raw: 7_400, gz: 2_600, br: 2_100),
+        // re-pinned 2026-12-23 (WA-HR2-r-fix): `rebuild` stamps `at` from
+        // `file.lastModified` (seeding the touch clock) and deletes orphan
+        // `*.bin.tmp` files, and a put whose access handle rejects removes its
+        // temp file; measured 7,758 raw / 2,422 gz / 2,165 br. every ceiling is
+        // the smallest hundred strictly above its measurement — 7,800 / 2,500 /
+        // 2,200.
+        Ceiling(surface: "worker", label: "webui-worker.js", raw: 7_800, gz: 2_500, br: 2_200),
         // d21's development hud: fetched only by an engine whose runtime config
         // sets `devHUD`, so it is never part of a production page's bytes or
         // requests. measured on this tree: 11,226 raw / 3,478 gz / 3,042 br —
@@ -820,6 +831,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// inbound frame cap and the `islandRange` pointer guard; measured 41,235 raw
     /// / 9,407 gz / 8,469 br. every ceiling is the smallest hundred strictly
     /// above its measurement — 41,300 / 9,500 / 8,500.
+    /// re-pinned 2026-12-23 (WA-HR2-r-fix): `islandLinkSink` caps channel 9 at
+    /// 1 MiB and local 10/11/12 at the 64 MiB ceiling, and `islandRegionRoots`
+    /// keeps only `data-webui-island-state="mounted"` regions; measured 41,361
+    /// raw / 9,440 gz / 8,496 br. the raw ceiling moves to the smallest hundred
+    /// strictly above its measurement — 41,400; gz 9,500 and br 8,500 hold.
     private static let clientModuleCeilings: [ClientModuleCeiling] = [
         ClientModuleCeiling(name: "a11y-ext", raw: 7_800, gz: 2_300, br: 2_000),
         // retired 2026-12-23 (WA-12): the anchor shard is deleted; the row stays
@@ -839,7 +855,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // clear-on-submit, the inline-edit phases, the autogrow rows fallback
         // and the native drawer invoker).
         ClientModuleCeiling(name: "forms", raw: 0, gz: 0, br: 0),
-        ClientModuleCeiling(name: "islands", raw: 41_300, gz: 9_500, br: 8_500),
+        ClientModuleCeiling(name: "islands", raw: 41_400, gz: 9_500, br: 8_500),
         ClientModuleCeiling(name: "selection", raw: 6_400, gz: 1_800, br: 1_500),
         ClientModuleCeiling(name: "split", raw: 5_600, gz: 1_600, br: 1_400),
         // retired 2026-12-23 (WA-15): the table shard is deleted; the row stays

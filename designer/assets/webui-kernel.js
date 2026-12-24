@@ -2563,6 +2563,14 @@ window.WebUIEngine = (function () {
     function scopeAllows(scope, el) {
       if (!el) { return false; }
       if (el === document.documentElement || el === document.body) { return false; }
+      var region = el.closest ? el.closest('[data-webui-island]') : null;
+      if (region) {
+        var owned = false;
+        for (var r = 0; r < scope.length; r++) {
+          if (scope[r] === region) { owned = true; break; }
+        }
+        if (!owned) { return false; }
+      }
       for (var i = 0; i < scope.length; i++) {
         var root = scope[i];
         if (!root) { continue; }

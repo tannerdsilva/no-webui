@@ -69,7 +69,8 @@
     if (!mod) { return roots; }
     if (mod.regions && mod.regions.length) {
       for (var i = 0; i < mod.regions.length; i++) {
-        if (mod.regions[i] && mod.regions[i].isConnected) { roots.push(mod.regions[i]); }
+        var region = mod.regions[i];
+        if (region && region.isConnected && region.getAttribute('data-webui-island-state') === 'mounted') { roots.push(region); }
       }
       return roots;
     }
@@ -78,7 +79,7 @@
     for (var j = 0; j < regions.length; j++) {
       var el = regions[j];
       var name = el.getAttribute('data-webui-island');
-      if (name && names.indexOf(name) !== -1) { roots.push(el); }
+      if (name && names.indexOf(name) !== -1 && el.getAttribute('data-webui-island-state') === 'mounted') { roots.push(el); }
     }
     return roots;
   }
@@ -333,7 +334,8 @@
     return function (channel, bytes) {
       if (!mod || mod.dead || mod.poisoned) { return 0; }
       var payload = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || 0);
-      if (payload.length > ISLAND_INBOUND_BINARY_CAP || payload.length > ISLAND_MEMORY_CEILING) { return 0; }
+      var cap = channel === 9 ? ISLAND_INBOUND_BINARY_CAP : ISLAND_MEMORY_CEILING;
+      if (payload.length > cap) { return 0; }
       if (islandOverCeiling(mod)) { islandBudgetExceeded(mod); return 0; }
       var allocation = islandInvoke(mod, 'webui_alloc', [payload.length || 1]);
       if (allocation.trapped) { recoverThen(mod, function () { }); return 0; }

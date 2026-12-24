@@ -39,10 +39,15 @@
 				if (result.done) { return; }
 				var handle = result.value;
 				var name = handle && handle.name ? String(handle.name) : '';
+				if (name && name.slice(-8) === '.bin.tmp') {
+					return Promise.resolve().then(function () { return root.removeEntry(name); }).catch(function () { }).then(step);
+				}
 				if (!name || name.slice(-4) !== '.bin') { return step(); }
 				return Promise.resolve(handle.getFile()).then(function (file) {
 					var id = name.slice(0, -4);
-					entries.set(id, { size: file.size, at: ++clock });
+					var at = typeof file.lastModified === 'number' && file.lastModified > 0 ? file.lastModified : clock + 1;
+					if (at > clock) { clock = at; }
+					entries.set(id, { size: file.size, at: at });
 					used += file.size;
 				}).catch(function () { }).then(step);
 			});
@@ -119,7 +124,9 @@
 	function put(id, buffer, size) {
 		return lock(id, function () {
 			return dir().then(function (root) {
-				return writeTemp(root, id, buffer).then(function (written) {
+				return writeTemp(root, id, buffer).catch(function (error) {
+					return root.removeEntry(path(id) + '.tmp').catch(function () { }).then(function () { throw error; });
+				}).then(function (written) {
 					return commitTemp(root, id, buffer, written);
 				}).then(function (written) {
 					if (written < 0) {
