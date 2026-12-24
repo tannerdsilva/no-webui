@@ -343,13 +343,18 @@ struct CSSMinifyTests {
     @Test("the served sheet is a fresh minify of the composed working file")
     func servedSheetMatchesFreshMinify() {
         // the composition is the asset tool's: the layer order statement, the
-        // layout primitives in `webui.utilities`, then the layered sheet.
+        // layout primitives in `webui.utilities`, then the layered sheet — with the
+        // `@media (prefers-color-scheme: dark)` pass derived from the authored
+        // `[data-theme="dark"]` rules before the minify (`expandDarkThemeRules`).
         let composed = "@layer webui, webui.utilities;\n\n@layer webui.utilities {\n"
             + CSSStylesheet(LayoutStyles.complete).markup.html
             + "\n}\n\n" + WebUIAssets.css
-        let minified = minifyCSS(composed)
+        let derived = expandDarkThemeRules(composed)
+        let minified = minifyCSS(derived)
         #expect(DesignSystemAssets.minifiedCss == minified)
         #expect(minified.utf8.count < composed.utf8.count)
+        // the derivation adds the media pass back: the working file authors dark once
+        #expect(derived.utf8.count > composed.utf8.count)
     }
 
     @Test("the served sheet keeps every effective rule of the working file")
@@ -357,9 +362,10 @@ struct CSSMinifyTests {
         let composed = "@layer webui, webui.utilities;\n\n@layer webui.utilities {\n"
             + CSSStylesheet(LayoutStyles.complete).markup.html
             + "\n}\n\n" + WebUIAssets.css
-        let minified = minifyCSS(composed)
+        let derived = expandDarkThemeRules(composed)
+        let minified = minifyCSS(derived)
 
-        let before = SheetDifferential.normalized(SheetDifferential.entries(of: composed))
+        let before = SheetDifferential.normalized(SheetDifferential.entries(of: derived))
         let after = SheetDifferential.normalized(SheetDifferential.entries(of: minified))
 
         #expect(before == after, "the minified sheet changed its effective rules")

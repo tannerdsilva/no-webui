@@ -1017,6 +1017,13 @@ private struct StyleByteParts {
 /// inline `<style>` block this file assembles and the shipped sheet the asset
 /// tool embeds are the same grammar. `UnifiedCSSASTTests` pins the byte door
 /// and the string door byte-identical; no `String` is built on either door.
+///
+/// the inline pass carries both dark selector forms from the one authored source:
+/// a `@media (prefers-color-scheme: dark)` stub is filled from the `[data-theme=
+/// "dark"]` rules before the minify (`WebUIWire.expandingDarkThemeRules`), so a
+/// page that inlines the working sheet gets the same dark pass the build derives
+/// for the served sheet. an already-complete sheet — the served one, a host theme
+/// sheet — is returned untouched by the byte door's stub test.
 private func minifiedCSSBytes(_ css: [UInt8]) -> [UInt8] {
-    minifyCSSBytes(css)
+    minifyCSSBytes(expandingDarkThemeRules(css))
 }

@@ -310,7 +310,7 @@ struct BudgetAggregateTests {
 		let rows: [(marker: String, measured: (raw: Int, gz: Int, br: Int), pinned: (raw: Int, gz: Int, br: Int))] = [
 			("Ceiling(surface: \"kernel\", label: \"webui-kernel.js\",", (112_520, 29_037, 25_207), (113_700, 29_400, 25_500)),
 			("Ceiling(surface: \"anchorFallback\", label: \"webui-anchor-fallback.js\",", (3_381, 1_503, 1_326), (3_500, 1_700, 1_500)),
-			("Ceiling(surface: \"sheet\", label: \"design-system.css\",", (258_823, 38_184, 30_591), (261_500, 38_600, 30_900)),
+			("Ceiling(surface: \"sheet\", label: \"design-system.css\",", (258_795, 38_184, 30_608), (261_400, 38_600, 31_000)),
 			("Ceiling(surface: \"worker\", label: \"webui-worker.js\",", (8_245, 2_547, 2_281), (8_400, 2_700, 2_400)),
 			("ClientModuleCeiling(name: \"islands\",", (41_361, 9_440, 8_496), (41_800, 9_600, 8_600)),
 		]

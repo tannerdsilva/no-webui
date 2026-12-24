@@ -6615,15 +6615,15 @@ section,
 
 /* ── Tooltip (framework wraps target + bubble) ──────────── */
 .tooltip-container { position: relative; display: inline-flex; }
-.tooltip-container .tooltip {
-  position: absolute;
-  z-index: var(--z-dropdown);
-}
 /* the tooltip bubble is the css hover door: the container is the hover and
    focus surface and the bubble reveals on either. no anchor attribute, no
    engine marker — the anchor shard's hover group is retired and a `[data-anchor]`
-   bubble has nothing placing it. */
+   bubble has nothing placing it. placement and reveal are one rule: they were two
+   adjacent identical-selector blocks (the duplicate-selector merge folded them;
+   the declaration order and the cascade are unchanged). */
 .tooltip-container .tooltip {
+  position: absolute;
+  z-index: var(--z-dropdown);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--transition-fast);
@@ -7801,247 +7801,18 @@ html[data-theme="dark"] {
 [data-theme="dark"] .toc-rail__group-label:hover, [data-theme="dark"] .toc-rail__group--active > .toc-rail__group-label {
  color: var(--color-primary-strong); 
 }
+/* the no-JS / OS-dark pass. dark is authored once, above: the `[data-theme="dark"]`
+   rules carry every declaration and every component override, and the build derives
+   this block from them (`WebUIWire.expandDarkThemeRules`) — the
+   `:root:not([data-theme="light"])` rule gets the `:root[data-theme="dark"]` token
+   declarations plus `color-scheme: dark`, and each `[data-theme="dark"] X` component
+   rule is mirrored as `:root:not([data-theme="light"]) X` with the same declarations
+   in authored order. author the explicit form only: a rule added inside this block is
+   NOT derived and stays as written (and the block's shape is no longer a stub, so the
+   derivation leaves the whole block alone). */
 @media (prefers-color-scheme: dark) {
 :root:not([data-theme="light"]) {
   color-scheme: dark;
-
-    --color-bg:        #060910;
-    --color-bg-raised: #0c111c;
-    --color-bg-inset:  #0a0e18;
-    --color-bg-subtle: #141b2b;
-
-    --color-text:       #e7ecf5;
-    --color-text-secondary: #cbd5e1;
-    --color-text-muted: #97a3b8;
-    --color-text-faint: #8494ab;
-    --color-on-color:   #060910;
-
-    --color-border:        #1c2436;
-    --color-border-strong: #2d3a55;
-
-    --color-focus:        var(--color-primary-400);
-    --color-focus-ring:     rgba(129, 140, 248, 0.40);
-    --color-focus-ring-danger: rgba(248, 113, 113, 0.40);
-
-    --color-primary-solid:        #4f46e5;
-    --color-primary-solid-hover:  #4338ca;
-    --color-primary-solid-active: #3730a3;
-    --color-on-primary-solid:     #ffffff;
-
-    /* Primary tint aliases — must adapt to dark like the other
-       semantic -soft/-strong tokens (demo chrome, swatches,
-       token samples all key off these). */
-    --color-primary-soft:  rgba(99, 102, 241, 0.16);
-    --color-primary-strong: #a5b4fc;
-    --color-primary-ring:        rgba(129, 140, 248, 0.45);
-
-    /* Primary tint scale 50–400 remapped to dark indigo tints
-       so badges, chips and selections read correctly in dark. */
-    --color-primary-50:          #171a33;
-    --color-primary-100:         #1f2347;
-    --color-primary-200:         #2a2f63;
-    --color-primary-300:         #4048a8;
-    --color-primary-400:         #818cf8;
-
-    --color-success:       #34d399;
-    --color-success-strong:#34d399;
-    --color-success-soft:  rgba(16, 185, 129, 0.15);
-    --color-success-ring:  #34d399;
-    --color-success-on-accent: #a7f3d0;
-
-    --color-warning:       #fbbf24;
-    --color-warning-strong:#fbbf24;
-    --color-warning-soft:  rgba(245, 158, 11, 0.15);
-    --color-warning-ring:  #fbbf24;
-
-    --color-danger:        #f87171;
-    --color-danger-strong: #f87171;
-    --color-danger-soft:   rgba(239, 68, 68, 0.15);
-    --color-danger-ring:   #f87171;
-    --color-danger-on-accent: #fecaca;
-
-    --color-info:          #60a5fa;
-    --color-info-strong:   #60a5fa;
-    --color-info-soft:     rgba(59, 130, 246, 0.15);
-    --color-info-ring:     #60a5fa;
-
-    --scrollbar-thumb:       #2d3a55;
-    --scrollbar-thumb-hover: #42527a;
-
-    --shadow-sm: 0 1px 2px rgba(0,0,0,0.40);
-    --shadow-md: 0 4px 10px -2px rgba(0,0,0,0.50);
-    --shadow-lg: 0 16px 32px -8px rgba(0,0,0,0.55);
-    --shadow-xl: 0 24px 48px -12px rgba(0,0,0,0.65);
-    --color-chart-1:   #a5b4fc;
-    --color-chart-2:   #34d399;
-    --color-chart-3:   #fbbf24;
-    --color-chart-4:   #f87171;
-    --color-chart-5:   #60a5fa;
-    --color-chart-6:   #a78bfa;
-    --color-chart-7:   #2dd4bf;
-    --color-chart-8:   #fb923c;
-    --color-chart-rule: var(--color-neutral-400);
-}
-:root:not([data-theme="light"]) .button {
- --btn-bg-active: var(--color-bg-inset); 
-}
-:root:not([data-theme="light"]) .button--secondary, :root:not([data-theme="light"]) .button--ghost, :root:not([data-theme="light"]) .button--outline {
- --btn-bg-active: var(--color-bg-inset); 
-}
-:root:not([data-theme="light"]) .button--ghost:hover, :root:not([data-theme="light"]) .button--outline:hover {
- background: var(--color-bg-subtle); 
-}
-:root:not([data-theme="light"]) .button.button--danger, :root:not([data-theme="light"]) .button.button--success, :root:not([data-theme="light"]) .button.button--warning {
- color: var(--color-on-color); 
-}
-:root:not([data-theme="light"]) a, :root:not([data-theme="light"]) .button--link {
- color: var(--color-primary-400); 
-}
-:root:not([data-theme="light"]) .list__item--selected .list__title, :root:not([data-theme="light"]) .segmented__item--active .segmented__count {
- color: var(--color-primary-400); 
-}
-:root:not([data-theme="light"]) a:hover, :root:not([data-theme="light"]) .button--link:hover {
- color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .badge--primary {
- color: var(--color-primary-400); 
-}
-:root:not([data-theme="light"]) .badge--neutral {
- color: var(--color-text-muted); 
-}
-:root:not([data-theme="light"]) ::selection {
-
-    background: rgba(129, 140, 248, 0.35);
-    color: #eef2ff;
-  
-}
-:root:not([data-theme="light"]) code {
- color: var(--color-primary-400);
-}
-:root:not([data-theme="light"]) .code {
- background: #0d1220; border-color: #1e2a44; 
-}
-:root:not([data-theme="light"]) .code__toolbar {
- background: #11182b; border-color: #1e2a44; 
-}
-:root:not([data-theme="light"]) .terminal {
- background: #0b0f1c; border-color: #1e2a44; 
-}
-:root:not([data-theme="light"]) .json-tree {
- background: #0b0f1c; border-color: #1e2a44; 
-}
-:root:not([data-theme="light"]) .navbar__link--active {
- background: rgba(99, 102, 241, 0.14); color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .tabs__tab--active {
- color: var(--color-primary-400); 
-}
-:root:not([data-theme="light"]) .tabs__tab--active::after {
- background: var(--color-primary-400); 
-}
-:root:not([data-theme="light"]) .tabs--bordered .tabs__tab--active {
- color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .sidebar__item--active {
- background: rgba(99, 102, 241, 0.14); color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .sidebar__item--active .sidebar__icon {
- color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .sidebar__item--active .sidebar__item-badge {
- background: var(--color-primary-100); color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .sidebar__item--active::before {
- background: var(--color-primary-400); 
-}
-:root:not([data-theme="light"]) .toc__link--active {
- color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .tree__row--selected {
- background: rgba(99, 102, 241, 0.14); color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .tree__row--selected .tree__icon {
- color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .breadcrumb__item:hover {
- color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .wizard__step--current .wizard__dot, :root:not([data-theme="light"]) .wizard__step--current .wizard__label {
- color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .bottom-nav__item--active {
- color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .navbar__link--active:hover { color: var(--color-text); background: var(--color-bg-subtle); }
-:root:not([data-theme="light"]) .tabs__tab--active:hover { color: var(--color-text); }
-:root:not([data-theme="light"]) .tabs--bordered .tabs__tab--active:hover { background: var(--color-bg-subtle); }
-:root:not([data-theme="light"]) .sidebar__item--active:hover { background: var(--color-bg-subtle); color: var(--color-text); }
-:root:not([data-theme="light"]) .tree__row--selected:hover { background: var(--color-bg-subtle); }
-:root:not([data-theme="light"]) .toc__link--active:hover { color: var(--color-text); }
-:root:not([data-theme="light"]) .bottom-nav__item--active:hover { color: var(--color-text); }
-:root:not([data-theme="light"]) .timeline__event--current {
- color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .calendar__day--range {
- color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .date-picker__day--range-start, :root:not([data-theme="light"]) .date-picker__day--range-end, :root:not([data-theme="light"]) .date-picker__day--in-range {
- color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .tag--primary {
- color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .avatar--initials {
- color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .table tbody tr.tr--selected {
- background: rgba(99, 102, 241, 0.14); 
-}
-:root:not([data-theme="light"]) .table tbody tr.tr--selected td {
- color: var(--color-text); 
-}
-:root:not([data-theme="light"]) .combo__option--selected {
- background: rgba(99, 102, 241, 0.14); color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .transfer__item--selected {
- background: rgba(99, 102, 241, 0.14); color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .multi-select__option--selected {
- color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .country--selected {
- background: rgba(99, 102, 241, 0.14); 
-}
-:root:not([data-theme="light"]) .tz--selected {
- background: rgba(99, 102, 241, 0.14); 
-}
-:root:not([data-theme="light"]) .donut__center {
- background: var(--color-bg-raised); 
-}
-:root:not([data-theme="light"]) .skeleton {
- background: var(--color-bg-inset); 
-}
-:root:not([data-theme="light"]) .skeleton::after {
-
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.06), transparent);
-  
-}
-:root:not([data-theme="light"]) .toast {
- background: var(--color-bg-raised); 
-}
-:root:not([data-theme="light"]) .fab {
- box-shadow: 0 12px 28px -6px rgba(0,0,0,0.7), 0 0 0 1px rgba(45, 212, 191, 0.25); 
-}
-:root:not([data-theme="light"]) .toc-rail__item--active {
- background: rgba(99, 102, 241, 0.12); color: var(--color-primary-strong); 
-}
-:root:not([data-theme="light"]) .chart__point circle, :root:not([data-theme="light"]) .chart__point rect, :root:not([data-theme="light"]) .chart__point polygon, :root:not([data-theme="light"]) .chart__point path {
-
-		stroke: var(--color-bg-raised);
-	
-}
-:root:not([data-theme="light"]) .toc-rail__group-label:hover, :root:not([data-theme="light"]) .toc-rail__group--active > .toc-rail__group-label {
- color: var(--color-primary-strong); 
 }
 }
 

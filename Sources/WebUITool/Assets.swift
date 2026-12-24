@@ -381,11 +381,14 @@ enum WebUIAssetTool {
             // statement is repeated here because layer order is set by first
             // mention and this block is prepended to the sheet (which declares the
             // same order — a repeat is a no-op).
-            let cssMinified = minifyCSS(
-                "@layer webui, webui.utilities;\n\n@layer webui.utilities {\n"
-                    + CSSStylesheet(LayoutStyles.complete).markup.html
-                    + "\n}\n\n" + cssContent
-            )
+            // one source for both dark selector forms: the working sheet authors the
+            // `[data-theme="dark"]` rules only, and the `@media (prefers-color-scheme:
+            // dark)` pass is derived from them (`WebUIWire.expandDarkThemeRules`) before
+            // the sheet is minified — the derived bytes are what ships.
+            let composedSheet = "@layer webui, webui.utilities;\n\n@layer webui.utilities {\n"
+                + CSSStylesheet(LayoutStyles.complete).markup.html
+                + "\n}\n\n" + cssContent
+            let cssMinified = minifyCSS(expandDarkThemeRules(composedSheet))
             // page shards (D19): one pruned sheet per declared page scope. the
             // full sheet above stays the fallback — a page that declares no
             // classes links it unchanged. pruning happens here, at build time,

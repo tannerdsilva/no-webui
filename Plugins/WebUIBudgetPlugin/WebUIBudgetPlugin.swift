@@ -719,7 +719,21 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // property values and a selector's `:hover` space preserved). the
         // working file is unchanged (321,964); measured 258,823 raw / 38,184 gz
         // / 30,591 br -> headroomPin 261,500 / 38,600 / 30,900.
-        Ceiling(surface: "sheet", label: "design-system.css", raw: 261_500, gz: 38_600, br: 30_900),
+        // re-pinned 2026-12-24 (round 2, D-C3): dark is authored once — the
+        // working file keeps the `[data-theme="dark"]` rules and a
+        // `@media (prefers-color-scheme: dark)` token stub, and the build derives
+        // the media pass from them (`WebUIWire.expandDarkThemeRules`) before the
+        // minify; the duplicate-selector merge folded the one adjacent identical
+        // rule pair (`.tooltip-container .tooltip`). the derived pass mirrors the
+        // explicit one byte for byte, so the served sheet moves only by the
+        // merge (working 321,964 -> 313,480, served 258,823 -> 258,795): measured
+        // 258,795 raw / 38,184 gz / 30,608 br -> headroomPin 261,400 / 38,600 /
+        // 31,000. the page and showcase shards are unchanged (the merged rule is
+        // in no scope's closure), so their pins hold.
+        // (the br ceiling moves up 100 with the measurement: the compressed twin
+        // grew 17 B over the merged rule's shorter selector — a compressor-window
+        // effect, not a payload change; the raw pin still tightens 261,500 -> 261,400.)
+        Ceiling(surface: "sheet", label: "design-system.css", raw: 261_400, gz: 38_600, br: 31_000),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),
         // d8's canvas interpreter: measured 31,785 raw / 7,006 gz on this tree.
         // the smallest hundred strictly above the measurement — a lazy-loaded
@@ -1573,6 +1587,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// non-showcase shard (`blocks-dashboard`, 48 classes) 40,184 raw / 7,838 gz /
     /// 6,795 br -> headroomPin (showcase) 119,000 / 18,900 / 16,000, headroomPin
     /// (page) 40,600 / 8,000 / 6,900.
+    /// re-measured 2026-12-24 (round 2, D-C3): the dark-pass derivation and the
+    /// duplicate-selector merge move no shard — `.tooltip-container` is in no
+    /// scope's class closure, and the derived media pass is pruned by the same
+    /// reachability test as its `[data-theme="dark"]` source. every row is the D-C2
+    /// measurement unchanged; the pins hold.
     private static let showcaseShardCeiling = (raw: 119_000, gz: 18_900, br: 16_000)
     private static let pageShardCeiling = (raw: 40_600, gz: 8_000, br: 6_900)
 

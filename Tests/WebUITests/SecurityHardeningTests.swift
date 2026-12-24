@@ -287,12 +287,14 @@ struct CSSMinificationTests {
 		// must render exactly as a fresh minify would — a divergence here means
 		// the hoist path and the canonical minify path have drifted. the
 		// composition is the tool's: the order statement, then the layout
-		// primitives wrapped in `webui.utilities`, then the layered sheet.
-		let expected = minifyCSS(
+		// primitives wrapped in `webui.utilities`, then the layered sheet, with
+		// the dark media pass derived from the authored `[data-theme="dark"]`
+		// rules before the minify.
+		let expected = minifyCSS(expandDarkThemeRules(
 			"@layer webui, webui.utilities;\n\n@layer webui.utilities {\n"
 				+ CSSStylesheet(LayoutStyles.complete).markup.html
 				+ "\n}\n\n" + WebUIAssets.css
-		)
+		))
 		#expect(DesignSystemAssets.minifiedCss == expected)
 		#expect(WebUIDocument.minifiedDesignStyles == expected)
 	}

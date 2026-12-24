@@ -268,6 +268,13 @@ carried in the manifest rather than read from disk).
   a selector's — `.a :hover` stays), and strips the `;` a block ends with. strings,
   `url(…)`, `calc(…)`'s `+`/`-` operands, custom-property values and the `@layer` order
   statement keep their bytes.
+- **the framework's own sheet goes through one more step before the minify:**
+  `expandDarkThemeRules` (also in `WebUIWire`, and on the inline `<style>` path) fills a
+  `@media (prefers-color-scheme: dark)` stub from the sheet's authored
+  `[data-theme="dark"]` rules — the token body is derived from the
+  `:root[data-theme="dark"]` rule plus `color-scheme: dark`, and each component rule is
+  mirrored with the `:root:not([data-theme="light"])` prefix. a sheet whose media block is
+  not a stub (a complete pass, a host theme sheet) is returned unchanged.
 - **`prose: "check"`** runs `ProseGuard` over the payload *as it will ship* (after minify),
   and fails the build naming line and text. the guard is a comment grammar: css block
   comments and javascript `//`/`/* */`, with string/regex/template-literal awareness. its

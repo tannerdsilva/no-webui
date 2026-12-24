@@ -142,7 +142,11 @@ struct HardeningRedR01Tests {
 
 	@Test("the shipped sheet resolves data-theme=\"system\" dark through pure css media")
 	func shippedSheetResolvesSystemDark() {
-		let css = strippedOfCSSComments(WebUIAssets.css)
+		// the shipped bytes are the served sheet: the working file authors the
+		// `[data-theme="dark"]` rules only and the build derives this media pass from
+		// them (`WebUIWire.expandDarkThemeRules`), so the pass is proven where a
+		// client meets it.
+		let css = strippedOfCSSComments(DesignSystemAssets.minifiedCss)
 		let blocks = nestedBlocks(css)
 
 		let darkRootRules = blocks.filter { compact($0.prelude) == darkRootSelector }

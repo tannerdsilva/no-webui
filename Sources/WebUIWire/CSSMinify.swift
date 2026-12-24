@@ -520,4 +520,470 @@ private struct CSSByteMinifier {
 		return css.count
 	}
 }
+
+// MARK: - one authored dark pass, both selector forms
+//
+// dark is encoded twice in the shipped sheet: the explicit `[data-theme="dark"]` rules
+// (the resolved-theme attribute the engine writes) and a `@media (prefers-color-scheme:
+// dark)` pass prefixed `:root:not([data-theme="light"])` (the no-JS / OS-dark encoding).
+// the two are the same declarations behind two selectors, so the working file authors
+// only the explicit form and this pass derives the media one at build time:
+//
+//   - the media block must be a STUB: its only child is the `:root:not([data-theme=
+//     "light"])` token rule and that rule declares no custom property. that keeps the
+//     derivation total on the one authored file and a no-op everywhere else — the
+//     served sheet (whose media block is already complete), a host theme sheet (which
+//     carries its own palette pass), a page-scoped stylesheet. calling it twice returns
+//     the same bytes.
+//   - the token rule is rebuilt from the `:root[data-theme="dark"]` token rule: the
+//     same declarations in the same order plus `color-scheme: dark` (the one thing the
+//     media side adds — the browser's own chrome follows the scheme). the token body is
+//     never authored twice.
+//   - every `[data-theme="dark"] X` component rule becomes `:root:not([data-theme=
+//     "light"]) X` in authored order, its declaration list copied through. no rule is
+//     invented and none is dropped: the media pass mirrors the explicit one, rule for
+//     rule.
+//
+// `CSSRulePruner` sees the generated rules as ordinary `@media` children — the prefix
+// names no class, so a generated rule is kept or dropped by the same test as its
+// `[data-theme="dark"]` source. the output is a pure function of the input bytes.
+
+/// derive the `@media (prefers-color-scheme: dark)` pass from the authored
+/// `[data-theme="dark"]` rules — see the section header above the scanner.
+///
+/// the byte door skips the scan (and the string conversion) when the payload cannot
+/// carry a stub: a stylesheet without `prefers-color-scheme` in it has no dark media
+/// block to fill.
+package func expandingDarkThemeRules(_ css: [UInt8]) -> [UInt8] {
+	guard DarkPass.containsBytes(css, DarkPass.mediaNeedle),
+	      DarkPass.containsBytes(css, DarkPass.themeNeedle)
+	else { return css }
+	return Array(expandDarkThemeRules(String(decoding: css, as: UTF8.self)).utf8)
+}
+
+/// the string form of ``expandingDarkThemeRules(_:)``: the stylesheet with its dark
+/// media stub filled from the explicit dark rules, or the input unchanged.
+package func expandDarkThemeRules(_ css: String) -> String {
+	let chars = Array(css)
+	let nodes = DarkPass.scan(chars, from: 0, to: chars.count)
+	var sources = DarkPassSources()
+	DarkPass.gather(chars, nodes, insideDarkMedia: false, into: &sources)
+	guard sources.mediaBlocks.count == 1 else { return css }
+	let media = sources.mediaBlocks[0]
+	// the stub test: one child, the system token rule, no custom property
+	guard media.children.count == 1,
+	      case .rule(let stubPrelude, let stubBodyStart, let stubBodyEnd) = media.children[0].kind,
+	      DarkPass.compact(stubPrelude) == DarkPass.mediaPrefix
+	else { return css }
+	let stubBody = String(chars[stubBodyStart..<stubBodyEnd])
+	guard !stubBody.contains("--") else { return css }
+	guard sources.tokenBody != nil || !sources.components.isEmpty else { return css }
+	var lines: [String] = []
+	if let tokenBody = sources.tokenBody {
+		lines.append(DarkPass.mediaPrefix + "{" + DarkPass.tokenDeclarations(from: tokenBody) + "}")
+	} else {
+		// a stub with no token source keeps its authored declaration list
+		lines.append(DarkPass.mediaPrefix + "{" + DarkPass.trimmed(DarkPass.removingComments(stubBody)) + "}")
+	}
+	for component in sources.components {
+		let body = DarkPass.trimmed(DarkPass.removingComments(component.body))
+		lines.append(component.selector + "{" + body + "}")
+	}
+	let block = "\n" + lines.joined(separator: "\n") + "\n"
+	return String(chars[0..<media.bodyStart]) + block + String(chars[media.bodyEnd...])
+}
+
+/// what the derivation reads off the stylesheet: the explicit token rule, the explicit
+/// component rules in authored order, and the dark media blocks found.
+private struct DarkPassSources {
+	var tokenBody: String?
+	var components: [(selector: String, body: String)] = []
+	var mediaBlocks: [(bodyStart: Int, bodyEnd: Int, children: [DarkPassNode])] = []
+}
+
+/// one node of the flat scan: a qualified rule or a grouping at-rule block, with the
+/// character range of its body so the media block can be spliced in place.
+private struct DarkPassNode {
+	enum Kind {
+		case rule(prelude: String, bodyStart: Int, bodyEnd: Int)
+		case group(prelude: String, bodyStart: Int, bodyEnd: Int, children: [DarkPassNode])
+	}
+	let kind: Kind
+}
+
+private enum DarkPass {
+	static let themePrefix = "[data-theme=\"dark\"]"
+	static let mediaPrefix = ":root:not([data-theme=\"light\"])"
+	static let mediaPrelude = "@media(prefers-color-scheme:dark)"
+	static let tokenPrelude = ":root[data-theme=\"dark\"]"
+	static let mediaNeedle: [UInt8] = Array("prefers-color-scheme".utf8)
+	static let themeNeedle: [UInt8] = Array("[data-theme=\"dark\"]".utf8)
+
+	/// grouping at-rules whose body holds rules rather than declarations.
+	static let groupingAtRules: Set<String> = [
+		"layer", "media", "supports", "container", "scope", "starting-style", "document",
+	]
+
+	// MARK: bytes
+
+	/// whether `haystack` contains `needle` byte for byte.
+	static func containsBytes(_ haystack: [UInt8], _ needle: [UInt8]) -> Bool {
+		guard let first = needle.first, haystack.count >= needle.count else { return false }
+		var index = 0
+		while index <= haystack.count - needle.count {
+			if haystack[index] == first {
+				var matched = true
+				var offset = 1
+				while offset < needle.count {
+					if haystack[index + offset] != needle[offset] {
+						matched = false
+						break
+					}
+					offset += 1
+				}
+				if matched { return true }
+			}
+			index += 1
+		}
+		return false
+	}
+
+	// MARK: text helpers
+
+	static func trimmed(_ text: String) -> String {
+		var start = text.startIndex
+		var end = text.endIndex
+		while start < end, text[start].isWhitespace { start = text.index(after: start) }
+		while end > start, text[text.index(before: end)].isWhitespace { end = text.index(before: end) }
+		return String(text[start..<end])
+	}
+
+	/// the text without its whitespace — the form a prelude is compared in.
+	static func compact(_ text: String) -> String {
+		String(text.filter { !$0.isWhitespace })
+	}
+
+	/// the text without `/* … */` comments, quoted strings left whole.
+	static func removingComments(_ text: String) -> String {
+		let chars = Array(text)
+		var out: [Character] = []
+		out.reserveCapacity(chars.count)
+		var index = 0
+		var quote: Character?
+		while index < chars.count {
+			let character = chars[index]
+			if let active = quote {
+				out.append(character)
+				if character == "\\", index + 1 < chars.count {
+					out.append(chars[index + 1])
+					index += 2
+					continue
+				}
+				if character == active { quote = nil }
+				index += 1
+				continue
+			}
+			if character == "\"" || character == "'" {
+				quote = character
+				out.append(character)
+				index += 1
+				continue
+			}
+			if character == "/", index + 1 < chars.count, chars[index + 1] == "*" {
+				var cursor = index + 2
+				var closed = false
+				while cursor + 1 < chars.count {
+					if chars[cursor] == "*", chars[cursor + 1] == "/" {
+						cursor += 2
+						closed = true
+						break
+					}
+					cursor += 1
+				}
+				index = closed ? cursor : chars.count
+				continue
+			}
+			out.append(character)
+			index += 1
+		}
+		return String(out)
+	}
+
+	/// collapse every whitespace run to one space, quoted strings left whole.
+	static func collapsingSpace(_ text: String) -> String {
+		var out = ""
+		var pending = false
+		var quote: Character?
+		for character in text {
+			if let active = quote {
+				out.append(character)
+				if character == active { quote = nil }
+				continue
+			}
+			if character == "\"" || character == "'" {
+				if pending, !out.isEmpty { out.append(" ") }
+				pending = false
+				quote = character
+				out.append(character)
+				continue
+			}
+			if character.isWhitespace {
+				pending = true
+				continue
+			}
+			if pending, !out.isEmpty { out.append(" ") }
+			pending = false
+			out.append(character)
+		}
+		return out
+	}
+
+	/// split on a top-level separator: commas, brackets and quoted strings do not split.
+	static func splitTopLevel(_ text: String, separator: Character) -> [String] {
+		var parts: [String] = []
+		var current = ""
+		var paren = 0
+		var bracket = 0
+		var quote: Character?
+		var index = text.startIndex
+		while index < text.endIndex {
+			let character = text[index]
+			if let active = quote {
+				current.append(character)
+				if character == "\\" {
+					index = text.index(after: index)
+					if index < text.endIndex {
+						current.append(text[index])
+						index = text.index(after: index)
+					}
+					continue
+				}
+				if character == active { quote = nil }
+				index = text.index(after: index)
+				continue
+			}
+			switch character {
+			case "\"", "'":
+				quote = character
+				current.append(character)
+			case "(":
+				paren += 1
+				current.append(character)
+			case ")":
+				paren = max(0, paren - 1)
+				current.append(character)
+			case "[":
+				bracket += 1
+				current.append(character)
+			case "]":
+				bracket = max(0, bracket - 1)
+				current.append(character)
+			default:
+				if character == separator, paren == 0, bracket == 0 {
+					parts.append(current)
+					current = ""
+				} else {
+					current.append(character)
+				}
+			}
+			index = text.index(after: index)
+		}
+		parts.append(current)
+		return parts.map(trimmed)
+	}
+
+	// MARK: scan
+
+	/// the index just past the `*/` closing the comment that opens at `start`, or
+	/// `end` when it never closes. a designer note may carry a brace
+	/// (`chip--{variant}`), so the scanner must step over one rather than count it.
+	static func commentEnd(_ chars: [Character], from start: Int, end: Int) -> Int {
+		var cursor = start + 2
+		while cursor + 1 < end {
+			if chars[cursor] == "*", chars[cursor + 1] == "/" { return cursor + 2 }
+			cursor += 1
+		}
+		return end
+	}
+
+	/// grouping at-rules whose block holds rules; `@keyframes`, `@font-face` and
+	/// friends are copied past, their bodies never scanned for rules.
+	static func isGrouping(_ prelude: String) -> Bool {
+		let cleaned = trimmed(removingComments(prelude))
+		guard cleaned.hasPrefix("@") else { return false }
+		var name = ""
+		var index = cleaned.index(after: cleaned.startIndex)
+		while index < cleaned.endIndex, cleaned[index].isLetter || cleaned[index] == "-" {
+			name.append(cleaned[index])
+			index = cleaned.index(after: index)
+		}
+		return groupingAtRules.contains(name.lowercased())
+	}
+
+	/// the nodes of one nesting level over `chars[start..<end]`.
+	static func scan(_ chars: [Character], from start: Int, to end: Int) -> [DarkPassNode] {
+		var nodes: [DarkPassNode] = []
+		var index = start
+		var statementStart = start
+		var paren = 0
+		var bracket = 0
+		var quote: Character?
+		while index < end {
+			let character = chars[index]
+			if let active = quote {
+				if character == "\\" { index += 2; continue }
+				if character == active { quote = nil }
+				index += 1
+				continue
+			}
+			switch character {
+			case "/":
+				if index + 1 < end, chars[index + 1] == "*" {
+					index = commentEnd(chars, from: index, end: end)
+					continue
+				}
+				index += 1
+			case "\"", "'":
+				quote = character
+				index += 1
+			case "(":
+				paren += 1
+				index += 1
+			case ")":
+				paren = max(0, paren - 1)
+				index += 1
+			case "[":
+				bracket += 1
+				index += 1
+			case "]":
+				bracket = max(0, bracket - 1)
+				index += 1
+			case "{":
+				if paren > 0 || bracket > 0 {
+					index += 1
+					continue
+				}
+				let prelude = trimmed(String(chars[statementStart..<index]))
+				guard let close = matchingBrace(chars, open: index, end: end) else { return nodes }
+				let bodyStart = index + 1
+				if isGrouping(prelude) {
+					let children = scan(chars, from: bodyStart, to: close)
+					nodes.append(DarkPassNode(kind: .group(
+						prelude: prelude, bodyStart: bodyStart, bodyEnd: close, children: children
+					)))
+				} else if !trimmed(removingComments(prelude)).hasPrefix("@") {
+					nodes.append(DarkPassNode(kind: .rule(
+						prelude: prelude, bodyStart: bodyStart, bodyEnd: close
+					)))
+				}
+				index = close + 1
+				statementStart = index
+			case "}":
+				index += 1
+				statementStart = index
+			case ";":
+				if paren == 0, bracket == 0 { statementStart = index + 1 }
+				index += 1
+			default:
+				index += 1
+			}
+		}
+		return nodes
+	}
+
+	/// the index of the `}` matching the `{` at `open`, quoted strings and comments
+	/// skipped, or nil when the sheet is unbalanced.
+	static func matchingBrace(_ chars: [Character], open: Int, end: Int) -> Int? {
+		var depth = 0
+		var index = open
+		var quote: Character?
+		while index < end {
+			let character = chars[index]
+			if let active = quote {
+				if character == "\\" { index += 2; continue }
+				if character == active { quote = nil }
+				index += 1
+				continue
+			}
+			if character == "/", index + 1 < end, chars[index + 1] == "*" {
+				index = commentEnd(chars, from: index, end: end)
+				continue
+			}
+			if character == "\"" || character == "'" {
+				quote = character
+				index += 1
+				continue
+			}
+			if character == "{" { depth += 1 }
+			if character == "}" {
+				depth -= 1
+				if depth == 0 { return index }
+			}
+			index += 1
+		}
+		return nil
+	}
+
+	// MARK: gather
+
+	/// read the explicit dark rules and the dark media blocks off the tree.
+	static func gather(
+		_ chars: [Character],
+		_ nodes: [DarkPassNode],
+		insideDarkMedia: Bool,
+		into sources: inout DarkPassSources
+	) {
+		for node in nodes {
+			switch node.kind {
+			case .group(let prelude, let bodyStart, let bodyEnd, let children):
+				let isDarkMedia = compact(removingComments(prelude)) == mediaPrelude
+				if isDarkMedia {
+					sources.mediaBlocks.append((bodyStart, bodyEnd, children))
+				}
+				gather(chars, children, insideDarkMedia: insideDarkMedia || isDarkMedia, into: &sources)
+			case .rule(let prelude, let bodyStart, let bodyEnd):
+				if insideDarkMedia { continue }
+				let body = String(chars[bodyStart..<bodyEnd])
+				if compact(removingComments(prelude)) == tokenPrelude {
+					sources.tokenBody = body
+					continue
+				}
+				let selector = collapsingSpace(removingComments(prelude))
+				let branches = splitTopLevel(selector, separator: ",")
+				guard !branches.isEmpty else { continue }
+				var mapped: [String] = []
+				var allDark = true
+				for branch in branches {
+					guard branch.hasPrefix(themePrefix) else { allDark = false; break }
+					let rest = String(branch.dropFirst(themePrefix.count))
+					if let first = rest.first, !first.isWhitespace {
+						allDark = false
+						break
+					}
+					mapped.append(mediaPrefix + rest)
+				}
+				guard allDark else { continue }
+				sources.components.append((mapped.joined(separator: ", "), body))
+			}
+		}
+	}
+
+	// MARK: declarations
+
+	/// the media token rule's declaration list: `color-scheme: dark` then every
+	/// declaration of the explicit token rule, in authored order and without its prose.
+	static func tokenDeclarations(from body: String) -> String {
+		let cleaned = removingComments(body)
+		var declarations: [String] = ["color-scheme: dark"]
+		for part in splitTopLevel(cleaned, separator: ";") {
+			let declaration = trimmed(part)
+			if declaration.isEmpty { continue }
+			guard let colon = declaration.firstIndex(of: ":") else { continue }
+			let name = trimmed(String(declaration[declaration.startIndex..<colon]))
+			if name == "color-scheme" { continue }
+			declarations.append(declaration)
+		}
+		return declarations.joined(separator: ";") + ";"
+	}
+}
 #endif

@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+import WebUI
+import WebUIDesignSystem
 import WebUIWire
 
 // MARK: - a minimal `--color-*` index of the shipped sheet
@@ -218,11 +220,12 @@ struct SurfacePaletteParityTests {
 	/// canvas cannot read is a deliberate edit rather than a silent drift.
 	static let nonColorAllowlist: [ColorToken: RGBA8] = [:]
 
-	/// the shipped sheet, parsed once per suite run.
+	/// the shipped sheet, parsed once per suite run: the served bytes — the working
+	/// file minified with the dark media pass derived from the authored
+	/// `[data-theme="dark"]` rules (`expandDarkThemeRules`), so both dark blocks the
+	/// cascade resolves are the shipped ones.
 	static let sheet: DesignSheetColors = {
-		let path = packageRootURL().appendingPathComponent("designer/assets/design-system.css").path
-		let css = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-		return indexDesignSystemColors(css)
+		indexDesignSystemColors(DesignSystemAssets.minifiedCss)
 	}()
 
 	@Test("the sheet parses to a non-empty light and dark palette")

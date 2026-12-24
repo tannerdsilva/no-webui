@@ -4,10 +4,10 @@ The WebUI design system provides the nexus token set and styled components.
 the canonical token source is `designer/assets/design-system.css` — **176** css
 custom properties declared on `:root` (plus the dual dark re-keying rules) —
 embedded in the binary as `WebUIAssets.css` (the working file, verbatim:
-321,964 bytes) and minified at build time into the content-addressed sheet
-`/__assets/css.<sha256>` (immutable for a year; 258,823 bytes served as raw /
-38,184 gzip / 30,591 brotli — `plugin budget` pins the served sheet at ceilings
-of 261,500 raw / 38,600 gzip / 30,900 brotli).
+313,480 bytes) and minified at build time into the content-addressed sheet
+`/__assets/css.<sha256>` (immutable for a year; 258,795 bytes served as raw /
+38,184 gzip / 30,608 brotli — `plugin budget` pins the served sheet at ceilings
+of 261,400 raw / 38,600 gzip / 31,000 brotli).
 a page that declares its classes to the build tool gets a **pruned shard**
 instead of the full sheet (see `delivery: page-scoped shards` below). the
 design-token sections below are pinned by the `Design Token Integrity` suite and
@@ -251,7 +251,13 @@ block (with component rules re-keyed under `[data-theme="dark"]`) **and** an
 `@media (prefers-color-scheme: dark)` pass scoped to
 `:root:not([data-theme="light"])` (component twins under the same prefix), so an
 OS dark preference applies by pure css unless the page explicitly opted into
-light with `data-theme="light"`.
+light with `data-theme="light"`. the working file authors the explicit form
+only: the media pass is derived from it at build time
+(`WebUIWire.expandDarkThemeRules`, the same pass the inline `<style>` path runs)
+— the media block in `designer/assets/design-system.css` holds just the
+`:root:not([data-theme="light"])` token stub with `color-scheme: dark`, its token
+body comes from the `:root[data-theme="dark"]` rule, and each component twin
+mirrors its `[data-theme="dark"] X` source rule for rule.
 
 server-side, `WebUITheme.defaultMode` sets the rendered `data-theme` attribute
 (`.light` → `light`, `.dark` → `dark`; `.automatic` emits nothing unless a
@@ -680,8 +686,11 @@ near-black-first, applied by the sheet's **dual dark selector** — the explicit
 the `@media (prefers-color-scheme: dark)` pass scoped to
 `:root:not([data-theme="light"])` (plus its component twins), so an explicit dark
 choice and an OS dark preference both resolve and an explicit light choice opts
-out. `WebUITheme`'s `.root` stylesheet emits the same pair for the theme's `dark`
-palette. every new surface gets a dark remap in the same commit.
+out. the two forms are authored once: the media pass is generated from the
+explicit rules at build time, so a new remap is written as `[data-theme="dark"] X`
+only (and the media block in the working file is a token stub, not a second
+copy). `WebUITheme`'s `.root` stylesheet emits the same pair for the theme's
+`dark` palette. every new surface gets a dark remap in the same commit.
 
 | token | dark value |
 |---|---|

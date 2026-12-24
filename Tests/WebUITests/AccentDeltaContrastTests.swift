@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import WebUI
 import WebUIDesignSystem
+import WebUIWire
 
 // accent-card delta contrast and token presence.
 //
@@ -12,10 +13,14 @@ import WebUIDesignSystem
 // every stop clears WCAG AA (4.5:1); the 900 stop also clears 7:1.
 
 private func shippedSheet() throws -> String {
-	try String(
+	// the working file with its dark media pass derived — the authored sheet as the
+	// build reads it (the media block in the file is a token stub; the pass is
+	// generated from the `[data-theme="dark"]` rules, `expandDarkThemeRules`).
+	let working = try String(
 		contentsOf: FrozenSurface.packageRoot().appendingPathComponent("designer/assets/design-system.css"),
 		encoding: .utf8
 	)
+	return expandDarkThemeRules(working)
 }
 
 @Suite("accent delta contrast")
