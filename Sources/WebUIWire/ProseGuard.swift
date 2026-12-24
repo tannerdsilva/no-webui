@@ -74,8 +74,11 @@ package enum ProseGuard {
 		/// keywords that cannot end an expression, so a `/` after one opens a
 		/// regex literal too (`return /re/`, `typeof /re/`). without these a
 		/// regex body carrying `<!--` is scanned as division and reported.
+		/// contextual `of` is deliberately absent: `JSMinify` lexes it as an
+		/// identifier (division after it), so the pair agrees — `for (x of
+		/// /<!--/)` is reported here rather than silently passing the minifier.
 		private static let keywordPreceders: Set<String> = [
-			"return", "typeof", "case", "throw", "delete", "void", "new", "in", "of", "else", "do",
+			"return", "typeof", "case", "throw", "delete", "void", "new", "in", "else", "do",
 			"yield", "await", "instanceof",
 		]
 
@@ -110,12 +113,18 @@ package enum ProseGuard {
 			}
 
 			/// the identifier word immediately before `at`, skipping whitespace.
+			/// nil when the word is a member name (`obj.return`, `obj?.return`,
+			/// `obj . return`): a property access ends an expression, so a `/`
+			/// after it is division, not a regex literal.
 			func identifierBefore(_ at: Int) -> String? {
 				var j = at - 1
 				while j >= 0, chars[j].isWhitespace { j -= 1 }
 				guard j >= 0, Scanner.isIdentifierPart(chars[j]) else { return nil }
 				var start = j
 				while start > 0, Scanner.isIdentifierPart(chars[start - 1]) { start -= 1 }
+				var before = start - 1
+				while before >= 0, chars[before].isWhitespace { before -= 1 }
+				if before >= 0, chars[before] == "." { return nil }
 				return String(chars[start...j])
 			}
 
@@ -193,13 +202,29 @@ package enum ProseGuard {
 					i += 1
 				case .singleQuote, .doubleQuote:
 					let quote: Character = modes[modes.count - 1] == .doubleQuote ? "\"" : "'"
-					if c == "\\" { i += 2; continue }
+					if c == "\\" {
+						// a line continuation (`\` + LF/CRLF/CR/LS/PS) spans a line:
+						// count it so later findings keep their real line number.
+						if i + 1 < chars.count, Scanner.isLineTerminator(chars[i + 1]) {
+							line += 1
+							lineHasCode = false
+						}
+						i += 2
+						continue
+					}
 					if Scanner.isLineTerminator(c) { line += 1; lineHasCode = false }
 					else if !c.isWhitespace { lineHasCode = true }
 					if c == quote { modes.removeLast() }
 					i += 1
 				case .template:
-					if c == "\\" { i += 2; continue }
+					if c == "\\" {
+						if i + 1 < chars.count, Scanner.isLineTerminator(chars[i + 1]) {
+							line += 1
+							lineHasCode = false
+						}
+						i += 2
+						continue
+					}
 					if Scanner.isLineTerminator(c) { line += 1; lineHasCode = false; i += 1; continue }
 					if c == "`" { modes.removeLast(); lineHasCode = true; i += 1; continue }
 					if c == "$", i + 1 < chars.count, chars[i + 1] == "{" {

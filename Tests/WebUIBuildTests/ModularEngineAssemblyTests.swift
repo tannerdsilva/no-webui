@@ -123,7 +123,7 @@ struct ModularEngineAssemblyTests {
 		#expect(onDisk.count == 8)
 
 		let joined = try Self.diskJoinedCore()
-		#expect(joined.utf8.count == 152_965, "the eight frozen partials join to 152,965 bytes")
+		#expect(joined.utf8.count == 152_995, "the eight frozen partials join to 152,995 bytes")
 		let kernelSource = try String(contentsOf: Self.kernelFile, encoding: .utf8)
 		#expect(kernelSource == joined, "webui-kernel.js must be the partials joined with `\\n` in lexicographic order")
 		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)

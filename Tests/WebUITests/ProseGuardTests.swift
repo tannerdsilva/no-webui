@@ -113,6 +113,59 @@ struct ProseGuardTests {
 		#expect(ProseGuard.findings(in: "foo()/a\\/\\//;\n", language: .javaScript).count == 1)
 	}
 
+	@Test("a keyword-named property is not a preceder, and contextual `of` agrees with the minifier")
+	func memberAccessKeywordAndOf() {
+		// a member access ends an expression: `obj.return/<!--/` is division, so
+		// the `<!--` is an annex B comment and must be reported (as before N3).
+		for js in [
+			"var a = obj.return/<!--/;",
+			"var a = obj.in/<!--/;",
+			"var a = obj.delete/<!--/;",
+			"var a = obj?.return/<!--/;",
+			"var a = obj . return/<!--/;",
+		] {
+			let findings = ProseGuard.findings(in: js, language: .javaScript)
+			#expect(findings.count == 1, "\(js): the member-access slash is division, so `<!--` is prose: \(findings.map(\.description))")
+			#expect(findings.first?.line == 1)
+		}
+		// contextual `of` is lexed as an identifier by JSMinify (division after it),
+		// so the pair agrees: `for (x of /<!--/)` is prose here, not a silent pass.
+		let ofHead = ProseGuard.findings(in: "for (x of /<!--/) {}", language: .javaScript)
+		#expect(ofHead.count == 1)
+		#expect(ofHead.first?.line == 1)
+		// no over-correction: a keyword-named property divided by a number has no prose
+		#expect(ProseGuard.findings(in: "var z = obj.return / 2;", language: .javaScript).isEmpty)
+		#expect(ProseGuard.findings(in: "for (x of /ab/) {}", language: .javaScript).isEmpty)
+	}
+
+	@Test("a string or template line continuation keeps later findings on their real line")
+	func lineContinuationKeepsLineNumbers() {
+		// `\` + a line terminator inside a string or template spans a line; the
+		// counter must advance so later findings keep their real line number.
+		let cases: [(name: String, text: String, expected: Int)] = [
+			("string lf", "var s = \"a\\\nb\";\n// prose at line 3\n", 3),
+			("string crlf", "var s = \"a\\\r\nb\";\r\n// prose at line 3\r\n", 3),
+			("string cr", "var s = \"a\\\rb\";\r// prose at line 3\r", 3),
+			("single quote lf", "var s = 'a\\\nb';\n// prose at line 3\n", 3),
+			("template lf", "var t = `a\\\nb`;\n// prose at line 3\n", 3),
+			("template crlf", "var t = `a\\\r\nb`;\r\n// prose at line 3\r\n", 3),
+		]
+		for entry in cases {
+			let findings = ProseGuard.findings(in: entry.text, language: .javaScript)
+			#expect(findings.count == 1, "\(entry.name): \(findings.map(\.description))")
+			#expect(findings.first?.line == entry.expected, "\(entry.name): line \(String(describing: findings.first?.line)) should be \(entry.expected)")
+		}
+		// an annex B close comment after the continuation is reported on its real line
+		let close = ProseGuard.findings(in: "var s = \"a\\\nb\";\n--> close at line 3\n", language: .javaScript)
+		#expect(close.count == 1)
+		#expect(close.first?.line == 3)
+		#expect(close.first?.text.hasPrefix("-->") == true)
+		// two continuations shift by two lines
+		let twice = ProseGuard.findings(in: "var s = \"a\\\nb\\\nc\";\n// prose at line 4\n", language: .javaScript)
+		#expect(twice.count == 1)
+		#expect(twice.first?.line == 4)
+	}
+
 	// MARK: line terminators
 
 	@Test("every javascript line terminator ends a line: LF, CRLF, CR, U+2028, U+2029")

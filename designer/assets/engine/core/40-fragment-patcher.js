@@ -1574,10 +1574,10 @@
   function srcsetSafe(value) {
     var candidates = String(value).split(',');
     for (var i = 0; i < candidates.length; i++) {
-      var candidate = candidates[i].replace(/^ +| +$/g, '');
+      var candidate = candidates[i].replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
       if (!candidate) { continue; }
-      var parts = candidate.split(/\s+/);
-      if (parts[0] && !isSafeUrl(parts[0])) { return false; }
+      var parts = candidate.split(/[\t\n\f\r ]+/);
+      if (!parts[0] || !isSafeUrl(parts[0])) { return false; }
     }
     return true;
   }

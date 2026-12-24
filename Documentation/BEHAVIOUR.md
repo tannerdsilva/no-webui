@@ -640,8 +640,10 @@ applies one shared element/attribute policy (the helpers `tagRefused`,
 - **for `href`, `src`, `action`, `formaction`, `xlink:href`, `poster`,
   `background` and `dynsrc`**: sets the value to `""` when it is not a safe url;
   for `srcset` every candidate's url is checked (comma-separated candidates,
-  the url up to the first whitespace) and the attribute is blanked when any
-  candidate is unsafe. a url is unsafe when, after stripping control characters
+  each trimmed of html ASCII whitespace — tab, LF, FF, CR and space — and the
+  url is the candidate up to its first ASCII whitespace; a candidate with no
+  url token is refused rather than skipped) and the attribute is blanked when
+  any candidate is unsafe. a url is unsafe when, after stripping control characters
   (`U+0000`–`U+001F`, `U+007F`) and trimming spaces, it matches
   `/^(javascript|data|vbscript):/i`;
 - **for inline `style`**: removes the attribute when its value matches
@@ -715,9 +717,16 @@ them opens a comment and the two line counters agree. a comment inside a templat
 `${ … }` hole is copied verbatim by the minifier (the hole is a nested expression
 the emitter does not rewrite) and fails the prose guard on both sides, so it
 cannot ship. a `/` after a keyword that cannot end an expression (`return`,
-`typeof`, `case`, `throw`, `delete`, `void`, `new`, `in`, `of`, `else`, `do`) is
-read as a regex literal by the prose guard, so `return /<!--/;` is a pattern, not
-prose. a leading hashbang line (`#!…`) is skipped by the minifier like a comment
+`typeof`, `case`, `throw`, `delete`, `void`, `new`, `in`, `else`, `do`, `yield`,
+`await`, `instanceof`) is read as a regex literal by the prose guard, so
+`return /<!--/;` is a pattern, not prose. a member access ends an expression: a
+keyword-named property (`obj.return`, `obj?.in`, `obj . return`) is not a
+preceder, so a `/` after it is division and a `<!--` there is reported.
+contextual `of` is in neither list — the minifier lexes it as an identifier
+(division after it), so the pair agrees and `for (x of /<!--/)` is reported
+rather than silently passing the minifier. a `\` line continuation inside a
+string or template still counts its line, so later findings keep their real
+line number. a leading hashbang line (`#!…`) is skipped by the minifier like a comment
 (node accepts it; no shipped payload carries one) and is ordinary code to the
 prose guard.
 

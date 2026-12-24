@@ -47,6 +47,12 @@ struct SanitizerPolicyTests {
 		("style element import", #"<style>@import url(https://evil.example/x.css);</style>"#),
 		("img srcset javascript", #"<img src="x" srcset="javascript:window.__xss='srcset'">"#),
 		("img srcset candidate list javascript", #"<img src="x" srcset="x.png 1x, javascript:window.__xss='srcset' 2x">"#),
+		("img srcset tab-prefixed javascript", #"<img src="x" srcset="\tjavascript:window.__xss='srcset-tab' 1x">"#),
+		("img srcset lf-prefixed javascript", #"<img src="x" srcset="\njavascript:window.__xss='srcset-lf' 1x">"#),
+		("img srcset cr-prefixed javascript", #"<img src="x" srcset="\rjavascript:window.__xss='srcset-cr' 1x">"#),
+		("img srcset ff-prefixed javascript", #"<img src="x" srcset="\fjavascript:window.__xss='srcset-ff' 1x">"#),
+		("img srcset tab-prefixed candidate list javascript", #"<img src="x" srcset="x.png 1x,\tjavascript:window.__xss='srcset-list' 2x">"#),
+		("img srcset tab-prefixed data candidate", #"<img src="x" srcset="\tdata:text/html,<b>srcset-data</b> 1x">"#),
 		("video poster javascript", #"<video poster="javascript:window.__xss='poster'"></video>"#),
 		("a ping beacon", #"<a href="/ok" ping="https://evil.example/track">x</a>"#),
 	]
@@ -101,6 +107,14 @@ struct SanitizerPolicyTests {
 		#expect(valueGuard.contains("srcsetSafe("), "the value guard must route srcset through the candidate-list check: \(valueGuard)")
 		let srcsetGuard = try Self.functionBody(named: "srcsetSafe", in: kernel)
 		#expect(srcsetGuard.contains("isSafeUrl("), "every srcset candidate must pass the shared url check: \(srcsetGuard)")
+		#expect(srcsetGuard.contains(#"replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g,'')"#),
+		        "the candidate trim must cover every html ascii whitespace char, not only spaces: \(srcsetGuard)")
+		#expect(srcsetGuard.contains(#"split(/[\t\n\f\r ]+/)"#),
+		        "the candidate split must use html ascii whitespace: \(srcsetGuard)")
+		#expect(srcsetGuard.contains("!parts[0]||!isSafeUrl(parts[0])"),
+		        "an empty url token must fail closed instead of skipping the url check: \(srcsetGuard)")
+		#expect(!srcsetGuard.contains("replace(/^ +| +$/g"),
+		        "the space-only trim must not survive (a tab/LF/CR/FF-prefixed candidate would bypass it): \(srcsetGuard)")
 		#expect(kernel.contains(try JSMinify.minify(
 			"var URL_ATTRS = ['href', 'src', 'action', 'formaction', 'xlink:href', 'srcset', 'poster', 'background', 'dynsrc'];")),
 		        "the url-attribute list must cover href/src/action/formaction/xlink:href plus srcset/poster/background/dynsrc")

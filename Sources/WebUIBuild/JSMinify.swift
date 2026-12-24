@@ -561,6 +561,13 @@ public enum JSMinify {
 					}
 				}
 
+				// member access ends an expression: the word after `.` / `?.` is a
+				// property name, never a keyword preceder, so `obj.return / 2` is
+				// division and cannot open a regex. `ProseGuard` agrees.
+				if let p = prev, p.kind == .punctuator, p.text == "." || p.text == "?." {
+					context = .never
+				}
+
 				let token = Token(
 					kind: kind,
 					text: text,
@@ -789,6 +796,9 @@ public enum JSMinify {
 			var depth = 1
 			var context = RegexContext.strong
 			var atLineStart = false
+			// true right after a `.` / `?.` punctuator: the next word is a
+			// property name, so a keyword there never opens a regex.
+			var afterMemberDot = false
 			while true {
 				guard !isAtEnd else {
 					throw Failure.unterminatedTemplate(line: startLine, column: startColumn)
@@ -818,11 +828,13 @@ public enum JSMinify {
 				if c == "`" {
 					_ = try scanTemplate()
 					context = .never
+					afterMemberDot = false
 					continue
 				}
 				if c == "\"" || c == "'" {
 					_ = try scanQuotedString(quote: c)
 					context = .never
+					afterMemberDot = false
 					continue
 				}
 				if c == "/" {
@@ -856,16 +868,19 @@ public enum JSMinify {
 					if context != .never, let end = regexLookahead(from: i) {
 						advance(until: end)
 						context = .never
+						afterMemberDot = false
 						continue
 					}
-					_ = scanPunctuator()
+					let punctuator = scanPunctuator()
 					context = .strong
+					afterMemberDot = punctuator == "." || punctuator == "?."
 					continue
 				}
 				if c == "{" {
 					depth += 1
 					advance()
 					context = .strong
+					afterMemberDot = false
 					continue
 				}
 				if c == "}" {
@@ -873,22 +888,25 @@ public enum JSMinify {
 					advance()
 					if depth == 0 { return }
 					context = .weak
+					afterMemberDot = false
 					continue
 				}
 				if JSMinify.isIdentifierStart(c) {
 					let start = i
 					while !isAtEnd, JSMinify.isIdentifierPart(scalars[i]) { advance() }
 					let word = text(from: start, to: i)
-					if JSMinify.keywords.contains(word) {
+					if JSMinify.keywords.contains(word), !afterMemberDot {
 						context = JSMinify.keywordRegexContext(word)
 					} else {
 						context = .never
 					}
+					afterMemberDot = false
 					continue
 				}
 				if JSMinify.isDigit(c) || (c == "." && (peek(1).map(JSMinify.isDigit) ?? false)) {
 					_ = scanNumber()
 					context = .never
+					afterMemberDot = false
 					continue
 				}
 				let punctuator = scanPunctuator()
@@ -900,6 +918,7 @@ public enum JSMinify {
 				default:
 					context = .strong
 				}
+				afterMemberDot = punctuator == "." || punctuator == "?."
 			}
 		}
 	}

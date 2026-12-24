@@ -650,7 +650,13 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // foreign region root and its descendants); measured 112,490 raw /
         // 29,023 gz / 25,186 br. raw and gz move to the smallest hundred
         // strictly above each measurement — 112,500 / 29,100; br holds 25,200.
-        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 112_500, gz: 29_100, br: 25_200),
+        // re-pinned 2026-12-23 (WA-HR1-r2-fix): `srcsetSafe` trims and splits
+        // candidates on html ASCII whitespace ([tab LF FF CR space]) and fails
+        // closed on an empty url token (the tab/LF/CR/FF-prefixed srcset
+        // bypass); measured 112,520 raw / 29,037 gz / 25,207 br. ceilings move
+        // to the smallest hundred strictly above each measurement —
+        // 112,600 / 29,100 / 25,300.
+        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 112_600, gz: 29_100, br: 25_300),
         // WA-05: the retired flat `webui-engine-ext.js` row is renamed to the
         // anchor fallback row (its replacement) with the OLD numbers kept as a
         // loose stopgap — the 127 B placeholder passes trivially. WA-21 owns the

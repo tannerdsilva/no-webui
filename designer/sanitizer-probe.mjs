@@ -83,6 +83,7 @@ const BODY = `
 <a id="bind-href" data-bind-attr="href:pwnHref">link</a>
 <iframe id="bind-srcdoc" data-bind-attr="srcdoc:pwnSrc"></iframe>
 <span id="bind-safe" data-bind-attr="title:safeTitle">t</span>
+<img id="bind-srcset" data-bind-attr="srcset:pwnSrcset" src="x">
 <div id="bind-style" data-bind-style="background-image:pwnStyle">s</div>
 <div id="mount"></div>
 `;
@@ -320,6 +321,41 @@ const CORPUS = [
     expectAttrValue: { tag: "img", attr: "srcset", value: "" },
   },
   {
+    name: "img srcset tab-prefixed javascript",
+    payload: `<img src="x" srcset="\tjavascript:window.__xss='srcset-tab' 1x">`,
+    expectAttrValue: { tag: "img", attr: "srcset", value: "" },
+  },
+  {
+    name: "img srcset lf-prefixed javascript",
+    payload: `<img src="x" srcset="\njavascript:window.__xss='srcset-lf' 1x">`,
+    expectAttrValue: { tag: "img", attr: "srcset", value: "" },
+  },
+  {
+    name: "img srcset cr-prefixed javascript",
+    payload: `<img src="x" srcset="\rjavascript:window.__xss='srcset-cr' 1x">`,
+    expectAttrValue: { tag: "img", attr: "srcset", value: "" },
+  },
+  {
+    name: "img srcset ff-prefixed javascript",
+    payload: `<img src="x" srcset="\fjavascript:window.__xss='srcset-ff' 1x">`,
+    expectAttrValue: { tag: "img", attr: "srcset", value: "" },
+  },
+  {
+    name: "img srcset tab-prefixed candidate list javascript",
+    payload: `<img src="x" srcset="x.png 1x,\tjavascript:window.__xss='srcset-list' 2x">`,
+    expectAttrValue: { tag: "img", attr: "srcset", value: "" },
+  },
+  {
+    name: "img srcset tab-prefixed data candidate",
+    payload: `<img src="x" srcset="\tdata:text/html,<b>srcset-data</b> 1x">`,
+    expectAttrValue: { tag: "img", attr: "srcset", value: "" },
+  },
+  {
+    name: "img srcset safe candidate list (positive control)",
+    payload: `<img src="x" srcset="a.png 1x, b.png 2x">`,
+    expectAttrValue: { tag: "img", attr: "srcset", value: "a.png 1x, b.png 2x" },
+  },
+  {
     name: "video poster javascript",
     payload: `<video poster="javascript:window.__xss='poster'"></video>`,
     expectAttrValue: { tag: "video", attr: "poster", value: "" },
@@ -512,6 +548,7 @@ async function runSuite(browserType, name) {
       { op: { code: 5, id: "attr", name: "href", value: "javascript:void(window.__xss='op5-href')" }, label: "javascript href", unchanged: "#ok" },
       { op: { code: 5, id: "attr", name: "srcdoc", value: "<script>parent.__xss='op5-src'</script>" }, label: "srcdoc", unchanged: null },
       { op: { code: 5, id: "attr", name: "style", value: "background:url(javascript:alert(1))" }, label: "style url", unchanged: null },
+      { op: { code: 5, id: "attr", name: "srcset", value: "\tjavascript:window.__xss='op5-srcset' 1x" }, label: "tab srcset", unchanged: null },
     ];
     for (const entry of attrOps) {
       const res = await apply([entry.op]);
@@ -567,6 +604,7 @@ async function runSuite(browserType, name) {
       window.__pushState("pwnOn", "window.__xss='onclick'");
       window.__pushState("pwnHref", "javascript:void(window.__xss='href')");
       window.__pushState("pwnSrc", "<script>parent.__xss='srcdoc'</script>");
+      window.__pushState("pwnSrcset", "\tjavascript:window.__xss='bind-srcset' 1x");
       window.__pushState("safeTitle", "ok");
       window.__pushState("pwnStyle", "url(javascript:alert(1))");
     });
@@ -575,6 +613,7 @@ async function runSuite(browserType, name) {
       const btn = document.getElementById('bind-onclick');
       const link = document.getElementById('bind-href');
       const frameEl = document.getElementById('bind-srcdoc');
+      const srcsetEl = document.getElementById('bind-srcset');
       const safe = document.getElementById('bind-safe');
       const styled = document.getElementById('bind-style');
       btn.click();
@@ -582,6 +621,7 @@ async function runSuite(browserType, name) {
         onclick: btn.getAttribute('onclick'),
         href: link.getAttribute('href'),
         srcdoc: frameEl.getAttribute('srcdoc'),
+        srcset: srcsetEl.getAttribute('srcset'),
         title: safe.getAttribute('title'),
         style: styled.style.backgroundImage,
         xss: window.__xss,
@@ -592,6 +632,7 @@ async function runSuite(browserType, name) {
     check("applyBinding attr: onclick from state refused", bindState.onclick === null, JSON.stringify(bindState));
     check("applyBinding attr: javascript href from state refused", bindState.href === null, JSON.stringify(bindState));
     check("applyBinding attr: srcdoc from state refused", bindState.srcdoc === null, JSON.stringify(bindState));
+    check("applyBinding attr: tab-prefixed srcset from state refused", bindState.srcset === null, JSON.stringify(bindState));
     check("applyBinding attr: safe title from state applies (positive control)", bindState.title === "ok", JSON.stringify(bindState));
     check("applyBinding style: url(javascript:) from state refused", bindState.style === "", JSON.stringify(bindState));
     check("applyBinding attr: no handler ran", bindXss === undefined && bindState.xss === undefined, JSON.stringify({ bindState, bindXss }));

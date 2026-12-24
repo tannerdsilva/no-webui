@@ -62,6 +62,28 @@ struct JSMinifyTests {
 		Hazard("function expression then division", "x = function () {} / 2;", exact: "x=function(){}/2;"),
 		Hazard("block close then regex statement", "if (x) {}\n/re/.test(y);", exact: "if(x){}\n/re/.test(y);"),
 		Hazard("identifier newline regex", "a\n/re/;", exact: "a\n/re/;"),
+		// R2/R4: a keyword-named property is a member access, so the `/` after it
+		// is division (ProseGuard and JSMinify agree); an object-key keyword is
+		// not a preceder either.
+		Hazard("member-access return property division", "var z = obj.return / 2;", exact: "var z=obj.return/2;"),
+		Hazard("member-access return property division before line comment",
+		        "var z = obj.return / 2; // prose", exact: "var z=obj.return/2;", proseCleanSource: false),
+		Hazard("member-access return property with optional chain",
+		        "var z = obj?.return / 2; // prose", exact: "var z=obj?.return/2;", proseCleanSource: false),
+		Hazard("member-access return property with spaced dot",
+		        "var z = obj . return / 2; // prose", exact: "var z=obj.return/2;", proseCleanSource: false),
+		Hazard("keyword object key then member division",
+		        "var o = { return: 1 }; var q = o.return / 2; // prose",
+		        exact: "var o={return:1};var q=o.return/2;", proseCleanSource: false),
+		Hazard("member-access delete property division chain",
+		        "map.delete/2/3; // prose", exact: "map.delete/2/3;", proseCleanSource: false),
+		Hazard("member-access return property before annex b open comment",
+		        "var a = obj.return/<!--/;", exact: "var a=obj.return/", proseCleanSource: false),
+		Hazard("member-access in property before annex b open comment",
+		        "var a = obj.in/<!--/;", exact: "var a=obj.in/", proseCleanSource: false),
+		Hazard("for-of head division before annex b open comment",
+		        "for (x of /<!--/) {}", exact: "for(x of/", proseCleanSource: false),
+		Hazard("for-of head regex stays parseable", "for (x of /ab/) {}", exact: "for(x of/ab/){}"),
 	]
 
 	/// strings: escapes, `\"`, `\'`, line continuation, unicode/emoji, and `//`
@@ -423,6 +445,11 @@ struct JSMinifyTests {
 			 "var a = 1;\r\n--> this is a legacy HTML close comment\r\nvar b = 2;\r\n"),
 			("template hole", "var t = `a${b /* c */ + 1} d`;\n"),
 			("hashbang", "#!/usr/bin/env node\nvar a = 1;\n"),
+			("member keyword division", "var z = obj.return / 2; // prose\n"),
+			("member keyword division then annex b open", "var a = obj.return / 2;\n<!-- prose here\n"),
+			("keyword object key division", "var o = { return: 1 }; var q = o.return / 2; // prose\n"),
+			("delete property division", "map.delete/2/3; // prose\n"),
+			("for of regex head", "for (const x of /ab/g) {}\n"),
 		]
 		for payload in try shippedPayloads() { out.append((payload.name, payload.source)) }
 		return out
@@ -693,7 +720,11 @@ struct JSMinifyTests {
 		// only mounted regions; the worker rebuild stamps file.lastModified and
 		// deletes orphan *.bin.tmp files:
 		// payloads 15, raw 385,607 -> 386,503, minified 296,737 -> 297,423.
-		#expect(rawTotal == 386_503, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 297_423, "assembled minified payload bytes: \(minifiedTotal)")
+		// re-measured 2026-12-23 (WA-HR1-r2-fix): srcsetSafe trims and splits on
+		// html ascii whitespace ([tab LF FF CR space]) and fails closed on an
+		// empty url token (the tab/LF/CR/FF-prefixed srcset bypass):
+		// payloads 15, raw 386,503 -> 386,533, minified 297,423 -> 297,453.
+		#expect(rawTotal == 386_533, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 297_453, "assembled minified payload bytes: \(minifiedTotal)")
 	}
 }
