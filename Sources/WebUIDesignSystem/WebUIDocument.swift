@@ -1,6 +1,22 @@
 import Foundation
 import WebUI
 
+// MARK: - StyleSharding
+
+/// how a document links the design-system sheet.
+///
+/// `.full` (the default) links the full content-addressed sheet — today's
+/// bytes, unchanged. `.automatic` prunes the sheet to the classes the rendered
+/// body declares (the `DesignSystemAssets.stylesheetURL(declaring:)` path),
+/// registers the shard under its content address, and links that shard and
+/// nothing else on the clean path: zero ceremony at the call site.
+public enum StyleSharding: Sendable, Hashable {
+	/// link the full sheet (the default).
+	case full
+	/// link a content-addressed pruned shard for the rendered body's classes.
+	case automatic
+}
+
 // MARK: - WebUIDocument
 public struct WebUIDocument: View {
 	public let title: String
@@ -81,6 +97,11 @@ public struct WebUIDocument: View {
 	private(set) public var checkClasses: Bool
 	/// the theme scheme id a server-rendered page starts on (`data-scheme` on `<html>`).
 	private(set) public var scheme: String?
+	/// how the page links the design-system sheet: `.full` (the default) links
+	/// the full sheet unchanged; `.automatic` links a content-addressed pruned
+	/// shard for the classes the rendered body declares. set it with the
+	/// `.styleSharding(_:)` modifier.
+	private(set) public var styleSharding: StyleSharding
 
 	/// the designated storage initializer: one body, either pre-rendered markup
 	/// or a typed node materialized at render time. every public door forwards
@@ -149,6 +170,7 @@ public struct WebUIDocument: View {
 		self.themeStylesheetURL = themeStylesheetURL
 		self.checkClasses = checkClasses
 		self.scheme = scheme
+		self.styleSharding = .full
 	}
 
 	/// the lean door: a title, an optional runtime config, whether to ship the
@@ -431,6 +453,20 @@ public struct WebUIDocument: View {
 
 	public func render(into buffer: inout HTMLBuffer) {
 		let (body, manifest) = resolvedBody()
+		// the sheet this render links: `.full` keeps the document's url
+		// unchanged; `.automatic` prunes and registers the shard for the
+		// classes the rendered body declares (a steady page pays one prune for
+		// the process — the declared-sheet memo answers every later render). an
+		// explicit `.stylesheetURL(nil)` still inlines.
+		let linkedStylesheetURL: String?
+		switch styleSharding {
+		case .full:
+			linkedStylesheetURL = stylesheetURL
+		case .automatic:
+			linkedStylesheetURL = stylesheetURL == nil
+				? nil
+				: DesignSystemAssets.stylesheetURL(declaringClassesIn: body.html)
+		}
 		// the theme block lands after the base sheet, so its `:root`
 		// overrides win the cascade. `.standard` contributes nothing and the
 		// document stays byte-identical to the unthemed one.
@@ -464,7 +500,7 @@ public struct WebUIDocument: View {
 			}
 		}
 		var rawStyles: [String]
-		if stylesheetURL != nil {
+		if linkedStylesheetURL != nil {
 			// linked sheet mode: only theme + page-scoped styles stay inline.
 			rawStyles = []
 		} else {
@@ -538,11 +574,11 @@ public struct WebUIDocument: View {
 			contentSecurityPolicyExtras: contentSecurityPolicyExtras,
 			contentSecurityPolicyCapabilities: contentSecurityPolicyCapabilities,
 			preMinifiedStyles: true,
-			stylesheetURL: stylesheetURL,
+			stylesheetURL: linkedStylesheetURL,
 			themeStylesheetURL: themeStylesheetURL,
 			// inline mode carries the sheet in rawStyles (see the rawStyles
 			// block above) — the missing-sheet diagnostics must stay quiet
-			inlinedComponentStyles: stylesheetURL == nil,
+			inlinedComponentStyles: linkedStylesheetURL == nil,
 			clientFeatures: clientFeatures,
 			scheme: scheme,
 			themeMode: Self.documentThemeMode(theme.defaultMode, scheme: scheme)
@@ -801,6 +837,18 @@ extension WebUIDocument {
 		var copy = self
 		copy.pageScope = nil
 		copy.stylesheetURL = url
+		return copy
+	}
+
+	/// how the page links the design-system sheet. `.full` (the default) links
+	/// the full content-addressed sheet, unchanged; `.automatic` prunes the
+	/// sheet to the classes the rendered body declares, registers the shard
+	/// under its content address (so `/__assets/css.<tag>` serves it), and
+	/// links that shard and nothing else on the clean path. an explicit
+	/// `.stylesheetURL(nil)` still inlines.
+	public func styleSharding(_ sharding: StyleSharding) -> WebUIDocument {
+		var copy = self
+		copy.styleSharding = sharding
 		return copy
 	}
 

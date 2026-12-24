@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-24: 12445 symbols across 13 modules.
+# re-measured 2026-12-24: 12452 symbols across 13 modules.
 
 ## WebUIWire
 
@@ -7199,7 +7199,9 @@ DerivedTheme.webUITheme()
 DesignSystemAssets
 DesignSystemAssets.Sheet
 DesignSystemAssets.Sheet.brotli
+DesignSystemAssets.Sheet.classes
 DesignSystemAssets.Sheet.css
+DesignSystemAssets.Sheet.fallbackURL
 DesignSystemAssets.Sheet.gzip
 DesignSystemAssets.Sheet.init(name:css:gzip:brotli:)
 DesignSystemAssets.Sheet.name
@@ -9222,6 +9224,9 @@ Stepper.onChange
 Stepper.size
 Stepper.title
 Stepper.value
+StyleSharding
+StyleSharding.automatic
+StyleSharding.full
 StyledElement
 StyledElement.base
 StyledElement.content
@@ -9789,6 +9794,8 @@ WebUIDocument.scheme(_:)
 WebUIDocument.scripts
 WebUIDocument.scripts(_:)
 WebUIDocument.strings
+WebUIDocument.styleSharding
+WebUIDocument.styleSharding(_:)
 WebUIDocument.styleSheets
 WebUIDocument.stylesheetURL
 WebUIDocument.stylesheetURL(_:)

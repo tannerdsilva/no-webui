@@ -38,6 +38,16 @@ public enum DesignSystemAssets {
 		public let css: String
 		public let gzip: [UInt8]?
 		public let brotli: [UInt8]?
+		/// the class vocabulary this sheet's rules style — for a pruned shard its
+		/// selector classes, for the full sheet the whole one. derived once at
+		/// construction from `css` by the pruner's selector extractor, so the
+		/// set and the bytes can never drift. the server-side shard guard tests
+		/// a fragment's classes against this set and prepends ``fallbackURL``
+		/// once on a miss.
+		public let classes: Set<String>
+		/// the content-addressed url of the FULL sheet — the fallback a guard
+		/// links when a fragment names a class this sheet cannot style.
+		public let fallbackURL: String
 
 		public init(name: String, css: String, gzip: [UInt8]?, brotli: [UInt8]?) {
 			self.name = name
@@ -45,6 +55,8 @@ public enum DesignSystemAssets {
 			self.gzip = gzip
 			self.brotli = brotli
 			self.tag = SHA256.hex(Array(css.utf8))
+			self.classes = CSSRulePruner.classNames(in: css)
+			self.fallbackURL = DesignSystemAssets.stylesheetURL
 		}
 
 		public var url: String { "/__assets/css.\(tag)" }
@@ -72,6 +84,28 @@ public enum DesignSystemAssets {
 	/// declares the same classes on every request (the common case) pays one
 	/// prune for the life of the process, not one per render.
 	private static let declaredSheets = Mutex<[String: Sheet]>([:])
+
+	/// how many prunes the declared-sheet memo has performed, per declaration
+	/// key. a diagnostic for the memoisation contract: a steady page pays one
+	/// prune, not one per render. internal so tests can observe it without a
+	/// public door.
+	private static let prunes = Mutex<[String: Int]>([:])
+
+	/// the memo key for a declared class set: the used classes (the engine's
+	/// vocabulary included) sorted and hashed, so two pages that declare the
+	/// same classes share one prune regardless of declaration order.
+	private static func declarationKey(for classes: Set<String>) -> String? {
+		let used = classes.union(HTMLClassValidator.engineClasses)
+		guard !used.isEmpty else { return nil }
+		return SHA256.hex(Array(used.sorted().joined(separator: " ").utf8))
+	}
+
+	/// how many prunes the memo performed for `classes`. a test door onto the
+	/// memoisation contract — never increments.
+	static func declaredPruneCount(for classes: Set<String>) -> Int {
+		guard let key = declarationKey(for: classes) else { return 0 }
+		return prunes.withLock { $0[key] ?? 0 }
+	}
 
 	private static func registered() -> [String: Sheet] {
 		registry.withLock { table in
@@ -126,10 +160,10 @@ public enum DesignSystemAssets {
 		// vocabulary is part of every declaration — a pruned sheet that dropped
 		// `.engine-status` would unstyle the status chip the runtime mounts.
 		let used = classes.union(HTMLClassValidator.engineClasses)
-		guard !used.isEmpty else { return stylesheetURL }
-		let key = SHA256.hex(Array(used.sorted().joined(separator: " ").utf8))
+		guard let key = declarationKey(for: classes) else { return stylesheetURL }
 		if let cached = declaredSheets.withLock({ $0[key] }) { return cached.url }
 		let outcome = CSSRulePruner.pruning(minifiedCss, usedClasses: used)
+		prunes.withLock { $0[key, default: 0] += 1 }
 		let sheet = Sheet(name: "declared", css: outcome.css, gzip: nil, brotli: nil)
 		declaredSheets.withLock { $0[key] = sheet }
 		// seed first: a page may declare before any route has been served, and the

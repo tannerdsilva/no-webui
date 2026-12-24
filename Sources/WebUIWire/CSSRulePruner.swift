@@ -153,6 +153,86 @@ public enum CSSRulePruner {
         )
     }
 
+    // MARK: - class extraction
+
+    /// the class vocabulary a stylesheet's rules style: every class token in a
+    /// qualified-rule selector outside attribute selectors, quoted strings and
+    /// functional pseudo-classes (`:not()`, `:has()`, `:is()`).
+    ///
+    /// this is the selector-side door onto the same parser the pruner uses, so
+    /// the set a `Sheet` carries and the bytes it ships come from one pass over
+    /// one grammar. a class that only appears inside a functional pseudo-class
+    /// is not included: the rule styles its subject element, not the negated or
+    /// alternative class, and the reachability contract only holds for the
+    /// top-level selector positions. deterministic: the parse is a single
+    /// authored-order pass and the result is a set.
+    package static func classNames(in css: String) -> Set<String> {
+        let clean = strippingComments(css)
+        let items = Parser(clean).parse()
+        var classes = Set<String>()
+        for item in items {
+            guard case .rule(let prelude, _) = item.kind else { continue }
+            selectorClasses(prelude, into: &classes)
+        }
+        return classes
+    }
+
+    /// collect the top-level class tokens of one selector list.
+    static func selectorClasses(_ selector: Substring, into classes: inout Set<String>) {
+        var i = selector.startIndex
+        while i < selector.endIndex {
+            let c = selector[i]
+            if c == "[" {
+                guard let close = SelectorList.matching(selector, from: i, open: "[", close: "]") else { return }
+                i = selector.index(after: close)
+                continue
+            }
+            if c == "\"" || c == "'" {
+                var j = selector.index(after: i)
+                while j < selector.endIndex, selector[j] != c { j = selector.index(after: j) }
+                i = j < selector.endIndex ? selector.index(after: j) : j
+                continue
+            }
+            if c == ":" {
+                var j = selector.index(after: i)
+                if j < selector.endIndex, selector[j] == ":" {
+                    i = selector.index(after: j)
+                    continue
+                }
+                while j < selector.endIndex, selector[j].isLetter || selector[j] == "-" {
+                    j = selector.index(after: j)
+                }
+                if j < selector.endIndex, selector[j] == "(" {
+                    guard let close = SelectorList.matching(selector, from: j, open: "(", close: ")") else { return }
+                    i = selector.index(after: close)
+                    continue
+                }
+                i = j
+                continue
+            }
+            if c == "." {
+                var j = selector.index(after: i)
+                guard j < selector.endIndex, selector[j].isLetter || selector[j] == "_" else {
+                    i = j < selector.endIndex ? j : selector.endIndex
+                    continue
+                }
+                var name = ""
+                while j < selector.endIndex, isClassByte(selector[j]) {
+                    name.append(selector[j])
+                    j = selector.index(after: j)
+                }
+                classes.insert(name)
+                i = j
+                continue
+            }
+            i = selector.index(after: i)
+        }
+    }
+
+    private static func isClassByte(_ c: Character) -> Bool {
+        c.isLetter || c.isNumber || c == "-" || c == "_"
+    }
+
     // MARK: - token closure
 
     /// keep any dropped rule that declares a custom property a surviving rule
@@ -613,7 +693,7 @@ enum SelectorList {
         c.isLetter || c.isNumber || c == "-" || c == "_"
     }
 
-    private static func matching(
+    static func matching(
         _ text: Substring, from start: Substring.Index, open: Character, close: Character
     ) -> Substring.Index? {
         var depth = 0

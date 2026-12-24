@@ -121,6 +121,23 @@ struct ContentEncodingTests {
 			#expect(reply.body == Data(WebUIAssets.cssMinified.utf8))
 		}
 	}
+
+	@Test("a render-time declared shard is served on its content address")
+	func declaredShardServes() async throws {
+		// `.styleSharding(.automatic)` registers its shard under the content
+		// address it links; the `/__assets/css.<tag>` route answers it.
+		let url = DesignSystemAssets.stylesheetURL(declaring: ["card", "button", "route-probe-class"])
+		let tag = String(url.dropFirst("/__assets/css.".count))
+		let sheet = try #require(DesignSystemAssets.sheet(tag: tag))
+		#expect(sheet.url == url)
+		try await withAssetServer { port in
+			let reply = try await fetch(port: port, path: url, acceptEncoding: "identity")
+			#expect(reply.status == 200)
+			#expect(reply.body == Data(sheet.css.utf8))
+			#expect(reply.header("Content-Type") == "text/css; charset=utf-8")
+			#expect(reply.header("Cache-Control")?.contains("immutable") == true)
+		}
+	}
 }
 
 // MARK: - harness
