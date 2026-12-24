@@ -4,7 +4,7 @@ import Testing
 // the always-on arm: text-only checks over the gate-owned docs; no subprocess, no build.
 @Suite("doc truth (always-on)")
 struct DocTruthTests {
-	/// the 21 gate-owned doc paths — must equal `DocSnippetExtractor.documents`
+	/// the 22 gate-owned doc paths — must equal `DocSnippetExtractor.documents`
 	/// (the opt-in suite asserts equality through `--list-documents`).
 	static let ownedDocuments: [String] = [
 		"SKILL.md",
@@ -28,6 +28,7 @@ struct DocTruthTests {
 		"Documentation/PASSKEYS.md",
 		"Documentation/OFFLINE_SYNC.md",
 		"Documentation/MIGRATION_NEXT.md",
+		"Documentation/WORKSPACES.md",
 	]
 
 	/// retired or deleted doors that must not appear in any gate-owned document
@@ -243,7 +244,7 @@ struct DocSnippetCompileTests {
 	@Test("the census is non-vacuous: every owned document contributes a classified snippet", .enabled(if: gateAvailable, unavailable))
 	func censusIsNonVacuous() throws {
 		let census = try Self.decodeCensus()
-		#expect(census.perDocument.count == 21)
+		#expect(census.perDocument.count == 22)
 		var vacuous: [String] = []
 		var illustrativeOnly: Set<String> = []
 		for entry in census.perDocument {
