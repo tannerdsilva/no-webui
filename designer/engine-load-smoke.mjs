@@ -1,11 +1,9 @@
 #!/usr/bin/env node
-// engine-load-smoke.mjs — fast runtime load check for the assembled core engine.
+// engine-load-smoke.mjs — fast runtime load check for the kernel source.
 //
-// the served /ui/webui-engine.js is the lexicographic concatenation of
-// designer/assets/engine/core/*.js. syntax checking a single partial is not
-// meaningful (the outer IIFE spans the tree), so this probe assembles the eight
-// partials the way WebUITool does, evaluates the script inside a tiny DOM stub,
-// and requires that:
+// the served /ui/webui-engine.js is the single kernel source
+// designer/assets/webui-kernel.js (WA-20 deleted the joined partial directory).
+// this probe evaluates the script inside a tiny DOM stub, and requires that:
 //   - evaluation completes without throwing (no unresolved load-time names),
 //   - window.WebUIEngine exposes init/destroy/on/sanitize,
 //   - init() completes without throwing and leaves a live instance,
@@ -14,30 +12,19 @@
 //
 // usage: node designer/engine-load-smoke.mjs
 
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CORE = join(ROOT, "designer", "assets", "engine", "core");
+const KERNEL = join(ROOT, "designer", "assets", "webui-kernel.js");
 
-const files = readdirSync(CORE).filter((f) => f.endsWith(".js")).sort();
-const expected = [
-	"00-boot-config.js",
-	"10-theme.js",
-	"20-ws-transport.js",
-	"30-event-delegator.js",
-	"40-fragment-patcher.js",
-	"60-router-state.js",
-	"70-a11y-core.js",
-	"80-core-behaviors.js",
-];
-if (JSON.stringify(files) !== JSON.stringify(expected)) {
-	console.error(`FAIL core partial set changed: ${JSON.stringify(files)}`);
+const source = readFileSync(KERNEL, "utf8");
+if (source.length === 0) {
+	console.error("FAIL webui-kernel.js is empty");
 	process.exit(1);
 }
-const source = files.map((f) => readFileSync(join(CORE, f), "utf8")).join("\n");
 
 const noop = () => {};
 const mkEl = () => ({
@@ -104,7 +91,7 @@ if (!engine || typeof engine.init !== "function" || typeof engine.destroy !== "f
 	console.error("FAIL window.WebUIEngine is missing init/destroy/on/sanitize");
 	process.exit(1);
 }
-console.log("PASS assembled core evaluates (8 partials, one scope)");
+console.log("PASS kernel source evaluates (single file, one scope)");
 try {
 	engine.init({ logLevel: "silent", wsUrl: "ws://127.0.0.1:1/ws" });
 } catch (e) {

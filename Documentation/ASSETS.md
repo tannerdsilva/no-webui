@@ -90,7 +90,7 @@ catch-all, so a host file can never shadow the sheet, the engine or the shell.
 | `/__assets/css` | the full minified design-system sheet (legacy stable path) | `public, max-age=<assetCacheSeconds>` |
 | `/__assets/css.<tag>` | a content-addressed sheet: the full sheet or a build-time page shard (`designer/assets/page-scopes.txt`); an unknown tag serves the full sheet | `public, max-age=31536000, immutable` |
 | `/__assets/theme.<sha256>` | the host's `ThemeSheet` (`WebUIServerConfig.themeSheet`), built from `ThemeSheet(css:gzip:)`, `ThemeSheet(catalog:)` or `ThemeSheet(theme:mode:)` | `public, max-age=31536000, immutable` |
-| `/ui/webui-engine.js` | the engine runtime, assembled from `designer/assets/engine/core/*.js` | short cache (`assetCacheSeconds`, default 3600) |
+| `/ui/webui-engine.js` | the engine runtime (the single kernel source `designer/assets/webui-kernel.js`) | short cache (`assetCacheSeconds`, default 3600) |
 | `/ui/webui-kernel.js` | the frozen kernel (the same cached bytes the `/ui/webui-engine.js` alias answers) | short cache |
 | `/ui/webui-anchor-fallback.js` | the frozen anchor fallback driver (`designer/assets/webui-anchor-fallback.js`), lazy-loaded only when the browser lacks css anchor positioning (`data-webui-anchor-mode="js"`) | short cache |
 | `/ui/webui-abi-surface.js` | the graphics/input surface shim | short cache |
@@ -102,8 +102,8 @@ catch-all, so a host file can never shadow the sheet, the engine or the shell.
 | `/__assets/webui-<name>.<sha8>.wasm`, `/__assets/webui-<name>.wasm` | host-registered island assets from `WebUIIslandAssets.all` (hashed immutable, alias `no-store`) | per registration |
 | any other path | a host asset registered on `WebUIServerConfig.assets` | from `cacheSeconds` / `immutable` (`no-store` when nil) |
 
-the served files under `designer/assets/` are the engine assembled from
-`engine/core/*.js`, the frozen kernel `webui-kernel.js`, the frozen anchor
+the served files under `designer/assets/` are the kernel `webui-kernel.js` (the
+single engine source, also served at `/ui/webui-engine.js`), the frozen anchor
 fallback `webui-anchor-fallback.js`, `webui-abi-surface.js`,
 `webui-abi-link.js`, `webui-worker.js`, `webui-dev-hud.js`, `webui-shell.js` and
 `design-system.css` (served minified on the css routes); the flat

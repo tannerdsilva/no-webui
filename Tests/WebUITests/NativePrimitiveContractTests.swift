@@ -65,32 +65,32 @@ struct NativePrimitiveContractTests {
 
 	private static let selectorPairs: [SelectorPair] = [
 		// native <dialog>: the kernel bridge landed in the S-B07 slice.
-		SelectorPair(hook: .dialog, selector: "data-dialog", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
+		SelectorPair(hook: .dialog, selector: "data-dialog", jsFile: "designer/assets/webui-kernel.js", forward: false),
 		// native popover boot sync + kernel hooks: WA-11/WA-13.
 		SelectorPair(hook: .popoverTarget, selector: "popovertarget", jsFile: "designer/assets/webui-kernel.js", forward: true),
 		SelectorPair(hook: .popoverTargetAction, selector: "popovertargetaction", jsFile: "designer/assets/webui-kernel.js", forward: true),
 		SelectorPair(hook: .popoverSync, selector: "data-popover", jsFile: "designer/assets/webui-kernel.js", forward: true),
 		// morph-frozen kernel hooks: the S-B08 slice wired both to the core
 		// kernel (`80-core-behaviors.js`).
-		SelectorPair(hook: .keyActivate, selector: "data-key-activate", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
-		SelectorPair(hook: .toastExpire, selector: "data-toast-expire", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
+		SelectorPair(hook: .keyActivate, selector: "data-key-activate", jsFile: "designer/assets/webui-kernel.js", forward: false),
+		SelectorPair(hook: .toastExpire, selector: "data-toast-expire", jsFile: "designer/assets/webui-kernel.js", forward: false),
 		// hooks the engine tree reads today.
-		SelectorPair(hook: .dialogEvent, selector: "data-event", jsFile: "designer/assets/engine/core/30-event-delegator.js", forward: false),
-		SelectorPair(hook: .popover, selector: "'popover'", jsFile: "designer/assets/engine/core/00-boot-config.js", forward: false),
+		SelectorPair(hook: .dialogEvent, selector: "data-event", jsFile: "designer/assets/webui-kernel.js", forward: false),
+		SelectorPair(hook: .popover, selector: "'popover'", jsFile: "designer/assets/webui-kernel.js", forward: false),
 		// css anchor hooks: WA-12 deleted the anchor shard; the kernel's anchor
 		// bridge names the anchor and the frozen fallback resolves a placement.
 		SelectorPair(hook: .anchor, selector: "data-anchor", jsFile: "designer/assets/webui-anchor-fallback.js", forward: false),
 		SelectorPair(hook: .anchorTo, selector: "data-anchor-to", jsFile: "designer/assets/webui-anchor-fallback.js", forward: false),
 		SelectorPair(hook: .anchorMode, selector: "data-webui-anchor-mode", jsFile: "designer/assets/webui-anchor-fallback.js", forward: false),
 		SelectorPair(hook: .layer, selector: "data-webui-layer", jsFile: "designer/assets/webui-anchor-fallback.js", forward: false),
-		SelectorPair(hook: .submitOnEnter, selector: "data-submit-on-enter", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
-		SelectorPair(hook: .reorder, selector: "data-reorder", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
-		SelectorPair(hook: .layerOpen, selector: "data-open", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
-		SelectorPair(hook: .layerDismiss, selector: "data-dismiss", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
-		SelectorPair(hook: .focusReturn, selector: "data-focus-return", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
-		SelectorPair(hook: .noRestore, selector: "data-no-restore", jsFile: "designer/assets/engine/core/50-state-restore.js", forward: false),
-		SelectorPair(hook: .webuiKey, selector: "data-webui-key", jsFile: "designer/assets/engine/core/40-fragment-patcher.js", forward: false),
-		SelectorPair(hook: .scrollKey, selector: "data-scroll-key", jsFile: "designer/assets/engine/core/80-core-behaviors.js", forward: false),
+		SelectorPair(hook: .submitOnEnter, selector: "data-submit-on-enter", jsFile: "designer/assets/webui-kernel.js", forward: false),
+		SelectorPair(hook: .reorder, selector: "data-reorder", jsFile: "designer/assets/webui-kernel.js", forward: false),
+		SelectorPair(hook: .layerOpen, selector: "data-open", jsFile: "designer/assets/webui-kernel.js", forward: false),
+		SelectorPair(hook: .layerDismiss, selector: "data-dismiss", jsFile: "designer/assets/webui-kernel.js", forward: false),
+		SelectorPair(hook: .focusReturn, selector: "data-focus-return", jsFile: "designer/assets/webui-kernel.js", forward: false),
+		SelectorPair(hook: .noRestore, selector: "data-no-restore", jsFile: "designer/assets/webui-kernel.js", forward: false),
+		SelectorPair(hook: .webuiKey, selector: "data-webui-key", jsFile: "designer/assets/webui-kernel.js", forward: false),
+		SelectorPair(hook: .scrollKey, selector: "data-scroll-key", jsFile: "designer/assets/webui-kernel.js", forward: false),
 	]
 
 	// MARK: - repo access

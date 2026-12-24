@@ -697,19 +697,6 @@ enum WebUIAssetTool {
         }
     }
 
-    /// concatenate every `*.js` in a directory in lexicographic filename order,
-    /// joined with `\n`: the engine core inputs are fragments of one script.
-    static func assembleEngineCore(directory: String) throws -> String {
-        let url = URL(fileURLWithPath: directory)
-        let names = try FileManager.default.contentsOfDirectory(atPath: url.path)
-            .filter { $0.hasSuffix(".js") }
-            .sorted()
-        let contents = try names.map { name in
-            try String(contentsOfFile: url.appendingPathComponent(name).path, encoding: .utf8)
-        }
-        return contents.joined(separator: "\n")
-    }
-
     /// assemble one wrapped client module per `<feature>.js`: strip the single
     /// leading `// attrs: …` line and wrap the remaining body verbatim in the
     /// module envelope. names are the file basenames without `.js`.

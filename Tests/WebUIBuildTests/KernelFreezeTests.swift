@@ -258,6 +258,31 @@ struct KernelFreezeTests {
 		#expect(br.count == KernelFreeze.installerOverheadBrotliBytes)
 	}
 
+	// MARK: - roles
+
+	@Test("the role set declares every shipped js surface: fifteen roles incl. the four live feature shards")
+	func roleSetCoversEveryShippedScript() throws {
+		// WA-20 deleted the joined kernel partials and declared the four live
+		// feature shards WA-HR3 found undeclared; the role set now names every
+		// `.js` under designer/assets/** plus passkeys.
+		#expect(KernelFreeze.Role.allCases.count == 15)
+		#expect(Set(KernelFreeze.Role.allCases.map(\.path)).count == KernelFreeze.Role.allCases.count,
+			"two roles name one path")
+		for role in [KernelFreeze.Role.featureA11yExt, .featureDnd, .featureSelection, .featureSplit] {
+			#expect(role.rawValue.hasPrefix("feature-"))
+			#expect(role.path.hasPrefix("designer/assets/engine/features/"))
+			#expect(!role.isFrozen, "a feature shard is ratcheted, not frozen")
+			#expect(role.expectedExports.isEmpty)
+		}
+		// a measured fixture manifest names every role path: the unknown-file scan
+		// in verify only passes when the role set is complete.
+		let root = try Self.fixture()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let manifest = try KernelFreeze.measure(root: root)
+		#expect(manifest.files.count == KernelFreeze.Role.allCases.count)
+		#expect(Set(manifest.files.map(\.role)) == Set(KernelFreeze.Role.allCases.map(\.rawValue)))
+	}
+
 	// MARK: - determinism
 
 	@Test("emit twice is byte-identical: rows sorted by path, keys sorted, exports sorted")
@@ -450,16 +475,16 @@ struct KernelFreezeTests {
 		// a non-js file (and the manifest itself, which is json) never trips the scan.
 		try "not javascript".write(to: root.appendingPathComponent("designer/assets/notes.txt"), atomically: true, encoding: .utf8)
 		try FileManager.default.createDirectory(
-			at: root.appendingPathComponent("designer/assets/engine/core"), withIntermediateDirectories: true
+			at: root.appendingPathComponent("designer/assets/engine/features"), withIntermediateDirectories: true
 		)
 		try "{}\n".write(
-			to: root.appendingPathComponent("designer/assets/engine/core/kernel-freeze.json"),
+			to: root.appendingPathComponent("designer/assets/engine/kernel-notes.json"),
 			atomically: true, encoding: .utf8
 		)
 		#expect(try KernelFreeze.verify(manifestText: text, root: root).state == .measured)
 
 		// a stray js file in a nested directory is refused by its path.
-		let strayPath = "designer/assets/engine/core/00-extra.js"
+		let strayPath = "designer/assets/engine/features/00-extra.js"
 		try "window.stray = 1;\n".write(to: root.appendingPathComponent(strayPath), atomically: true, encoding: .utf8)
 		#expect(Self.verifyFailure(text, root: root) == .unknownFile(strayPath))
 

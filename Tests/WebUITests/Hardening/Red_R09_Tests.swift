@@ -28,26 +28,23 @@ struct HardeningRedR09Tests {
 
 	// MARK: - source helpers
 
-	// the shipped engine sources: the modular `designer/assets/engine/**` tree
-	// (core partials + feature fragments) when it exists, else the flat legacy
-	// `webui-engine.js`. the flat files are the frozen baseline the feature
-	// census still compares against until W3-C2-SERVE deletes them; they are
-	// never served and cannot be the reference for what the engine does.
+	// the shipped engine sources: the single kernel source
+	// `designer/assets/webui-kernel.js` (WA-20 joined the core partials into it
+	// and deleted the partial directory) plus the feature fragments under
+	// `designer/assets/engine/features/`.
 	private static func engineSources() -> [(path: String, text: String)] {
 		let root = FrozenSurface.packageRoot().appendingPathComponent("designer/assets")
-		let modular = root.appendingPathComponent("engine")
 		var found: [(path: String, text: String)] = []
+		let kernel = root.appendingPathComponent("webui-kernel.js")
+		if let text = try? String(contentsOf: kernel, encoding: .utf8) {
+			found.append((kernel.path, text))
+		}
+		let modular = root.appendingPathComponent("engine")
 		if let enumerator = FileManager.default.enumerator(at: modular, includingPropertiesForKeys: nil) {
 			for case let url as URL in enumerator where url.pathExtension == "js" {
 				if let text = try? String(contentsOf: url, encoding: .utf8) {
 					found.append((url.path, text))
 				}
-			}
-		}
-		if found.isEmpty {
-			let flat = root.appendingPathComponent("webui-kernel.js")
-			if let text = try? String(contentsOf: flat, encoding: .utf8) {
-				found.append((flat.path, text))
 			}
 		}
 		return found.sorted { $0.path < $1.path }

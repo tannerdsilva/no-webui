@@ -100,7 +100,7 @@ struct CommandPaletteDialogTests {
 		// after `showPopover()` — the fix that lands focus on the palette input.
 		let root = FrozenSurface.packageRoot()
 		let boot = try String(
-			contentsOf: root.appendingPathComponent("designer/assets/engine/core/00-boot-config.js"),
+			contentsOf: root.appendingPathComponent("designer/assets/webui-kernel.js"),
 			encoding: .utf8
 		)
 		#expect(boot.contains("el.querySelectorAll('[data-focus-on-appear]')"), "the popover bridge lost the focus-on-appear scan")

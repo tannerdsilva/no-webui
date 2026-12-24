@@ -37,15 +37,10 @@ struct CleanMorphTests {
 		)
 	}
 
+	/// the single kernel source: WA-20 joined the core partials into
+	/// `webui-kernel.js` and deleted the partial directory.
 	private static func coreSources() throws -> [(name: String, source: String)] {
-		let directory = packageRoot.appendingPathComponent("designer/assets/engine/core")
-		let files = try FileManager.default
-			.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-			.filter { $0.pathExtension == "js" }
-			.sorted { $0.lastPathComponent < $1.lastPathComponent }
-		return try files.map {
-			(name: $0.lastPathComponent, source: try String(contentsOf: $0, encoding: .utf8))
-		}
+		[("webui-kernel.js", try read("designer/assets/webui-kernel.js"))]
 	}
 
 	/// the body of a top-level `function <name>(…)`, by brace counting. quotes
@@ -210,14 +205,11 @@ struct CleanMorphTests {
 
 	// MARK: - retired state restore and drafts
 
-	@Test("50-state-restore.js is gone and the kernel carries no createStateRestore")
+	@Test("the retired state-restore module is gone and the kernel carries no createStateRestore")
 	func stateRestoreRetired() throws {
 		let core = try Self.coreSources()
+		#expect(core.count == 1, "the kernel must be one source file: \(core.map(\.name))")
 		#expect(!core.contains { $0.name == "50-state-restore.js" }, "50-state-restore.js must be deleted")
-		#expect(core.count == 8, "the core tree must hold the eight surviving partials: \(core.map(\.name))")
-		let kernelFile = try Self.read("designer/assets/webui-kernel.js")
-		let joined = core.map(\.source).joined(separator: "\n")
-		#expect(kernelFile == joined, "webui-kernel.js must be the sorted core partials joined with `\\n`")
 		let kernel = WebUIAssets.kernel
 		#expect(!kernel.contains("createStateRestore"), "the retired restore module must not be in the kernel")
 		#expect(!kernel.contains("restoreInputStateIn(root,state,fragmentId)") || kernel.contains("createCleanMorph"),
@@ -226,9 +218,9 @@ struct CleanMorphTests {
 		#expect(kernel.contains("serverValueBefore") && kernel.contains("controlKey"), "clean morph symbols must be present")
 	}
 
-	@Test("draft cleanup is retired from 80-core-behaviors and no webui-draft store is read")
+	@Test("draft cleanup is retired from the core behaviors and no webui-draft store is read")
 	func draftCleanupRetired() throws {
-		let behaviors = try Self.read("designer/assets/engine/core/80-core-behaviors.js")
+		let behaviors = try Self.read("designer/assets/webui-kernel.js")
 		#expect(!behaviors.contains("data-draft-id"), "the data-draft-id behavior must be retired")
 		#expect(!behaviors.contains("data-draft-value"), "data-draft-value must not be read for morph")
 		#expect(!behaviors.contains("webui-draft:"), "no webui-draft store may be read or written")
@@ -250,9 +242,9 @@ struct CleanMorphTests {
 
 	// MARK: - theme hooks
 
-	@Test("10-theme resolves data-theme and records data-theme-mode preference")
+	@Test("the theme block resolves data-theme and records data-theme-mode preference")
 	func themeResolvedHooks() throws {
-		let theme = try Self.read("designer/assets/engine/core/10-theme.js")
+		let theme = try Self.read("designer/assets/webui-kernel.js")
 		#expect(theme.contains("data-theme-mode"), "the preference attribute must be written")
 		#expect(theme.contains("data-theme-choice"), "the choice buttons still drive the preference")
 		#expect(theme.contains("function resolved()"), "the resolved theme helper must exist")

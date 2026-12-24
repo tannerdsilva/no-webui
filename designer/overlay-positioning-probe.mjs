@@ -43,17 +43,12 @@ import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CORE_DIR = join(ROOT, "designer/assets/engine/core");
 const SHEET = readFileSync(join(ROOT, "designer/assets/design-system.css"), "utf8");
 const FALLBACK_SOURCE = readFileSync(join(ROOT, "designer/assets/webui-anchor-fallback.js"), "utf8");
 const FALLBACK_URL = "/ui/webui-anchor-fallback.js";
 
-// the served engine is the lexicographic join of the modular core partials.
-const ENGINE = readdirSync(CORE_DIR)
-  .filter((f) => f.endsWith(".js"))
-  .sort()
-  .map((f) => readFileSync(join(CORE_DIR, f), "utf8"))
-  .join("\n");
+// the served engine is the single kernel source.
+const ENGINE = readFileSync(join(ROOT, "designer/assets/webui-kernel.js"), "utf8");
 
 // the sheet's css anchor block: the `@supports (anchor-name: --webui-anchor)`
 // rule set, extracted by brace matching so the probe tests the shipped sheet

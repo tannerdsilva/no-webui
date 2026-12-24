@@ -13,11 +13,9 @@ import Foundation
 struct HardeningRedR02Tests {
 	private static let packageRoot = FrozenSurface.packageRoot()
 
-	// after the W1-I16 split the delegator lives in its own shard; at base it
-	// is still inside the single assembled engine file.
+	// the delegator lives in the single kernel source (`designer/assets/webui-kernel.js`).
 	private static func readEngine() -> String? {
 		let candidates = [
-			"designer/assets/engine/core/30-event-delegator.js",
 			"designer/assets/webui-kernel.js",
 		]
 		for relative in candidates {

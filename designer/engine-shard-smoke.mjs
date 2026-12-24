@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // engine-shard-smoke.mjs — runtime check for the core ↔ shard handoff.
 //
-// loads the assembled core engine (designer/assets/engine/core/*.js) in a tiny DOM
+// loads the single kernel source (designer/assets/webui-kernel.js) in a tiny DOM
 // stub, then requires:
 //   - a core-only page: init() publishes the 8-member window.WebUIEngineHost, the
 //     live instance is reachable via host.liveEngine(), readyHooks fire (extState
@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CORE = join(ROOT, "designer", "assets", "engine", "core");
+const KERNEL = join(ROOT, "designer", "assets", "webui-kernel.js");
 const ISLANDS = join(ROOT, "designer", "assets", "engine", "features", "islands.js");
 
 const noop = () => {};
@@ -98,8 +98,7 @@ const fail = (message) => {
 	process.exit(1);
 };
 
-const files = readdirSync(CORE).filter((f) => f.endsWith(".js")).sort();
-const coreSrc = files.map((f) => readFileSync(join(CORE, f), "utf8")).join("\n");
+const coreSrc = readFileSync(KERNEL, "utf8");
 try {
 	vm.runInNewContext(coreSrc, sandbox, { filename: "webui-engine.js" });
 } catch (e) {

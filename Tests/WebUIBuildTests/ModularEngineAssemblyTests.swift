@@ -8,15 +8,16 @@ import WebUI
 // MARK: - modular engine assembly
 //
 // the assembled kernel and client fragments are the bytes a page downloads.
-// these cases pin the WA-04 pipeline contract: `designer/assets/webui-kernel.js`
-// is the eight `engine/core/*.js` partials joined with `\n` in frozen order (that
-// source file is the single kernel input), `WebUIAssets.kernel` is that source
-// minified through `JSMinify` (the deprecated `engine` alias is pinned by
-// `Documentation/frozen-surface.symbols` and initialised from `kernel`), the
-// frozen anchor fallback driver is minified too, the ten `engine/features/*.js`
-// modules are wrapped in the frozen envelope and minified into
-// `WebUIClientModules.fragments` in feature order (the retired `anchor` row is
-// the empty literal), and no assembled byte carries a prose comment.
+// these cases pin the single-source contract (WA-20): `designer/assets/webui-kernel.js`
+// is the whole engine source (the core partials were joined into it and the
+// partial directory deleted), so the build reads one file and never joins;
+// `WebUIAssets.kernel` is that source minified through `JSMinify` (the
+// deprecated `engine` alias is pinned by `Documentation/frozen-surface.symbols`
+// and initialised from `kernel`), the frozen anchor fallback driver is minified
+// too, the seven live `engine/features/*.js` modules are wrapped in the frozen
+// envelope and minified into `WebUIClientModules.fragments` in feature order
+// (the retired rows are the empty literal), and no assembled byte carries a
+// prose comment.
 
 @Suite("Modular engine assembly")
 struct ModularEngineAssemblyTests {
@@ -28,18 +29,6 @@ struct ModularEngineAssemblyTests {
 			.deletingLastPathComponent()   // WebUIBuildTests
 			.deletingLastPathComponent()   // Tests
 	}
-
-	/// the shipped core partials, in the frozen lexicographic order.
-	static let coreFiles = [
-		"00-boot-config.js",
-		"10-theme.js",
-		"20-ws-transport.js",
-		"30-event-delegator.js",
-		"40-fragment-patcher.js",
-		"60-router-state.js",
-		"70-a11y-core.js",
-		"80-core-behaviors.js",
-	]
 
 	/// the shipped feature modules, in the frozen client-features order. the
 	/// retired `anchor` row (WA-12), the retired `filter`/`table` rows (WA-15)
@@ -62,10 +51,6 @@ struct ModularEngineAssemblyTests {
 	/// the retired feature rows whose shard files are deleted from disk.
 	static let deletedShards = ["anchor", "filter", "table", "forms"]
 
-	static var coreDirectory: URL {
-		packageRoot.appendingPathComponent("designer/assets/engine/core")
-	}
-
 	static var kernelFile: URL {
 		packageRoot.appendingPathComponent("designer/assets/webui-kernel.js")
 	}
@@ -82,14 +67,9 @@ struct ModularEngineAssemblyTests {
 		packageRoot.appendingPathComponent("designer/assets/client-features.txt")
 	}
 
-	/// the core partial bytes concatenated in frozen order, read from disk.
-	static func diskJoinedCore() throws -> String {
-		try Self.coreFiles.map { name in
-			try String(
-				contentsOf: coreDirectory.appendingPathComponent(name),
-				encoding: .utf8
-			)
-		}.joined(separator: "\n")
+	/// the single kernel source bytes, read from disk.
+	static func kernelSource() throws -> String {
+		try String(contentsOf: Self.kernelFile, encoding: .utf8)
 	}
 
 	/// one feature module's body: everything after its single leading
@@ -114,22 +94,93 @@ struct ModularEngineAssemblyTests {
 
 	// MARK: - kernel
 
-	@Test("kernel input equals the core partials joined in frozen order and WebUIAssets.kernel is minified")
-	func kernelAssemblyMatchesPartialsAndShippedKernel() throws {
-		let onDisk = try FileManager.default.contentsOfDirectory(atPath: Self.coreDirectory.path)
-			.filter { $0.hasSuffix(".js") }
-			.sorted()
-		#expect(onDisk == Self.coreFiles, "the engine/core tree must hold exactly the eight frozen partials")
-		#expect(onDisk.count == 8)
-
-		let joined = try Self.diskJoinedCore()
-		#expect(joined.utf8.count == 152_995, "the eight frozen partials join to 152,995 bytes")
-		let kernelSource = try String(contentsOf: Self.kernelFile, encoding: .utf8)
-		#expect(kernelSource == joined, "webui-kernel.js must be the partials joined with `\\n` in lexicographic order")
-		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
-		#expect(assembled == joined, "assembleEngineCore must join the partials with `\\n` in lexicographic order")
-		#expect(WebUIAssets.kernel == (try JSMinify.minify(joined)), "WebUIAssets.kernel must be the minified kernel source")
+	@Test("the kernel is one source file: non-empty, marked, prose-free and minified into WebUIAssets.kernel")
+	func kernelSourceIsSingleAndShippedMinified() throws {
+		#expect(FileManager.default.fileExists(atPath: Self.kernelFile.path),
+			"designer/assets/webui-kernel.js must exist as the single kernel source")
+		let source = try Self.kernelSource()
+		#expect(!source.isEmpty)
+		#expect(source.utf8.count == 152_995,
+			"the single kernel source is 152,995 bytes (measured \(source.utf8.count))")
+		// the partial directory was joined into this file and deleted: neither it
+		// nor a partial may reappear beside the single source.
+		let partialDirectory = Self.packageRoot
+			.appendingPathComponent("designer/assets/" + ["engine", "core"].joined(separator: "/"))
+		#expect(!FileManager.default.fileExists(atPath: partialDirectory.path),
+			"the partial directory must stay deleted — webui-kernel.js is the single source")
+		// the section markers: the boot export IIFE, the behavior table, the
+		// native-primitive bridges, the clean morph and the sanitizer / scope guards.
+		for marker in [
+			"window.WebUIEngine = (function () {",
+			"window.WebUIEngine.init(cfg);",
+			"var BEHAVIORS = {}",
+			"function createCleanMorph(",
+			"function scopeAllows(",
+			"HTML_BLOCKED_TAGS",
+			"srcsetSafe",
+			"showModal",
+			"showPopover",
+			"anchor-name: --webui-anchor",
+			"/ui/webui-anchor-fallback.js",
+			"BEHAVIORS['data-dialog']",
+			"BEHAVIORS['data-key-activate']",
+			"BEHAVIORS['data-toast-expire']",
+			"BEHAVIORS['data-submit-on-enter']",
+			"BEHAVIORS['data-reorder']",
+			"BEHAVIORS['data-drag-source']",
+			"data-theme-mode",
+			"ws_send_binary",
+		] {
+			#expect(source.contains(marker), "the kernel source lost the marker `\(marker)`")
+		}
+		let findings = ProseGuard.findings(in: source, language: .javaScript)
+		#expect(findings.isEmpty, "the kernel source carries prose comments: \(findings)")
+		#expect(WebUIAssets.kernel == (try JSMinify.minify(source)),
+			"WebUIAssets.kernel must be the minified kernel source")
 		#expect(!WebUIAssets.kernel.isEmpty)
+	}
+
+	@Test("no source, test, plugin, probe or layout doc names the deleted partial directory")
+	func noPartialDirectoryReferences() throws {
+		// the joined layout is gone: the path fragment must not survive in any
+		// source, test, plugin, probe or layout doc. the needle is assembled so
+		// this file does not match itself.
+		let needle = ["engine", "core"].joined(separator: "/")
+		let roots: [(path: String, extensions: [String])] = [
+			("Sources", ["swift"]),
+			("Plugins", ["swift"]),
+			("Tests", ["swift"]),
+			("designer", ["mjs", "js"]),
+			("Documentation/ARCHITECTURE.md", ["md"]),
+			("Documentation/BEHAVIOUR.md", ["md"]),
+			("Documentation/ASSETS.md", ["md"]),
+			("Documentation/STABILITY.md", ["md"]),
+			("AGENTS.md", ["md"]),
+			("skills", ["md"]),
+		]
+		var scanned = 0
+		for root in roots {
+			let url = Self.packageRoot.appendingPathComponent(root.path)
+			var isDirectory: ObjCBool = false
+			guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { continue }
+			var files: [URL] = []
+			if isDirectory.boolValue {
+				if let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil) {
+					for case let file as URL in enumerator where root.extensions.contains(file.pathExtension) {
+						files.append(file)
+					}
+				}
+			} else {
+				files = [url]
+			}
+			for file in files {
+				guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
+				scanned += 1
+				let relative = file.path.replacingOccurrences(of: Self.packageRoot.path + "/", with: "")
+				#expect(!text.contains(needle), "\(relative) still names the deleted partial layout")
+			}
+		}
+		#expect(scanned > 100, "the scan read only \(scanned) files — the gate would pass vacuously")
 	}
 
 	@Test("the anchor fallback is the frozen flip/shift/scroll driver, minified, under 3.4 KB")
@@ -193,7 +244,7 @@ struct ModularEngineAssemblyTests {
 
 	@Test("the retired modal focus trap is gone from the served kernel bytes")
 	func retiredModalTrapIsGoneFromTheServedKernel() throws {
-		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
+		let assembled = try Self.kernelSource()
 		let served = WebUIAssets.kernel
 		// the hand-rolled .modal-overlay trap (WA-10): state, focusables scan,
 		// declared-return lookup, Escape fallback. the native <dialog> bridge
@@ -213,7 +264,7 @@ struct ModularEngineAssemblyTests {
 
 	@Test("the retired popover machinery is gone from the served kernel bytes")
 	func retiredPopoverMachineryIsGoneFromTheServedKernel() throws {
-		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
+		let assembled = try Self.kernelSource()
 		let served = WebUIAssets.kernel
 		// the hand-rolled popover machinery (WA-11): the layer stack, the dismiss
 		// registry/gate/watch, the Escape/outside-click close, the data-open scan
@@ -248,7 +299,7 @@ struct ModularEngineAssemblyTests {
 		let shard = Self.featuresDirectory.appendingPathComponent("anchor.js")
 		#expect(!FileManager.default.fileExists(atPath: shard.path),
 			"designer/assets/engine/features/anchor.js must be deleted (WA-12)")
-		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
+		let assembled = try Self.kernelSource()
 		let served = WebUIAssets.kernel
 		let fallback = WebUIAssets.anchorFallback
 		// the deleted shard's behavior tokens: the overlay triggers, the hover
@@ -283,7 +334,7 @@ struct ModularEngineAssemblyTests {
 			#expect(WebUIClientModules.fragments[name] == "",
 				"the retired \(name) fragment row must be the empty literal (zero bytes)")
 		}
-		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
+		let assembled = try Self.kernelSource()
 		let served = WebUIAssets.kernel
 		let fallback = WebUIAssets.anchorFallback
 		// the deleted shards' behavior tokens and machinery: the table enhance
@@ -329,7 +380,7 @@ struct ModularEngineAssemblyTests {
 			"designer/assets/engine/features/forms.js must be deleted (WA-16)")
 		#expect(WebUIClientModules.fragments["forms"] == "",
 			"the retired forms fragment row must be the empty literal (zero bytes)")
-		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
+		let assembled = try Self.kernelSource()
 		let served = WebUIAssets.kernel
 		let fallback = WebUIAssets.anchorFallback
 		// the deleted shard's behavior tokens and machinery: the drawer toggle's
@@ -373,7 +424,7 @@ struct ModularEngineAssemblyTests {
 
 	@Test("assembled kernel and feature fragments carry no prose comments")
 	func assembledBytesAreProseFree() throws {
-		let assembledCore = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
+		let assembledCore = try Self.kernelSource()
 		let coreFindings = ProseGuard.findings(in: assembledCore, language: .javaScript)
 		#expect(coreFindings.isEmpty, "assembled kernel source carries comments: \(coreFindings)")
 

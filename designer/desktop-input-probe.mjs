@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // designer/desktop-input-probe.mjs — the D2 desktop-input gate.
 //
-// Serves a fixture page from a tiny node server, loads the REAL modular engine
-// bytes (designer/assets/engine/core/*.js joined as /ui/webui-engine.js) plus
+// Serves a fixture page from a tiny node server, loads the REAL engine
+// bytes (designer/assets/webui-kernel.js served as /ui/webui-engine.js) plus
 // the client shard assembled from designer/assets/engine/features/*.js
 // (/__assets/client.<tag>.js), and drives real browser input in headless
 // Chromium:
@@ -46,14 +46,9 @@ let fail = 0;
 const ok = (m) => { pass++; console.log(`  PASS ${m}`); };
 const bad = (m) => { fail++; console.log(`  FAIL ${m}`); };
 
-const CORE_DIR = join(ROOT, "designer/assets/engine/core");
 const FEATURE_DIR = join(ROOT, "designer/assets/engine/features");
-// the served engine is the lexicographic join of the modular core partials.
-const ENGINE = readdirSync(CORE_DIR)
-  .filter((f) => f.endsWith(".js"))
-  .sort()
-  .map((f) => readFileSync(join(CORE_DIR, f), "utf8"))
-  .join("\n");
+// the served engine is the single kernel source.
+const ENGINE = readFileSync(join(ROOT, "designer/assets/webui-kernel.js"), "utf8");
 
 // one client shard for the features this fixture page declares: each feature
 // module body (after its single `// attrs:` line) in the WebUITool envelope,

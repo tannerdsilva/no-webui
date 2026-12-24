@@ -1,10 +1,11 @@
 # Engine-first delivery — documents, routes, islands
 
-the default client runtime is the framework-owned **engine**, assembled at
-build time from the nine ordered modules in `designer/assets/engine/core/`
-(`00-boot-config` … `80-core-behaviors`) and served as `/ui/webui-engine.js`
-(`WebUIAssets.engine`; no consumer-facing JS). the interaction consequences are
-eleven client feature modules in `designer/assets/engine/features/` —
+the default client runtime is the framework-owned **engine**: one kernel source
+file, `designer/assets/webui-kernel.js` (WA-20 joined the eight core sections
+`00-boot-config` … `80-core-behaviors` into this single file), served as
+`/ui/webui-engine.js` and `/ui/webui-kernel.js` (`WebUIAssets.kernel`; no
+consumer-facing JS). the interaction consequences are
+client feature modules in `designer/assets/engine/features/` —
 `a11y-ext`, `anchor`, `dnd`, `extensions`, `filter`, `forms`, `islands`,
 `selection`, `split`, `table`, `upload` — selected per page from the
 `ClientFeatures` bit set (`designer/assets/client-features.txt`, generated into

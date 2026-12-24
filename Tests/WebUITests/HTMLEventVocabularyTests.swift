@@ -9,14 +9,14 @@ import WebUI
 // why the named cases can drift from the runtime silently, since nothing in the
 // compiler knows the assembled core engine exists. this suite is the pin: it
 // parses the runtime's own `EVENT_TYPES` array (from `WebUIAssets.kernel`, the
-// assembled `designer/assets/engine/core/*.js` tree) and requires the enum to
+// single kernel source `designer/assets/webui-kernel.js`) and requires the enum to
 // cover it name for name, and it pins the inverse mapping `init(rawValue:)`.
 
 /// one parsed view of the runtime's vocabulary, or a recorded failure.
 enum RuntimeEventVocabulary {
-	/// the runtime's assembled core engine (`designer/assets/engine/core/*.js`
-	/// joined in lexicographic order — the bytes `WebUIAssets.kernel` embeds).
-	static var assetLabel: String { "WebUIAssets.kernel (designer/assets/engine/core/30-event-delegator.js)" }
+	/// the runtime's single kernel source (`designer/assets/webui-kernel.js` —
+	/// the bytes `WebUIAssets.kernel` embeds).
+	static var assetLabel: String { "WebUIAssets.kernel (designer/assets/webui-kernel.js)" }
 
 	/// every entry of `var EVENT_TYPES = [...]`, in source order.
 	///
@@ -86,7 +86,7 @@ struct HTMLEventVocabularyTests {
 		for name in runtime {
 			#expect(
 				HTMLEvent.named.contains(where: { $0.rawValue == name }),
-				"HTMLEvent has no named case for the runtime event '\(name)' (designer/assets/engine/core/30-event-delegator.js EVENT_TYPES)"
+				"HTMLEvent has no named case for the runtime event '\(name)' (designer/assets/webui-kernel.js EVENT_TYPES)"
 			)
 			#expect(HTMLEvent(rawValue: name).rawValue == name, "HTMLEvent round-trip changed '\(name)'")
 		}

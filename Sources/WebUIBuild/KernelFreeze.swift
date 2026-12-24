@@ -88,6 +88,13 @@ public enum KernelFreeze {
 		case featureIslands = "feature-islands"
 		case featureExtensions = "feature-extensions"
 		case featureUpload = "feature-upload"
+		// the four remaining live feature shards (WA-20 declared them: the
+		// role set now names every `.js` under designer/assets/**, so a measured
+		// verify no longer trips unknownFile on them).
+		case featureA11yExt = "feature-a11y-ext"
+		case featureDnd = "feature-dnd"
+		case featureSelection = "feature-selection"
+		case featureSplit = "feature-split"
 		case passkeys = "passkeys"
 
 		/// the file's path, relative to the repo root.
@@ -103,6 +110,10 @@ public enum KernelFreeze {
 			case .featureIslands: return "designer/assets/engine/features/islands.js"
 			case .featureExtensions: return "designer/assets/engine/features/extensions.js"
 			case .featureUpload: return "designer/assets/engine/features/upload.js"
+			case .featureA11yExt: return "designer/assets/engine/features/a11y-ext.js"
+			case .featureDnd: return "designer/assets/engine/features/dnd.js"
+			case .featureSelection: return "designer/assets/engine/features/selection.js"
+			case .featureSplit: return "designer/assets/engine/features/split.js"
 			case .passkeys: return KernelFreeze.passkeysPath
 			}
 		}
@@ -112,7 +123,9 @@ public enum KernelFreeze {
 		public var isFrozen: Bool {
 			switch self {
 			case .kernel, .anchorFallback, .surface, .link, .worker: return true
-			case .shell, .devHud, .featureIslands, .featureExtensions, .featureUpload, .passkeys: return false
+			case .shell, .devHud, .featureIslands, .featureExtensions, .featureUpload,
+			     .featureA11yExt, .featureDnd, .featureSelection, .featureSplit, .passkeys:
+				return false
 			}
 		}
 
@@ -135,7 +148,8 @@ public enum KernelFreeze {
 				return ["WebUIABILink"]
 			case .worker:
 				return []
-			case .shell, .devHud, .featureIslands, .featureExtensions, .featureUpload, .passkeys:
+			case .shell, .devHud, .featureIslands, .featureExtensions, .featureUpload,
+			     .featureA11yExt, .featureDnd, .featureSelection, .featureSplit, .passkeys:
 				return []
 			}
 		}

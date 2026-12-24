@@ -69,9 +69,9 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		guard cssExists else {
 			throw BuildError("no css file found in designer/assets/ at \(assetsDir.path) — required to embed the shipped sheet")
 		}
-		// the single kernel input (WA-04): the core blocks are assembled into
-		// one file; the pipeline reads only this file, never the flat legacy
-		// names or the partial directory.
+		// the single kernel input: `webui-kernel.js` is the whole engine
+		// source (the core partials were joined into it and deleted at WA-20).
+		// the pipeline reads only this file.
 		guard FileManager.default.fileExists(atPath: kernelFile.path) else {
 			throw BuildError("designer/assets/webui-kernel.js not found at \(assetsDir.path) — the kernel input is required")
 		}

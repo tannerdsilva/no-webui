@@ -50,19 +50,14 @@ struct BehaviourVocabularyTests {
 
 	// MARK: - the engine tree
 
-	/// the assembled core partials (`designer/assets/engine/core/*.js` joined in
-	/// lexicographic order — the bytes `WebUIAssets.kernel` embeds) followed by
-	/// each feature module (`designer/assets/engine/features/*.js`). one source
-	/// per entry so a failure names the file.
+	/// the single kernel source (`designer/assets/webui-kernel.js` — the bytes
+	/// `WebUIAssets.kernel` embeds) followed by each feature module
+	/// (`designer/assets/engine/features/*.js`). one source per entry so a
+	/// failure names the file.
 	private static func engineSources() throws -> [(path: String, source: String)] {
-		let coreDir = "designer/assets/engine/core"
+		let kernel = "designer/assets/webui-kernel.js"
 		let featureDir = "designer/assets/engine/features"
-		let coreNames = try FileManager.default
-			.contentsOfDirectory(atPath: packageRoot.appendingPathComponent(coreDir).path)
-			.filter { $0.hasSuffix(".js") }
-			.sorted()
-		let coreText = try coreNames.map { try read(coreDir + "/" + $0) }.joined(separator: "\n")
-		var sources: [(path: String, source: String)] = [(coreDir + "/*.js", coreText)]
+		var sources: [(path: String, source: String)] = [(kernel, try read(kernel))]
 		let featureNames = try FileManager.default
 			.contentsOfDirectory(atPath: packageRoot.appendingPathComponent(featureDir).path)
 			.filter { $0.hasSuffix(".js") }

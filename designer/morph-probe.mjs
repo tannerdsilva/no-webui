@@ -32,14 +32,9 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-// the served engine is the lexicographic join of the modular core partials
-// (designer/assets/engine/core/*.js), which is what /ui/webui-engine.js serves.
-const CORE_DIR = join(ROOT, "designer", "assets", "engine", "core");
-const engine = readdirSync(CORE_DIR)
-  .filter((f) => f.endsWith(".js"))
-  .sort()
-  .map((f) => readFileSync(join(CORE_DIR, f), "utf8"))
-  .join("\n");
+// the served engine is the single kernel source
+// (designer/assets/webui-kernel.js), which is what /ui/webui-engine.js serves.
+const engine = readFileSync(join(ROOT, "designer", "assets", "webui-kernel.js"), "utf8");
 
 let pass = 0;
 let fail = 0;

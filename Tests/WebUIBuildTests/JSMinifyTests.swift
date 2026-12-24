@@ -601,16 +601,14 @@ struct JSMinifyTests {
 		return names.filter { $0.hasSuffix(".js") }.sorted()
 	}
 
-	/// the 18 shipped payloads of wave-a journal §3.3: the kernel is the sorted
-	/// core partials joined with `\n`; each feature is its body after the leading
-	/// `// attrs:` line wrapped in the frozen module envelope; the five root
-	/// drivers and passkeys are read verbatim.
+	/// the 15 shipped payloads: the kernel is the single source file
+	/// (`designer/assets/webui-kernel.js`, WA-20); each feature is its body after
+	/// the leading `// attrs:` line wrapped in the frozen module envelope; the
+	/// root drivers and passkeys are read verbatim.
 	static func shippedPayloads() throws -> [Payload] {
 		var payloads: [Payload] = []
 
-		let coreDirectory = "designer/assets/engine/core"
-		let coreFiles = try jsFiles(in: coreDirectory)
-		let kernel = try coreFiles.map { try read(coreDirectory + "/" + $0) }.joined(separator: "\n")
+		let kernel = try read("designer/assets/webui-kernel.js")
 		payloads.append(Payload(name: "kernel", source: kernel))
 
 		let featureDirectory = "designer/assets/engine/features"
@@ -724,6 +722,9 @@ struct JSMinifyTests {
 		// html ascii whitespace ([tab LF FF CR space]) and fails closed on an
 		// empty url token (the tab/LF/CR/FF-prefixed srcset bypass):
 		// payloads 15, raw 386,503 -> 386,533, minified 297,423 -> 297,453.
+		// WA-20 (single kernel source): the kernel payload is read from
+		// designer/assets/webui-kernel.js, whose bytes are the joined core
+		// partials verbatim — payloads 15 and both totals are unchanged.
 		#expect(rawTotal == 386_533, "assembled raw payload bytes: \(rawTotal)")
 		#expect(minifiedTotal == 297_453, "assembled minified payload bytes: \(minifiedTotal)")
 	}

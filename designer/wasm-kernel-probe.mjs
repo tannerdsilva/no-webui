@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // designer/wasm-kernel-probe.mjs — the D6 gate.
 //
-// Drives the real modular engine (designer/assets/engine/core/*.js joined as
+// Drives the real engine (designer/assets/webui-kernel.js served as
 // /ui/webui-engine.js, plus the islands client shard assembled from
 // designer/assets/engine/features/islands.js) in headless Chromium against two
 // synthetic wasm artifacts built in this file:
@@ -54,14 +54,9 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CORE_DIR = join(ROOT, "designer/assets/engine/core");
 const FEATURE_DIR = join(ROOT, "designer/assets/engine/features");
-// the served engine is the lexicographic join of the modular core partials.
-const ENGINE = readdirSync(CORE_DIR)
-  .filter((f) => f.endsWith(".js"))
-  .sort()
-  .map((f) => readFileSync(join(CORE_DIR, f), "utf8"))
-  .join("\n");
+// the served engine is the single kernel source.
+const ENGINE = readFileSync(join(ROOT, "designer/assets/webui-kernel.js"), "utf8");
 
 // one client shard for the features this fixture page declares: each feature
 // module body (after its single `// attrs:` line) in the WebUITool envelope,

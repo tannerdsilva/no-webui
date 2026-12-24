@@ -150,13 +150,12 @@ struct ClientFeatureCensusTests {
 		}
 	}
 
-	/// the core partials (`designer/assets/engine/core/*.js`), in lexicographic order.
+	/// the single kernel source (`designer/assets/webui-kernel.js`), read from disk.
 	static func coreSources() throws -> [(file: String, source: String)] {
-		let directory = packageRoot.appendingPathComponent("designer/assets/engine/core")
-		let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-			.filter { $0.hasSuffix(".js") }
-			.sorted()
-		return try names.map { (file: $0, source: try String(contentsOf: directory.appendingPathComponent($0), encoding: .utf8)) }
+		[("webui-kernel.js", try String(
+			contentsOf: packageRoot.appendingPathComponent("designer/assets/webui-kernel.js"),
+			encoding: .utf8
+		))]
 	}
 
 	/// every `BEHAVIORS['data-…'] =` registration in `source`, in order.
@@ -397,10 +396,10 @@ struct ClientFeatureCensusTests {
 			}
 		}
 
-		// the core partials carry no `// attrs:` line (only the feature modules do);
-		// every core binder is a core scope row.
+		// the kernel is one source file (WA-20) and carries no `// attrs:` line
+		// (only the feature modules do); every core binder is a core scope row.
 		let cores = try Self.coreSources()
-		#expect(cores.count == 8)
+		#expect(cores.count == 1, "the kernel is one source file: \(cores.map(\.file))")
 		let coreSource = cores.map(\.source).joined(separator: "\n")
 		for core in cores {
 			#expect(!core.source.contains("// attrs:"), "\(core.file) declares an // attrs: line — core is not a module")

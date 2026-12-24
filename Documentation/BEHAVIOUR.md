@@ -35,14 +35,14 @@ behavior attribute inside an island region is inert at boot and after a patch
 alike. Local interaction inside a region is `[data-island-action]` instead —
 the artifact's own reducer, not a behavior.
 
-## the shipped client: core, feature shards, `client-features.txt`
+## the shipped client: the kernel, feature shards, `client-features.txt`
 
-The client runtime is the engine: one script, `/ui/webui-engine.js`, assembled
-by `WebUITool assets` from the eight sorted partials in
-`designer/assets/engine/core/` (newline-joined, in lexicographic order — the
-bytes `WebUIAssets.engine` embeds):
+The client runtime is the engine: one script, `/ui/webui-engine.js`, the single
+kernel source `designer/assets/webui-kernel.js` — the eight core sections below
+joined with a newline in this order (WA-20 joined the former partials into the
+one file; the bytes `WebUIAssets.kernel` embeds — plus the feature shards):
 
-- `00-boot-config.js` — boot defaults, the `window.WebUIEngineHost` surface,
+- boot/config — boot defaults, the `window.WebUIEngineHost` surface,
   the `init` wiring, the lazy shim loader, the status-element mirrors, the
   native `<dialog>` bridge (`showModal()` promotion on boot and after a patch,
   the close/cancel event mapping and the opener focus return), the native
@@ -54,26 +54,26 @@ bytes `WebUIAssets.engine` embeds):
   the resolved anchor and `position-anchor` on the panel; the js branch
   lazy-loads `/ui/webui-anchor-fallback.js` the first time a `[data-anchor]`
   panel is present)
-- `10-theme.js` — the pre-paint theme/scheme applier (`data-theme-mode`
+- theme — the pre-paint theme/scheme applier (`data-theme-mode`
   preference to resolved `data-theme`) and `data-theme-choice` press
   reconciliation
-- `20-ws-transport.js` — the websocket client: send funnel, queues, budget,
+- ws transport — the websocket client: send funnel, queues, budget,
   reconnect, ping/pong
-- `30-event-delegator.js` — the document-level event delegation, the keymap
+- event delegator — the document-level event delegation, the keymap
   matcher hook and `sendFrame`/`sendNavigate`
-- `40-fragment-patcher.js` — fragment validation, ops, view transitions,
+- fragment patcher — fragment validation, ops, view transitions,
   optimistic rollback, the sanitizer and the wrapper-id post-condition, plus
   the clean attribute/value-aware morph and its control-state restore
-- `60-router-state.js` — the router, link interception, the state store, the
+- router/state — the router, link interception, the state store, the
   incoming-message dispatcher and the `data-bind-*` binders
-- `70-a11y-core.js` — `keymapMatch`, platform detection and the shared
+- a11y core — `keymapMatch`, platform detection and the shared
   `instance` slot (the hand-rolled `.modal-overlay` focus trap retired in
   WA-10 with the native `<dialog>` owning the trap, the inert background and
   the Escape/cancel path; the hand-rolled dismiss stack — layer list,
   `data-dismiss` registry, Escape/outside-click close and the `data-open`
   `MutationObserver` — retired in WA-11 with the native `popover` owning light
   dismiss, Escape and the top layer)
-- `80-core-behaviors.js` — the twelve core binders (`data-follow`,
+- core behaviors — the twelve core binders (`data-follow`,
   `data-reading-keys`, `data-scroll-key`, `data-scroll-to`,
   `data-preserve-open`, `data-dialog`, `data-key-activate`,
   `data-submit-on-enter`, `data-toast-expire`, `data-focus-on-appear`,
@@ -552,8 +552,8 @@ inside `[data-webui-island]` never matches either: an island owns its own keys.
 ## the single `sendFrame` funnel
 
 every client-to-server JSON frame that reports an interaction passes through one
-funnel, `sendFrame(componentId, eventType, eventData)` in
-`designer/assets/engine/core/30-event-delegator.js`. it builds
+funnel, `sendFrame(componentId, eventType, eventData)` in the kernel source
+`designer/assets/webui-kernel.js` (the event delegator section). it builds
 `{type: "event", component: componentId, event: eventType, data: eventData}`,
 adds `token: config.renderToken` when the page has a render token, and calls the
 injected transport `send` (`wsClient.sendMessage`). the call sites are the
@@ -875,7 +875,7 @@ request** — a ledger row and a slice — not a supported seam.
    `swift run WebUITool assets --features-input designer/assets/client-features.txt …`;
 2. add the row here;
 3. the gate reads the canonical set from `designer/assets/client-features.txt`
-   and the engine's attribute set from `designer/assets/engine/core/*.js` and
+   and the engine's attribute set from `designer/assets/webui-kernel.js` and
    `designer/assets/engine/features/*.js`, and compares both directions with
    this document; `BehaviorPrimitivesTests` also asserts every typed behavior
    attribute name appears here;

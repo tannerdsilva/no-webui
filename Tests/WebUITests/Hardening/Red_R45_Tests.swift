@@ -17,10 +17,9 @@ import Testing
 //   at base they sit behind `if (changed.length || removedAny)` after the
 //   unguarded op loop, so a throw skips them entirely.
 //
-// the wave 2 slice splits the engine into `designer/assets/engine/core/*.js`
-// and moves these fixes into `40-fragment-patcher.js` and
-// `50-state-restore.js`; these pins read whichever source layout is present
-// and turn green there.
+// the wave 2 slice moved these fixes into the fragment patcher and the (now
+// deleted) state-restore shard; WA-20 joined the core partials into the single
+// `designer/assets/webui-kernel.js` source, which these pins read.
 
 @Suite("HardeningRedR45Tests")
 struct HardeningRedR45Tests {
@@ -34,23 +33,10 @@ struct HardeningRedR45Tests {
 		)
 	}
 
-	/// the core engine sources: the split `engine/core/*.js` once it exists,
-	/// otherwise the flat `webui-engine.js`.
+	/// the core engine source: the single kernel file (WA-20 deleted the split
+	/// partial directory).
 	private static func coreSources() throws -> [(name: String, source: String)] {
-		let coreDirectory = packageRoot
-			.appendingPathComponent("designer/assets/engine/core")
-		if FileManager.default.fileExists(atPath: coreDirectory.path) {
-			let files = try FileManager.default
-				.contentsOfDirectory(at: coreDirectory, includingPropertiesForKeys: nil)
-				.filter { $0.pathExtension == "js" }
-				.sorted { $0.lastPathComponent < $1.lastPathComponent }
-			if !files.isEmpty {
-				return try files.map {
-					(name: $0.lastPathComponent, source: try String(contentsOf: $0, encoding: .utf8))
-				}
-			}
-		}
-		return [("webui-kernel.js", try read("designer/assets/webui-kernel.js"))]
+		[("webui-kernel.js", try read("designer/assets/webui-kernel.js"))]
 	}
 
 	private static func combinedCoreSource() throws -> String {

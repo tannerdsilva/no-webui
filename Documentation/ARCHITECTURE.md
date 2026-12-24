@@ -26,8 +26,8 @@ web UI with live DOM updates:
 
 the **client runtimes** (next architecture, `NEXT_ARCHITECTURE.md`): the
 default is the framework-owned **engine** (served at `/ui/webui-engine.js`,
-assembled from `designer/assets/engine/core/*.js` plus lazily loaded feature
-modules under `engine/features/`; the core is ~112 KiB composed — the flat
+the single kernel source `designer/assets/webui-kernel.js` plus lazily loaded
+feature modules under `engine/features/`; the kernel is ~112 KiB composed — the flat
 `designer/assets/webui-engine.js` is a legacy baseline) —
 event capture on the `data-component-id` contract, `/ws` transport with
 reconnect + optimistic prediction, sanitized fragment patching with
@@ -686,7 +686,7 @@ default CSP (`csp(nonce:)`). `includeRuntime: false` suppresses both.
 
 ## Layer 4: WebSocket Protocol
 
-**Files:** `WebSocketProtocol.swift`, `designer/assets/engine/core/*.js`, `designer/assets/engine/features/*.js`
+**Files:** `WebSocketProtocol.swift`, `designer/assets/webui-kernel.js`, `designer/assets/engine/features/*.js`
 
 ### Message Types (Server → Client)
 
@@ -756,7 +756,7 @@ WebSocket messages to the patcher, state store, and router. the core factories:
 | `createWSClient` | ~207 | WebSocket connection with exponential backoff + jitter reconnect, ping/pong keepalive (a pong clears the pending reconnect timer), message queue, and disconnect handling |
 
 See `Documentation/ARCHITECTURE.md` Layer 5 and `NEXT_ARCHITECTURE.md` layer b for
-the engine's delivery contract; the engine's own source is `designer/assets/engine/core/*.js` and `designer/assets/engine/features/*.js`.
+the engine's delivery contract; the engine's own source is `designer/assets/webui-kernel.js` and `designer/assets/engine/features/*.js`.
 
 ## Layer 5: Capability Islands (wasm)
 
@@ -767,9 +767,9 @@ booting a content-addressed ~55 mb module — was deleted. it fetched and
 instantiated that module on every app-mode page for work a ~112 KiB runtime does,
 and it could not render server views at all. the `webui-wasm` meta contract, the
 `ClientBoot(flavor: .wasm, …)` spelling and the `clientMode: ClientBoot(wasmURL: …)`
-argument went with it. `designer/assets/` ships the sheet, the modular engine
-(`engine/core/` + `engine/features/`, selected by `client-features.txt`), the
-extension engine, the shell, the domain-agnostic surface shim
+argument went with it. `designer/assets/` ships the sheet, the kernel
+(`webui-kernel.js`) and its feature shards (`engine/features/`, selected by
+`client-features.txt`), the shell, the domain-agnostic surface shim
 (`webui-abi-surface.js`), the link transport (`webui-abi-link.js`), the worker
 (`webui-worker.js`), and the lazily fetched dev HUD (`webui-dev-hud.js`).
 

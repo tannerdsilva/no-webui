@@ -37,9 +37,9 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
 
-const transportSrc = read('designer/assets/engine/core/20-ws-transport.js');
-const patcherSrc = read('designer/assets/engine/core/40-fragment-patcher.js');
-const bootSrc = read('designer/assets/engine/core/00-boot-config.js');
+const kernelSrc = read('designer/assets/webui-kernel.js');
+const patcherSrc = kernelSrc;
+const bootSrc = kernelSrc;
 const islandsSrc = read('designer/assets/engine/features/islands.js');
 const linkSrc = read('designer/assets/webui-abi-link.js');
 const workerSrc = read('designer/assets/webui-worker.js');
@@ -97,7 +97,7 @@ function extractFunction(src, name) {
   FakeWebSocket.prototype.close = function () {};
   const factory = new Function(
     'WebSocket', 'location', 'dispatchEvent', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'handleBinaryFrame',
-    transportSrc + '\nreturn createWSClient;'
+    extractFunction(kernelSrc, 'createWSClient') + '\nreturn createWSClient;'
   )(FakeWebSocket, { host: 'localhost', protocol: 'http:' }, () => {}, () => 1, () => {}, setTimeout, clearTimeout, () => { delivered++; });
   const client = factory(log, () => {});
   client.reset({ wsUrl: 'ws://localhost/ws', wsReconnect: false, maxQueueSize: 10, wsMaxReconnectDelay: 100, wsPingInterval: 100000, wsPongTimeout: 100000 });

@@ -54,10 +54,10 @@ struct IslandScopeCapPinsTests {
 		let region = try #require(allows.range(of: "closest('[data-webui-island]')"))
 		let contains = try #require(allows.range(of: "root.contains"))
 		#expect(region.lowerBound < contains.lowerBound, "the region-ownership check must run before the containment walk")
-		let partial = try Self.read("designer/assets/engine/core/40-fragment-patcher.js")
+		let partial = try Self.read("designer/assets/webui-kernel.js")
 		let raw = try Self.functionBody(named: "scopeAllows", in: partial)
-		#expect(raw.contains("closest('[data-webui-island]')"), "the kernel partial must carry the nested-region refusal too")
-		#expect(raw.contains("if (!owned) { return false; }"), "the partial must refuse an unowned nearest region")
+		#expect(raw.contains("closest('[data-webui-island]')"), "the kernel source must carry the nested-region refusal too")
+		#expect(raw.contains("if (!owned) { return false; }"), "the kernel source must refuse an unowned nearest region")
 	}
 
 	@Test("the worker rebuild takes `at` from file.lastModified and deletes orphan .bin.tmp files")
