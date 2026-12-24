@@ -29,13 +29,14 @@ import WebUIWire
 //
 // measurements at this base (recorded in the slice reply): 12 scope rows, 140
 // unique tokens, 47 `AttributeRepresentable` conformers (46 C2 §2.4 rows plus
-// `DropPassthroughAttribute`, C1 §8 item 4), 7 feature modules (3 active
-// capability modules `islands`/`extensions`/`upload` plus 4 retired feature
-// rows — the anchor shard is deleted since WA-12, the filter and table shards
-// since WA-15, the forms shard since WA-16 — and their server behaviours in
+// `DropPassthroughAttribute`, C1 §8 item 4), 7 live feature module files (3 active
+// capability modules `islands`/`extensions`/`upload` plus the 4 deferred rows
+// `dnd`/`split`/`selection`/`a11y-ext` that still ship their shard until WA-17/18
+// lands) and 4 deleted-shard rows (`anchor` since WA-12, `filter`/`table` since
+// WA-15, `forms` since WA-16 — their server behaviours in
 // `Sources/WebUIServer/TableFilterBehaviour.swift` /
-// `Sources/WebUIServer/FormsBehaviour.swift` own the consequences), 8 core
-// partials, 16 core binders (`data-dismiss` retired with the WA-11 dismiss
+// `Sources/WebUIServer/FormsBehaviour.swift` own the consequences), 1 kernel source
+// (WA-20), 16 core binders (`data-dismiss` retired with the WA-11 dismiss
 // stack; `data-popover` is a core scope row since the native popover component
 // migration), 26 scope tokens whose only carrier was the legacy flat engine
 // (`designer/assets/webui-engine*.js`, deleted by WA-05 / W3-C2-SERVE and
@@ -50,11 +51,20 @@ import WebUIWire
 @Suite("ClientFeatureCensus")
 struct ClientFeatureCensusTests {
 
-	/// the eight features whose client fragment retires (WA-12..WA-18): their
-	/// bit and their tokens stay, their shard becomes zero bytes.
+	/// the eight non-active feature rows: their bit and tokens stay and their client
+	/// fragment retires (WA-12..WA-18). four shard files are deleted; four still ship
+	/// their shard file (WA-17/18 pending) — `deletedShards` and `deferredShards` split
+	/// the two so the census refuses a re-shipped deleted module (WA-HR3 L3).
 	static let retiredFeatures: [String] = [
 		"anchor", "dnd", "split", "filter", "selection", "table", "forms", "a11yExt",
 	]
+
+	/// the non-active rows whose shard file is deleted: the fragment is the empty literal.
+	static let deletedShards: [String] = ["anchor", "filter", "table", "forms"]
+
+	/// the non-active rows whose shard file still ships (WA-17/18 pending): the fragment
+	/// is the live module envelope, not empty.
+	static let deferredShards: [String] = ["dnd", "split", "selection", "a11yExt"]
 
 	/// the three capability modules that stay active (plus `core`, the kernel).
 	static let activeCapabilities: [String] = ["islands", "extensions", "upload"]
@@ -584,12 +594,18 @@ struct ClientFeatureCensusTests {
 			the rows (and their wrapping) must be the render; only `#` comment lines may differ
 			""")
 
-		// every retired row is annotated, and no active row is.
-		for name in Self.retiredFeatures {
+		// every deleted-shard row carries `# retired:`, every deferred row `# deferred:`
+		// (its shard still ships until WA-17/18), and no active row is annotated.
+		for name in Self.deletedShards {
 			#expect(fileText.contains("# retired: \(name)"), "missing retired annotation for \(name)")
+		}
+		for name in Self.deferredShards {
+			#expect(fileText.contains("# deferred: \(name)"), "missing deferred annotation for \(name)")
+			#expect(!fileText.contains("# retired: \(name)"), "\(name) still ships its shard and must not be marked retired")
 		}
 		for name in ["core"] + Self.activeCapabilities {
 			#expect(!fileText.contains("# retired: \(name)"), "\(name) is active and must not be marked retired")
+			#expect(!fileText.contains("# deferred: \(name)"), "\(name) is active and must not be marked deferred")
 		}
 	}
 
@@ -794,6 +810,178 @@ struct ClientFeatureCensusTests {
 		#expect(extensionsRange.lowerBound < uploadRange.lowerBound)
 	}
 
+	// MARK: - per-row token membership pin (WA-HR3 L5)
+
+	/// the full `ClientFeatureTable.byAttribute` map, token → the feature bit that owns
+	/// it, as `designer/assets/client-features.txt` declares it. the count and the
+	/// per-row membership are pinned here: moving one token between rows (e.g.
+	/// `data-table-filter` from `table:` to `core:`) changes the bit a page selects and
+	/// fails this census, not only a brand-new token (WA-HR3 L5).
+	static let byAttributeCensus: [String: ClientFeatures] = [
+		"data-action": .core,
+		"data-active": .core,
+		"data-anchor": .anchor,
+		"data-anchor-to": .anchor,
+		"data-autogrow": .forms,
+		"data-bind-attr": .core,
+		"data-bind-class": .core,
+		"data-bind-style": .core,
+		"data-bind-text": .core,
+		"data-clamp": .selection,
+		"data-clear-on-submit": .forms,
+		"data-component-id": .core,
+		"data-copy": .dnd,
+		"data-copy-rich": .dnd,
+		"data-dialog": .core,
+		"data-dialog-close": .core,
+		"data-dismiss": .core,
+		"data-draft-id": .core,
+		"data-draft-value": .core,
+		"data-drag-source": .core,
+		"data-dragging": .core,
+		"data-drawer-toggle": .forms,
+		"data-drop-active": .core,
+		"data-drop-input": .core,
+		"data-drop-passthrough": .core,
+		"data-drop-target": .core,
+		"data-editing": .core,
+		"data-elapsed": .core,
+		"data-event": .core,
+		"data-events": .core,
+		"data-ext-capabilities": .extensions,
+		"data-ext-denied": .core,
+		"data-ext-id": .extensions,
+		"data-ext-refused": .core,
+		"data-ext-state": .core,
+		"data-filter-clear": .filter,
+		"data-filter-insert": .filter,
+		"data-filter-list": .filter,
+		"data-filter-panel": .filter,
+		"data-filter-template": .filter,
+		"data-focus-into": .a11yExt,
+		"data-focus-on-appear": .core,
+		"data-focus-return": .core,
+		"data-follow": .core,
+		"data-follow-state": .core,
+		"data-highlight": .core,
+		"data-inline-edit": .forms,
+		"data-island-action": .islands,
+		"data-island-input": .islands,
+		"data-key-activate": .core,
+		"data-no-restore": .core,
+		"data-no-upload-pick": .upload,
+		"data-open": .core,
+		"data-open-into": .upload,
+		"data-open-state": .core,
+		"data-optimistic": .core,
+		"data-overlay-context": .anchor,
+		"data-overlay-hover": .anchor,
+		"data-overlay-open-class": .anchor,
+		"data-overlay-trigger": .anchor,
+		"data-perf-tier": .core,
+		"data-popover": .core,
+		"data-preserve-open": .core,
+		"data-prevent-enter": .core,
+		"data-reading-keys": .core,
+		"data-reltime": .a11yExt,
+		"data-reorder": .core,
+		"data-roving": .a11yExt,
+		"data-save-from": .upload,
+		"data-save-name": .upload,
+		"data-save-state": .core,
+		"data-scheme": .core,
+		"data-scheme-choice": .core,
+		"data-scroll-flash": .core,
+		"data-scroll-key": .core,
+		"data-scroll-to": .core,
+		"data-scrollspy": .a11yExt,
+		"data-selection-quote": .selection,
+		"data-skip-to": .a11yExt,
+		"data-split-collapse": .split,
+		"data-split-collapsed": .core,
+		"data-split-default": .split,
+		"data-split-dragging": .core,
+		"data-split-grip": .split,
+		"data-split-max": .split,
+		"data-split-min": .split,
+		"data-split-orientation": .split,
+		"data-split-pane": .split,
+		"data-split-ratio": .core,
+		"data-split-storage": .split,
+		"data-started": .a11yExt,
+		"data-submenu-for": .anchor,
+		"data-submit-on-enter": .core,
+		"data-table-enhance": .table,
+		"data-table-filter": .table,
+		"data-theme": .core,
+		"data-theme-choice": .core,
+		"data-theme-mode": .core,
+		"data-toast-expire": .core,
+		"data-tone": .core,
+		"data-upload-active": .core,
+		"data-upload-chunk": .upload,
+		"data-upload-into": .upload,
+		"data-upload-name-template": .upload,
+		"data-upload-to": .upload,
+		"data-virtual-count": .a11yExt,
+		"data-virtual-format": .a11yExt,
+		"data-virtual-index": .core,
+		"data-virtual-item-height": .a11yExt,
+		"data-virtual-label": .a11yExt,
+		"data-virtual-list": .a11yExt,
+		"data-virtual-overscan": .a11yExt,
+		"data-virtual-page-height": .a11yExt,
+		"data-virtual-row": .core,
+		"data-virtual-sizer": .a11yExt,
+		"data-virtual-window": .a11yExt,
+		"data-webui-anchor-mode": .core,
+		"data-webui-args": .core,
+		"data-webui-extension": .extensions,
+		"data-webui-extension-output": .extensions,
+		"data-webui-extension-status": .extensions,
+		"data-webui-gfx": .core,
+		"data-webui-island": .core,
+		"data-webui-island-memory": .core,
+		"data-webui-island-resize": .islands,
+		"data-webui-island-state": .core,
+		"data-webui-key": .core,
+		"data-webui-layer": .core,
+		"data-webui-open": .upload,
+		"data-webui-pump-drained": .core,
+		"data-webui-save": .upload,
+		"data-webui-state": .core,
+		"data-webui-status": .core,
+		"data-webui-toast": .core,
+		"data-webui-transition": .core,
+		"data-webui-upload-id": .core,
+		"data-webui-upload-paused": .core,
+		"data-webui-upload-sha256": .core,
+		"data-webui-upload-state": .core,
+		"data-webui-upload-tray": .core,
+	]
+
+	@Test("the generated byAttribute table equals the pinned token → feature census (membership, not just count)")
+	func byAttributeTableMatchesThePinnedCensus() throws {
+		let table = ClientFeatureTable.byAttribute
+		#expect(table.count == 140, "unique token count: \(table.count)")
+		#expect(Self.byAttributeCensus.count == 140, "pinned census count: \(Self.byAttributeCensus.count)")
+		for (token, feature) in Self.byAttributeCensus {
+			#expect(table[token] == feature,
+				"token \(token) selects \(table[token].flatMap(Self.featureName(of:)) ?? "nil"), pinned \(Self.featureName(of: feature) ?? "?")")
+		}
+		for token in table.keys.sorted() where Self.byAttributeCensus[token] == nil {
+			Issue.record("token \(token) is in byAttribute with no pinned census row")
+		}
+		// per-row membership: the census's own rows equal the scope file, row for row.
+		let entries = try Self.entries()
+		for entry in entries {
+			for token in entry.tokens {
+				#expect(Self.byAttributeCensus[token] == ClientFeatures.named(entry.name),
+					"scope row \(entry.name) owns \(token) but the pinned census disagrees")
+			}
+		}
+	}
+
 	// MARK: - 8. retired features keep their bits and rows
 
 	@Test("retired features keep their bits and attribute rows; the three capability modules stay active")
@@ -827,19 +1015,27 @@ struct ClientFeatureCensusTests {
 		#expect(retiredOnly == [.core, .anchor])
 
 		// every non-core feature keeps a fragment row; each active capability
-		// module ships non-empty bytes and a retired row is the empty literal or
-		// its still-present shard.
+		// module ships non-empty bytes, a deleted-shard row is the empty literal (a
+		// re-shipped retired module is refused, WA-HR3 L3), and a deferred row (its
+		// shard still ships, WA-17/18 pending) keeps the live module envelope.
 		let fragments = WebUIClientModules.fragments
 		#expect(fragments.count == 11)
 		#expect(Set(fragments.keys) == Set(entries.map(\.name).filter { $0 != "core" }.map(Self.fragmentKey)))
 		for name in Self.activeCapabilities {
 			#expect(!(fragments[name] ?? "").isEmpty, "active capability module \(name) ships no bytes")
 		}
-		for name in Self.retiredFeatures {
+		for name in Self.deletedShards {
 			let key = Self.fragmentKey(name)
 			let fragment = try #require(fragments[key], "retired feature \(name) has no fragment row")
-			#expect(fragment.isEmpty || fragment.hasPrefix("window.WebUIEngineExtModules="),
-				"retired feature \(name) row is neither empty nor its module fragment")
+			#expect(fragment.isEmpty,
+				"retired feature \(name) ships bytes — its shard file is deleted and its fragment must be the empty literal")
+		}
+		for name in Self.deferredShards {
+			let key = Self.fragmentKey(name)
+			let fragment = try #require(fragments[key], "deferred feature \(name) has no fragment row")
+			#expect(fragment.hasPrefix("window.WebUIEngineExtModules="),
+				"deferred feature \(name) still ships its shard and must carry the module envelope")
+			#expect(!fragment.isEmpty, "deferred feature \(name) ships no bytes")
 		}
 	}
 

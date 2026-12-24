@@ -156,14 +156,31 @@ public struct IslandsManifest: Sendable {
 			}
 			owner[island.name] = "island \(island.name)"
 		}
+		var bundleNames: Set<String> = []
 		for bundle in bundles {
+			let bundleOwner = "bundle \(bundle.name)"
+			// a bundle's own alias route is `/__assets/webui-<name>.wasm`, the same
+			// namespace an island name answers in: register the bundle name in the owner
+			// map so a bundle cannot shadow an island's alias (or another bundle's). a
+			// member that repeats its own bundle's name is the bundle itself, allowed.
+			guard bundleNames.insert(bundle.name).inserted else {
+				throw WebUIIslandsError.malformed(
+					"bundle name '\(bundle.name)' repeats — every name owns one route"
+				)
+			}
+			if let previous = owner[bundle.name], previous != bundleOwner {
+				throw WebUIIslandsError.malformed(
+					"bundle name '\(bundle.name)' repeats an island name — every name owns one route (already declared by \(previous))"
+				)
+			}
+			owner[bundle.name] = bundleOwner
 			for member in bundle.members {
-				if let previous = owner[member] {
+				if let previous = owner[member], previous != bundleOwner {
 					throw WebUIIslandsError.malformed(
 						"bundle member '\(member)' in bundle \(bundle.name) repeats a name — every name owns one route (already declared by \(previous))"
 					)
 				}
-				owner[member] = "bundle \(bundle.name)"
+				owner[member] = bundleOwner
 			}
 		}
 		return IslandsManifest(
@@ -491,17 +508,44 @@ public enum WebUIIslandAssetsBuilder {
 	}
 
 	static func read(_ path: String, owner: String, packageRoot: URL) throws -> [UInt8] {
-		let url = resolve(path, against: packageRoot)
+		let url = try resolve(path, against: packageRoot)
 		guard let data = FileManager.default.contents(atPath: url.path) else {
 			throw WebUIIslandsError.missingArtifact(island: owner, path: url.path)
 		}
 		return [UInt8](data)
 	}
 
-	/// manifest paths are package-relative (`plugin wasm-island` writes them that way). an
-	/// absolute path is taken as given, so a consumer's tool can point anywhere.
-	static func resolve(_ path: String, against packageRoot: URL) -> URL {
-		path.hasPrefix("/") ? URL(fileURLWithPath: path) : packageRoot.appendingPathComponent(path)
+	/// the one directory an embedded artifact may come from: the cross-build's out dir
+	/// (`plugin wasm-island` copies every artifact there). the budget plugin scans the
+	/// same directory, so bytes embedded from anywhere else would be served unbudgeted.
+	static let artifactDirectory = ".build/out/Products/Release-webassembly-wasm32"
+
+	/// manifest paths are package-relative under ``artifactDirectory``. an absolute path,
+	/// an empty/`.`/`..`/backslash component, or a path that resolves outside the out dir
+	/// is refused: a hand-edited manifest must not embed (and serve) bytes the budget
+	/// does not scan (WA-HR3 M3).
+	static func resolve(_ path: String, against packageRoot: URL) throws -> URL {
+		guard !path.isEmpty else {
+			throw WebUIIslandsError.malformed("an artifact path is empty")
+		}
+		guard !path.hasPrefix("/") else {
+			throw WebUIIslandsError.malformed("artifact path '\(path)' is absolute — manifest paths are package-relative")
+		}
+		for component in path.split(separator: "/", omittingEmptySubsequences: false) {
+			guard !component.isEmpty, component != ".", component != "..", !component.contains("\\") else {
+				throw WebUIIslandsError.malformed(
+					"artifact path '\(path)' has an unsafe component '\(component)'"
+				)
+			}
+		}
+		let resolved = packageRoot.appendingPathComponent(path).standardizedFileURL
+		let base = packageRoot.appendingPathComponent(artifactDirectory).standardizedFileURL
+		guard resolved.path == base.path || resolved.path.hasPrefix(base.path + "/") else {
+			throw WebUIIslandsError.malformed(
+				"artifact path '\(path)' is not under \(artifactDirectory)/ — the embed reads only the cross-build out dir"
+			)
+		}
+		return resolved
 	}
 
 	static func isRouteSegment(_ name: String) -> Bool {

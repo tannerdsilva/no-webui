@@ -503,6 +503,51 @@ struct KernelFreezeTests {
 			== .unknownFile(KernelFreeze.passkeysPath))
 	}
 
+	@Test("the passkeys row is served as its source bytes — served == source (WA-HR3 M4)")
+	func passkeysServedEqualsSource() throws {
+		let (root, manifest, text) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let row = try #require(manifest.files.first { $0.role == "passkeys" })
+		let source = Self.script(for: .passkeys)
+		let minified = try JSMinify.minify(source)
+		// the fixture script has a comment the minifier strips, so the two differ: the
+		// passkeys row must record the SOURCE bytes, not the minified ones.
+		#expect(minified.utf8.count < source.utf8.count)
+		#expect(row.sourceBytes == source.utf8.count)
+		#expect(row.servedBytes == source.utf8.count)
+		#expect(row.servedBytes == row.sourceBytes)
+		#expect(row.servedSha256 == row.sourceSha256)
+		#expect(row.servedSha256 == Self.sha256Hex(Array(source.utf8)))
+		#expect(row.servedSha256 != Self.sha256Hex(Array(minified.utf8)))
+		#expect(row.gzipBytes > 0 && row.brotliBytes > 0)
+		// every other row still ships minified: the kernel differs from its source.
+		let kernelRow = try #require(manifest.files.first { $0.role == "kernel" })
+		#expect(kernelRow.servedBytes < kernelRow.sourceBytes)
+		// the manifest verifies against the tree with the served == source contract.
+		let verification = try KernelFreeze.verify(manifestText: text, root: root)
+		#expect(verification.state == .measured)
+		// a manifest that recorded the minified passkeys bytes is refused.
+		let minifiedRow = Self.copy(
+			row,
+			servedSha256: Self.sha256Hex(Array(minified.utf8)),
+			servedBytes: minified.utf8.count
+		)
+		let wrong = Self.copy(
+			manifest,
+			files: manifest.files.map { $0.role == "passkeys" ? minifiedRow : $0 },
+			aggregate: Self.copy(
+				manifest.aggregate,
+				servedBytes: manifest.aggregate.servedBytes - (row.servedBytes - minified.utf8.count)
+			)
+		)
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: wrong), root: root)
+			== .servedHashMismatch(
+				path: KernelFreeze.passkeysPath,
+				expected: Self.sha256Hex(Array(minified.utf8)),
+				actual: Self.sha256Hex(Array(source.utf8))
+			))
+	}
+
 	@Test("a retired ratcheted module is a zero row: absent passes, a reappearing file is refused")
 	func retiredModule() throws {
 		let root = try Self.fixture()

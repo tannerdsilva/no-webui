@@ -236,7 +236,7 @@ struct IslandAssetEmbeddingTests {
 	@Test("a manifest naming an absent artifact fails, naming the command that rebuilds it")
 	func missingArtifactFails() throws {
 		let fixture = try IslandFixture()
-		try fixture.writeManifest(artifact: ".build/out/missing/WebUIChartIsland.wasm")
+		try fixture.writeManifest(artifact: ".build/out/Products/Release-webassembly-wasm32/sub/WebUIChartIsland.wasm")
 		let manifest = try IslandsManifest.load(from: fixture.manifestURL)
 		do {
 			_ = try WebUIIslandAssetsBuilder.embed(
@@ -247,6 +247,59 @@ struct IslandAssetEmbeddingTests {
 			let text = error.description
 			#expect(text.contains("WebUIChartIsland.wasm"))
 			#expect(text.contains("plugin wasm-island --all"))
+		}
+	}
+
+	@Test("an absolute artifact path is refused (WA-HR3 M3: manifest paths are package-relative)")
+	func absoluteArtifactPathRefused() throws {
+		let fixture = try IslandFixture()
+		let outside = FileManager.default.temporaryDirectory
+			.appendingPathComponent("webui-islands-outside-\(UUID().uuidString).wasm")
+		try Data(fixture.bytes).write(to: outside)
+		defer { try? FileManager.default.removeItem(at: outside) }
+		try fixture.writeManifest(artifact: outside.path)
+		let manifest = try IslandsManifest.load(from: fixture.manifestURL)
+		do {
+			_ = try WebUIIslandAssetsBuilder.embed(manifest: manifest, packageRoot: fixture.root, to: fixture.outputURL)
+			Issue.record("an absolute artifact path embedded anyway")
+		} catch let error as WebUIIslandsError {
+			#expect(error.description.contains("is absolute — manifest paths are package-relative"))
+		}
+	}
+
+	@Test("a '..' or empty or backslash path component is refused (WA-HR3 M3)")
+	func traversalArtifactPathsRefused() throws {
+		let fixture = try IslandFixture()
+		let unsafe = [
+			".build/out/Products/Release-webassembly-wasm32/../../secret.wasm",
+			".build/out/Products/Release-webassembly-wasm32//WebUIChartIsland.wasm",
+			".build/out/Products/Release-webassembly-wasm32/..\\WebUIChartIsland.wasm",
+		]
+		for artifact in unsafe {
+			try fixture.writeManifest(artifact: artifact)
+			let manifest = try IslandsManifest.load(from: fixture.manifestURL)
+			do {
+				_ = try WebUIIslandAssetsBuilder.embed(manifest: manifest, packageRoot: fixture.root, to: fixture.outputURL)
+				Issue.record("artifact path \(artifact) embedded anyway")
+			} catch let error as WebUIIslandsError {
+				#expect(error.description.contains("unsafe component"), "\(artifact): \(error)")
+			}
+		}
+	}
+
+	@Test("an artifact outside the cross-build out dir is refused even when it exists (WA-HR3 M3)")
+	func outOfDirArtifactRefused() throws {
+		let fixture = try IslandFixture()
+		let stray = fixture.root.appendingPathComponent(".build/out/other/WebUIChartIsland.wasm")
+		try FileManager.default.createDirectory(at: stray.deletingLastPathComponent(), withIntermediateDirectories: true)
+		try Data(fixture.bytes).write(to: stray)
+		try fixture.writeManifest(artifact: ".build/out/other/WebUIChartIsland.wasm")
+		let manifest = try IslandsManifest.load(from: fixture.manifestURL)
+		do {
+			_ = try WebUIIslandAssetsBuilder.embed(manifest: manifest, packageRoot: fixture.root, to: fixture.outputURL)
+			Issue.record("an out-of-dir artifact embedded anyway")
+		} catch let error as WebUIIslandsError {
+			#expect(error.description.contains("is not under .build/out/Products/Release-webassembly-wasm32/"))
 		}
 	}
 
@@ -455,7 +508,7 @@ struct IslandAssetEmbeddingTests {
 		let fixture = try IslandFixture()
 		try fixture.writeManifest(
 			schema: 2,
-			bundles: [fixture.bundleEntry(artifact: ".build/out/missing/WebUISmokeBundle.wasm")]
+			bundles: [fixture.bundleEntry(artifact: ".build/out/Products/Release-webassembly-wasm32/sub/WebUISmokeBundle.wasm")]
 		)
 		let manifest = try IslandsManifest.load(from: fixture.manifestURL)
 		do {

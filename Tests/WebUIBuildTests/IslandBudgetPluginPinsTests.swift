@@ -100,22 +100,28 @@ struct IslandBudgetPluginPinsTests {
 		#expect(plugin.contains("private static let retiredArtifacts: Set<String> = [\"WebUIClient.wasm\"]"))
 	}
 
-	@Test("the client:islands ceilings are the smallest hundred above the measured fragment")
+	@Test("the client:islands ceilings are headroomPin of the measured fragment (WA-HR3 L1)")
 	func clientIslandsCeilingsRePinned() throws {
 		let plugin = try Self.source(Self.pluginPath)
-		#expect(plugin.contains("ClientModuleCeiling(name: \"islands\", raw: 41_400, gz: 9_500, br: 8_500),"))
+		#expect(plugin.contains("ClientModuleCeiling(name: \"islands\", raw: 41_800, gz: 9_600, br: 8_600),"))
 		#expect(plugin.contains("re-pinned 2026-12-23 (WA-HR2-r-fix): `islandLinkSink` caps channel 9 at"))
-		#expect(plugin.contains("strictly above its measurement — 41,400; gz 9,500 and br 8,500 hold."))
-		// measured 41,361 raw / 9,440 gz / 8,496 br -> smallest hundred strictly above.
+		#expect(plugin.contains("re-pinned 2026-12-23 (WA-21, WA-HR3 L1 headroom policy): 41,400 left 39 B raw"))
+		// measured 41,361 raw / 9,440 gz / 8,496 br -> headroomPin = the smallest hundred at
+		// or above max(measured + 100, ceil(1% of measured)).
 		let raw = 41_361
 		let gz = 9_440
 		let br = 8_496
-		let rawCeiling = (raw / 100 + 1) * 100
-		let gzCeiling = (gz / 100 + 1) * 100
-		let brCeiling = (br / 100 + 1) * 100
-		#expect(rawCeiling == 41_400)
-		#expect(gzCeiling == 9_500)
-		#expect(brCeiling == 8_500)
+		#expect(Self.headroomPin(raw) == 41_800)
+		#expect(Self.headroomPin(gz) == 9_600)
+		#expect(Self.headroomPin(br) == 8_600)
+		#expect(41_800 - raw >= 100 && 8_600 - br >= 100)
+	}
+
+	/// the mirror of the plugin's `headroomPin`: smallest hundred at or above
+	/// max(measured + 100, ceil(1% of measured)).
+	private static func headroomPin(_ measured: Int) -> Int {
+		let floor = max(measured + 100, (measured * 101 + 99) / 100)
+		return ((floor + 99) / 100) * 100
 	}
 
 	// MARK: - the computed ceiling machinery
@@ -182,23 +188,152 @@ struct IslandBudgetPluginPinsTests {
 	@Test("bundle artifacts are classified from the manifest's bundles[] and reported in their own section")
 	func bundleRowsPins() throws {
 		let plugin = try Self.source(Self.pluginPath)
-		// the manifest read
-		#expect(plugin.contains("private struct ManifestBundle"))
-		#expect(plugin.contains("private static func manifestBundles(in packageDir: URL)"))
+		// the manifest read: both arrays, schema-gated, with the recorded bytes.
+		#expect(plugin.contains("private struct ManifestArtifact"))
+		#expect(plugin.contains("private static func islandsManifest(at url: URL) -> (islands: [ManifestArtifact], bundles: [ManifestArtifact], error: String?)"))
 		#expect(plugin.contains(".appendingPathComponent(\"wasm-islands\")"))
 		#expect(plugin.contains(".appendingPathComponent(\"IslandsManifest.json\")"))
-		#expect(plugin.contains("let entries = root[\"bundles\"] as? [[String: Any]]"))
-		#expect(plugin.contains("artifact: URL(fileURLWithPath: artifact).lastPathComponent"))
+		#expect(plugin.contains("guard let rawBundles = root[\"bundles\"] as? [[String: Any]] else {"))
+		#expect(plugin.contains("let rawIslands = root[\"islands\"] as? [[String: Any]]"))
 		// a present-but-unreadable manifest is a breach, not a silent skip
-		#expect(plugin.contains("IslandsManifest.json: unreadable or carries no bundles[] array"))
-		// the island scan skips a bundle artifact basename
-		#expect(plugin.contains("guard bundleByArtifact[name] == nil else { continue }"))
-		// the bundle section: verdict + components, none built when empty
-		#expect(plugin.contains("for bundle in manifestBundles.bundles.sorted(by: { $0.artifact < $1.artifact }) {"))
-		#expect(plugin.contains("bundleRows.append((bundle.artifact, size, verdict, budget.pinned + \" · bundle \\(bundle.name)\" + members))"))
-		#expect(plugin.contains("print(\"  bundles: none built (no bundles[] entry in .build/wasm-islands/IslandsManifest.json)\")"))
+		#expect(plugin.contains("IslandsManifest.json: unreadable or not a schema-1/2 manifest at"))
+		#expect(plugin.contains("IslandsManifest.json: schema \\(schema) carries no bundles[] array at"))
+		// the island/bundle rows are the package's Island/Bundle targets (9 at HEAD), not a
+		// directory scan; a missing artifact or manifest entry is a breach (M2).
+		#expect(plugin.contains("let islandProducts = context.package.targets.filter { $0.name.hasSuffix(\"Island\") }.map(\\.name).sorted()"))
+		#expect(plugin.contains("let bundleProducts = context.package.targets.filter { $0.name.hasSuffix(\"Bundle\") }.map(\\.name).sorted()"))
+		#expect(plugin.contains("expected artifact \\(name) missing from \\(islandDir.path)"))
+		#expect(plugin.contains("has no Island/Bundle target in the package — unbudgeted artifact"))
+		// the bundle section: verdict + components, none expected when the package ships no Bundle target
+		#expect(plugin.contains("bundleRows.append((name, size, verdict, budget.pinned + \" · bundle \\(bundleName)\" + memberText))"))
+		#expect(plugin.contains("print(\"  bundles: none expected (no Bundle target in the package manifest)\")"))
 		#expect(plugin.contains("\"per-bundle \""))
 		#expect(plugin.contains("\"per-file \""))
+	}
+
+	// MARK: - WA-HR3 budget-side fixes (WA-21)
+
+	@Test("the build root is threaded through the manifest, receipts and islands (WA-HR3 HIGH 2)")
+	func buildRootThreading() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		// the CLI/env root, resolved against the package dir.
+		#expect(plugin.contains("case \"--build-root\", \"--scratch-path\":"))
+		#expect(plugin.contains("ProcessInfo.processInfo.environment[\"WEBUI_BUDGET_BUILD_ROOT\"]"))
+		#expect(plugin.contains("ProcessInfo.processInfo.environment[\"WEBUI_BUDGET_STRICT\"] == \"1\""))
+		#expect(plugin.contains("case \"--strict\":"))
+		#expect(plugin.contains("private struct Roots"))
+		#expect(plugin.contains("var outputs: URL { scratch.appendingPathComponent(\"plugins\").appendingPathComponent(\"outputs\") }"))
+		#expect(plugin.contains("private static func servedManifest(roots: Roots) -> ServedManifest?"))
+		#expect(plugin.contains("private static func embedReceipts(roots: Roots) -> [URL]"))
+		#expect(plugin.contains("let roots = Roots(packageDir: packageDir, scratch: scratch)"))
+		// no hardcoded `.build` manifest lookup remains.
+		#expect(!plugin.contains("Self.servedManifest(in: packageDir)"))
+		#expect(!plugin.contains("Self.embedReceipts(in: packageDir)"))
+		// strict mode refuses a nil served manifest instead of falling back to working*.
+		#expect(plugin.contains("if manifest == nil && strict {"))
+		#expect(plugin.contains("refusing to grade a build with no served manifest"))
+		// the release gate passes the scratch it built with (the freeze rung is WA-22's).
+		let gate = try Self.source("Plugins/WebUIGatePlugin/WebUIGatePlugin.swift")
+		#expect(gate.contains("\"plugin\", \"budget\", \"--build-root\", scratchPath, \"--strict\","))
+		#expect(gate.contains("WA-22 adds the freeze rung beside"))
+	}
+
+	@Test("expected sets per section and strict staleness breach (WA-HR3 M2)")
+	func expectedSetsAndStaleness() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		// islands + bundles: the package's Island/Bundle targets, the manifest's entries,
+		// the recorded bytes and the on-disk size.
+		#expect(plugin.contains("no islands[] entry in IslandsManifest.json (and no bundle member shadows '\\(name)')"))
+		#expect(plugin.contains("no bundles[] entry in IslandsManifest.json"))
+		#expect(plugin.contains("named by IslandsManifest.json but no Island target in the package"))
+		#expect(plugin.contains("named by IslandsManifest.json but no Bundle target in the package"))
+		#expect(plugin.contains("record says \\(entry.bytes) bytes, \\(expectedName) is \\(size) — stale manifest record"))
+		// page shards: the scope list page-scopes.txt declares.
+		#expect(plugin.contains("private static func pageScopeNames(in assets: URL) -> [String]"))
+		#expect(plugin.contains("declared by page-scopes.txt but missing from AssetsManifest.json shards[]"))
+		#expect(plugin.contains("in AssetsManifest.json shards[] but not declared by page-scopes.txt"))
+		#expect(plugin.contains("designer/assets/page-scopes.txt: missing or declares no scopes"))
+		// embed receipts: at least one, every one readable, passkeys carried.
+		#expect(plugin.contains("no EmbedReceipt.json under \\(roots.outputs.path) — expected at least the WebUIAuth passkeys receipt"))
+		#expect(plugin.contains("unreadable or malformed EmbedReceipt.json"))
+		#expect(plugin.contains("no embed receipt carries it"))
+		// staleness: the manifest records its inputs; strict breaches when a source is newer.
+		#expect(plugin.contains("var inputs: [String]"))
+		#expect(plugin.contains("if strict, let manifest {"))
+		#expect(plugin.contains("carries no inputs[] — the manifest predates the staleness record (rebuild)"))
+		#expect(plugin.contains("newer than AssetsManifest.json — stale manifest (rebuild)"))
+		#expect(plugin.contains("missing on disk — the served manifest is stale (rebuild)"))
+		#expect(plugin.contains("shards on disk \\(onDiskFeatures) != AssetsManifest.json clientModules \\(recordedFeatures) — stale manifest (rebuild)"))
+		// the writer records the inputs it read.
+		let writer = try Self.source("Sources/WebUITool/Assets.swift")
+		#expect(writer.contains("let payload: [String: Any] = [\"served\": served, \"inputs\": inputs]"))
+		#expect(writer.contains("static func packageRelative(_ path: String, root: URL) -> String"))
+	}
+
+	@Test("bundle/artifact paths resolve under the budgeted out dir (WA-HR3 M3)")
+	func manifestPathValidationPins() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		// the budget compares the resolved path, not the basename.
+		#expect(plugin.contains("guard resolved.path == expectedURL.path else {"))
+		#expect(plugin.contains("resolves to \\(resolved.path), not the budgeted \\(expectedURL.path)"))
+		#expect(!plugin.contains("URL(fileURLWithPath: artifact).lastPathComponent"))
+		// the reader (Islands.swift) refuses absolute/empty/'..'/backslash paths and
+		// anything outside `.build/out/Products/Release-webassembly-wasm32/`.
+		let islands = try Self.source("Sources/WebUIBuild/Islands.swift")
+		#expect(islands.contains("static let artifactDirectory = \".build/out/Products/Release-webassembly-wasm32\""))
+		#expect(islands.contains("static func resolve(_ path: String, against packageRoot: URL) throws -> URL"))
+		#expect(islands.contains("artifact path '\\(path)' is absolute — manifest paths are package-relative"))
+		#expect(islands.contains("artifact path '\\(path)' has an unsafe component '\\(component)'"))
+		#expect(islands.contains("is not under \\(artifactDirectory)/ — the embed reads only the cross-build out dir"))
+		// the owner map registers the bundle name (a bundle cannot shadow an island alias).
+		#expect(islands.contains("var bundleNames: Set<String> = []"))
+		#expect(islands.contains("bundle name '\\(bundle.name)' repeats an island name — every name owns one route"))
+	}
+
+	@Test("passkeys served == source (WA-HR3 M4) and the whole-js fold")
+	func passkeysServedAsSourcePins() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		#expect(plugin.contains("private static let passkeysSource = \"Sources/WebUIAuth/Assets/passkeys.js\""))
+		#expect(plugin.contains("EmbedReceipt raw \\(receipt.raw) != source \\(passkeys.raw) — passkeys ships as its source bytes (M4)"))
+		#expect(plugin.contains("EmbedReceipt gz \\(receipt.gz) != source gz \\(gz) — passkeys ships as its source bytes (M4)"))
+		#expect(plugin.contains("fold.add(raw: data.count, gz: passkeys?.gz, br: passkeys?.br)"))
+		// the freeze records passkeys served == source (no minify) on both doors.
+		let freeze = try Self.source("Sources/WebUIBuild/KernelFreeze.swift")
+		#expect(freeze.contains("if row.role == Role.passkeys.rawValue {"))
+		#expect(freeze.contains("served = source"))
+		#expect(freeze.contains("if role == .passkeys {"))
+		// the embed manifest keeps no minify flag on PasskeysJS (served === source).
+		let manifest = try Self.source("Sources/WebUIAuth/Assets/webui-assets.json")
+		#expect(!manifest.contains("\"minify\""))
+	}
+
+	@Test("M5: a missing compressed measurement breaches in strict mode; the writer refuses it")
+	func missingCompressedMeasurementPins() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		#expect(plugin.contains("every pinned row carries gz and br in strict mode (M5)"))
+		#expect(plugin.contains("if fold.gzMissing > 0 && strict {"))
+		#expect(plugin.contains("if fold.brMissing > 0 && strict {"))
+		#expect(plugin.contains("no \\(missing.joined(separator: \"/\")) measurement (M5)"))
+		let writer = try Self.source("Sources/WebUITool/Assets.swift")
+		#expect(writer.contains("if present && (gz == nil || br == nil) { uncompressed.append(name) }"))
+		#expect(writer.contains("guard uncompressed.isEmpty else {"))
+	}
+
+	@Test("client module rows iterate the manifest's keys and the pinned table (WA-HR3 L2)")
+	func clientModuleRowsFromManifestPins() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		#expect(plugin.contains("in AssetsManifest.json clientModules with no pinned ceiling row"))
+		#expect(plugin.contains("live module missing from AssetsManifest.json clientModules"))
+		#expect(plugin.contains("reported retired but the build still emitted it"))
+		#expect(plugin.contains("var retiredModules: [String]"))
+		#expect(plugin.contains("var installer: [String: Int]?"))
+		#expect(plugin.contains("shardInstaller \\(recorded[\"raw\"] ?? 0)/\\(recorded[\"gz\"] ?? 0)/\\(recorded[\"br\"] ?? 0) != pinned"))
+		// the whole-js fold: 7 surfaces + 7 live modules + passkeys + installer, 15 members.
+		#expect(plugin.contains("private static let jsAggregateRaw = 301_800"))
+		#expect(plugin.contains("private static let jsAggregateBrotli = 74_100"))
+		#expect(plugin.contains("private static let jsAggregateMembers = 15"))
+		#expect(plugin.contains("if fold.members != Self.jsAggregateMembers {"))
+		#expect(plugin.contains("private static func headroomPin(_ measured: Int) -> Int {"))
 	}
 
 	// MARK: - source access

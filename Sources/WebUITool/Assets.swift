@@ -576,24 +576,30 @@ enum WebUIAssetTool {
             // measure the working files, and the sheet differs from what ships by ~15%
             // (it is minified) — a budget on the wrong number is a false sense of safety.
             if let manifestOutputPath {
-                func surface(_ raw: Int, _ gz: Int?, _ br: Int?, working: Int) -> [String: Any] {
-                    ["raw": raw, "gz": gz ?? 0, "br": br ?? 0, "workingRaw": working]
+                // WA-HR3 M5: a missing compressed measurement on a PRESENT input is an
+                // explicit failure, not a 0 — the budget turns 0 into nil and would
+                // silently drop the column. an input the invocation did not pass (a
+                // minimal `--css-input` CLI run) emits no row to check.
+                var uncompressed: [String] = []
+                func surface(_ name: String, _ raw: Int, _ gz: Int?, _ br: Int?, working: Int, present: Bool = true) -> [String: Any] {
+                    if present && (gz == nil || br == nil) { uncompressed.append(name) }
+                    return ["raw": raw, "gz": gz ?? 0, "br": br ?? 0, "workingRaw": working]
                 }
                 var served: [String: Any] = [
-                    "sheet": surface(cssMinified.utf8.count, cssGz?.count, cssBr?.count, working: cssBytes),
-                    "kernel": surface(kernelServed.utf8.count, kernelGz?.count, kernelBr?.count, working: kernelSourceBytes),
-                    "anchorFallback": surface(anchorFallbackServed.utf8.count, anchorFallbackGz?.count, anchorFallbackBr?.count, working: anchorFallbackSourceBytes),
-                    "shell": surface(shellServed.utf8.count, shellGz?.count, shellBr?.count, working: shellBytes),
-                    "surface": surface(surfaceServed.utf8.count, surfaceGz?.count, surfaceBr?.count, working: surfaceBytes),
-                    "link": surface(linkServed.utf8.count, linkGz?.count, linkBr?.count, working: linkBytes),
-                    "worker": surface(workerServed.utf8.count, workerGz?.count, workerBr?.count, working: workerBytes),
-                    "devHUD": surface(devHUDServed.utf8.count, devHUDGz?.count, devHUDBr?.count, working: devHUDBytes),
+                    "sheet": surface("sheet", cssMinified.utf8.count, cssGz?.count, cssBr?.count, working: cssBytes),
+                    "kernel": surface("kernel", kernelServed.utf8.count, kernelGz?.count, kernelBr?.count, working: kernelSourceBytes, present: engineInput != nil),
+                    "anchorFallback": surface("anchorFallback", anchorFallbackServed.utf8.count, anchorFallbackGz?.count, anchorFallbackBr?.count, working: anchorFallbackSourceBytes, present: anchorFallbackInput != nil),
+                    "shell": surface("shell", shellServed.utf8.count, shellGz?.count, shellBr?.count, working: shellBytes, present: shellInput != nil),
+                    "surface": surface("surface", surfaceServed.utf8.count, surfaceGz?.count, surfaceBr?.count, working: surfaceBytes, present: surfaceInput != nil),
+                    "link": surface("link", linkServed.utf8.count, linkGz?.count, linkBr?.count, working: linkBytes, present: linkInput != nil),
+                    "worker": surface("worker", workerServed.utf8.count, workerGz?.count, workerBr?.count, working: workerBytes, present: workerInput != nil),
+                    "devHUD": surface("devHUD", devHUDServed.utf8.count, devHUDGz?.count, devHUDBr?.count, working: devHUDBytes, present: devHUDInput != nil),
                 ]
                 // the js asset is optional: a target that ships no separate js
                 // (the framework itself, since the engine replaced the runtime)
                 // records no entry rather than a zero.
                 if jsInput != nil {
-                    served["js"] = surface(jsServed.utf8.count, jsGz?.count, jsBr?.count, working: jsBytes)
+                    served["js"] = surface("js", jsServed.utf8.count, jsGz?.count, jsBr?.count, working: jsBytes)
                 }
                 if !servedFragments.isEmpty {
                     var modules: [String: Any] = [:]
@@ -601,6 +607,7 @@ enum WebUIAssetTool {
                         let gz = WebUIBuild.gzip(fragment.text)
                         let br = WebUIBuild.brotli(fragment.text)
                         modules[fragment.name] = surface(
+                            "client:\(fragment.name)",
                             fragment.text.utf8.count, gz?.count, br?.count, working: fragment.sourceBytes
                         )
                     }
@@ -621,6 +628,9 @@ enum WebUIAssetTool {
                 // plugin reports each separately — an aggregate css number is
                 // exactly how one heavy page hides inside an average.
                 if !shards.isEmpty {
+                    for shard in shards where shard.gzip == nil || shard.brotli == nil {
+                        uncompressed.append("shard \(shard.name)")
+                    }
                     served["shards"] = shards.map { shard -> [String: Any] in
                         [
                             "name": shard.name,
@@ -642,7 +652,30 @@ enum WebUIAssetTool {
                         "declarations": pruning.declarations,
                     ]
                 }
-                let payload: [String: Any] = ["served": served]
+                guard uncompressed.isEmpty else {
+                    print("error: AssetsManifest.json: no compressed measurement for \(uncompressed.sorted().joined(separator: ", ")) — the budget gate requires every pinned row's gz and br columns (install gzip/brotli and rebuild)")
+                    exit(1)
+                }
+                // WA-HR3 M2: the manifest names the inputs it was built from so the
+                // budget gate can refuse a stale record (a source newer than the
+                // manifest). paths are package-relative; the budget re-resolves them.
+                let buildRoot = packageRoot(forManifest: URL(fileURLWithPath: manifestOutputPath))
+                var inputPaths: [String] = []
+                for path in [cssInput, jsInput, engineInput, anchorFallbackInput, shellInput,
+                             surfaceInput, linkInput, workerInput, devHUDInput,
+                             cssScopesPath, featuresInput] {
+                    if let path { inputPaths.append(path) }
+                }
+                if let engineFeaturesDir {
+                    let names = ((try? FileManager.default.contentsOfDirectory(atPath: engineFeaturesDir)) ?? [])
+                        .filter { $0.hasSuffix(".js") }
+                        .sorted()
+                    for name in names {
+                        inputPaths.append(URL(fileURLWithPath: engineFeaturesDir).appendingPathComponent(name).path)
+                    }
+                }
+                let inputs = Array(Set(inputPaths.map { packageRelative($0, root: buildRoot) })).sorted()
+                let payload: [String: Any] = ["served": served, "inputs": inputs]
                 if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]) {
                     try? data.write(to: URL(fileURLWithPath: manifestOutputPath))
                 }
@@ -752,6 +785,17 @@ enum WebUIAssetTool {
             directory = parent
         }
         return cwd
+    }
+
+    /// `path` relative to `root` when it sits under it (how `WebUIBuildPlugin` passes the
+    /// asset inputs: absolute paths inside the package); an out-of-tree path is kept as
+    /// given so the budget's staleness check can still name it.
+    static func packageRelative(_ path: String, root: URL) -> String {
+        let standard = URL(fileURLWithPath: path).standardizedFileURL.path
+        let base = root.standardizedFileURL.path
+        if standard == base { return "." }
+        if standard.hasPrefix(base + "/") { return String(standard.dropFirst(base.count + 1)) }
+        return standard
     }
 
     /// emit `Assets+Generated.swift`: the embedded assets, their build-time

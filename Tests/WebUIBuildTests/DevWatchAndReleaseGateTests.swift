@@ -417,11 +417,12 @@ struct DevWatchAndReleaseGateTests {
 		#expect(!engine.contains("/*"))
 	}
 
-	@Test("the seven JS surfaces stay inside the aggregate the charter pins")
+	@Test("the seven JS surfaces stay inside the whole-js aggregate the charter pins")
 	func aggregateStaysInsideItsRatchet() throws {
 		// the seven surfaces are the minified kernel input, the anchor fallback,
-		// shell, worker, surface, link and dev-hud. the client modules are pinned
-		// per row in the budget plugin and join the aggregate in W3.
+		// shell, worker, surface, link and dev-hud. WA-21 (WA-HR3 M1) made the aggregate
+		// the whole-js fold — surfaces + live client modules + passkeys + installer —
+		// so the seven surfaces are a strict subset of the ceiling.
 		let surfaces = [
 			WebUIAssets.kernel, WebUIAssets.anchorFallback, WebUIAssets.shell, WebUIAssets.worker,
 			WebUIAssets.surface, WebUIAssets.link, WebUIAssets.devHUD,
@@ -464,6 +465,10 @@ struct DevWatchAndReleaseGateTests {
 		#expect(source.contains("release-gate"))
 		#expect(source.contains("if status != 0 { break }"))
 		#expect(source.contains("runner: (ReleaseStep) async -> Int32"))
+		// WA-HR3 HIGH 2: the budget rung grades the scratch the ladder built with, and
+		// runs strict (the freeze rung beside it is WA-22's hook).
+		#expect(source.contains("\"plugin\", \"budget\", \"--build-root\", scratchPath, \"--strict\","))
+		#expect(source.contains("WA-22 adds the freeze rung beside"))
 	}
 }
 
@@ -474,8 +479,9 @@ enum DevxPins {
 	static let devHUD = 11_500
 	/// the kernel's ceiling (`WebUIBudgetPlugin`'s `kernel` row, once re-pinned).
 	static let engine = 145_000
-	/// the Hard JS Boundary's aggregate ratchet.
-	static let jsAggregate = 363_700
+	/// the whole-js aggregate ratchet (`WebUIBudgetPlugin.jsAggregateRaw`): seven
+	/// surfaces + seven live client modules + passkeys + the 508 B installer (WA-21).
+	static let jsAggregate = 301_800
 }
 
 /// a `designer/assets` file, resolved from the package root the test runner

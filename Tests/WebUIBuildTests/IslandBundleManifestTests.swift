@@ -280,6 +280,47 @@ struct IslandBundleManifestTests {
 		}
 	}
 
+	@Test("a bundle name that repeats an island name is refused (WA-HR3 L6: the bundle alias route)")
+	func bundleNameRepeatsIslandNameRefused() throws {
+		let fixture = try ManifestFixture()
+		try fixture.write(ManifestFixture.root(
+			islands: [ManifestFixture.islandEntry(name: "chart", product: "WebUIChartIsland")],
+			bundles: [ManifestFixture.bundleEntry(name: "chart", members: ["counter"])]
+		))
+		do {
+			_ = try IslandsManifest.load(from: fixture.manifestURL)
+			Issue.record("a bundle named like an island loaded — both claim /__assets/webui-chart.wasm")
+		} catch let error as WebUIIslandsError {
+			#expect(error.description.contains("bundle name 'chart' repeats an island name"))
+			#expect(error.description.contains("island chart"))
+		}
+	}
+
+	@Test("two bundles with one name are refused, and a bundle may carry its own name as a member")
+	func bundleNameRepeatsBundleName() throws {
+		let fixture = try ManifestFixture()
+		try fixture.write(ManifestFixture.root(
+			islands: [],
+			bundles: [ManifestFixture.bundleEntry(name: "smoke", members: ["counter"]),
+			          ManifestFixture.bundleEntry(name: "smoke", members: ["validate"])]
+		))
+		do {
+			_ = try IslandsManifest.load(from: fixture.manifestURL)
+			Issue.record("two bundles named 'smoke' loaded")
+		} catch let error as WebUIIslandsError {
+			#expect(error.description.contains("bundle name 'smoke' repeats"))
+		}
+
+		// a bundle's own name as one of its members is the bundle itself: allowed.
+		let own = try ManifestFixture()
+		try own.write(ManifestFixture.root(
+			islands: [],
+			bundles: [ManifestFixture.bundleEntry(name: "smoke", members: ["smoke", "counter"])]
+		))
+		let manifest = try IslandsManifest.load(from: own.manifestURL)
+		#expect(manifest.bundles.first?.members == ["smoke", "counter"])
+	}
+
 	@Test("an unsupported schema is refused by number")
 	func unsupportedSchemaRefused() throws {
 		for schema in [3, 0, -1] {

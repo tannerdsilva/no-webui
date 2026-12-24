@@ -10,6 +10,7 @@
 import Foundation
 import Testing
 import WebUI
+import WebUIBuild
 import WebUIClientRuntime
 import WebUIIslandFixtures
 import WebUIWire
@@ -514,38 +515,47 @@ struct ClientABITests {
 		#expect(violations.isEmpty, "app nouns leaked into the JS boundary: \(violations)")
 	}
 
-	/// Charter rule 5 + the plan's §0.3: the seven surfaces' aggregate ceiling.
-	/// raw is the hard number the plan re-measured (360,900). brotli is pinned at
-	/// the measured minimum: the plan's 70,900 was the sum of its per-file
-	/// *ceilings*, and the measured tree has never met it (73,121 B br at N3c's
-	/// start — the surface shim compresses at 22.4%, not the old gfx shim's
-	/// 18.8%). N3c brings it to 72,627. Wave 0 of the graphics-hardening plan
-	/// re-pinned raw to 363,700 and brotli to 73,300 after the surface decoder
-	/// gained WDL validation, clip replacement and VRAM coherence: measured
-	/// 363,655 raw / 73,291 br, +3,348 / +685 over the previous pins.
-	/// Wave 3 barrier fix F5 re-pinned raw to 363,800: the canvas-2d fallback now
-	/// paints the gl path's 1x1 white fallback for an unregistered texture
-	/// (+116 B in webui-abi-surface.js, 363,771 raw / 73,298 br; brotli pin
-	/// unchanged at 73,300).
-	@Test("the JS aggregate stays inside its raw and brotli ceilings")
+	/// Charter rule 5 + the plan's §0.3: the whole-js aggregate ceiling (WA-21, WA-HR3
+	/// M1). the fold is the seven surfaces (served minified) + the seven live client
+	/// module fragments + passkeys (served == source, M4) + the 508 B shard installer:
+	/// measured 298,802 raw / 73,329 br against ceilings 301,800 / 74,100
+	/// (`WebUIBudgetPlugin.jsAggregateRaw` / `jsAggregateBrotli`, `headroomPin`).
+	@Test("the whole-js aggregate stays inside its raw and brotli ceilings")
 	func jsAggregateStaysInsideItsCeiling() async throws {
-		let rawCeiling = 363_800
-		let brotliCeiling = 73_300
-		var raw = 0
-		var brotli = 0
+		let rawCeiling = 301_800
+		let brotliCeiling = 74_100
+		var rawBytes = 0
+		var brotliBytes = 0
+		var members = 0
 		var missingBrotli = 0
-		for file in try Self.jsFiles() {
-			let path = Self.packageRoot.appendingPathComponent("designer/assets/\(file)").path
-			let bytes = try Data(contentsOf: URL(fileURLWithPath: path))
-			raw += bytes.count
-			if let size = await Self.brotliSize(of: path) { brotli += size } else { missingBrotli += 1 }
+		func add(_ text: String) {
+			rawBytes += text.utf8.count
+			members += 1
+			if let size = WebUIBuild.brotli(text)?.count { brotliBytes += size } else { missingBrotli += 1 }
 		}
-		#expect(raw <= rawCeiling, "the 7 JS files total \(raw) raw bytes > \(rawCeiling) — the Hard JS Boundary aggregate")
+		for surface in [WebUIAssets.kernel, WebUIAssets.anchorFallback, WebUIAssets.shell,
+		                WebUIAssets.worker, WebUIAssets.surface, WebUIAssets.link, WebUIAssets.devHUD] {
+			add(surface)
+		}
+		let fragments = WebUIClientModules.fragments.values.filter { !$0.isEmpty }
+		#expect(fragments.count == 7, "live client fragments: \(fragments.count)")
+		for fragment in fragments { add(fragment) }
+		let passkeys = try String(
+			contentsOf: Self.packageRoot.appendingPathComponent("Sources/WebUIAuth/Assets/passkeys.js"),
+			encoding: .utf8
+		)
+		add(passkeys)
+		#expect(members == 15, "fold members: 7 surfaces + 7 client modules + passkeys = 15")
+		rawBytes += KernelFreeze.installerOverheadBytes
+		brotliBytes += KernelFreeze.installerOverheadBrotliBytes
+		#expect(rawBytes == 298_802, "the whole-js fold measured \(rawBytes) raw bytes")
+		#expect(rawBytes <= rawCeiling, "the whole-js fold totals \(rawBytes) raw bytes > \(rawCeiling)")
 		if missingBrotli > 0 {
 			// no compressor on this host: the raw ceiling still enforced.
-			#expect(missingBrotli == 7, "brotli measured \(7 - missingBrotli) of 7 files")
+			#expect(missingBrotli == 15, "brotli measured \(15 - missingBrotli) of 15 members")
 		} else {
-			#expect(brotli <= brotliCeiling, "the 7 JS files total \(brotli) brotli bytes > \(brotliCeiling)")
+			#expect(brotliBytes == 73_329, "the whole-js fold measured \(brotliBytes) brotli bytes")
+			#expect(brotliBytes <= brotliCeiling, "the whole-js fold totals \(brotliBytes) brotli bytes > \(brotliCeiling)")
 		}
 	}
 

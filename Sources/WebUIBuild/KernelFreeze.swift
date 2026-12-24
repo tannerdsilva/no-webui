@@ -476,7 +476,9 @@ public enum KernelFreeze {
 			guard declared.contains(path) else { throw Failure.unknownFile(path) }
 		}
 
-		// rows vs disk: source is raw, served is `JSMinify.minify(source)`.
+		// rows vs disk: source is raw, served is `JSMinify.minify(source)` — except the
+		// passkeys asset, whose embed manifest carries no `minify` flag, so served IS the
+		// source (WA-HR3 M4; the budget's whole-js fold reads the same contract).
 		for row in manifest.files {
 			let url = root.appendingPathComponent(row.path)
 			let exists = FileManager.default.fileExists(atPath: url.path)
@@ -490,10 +492,14 @@ public enum KernelFreeze {
 				throw Failure.unreadable(path: row.path, detail: "not valid utf-8")
 			}
 			let served: String
-			do {
-				served = try JSMinify.minify(source)
-			} catch {
-				throw Failure.minifyFailed(path: row.path, detail: "\(error)")
+			if row.role == Role.passkeys.rawValue {
+				served = source
+			} else {
+				do {
+					served = try JSMinify.minify(source)
+				} catch {
+					throw Failure.minifyFailed(path: row.path, detail: "\(error)")
+				}
 			}
 			let servedBytes = Array(served.utf8)
 			let sourceSha = sha256Hex(sourceBytes)
@@ -588,10 +594,16 @@ public enum KernelFreeze {
 				throw Failure.unreadable(path: path, detail: "not valid utf-8")
 			}
 			let served: String
-			do {
-				served = try JSMinify.minify(source)
-			} catch {
-				throw Failure.minifyFailed(path: path, detail: "\(error)")
+			if role == .passkeys {
+				// M4: the embed manifest carries no `minify` flag for PasskeysJS, so the
+				// served bytes ARE the source bytes — the freeze records what ships.
+				served = source
+			} else {
+				do {
+					served = try JSMinify.minify(source)
+				} catch {
+					throw Failure.minifyFailed(path: path, detail: "\(error)")
+				}
 			}
 			let servedBytes = Array(served.utf8)
 			guard let gz = gzip(served) else { throw Failure.compressionUnavailable(path: path) }

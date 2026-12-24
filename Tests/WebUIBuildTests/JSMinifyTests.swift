@@ -645,11 +645,15 @@ struct JSMinifyTests {
 
 		var rawTotal = 0
 		var minifiedTotal = 0
+		var shippedTotal = 0
 		for payload in payloads {
 			let source = payload.source
 			let minified = try JSMinify.minify(source)
 			rawTotal += source.utf8.count
 			minifiedTotal += minified.utf8.count
+			// WA-HR3 M4: the passkeys embed manifest carries no `minify` flag, so its
+			// served bytes ARE its source bytes; every other payload ships minified.
+			shippedTotal += payload.name == "passkeys" ? source.utf8.count : minified.utf8.count
 			#expect(!minified.isEmpty, "\(payload.name): minified payload is empty")
 			#expect(minified.utf8.count <= source.utf8.count,
 			        "\(payload.name): minifier grew the payload (\(source.utf8.count) -> \(minified.utf8.count))")
@@ -725,7 +729,12 @@ struct JSMinifyTests {
 		// WA-20 (single kernel source): the kernel payload is read from
 		// designer/assets/webui-kernel.js, whose bytes are the joined core
 		// partials verbatim — payloads 15 and both totals are unchanged.
+		// WA-21 (WA-HR3 M4): passkeys ships as its source bytes (the embed manifest
+		// carries no minify flag), so the shipped total is the 14 minified payloads
+		// plus the 5,583 B passkeys source — 298,294 B, the whole-js fold minus the
+		// 508 B installer overhead. the minifier total stays 297,453 (all 15 minified).
 		#expect(rawTotal == 386_533, "assembled raw payload bytes: \(rawTotal)")
 		#expect(minifiedTotal == 297_453, "assembled minified payload bytes: \(minifiedTotal)")
+		#expect(shippedTotal == 298_294, "shipped payload bytes (passkeys served == source): \(shippedTotal)")
 	}
 }

@@ -656,7 +656,12 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // bypass); measured 112,520 raw / 29,037 gz / 25,207 br. ceilings move
         // to the smallest hundred strictly above each measurement —
         // 112,600 / 29,100 / 25,300.
-        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 112_600, gz: 29_100, br: 25_300),
+        // re-pinned 2026-12-23 (WA-21, WA-HR3 L1 headroom policy): the tight rows
+        // carry `headroomPin(measured)` = the smallest hundred at or above
+        // max(measured + 100, ceil(1% of measured)), so no pin is a one-token
+        // window. measured 112,520 raw / 29,037 gz / 25,207 br -> 113,700 (+1,180) /
+        // 29,400 (+363) / 25,500 (+293).
+        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 113_700, gz: 29_400, br: 25_500),
         // WA-05: the retired flat `webui-engine-ext.js` row is renamed to the
         // anchor fallback row (its replacement) with the OLD numbers kept as a
         // loose stopgap — the 127 B placeholder passes trivially. WA-21 owns the
@@ -666,7 +671,9 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // measured 3,381 raw / 1,503 gz / 1,326 br (3,434 B source). ceilings
         // move to the smallest hundred strictly above each measurement —
         // 3,400 / 1,600 / 1,400 (the old engine-ext numbers are gone).
-        Ceiling(surface: "anchorFallback", label: "webui-anchor-fallback.js", raw: 3_400, gz: 1_600, br: 1_400),
+        // re-pinned 2026-12-23 (WA-21, WA-HR3 L1 headroom policy): measured 3,381 raw /
+        // 1,503 gz / 1,326 br -> headroomPin 3,500 (+119) / 1,700 (+197) / 1,500 (+174).
+        Ceiling(surface: "anchorFallback", label: "webui-anchor-fallback.js", raw: 3_500, gz: 1_700, br: 1_500),
         // re-pinned 2026-12-10 (debt sweep B): the sheet gained 40 rules for the
         // 33 selectors the Swift components emit and no rule declared
         // (`stepper--xl`, `progress--{neutral,secondary,xl}`, `ring--{neutral,
@@ -763,7 +770,9 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // temp file; measured 7,758 raw / 2,422 gz / 2,165 br. every ceiling is
         // the smallest hundred strictly above its measurement — 7,800 / 2,500 /
         // 2,200.
-        Ceiling(surface: "worker", label: "webui-worker.js", raw: 7_800, gz: 2_500, br: 2_200),
+        // re-pinned 2026-12-23 (WA-21, WA-HR3 L1 headroom policy): measured 7,758 raw /
+        // 2,422 gz / 2,165 br -> headroomPin 7,900 (+142) / 2,600 (+178) / 2,300 (+135).
+        Ceiling(surface: "worker", label: "webui-worker.js", raw: 7_900, gz: 2_600, br: 2_300),
         // d21's development hud: fetched only by an engine whose runtime config
         // sets `devHUD`, so it is never part of a production page's bytes or
         // requests. measured on this tree: 11,226 raw / 3,478 gz / 3,042 br —
@@ -782,28 +791,59 @@ struct WebUIBudgetPlugin: CommandPlugin {
         Ceiling(surface: "devHUD", label: "webui-dev-hud.js", raw: 11_500, gz: 3_600, br: 3_200),
     ]
 
-    /// the Hard JS Boundary's aggregate ratchet (Charter rule 4): the seven JS
-    /// surfaces summed. the per-file rows above hold each file; this is the
-    /// ceiling the boundary as a whole carries — a file that grows inside its
-    /// own row still trips this one.
-    ///
-    /// the raw ceiling is the plan's §0.3 post-N3c total, re-measured on this
-    /// tree: 7 files, 360,172 B after gfx/editor were deleted. the brotli row is
-    /// the same table's sum-of-ceilings arithmetic (70,900), which the measured
-    /// tree has never met: the seven files measured 73,121 B br at N3c's start
-    /// (2026-12-08, `983fec5`), because the surface shim compresses at 22.4%
-    /// rather than the 18.8% the table assumed for the old gfx shim. N3c brings
-    /// it to 72,627. the brotli row is therefore pinned at the measured minimum
-    /// (smallest hundred strictly above) — exactly the re-pin rule the brief
-    /// applies to a per-file row — while the raw ceiling stays the plan's hard
-    /// 360,900. the gap is named in the N3c report; meeting 70,900 would mean
-    /// deleting WebGL2 / SVG-export / file-picker code that Charter rule 1
-    /// explicitly allows and the surface probe exercises today.
-    private static let jsAggregateRaw = 363_700
-    private static let jsAggregateBrotli = 73_300
+    /// the Hard JS Boundary's aggregate ratchet (Charter rule 4): the WHOLE shipped js
+    /// — the seven JS surfaces + the non-retired client modules + the passkeys asset +
+    /// the shard installer overhead. WA-HR3 M1 measured the old 7-surface-only fold
+    /// (206,669 raw / 50,104 br) hiding 30.7% of the shipped js; the whole-js fold at
+    /// HEAD f0e7a70 is:
+    ///   surfaces       206,669 raw / 57,030 gz / 50,104 br  (7 rows)
+    ///   client modules  86,042 raw / 24,301 gz / 21,460 br  (7 live modules)
+    ///   passkeys         5,583 raw /  1,862 gz /  1,594 br  (served == source, M4)
+    ///   installer          508 raw /    221 gz /    171 br
+    ///   fold           298,802 raw / 83,414 gz / 73,329 br  (15 members + installer)
+    /// the ceilings are `headroomPin` of that fold: raw 301,800 (+2,998), br 74,100
+    /// (+771). the old 363,700 / 73,300 pair was the seven-surface arithmetic.
+    private static let jsAggregateRaw = 301_800
+    private static let jsAggregateBrotli = 74_100
+    /// the fold's member count: 7 surfaces + 7 non-retired client modules + passkeys.
+    private static let jsAggregateMembers = 15
+    /// the shard installer's overhead (`KernelFreeze.installerOverhead*`), held here so
+    /// the fold cannot drop it silently; the manifest's `shardInstaller` row is held to
+    /// the same three numbers.
+    private static let jsInstallerOverhead = (raw: 508, gz: 221, br: 171)
+    /// the one javascript asset outside `designer/assets/`: its embed manifest carries
+    /// no `minify` flag, so it ships as its source bytes (WA-HR3 M4).
+    private static let passkeysSource = "Sources/WebUIAuth/Assets/passkeys.js"
+    private static let passkeysType = "PasskeysJS"
     private static let jsAggregateSurfaces: Set<String> = [
         "kernel", "anchorFallback", "shell", "worker", "surface", "link", "devHUD",
     ]
+
+    /// WA-HR3 L1 headroom policy: a ceiling is the smallest hundred at or above
+    /// `max(measured + 100, ceil(1% of measured))` — never a one-token window (the old
+    /// "smallest hundred strictly above" rule left ~1..99 B of headroom on every row).
+    private static func headroomPin(_ measured: Int) -> Int {
+        let floor = max(measured + 100, (measured * 101 + 99) / 100)
+        return ((floor + 99) / 100) * 100
+    }
+
+    /// the whole-js fold accumulator: each member adds its raw/gz/br; a member without
+    /// a compressed size is counted as missing so the aggregate can refuse it in strict
+    /// mode instead of degrading its verdict to `n/a` (WA-HR3 M5).
+    private struct JsFold {
+        var raw = 0
+        var gz = 0
+        var br = 0
+        var members = 0
+        var gzMissing = 0
+        var brMissing = 0
+        mutating func add(raw: Int, gz: Int?, br: Int?) {
+            self.raw += raw
+            members += 1
+            if let gz { self.gz += gz } else { gzMissing += 1 }
+            if let br { self.br += br } else { brMissing += 1 }
+        }
+    }
 
     /// per-client-module ceilings (C2 G7): the eleven generated client
     /// fragments `WebUIClientModules.fragments` carries, served as content-
@@ -842,6 +882,9 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// keeps only `data-webui-island-state="mounted"` regions; measured 41,361
     /// raw / 9,440 gz / 8,496 br. the raw ceiling moves to the smallest hundred
     /// strictly above its measurement — 41,400; gz 9,500 and br 8,500 hold.
+    /// re-pinned 2026-12-23 (WA-21, WA-HR3 L1 headroom policy): 41,400 left 39 B raw
+    /// and 8,500 left 4 B br; measured 41,361 raw / 9,440 gz / 8,496 br ->
+    /// headroomPin 41,800 (+439) / 9,600 (+160) / 8,600 (+104).
     private static let clientModuleCeilings: [ClientModuleCeiling] = [
         ClientModuleCeiling(name: "a11y-ext", raw: 7_800, gz: 2_300, br: 2_000),
         // retired 2026-12-23 (WA-12): the anchor shard is deleted; the row stays
@@ -861,7 +904,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // clear-on-submit, the inline-edit phases, the autogrow rows fallback
         // and the native drawer invoker).
         ClientModuleCeiling(name: "forms", raw: 0, gz: 0, br: 0),
-        ClientModuleCeiling(name: "islands", raw: 41_400, gz: 9_500, br: 8_500),
+        ClientModuleCeiling(name: "islands", raw: 41_800, gz: 9_600, br: 8_600),
         ClientModuleCeiling(name: "selection", raw: 6_400, gz: 1_800, br: 1_500),
         ClientModuleCeiling(name: "split", raw: 5_600, gz: 1_600, br: 1_400),
         // retired 2026-12-23 (WA-15): the table shard is deleted; the row stays
@@ -871,8 +914,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
         ClientModuleCeiling(name: "upload", raw: 21_500, gz: 5_900, br: 5_100),
     ]
 
-    /// a capability island is a per-capability artifact; the ceiling is per file,
-    /// and absence is reported rather than failed (islands are opt-in, d3/d6).
+    /// a capability island is a per-capability artifact; the ceiling is per file, and a
+    /// missing artifact for an Island/Bundle target is a breach (WA-HR3 M2 — the host
+    /// build may degrade an absent island to an empty table, but the budget gate must not
+    /// report PASS over a build that produced none).
     ///
     /// the flat 400,000 per-file ceiling this replaces could not express "the floor
     /// got leaner, the capability got bigger": it judged the chart engine and the
@@ -888,9 +933,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
     ///
     /// bundle artifacts are read from the manifest's `bundles[]` and reported in their
     /// own section: a present-but-unreadable manifest or an entry without
-    /// product/artifact is a breach (fail-closed), an absent manifest yields no
-    /// bundles, and a declared artifact that is not on disk is a `missing` row rather
-    /// than a breach (the same rule the island scan applies). a bundle's closure drops
+    /// product/artifact/bytes is a breach (fail-closed). the expected set is one artifact
+    /// per Island/Bundle target in the package manifest, so an absent manifest, an
+    /// absent artifact or a manifest entry that is not on disk is a breach (WA-HR3 M2);
+    /// a bundle's closure drops
     /// every product module (bundle glue is not a capability module) and sums its
     /// member capability modules deduped; the bundle row adds
     /// `· bundle <name> · members: <…>`.
@@ -1315,47 +1361,130 @@ struct WebUIBudgetPlugin: CommandPlugin {
         return modules.sorted()
     }
 
-    // MARK: - the manifest's bundles[]
+    // MARK: - the build root and the islands manifest (WA-HR3 HIGH 2 / M2 / M3)
 
-    /// one `bundles[]` entry from `.build/wasm-islands/IslandsManifest.json`.
-    private struct ManifestBundle {
+    /// where the budget reads what it grades.
+    ///
+    /// `scratch` is the swiftpm scratch root (`--build-root` / `--scratch-path` /
+    /// `WEBUI_BUDGET_BUILD_ROOT`, default `<packageDir>/.build`): the build-tool plugin
+    /// outputs (`AssetsManifest.json`, `EmbedReceipt.json`) live under its
+    /// `plugins/outputs` tree, so a release gate that builds with
+    /// `--scratch-path .build/release-gate` must pass that root or the budget grades a
+    /// different build's numbers. the wasm-island plugin writes its record and artifacts
+    /// to the canonical `<packageDir>/.build` regardless of the scratch path
+    /// (`plugin wasm-island` ignores `--scratch-path` for its own outputs), so the island
+    /// root is the package's own `.build`.
+    private struct Roots {
+        let packageDir: URL
+        let scratch: URL
+        var outputs: URL { scratch.appendingPathComponent("plugins").appendingPathComponent("outputs") }
+        var islandRoot: URL { packageDir.appendingPathComponent(".build") }
+        var islandDir: URL {
+            islandRoot
+                .appendingPathComponent("out")
+                .appendingPathComponent("Products")
+                .appendingPathComponent("Release-webassembly-wasm32")
+        }
+        var islandsManifest: URL {
+            islandRoot.appendingPathComponent("wasm-islands").appendingPathComponent("IslandsManifest.json")
+        }
+    }
+
+    /// one `islands[]`/`bundles[]` entry from `.build/wasm-islands/IslandsManifest.json`.
+    private struct ManifestArtifact {
+        let kind: String
         let name: String
         let product: String
-        /// the artifact basename (`<product>.wasm`) — the key the island scan skips.
+        /// the recorded package-relative artifact path (held to the out dir, M3).
         let artifact: String
+        let bytes: Int
         let members: [String]
     }
 
-    /// the manifest's `bundles[]` entries. an absent manifest yields no bundles; a
-    /// present-but-unreadable one yields an error string (fail-closed: its bundle
-    /// artifacts must not be silently scanned and judged as islands).
-    private static func manifestBundles(in packageDir: URL) -> (bundles: [ManifestBundle], error: String?) {
-        let url = packageDir
-            .appendingPathComponent(".build")
-            .appendingPathComponent("wasm-islands")
-            .appendingPathComponent("IslandsManifest.json")
-        guard FileManager.default.fileExists(atPath: url.path) else { return ([], nil) }
+    /// the islands manifest's `islands[]` and `bundles[]`, read in full. an absent
+    /// manifest yields empty lists and no error (the caller turns the absence into a
+    /// breach when the package has Island/Bundle targets); a present-but-unreadable or
+    /// malformed one yields an error string (fail-closed: its entries must not be
+    /// silently dropped and the artifacts judged as islands).
+    private static func islandsManifest(at url: URL) -> (islands: [ManifestArtifact], bundles: [ManifestArtifact], error: String?) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return ([], [], nil) }
         guard let data = FileManager.default.contents(atPath: url.path),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let entries = root["bundles"] as? [[String: Any]]
+              let schema = root["schema"] as? Int, schema >= 1, schema <= 2,
+              let rawIslands = root["islands"] as? [[String: Any]]
         else {
-            return ([], "IslandsManifest.json: unreadable or carries no bundles[] array at \(url.path)")
+            return ([], [], "IslandsManifest.json: unreadable or not a schema-1/2 manifest at \(url.path)")
         }
-        var bundles: [ManifestBundle] = []
-        for entry in entries {
-            guard let product = entry["product"] as? String,
-                  let artifact = entry["artifact"] as? String
-            else {
-                return ([], "IslandsManifest.json: a bundles[] entry names no product/artifact")
+        func entries(_ raw: [[String: Any]], kind: String) -> (values: [ManifestArtifact], error: String?) {
+            var values: [ManifestArtifact] = []
+            for entry in raw {
+                guard let product = entry["product"] as? String, !product.isEmpty,
+                      let artifact = entry["artifact"] as? String, !artifact.isEmpty,
+                      let bytes = entry["bytes"] as? Int
+                else {
+                    return ([], "IslandsManifest.json: a \(kind)s[] entry names no product/artifact/bytes")
+                }
+                values.append(ManifestArtifact(
+                    kind: kind,
+                    name: entry["name"] as? String ?? product,
+                    product: product,
+                    artifact: artifact,
+                    bytes: bytes,
+                    members: entry["members"] as? [String] ?? []
+                ))
             }
-            bundles.append(ManifestBundle(
-                name: entry["name"] as? String ?? product,
-                product: product,
-                artifact: URL(fileURLWithPath: artifact).lastPathComponent,
-                members: entry["members"] as? [String] ?? []
-            ))
+            return (values, nil)
         }
-        return (bundles, nil)
+        let islands = entries(rawIslands, kind: "island")
+        if let error = islands.error { return ([], [], error) }
+        guard schema >= 2 else { return (islands.values, [], nil) }
+        guard let rawBundles = root["bundles"] as? [[String: Any]] else {
+            return ([], [], "IslandsManifest.json: schema \(schema) carries no bundles[] array at \(url.path)")
+        }
+        let bundles = entries(rawBundles, kind: "bundle")
+        if let error = bundles.error { return ([], [], error) }
+        return (islands.values, bundles.values, nil)
+    }
+
+    /// the scope names `designer/assets/page-scopes.txt` declares — the build's shard
+    /// vocabulary. the budget cannot import `WebUIBuild`'s `CSSScopeFile`, so it reads
+    /// the same `name: class …` grammar: a top-level line that is neither blank nor a
+    /// comment, split at its first colon.
+    private static func pageScopeNames(in assets: URL) -> [String] {
+        let url = assets.appendingPathComponent("page-scopes.txt")
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        var names: [String] = []
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            guard let first = line.first, first != "#", first != " ", first != "\t" else { continue }
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let name = String(line[line.startIndex..<colon]).trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { continue }
+            names.append(name)
+        }
+        return names
+    }
+
+    /// the capability name an island product derives (`WebUICanvaWorkspaceIsland` →
+    /// `canva-workspace`) — mirrors `WebUIIslandPlugin.derivedName(for:suffix:)`, which
+    /// the budget plugin cannot import (a separate executable target).
+    private static func capabilityName(for product: String) -> String {
+        var base = product
+        if base.hasPrefix("WebUI") { base.removeFirst("WebUI".count) }
+        if base.hasSuffix("Island") { base.removeLast("Island".count) }
+        guard !base.isEmpty else { return product.lowercased() }
+        let characters = Array(base)
+        var output = ""
+        for (index, character) in characters.enumerated() {
+            if character.isUppercase, index > 0 {
+                let previous = characters[index - 1]
+                let nextIsLower = index + 1 < characters.count && characters[index + 1].isLowercase
+                if previous.isLowercase || previous.isNumber || (previous.isUppercase && nextIsLower) {
+                    output.append("-")
+                }
+            }
+            output.append(character.lowercased())
+        }
+        return output
     }
 
     /// artifacts the architecture has retired. if one is still on disk it is a stale
@@ -1414,8 +1543,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// `blocks-dashboard` shard (it renders a textarea); measured 43,316 raw /
     /// 8,219 gz / 7,066 br. the shared page pin moves to the smallest hundred
     /// strictly above each measurement — raw 43,400, gz 8,300; br holds 7,100.
+    /// re-pinned 2026-12-23 (round 2, WA-21, WA-HR3 L1 headroom policy): measured
+    /// 43,213 raw / 8,193 gz / 7,014 br (blocks-dashboard) -> headroomPin 43,700
+    /// (+487) / 8,300 (+107) / 7,200 (+186).
     private static let showcaseShardCeiling = (raw: 135_000, gz: 21_500, br: 18_000)
-    private static let pageShardCeiling = (raw: 43_400, gz: 8_300, br: 7_100)
+    private static let pageShardCeiling = (raw: 43_700, gz: 8_300, br: 7_200)
 
     /// the ceiling that applies to one page shard, by scope name.
     private static func shardCeiling(for scope: String) -> (raw: Int, gz: Int, br: Int) {
@@ -1428,24 +1560,63 @@ struct WebUIBudgetPlugin: CommandPlugin {
             .appendingPathComponent("designer")
             .appendingPathComponent("assets")
 
-        let manifest = Self.servedManifest(in: packageDir)
-        var breaches: [String] = []
-        var rows: [(String, String, Int, String, String, String, String)] = []
+        // the build root (WA-HR3 HIGH 2): `--build-root` / `--scratch-path` /
+        // `WEBUI_BUDGET_BUILD_ROOT` name the swiftpm scratch the build wrote its plugin
+        // outputs under; the release gate passes the scratch it built with and `--strict`.
+        var scratchArgument: String?
+        var strict = ProcessInfo.processInfo.environment["WEBUI_BUDGET_STRICT"] == "1"
+        var argumentIndex = 0
+        while argumentIndex < arguments.count {
+            let argument = arguments[argumentIndex]
+            switch argument {
+            case "--build-root", "--scratch-path":
+                argumentIndex += 1
+                guard argumentIndex < arguments.count, !arguments[argumentIndex].isEmpty else {
+                    throw BudgetError("\(argument) needs a directory")
+                }
+                scratchArgument = arguments[argumentIndex]
+            case "--strict":
+                strict = true
+            default:
+                throw BudgetError("unknown budget argument '\(argument)' — usage: plugin budget [--build-root <dir>] [--strict]")
+            }
+            argumentIndex += 1
+        }
+        if let fromEnvironment = ProcessInfo.processInfo.environment["WEBUI_BUDGET_BUILD_ROOT"],
+           !fromEnvironment.isEmpty, scratchArgument == nil {
+            scratchArgument = fromEnvironment
+        }
+        let scratch: URL
+        if let scratchArgument {
+            scratch = scratchArgument.hasPrefix("/")
+                ? URL(fileURLWithPath: scratchArgument).standardizedFileURL
+                : packageDir.appendingPathComponent(scratchArgument).standardizedFileURL
+        } else {
+            scratch = packageDir.appendingPathComponent(".build").standardizedFileURL
+        }
+        let roots = Roots(packageDir: packageDir, scratch: scratch)
 
-        var aggregateRaw = 0
-        var aggregateBrotli = 0
-        var aggregateFiles = 0
-        var aggregateBrotliMissing = 0
+        let manifest = Self.servedManifest(roots: roots)
+        var breaches: [String] = []
+        if manifest == nil && strict {
+            breaches.append("strict: no AssetsManifest.json under \(roots.outputs.path) — refusing to grade a build with no served manifest (check the build root: --build-root / WEBUI_BUDGET_BUILD_ROOT)")
+        }
+        var rows: [(String, String, Int, String, String, String, String)] = []
+        var fold = JsFold()
+
         for ceiling in Self.ceilings {
             var raw: Int
             var gz: Int?
             var br: Int?
             var source: String
 
-            if let served = manifest?.surfaces[ceiling.surface],
-               let servedRaw = served["raw"], let servedGz = served["gz"] {
+            if let served = manifest?.surfaces[ceiling.surface] {
+                guard let servedRaw = served["raw"] else {
+                    breaches.append("\(ceiling.surface): served row in AssetsManifest.json carries no raw byte count")
+                    continue
+                }
                 raw = servedRaw
-                gz = servedGz > 0 ? servedGz : nil
+                gz = (served["gz"] ?? 0) > 0 ? served["gz"] : nil
                 br = (served["br"] ?? 0) > 0 ? served["br"] : nil
                 source = "served"
             } else {
@@ -1462,6 +1633,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 gz = gzipSize(of: url)
                 br = brotliSize(of: url)
                 source = "working*"
+            }
+            // WA-HR3 M5: a pinned row with no compressed measurement must not silently
+            // disable the compressed columns — strict mode breaches.
+            if gz == nil || br == nil {
+                let missing = [gz == nil ? "gz" : nil, br == nil ? "br" : nil].compactMap { $0 }
+                if strict {
+                    breaches.append("\(ceiling.surface): no \(missing.joined(separator: "/")) measurement — every pinned row carries gz and br in strict mode (M5)")
+                }
             }
 
             if raw > ceiling.raw {
@@ -1481,12 +1660,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
                     breaches.append("\(ceiling.surface): \(br) brotli bytes > \(limit) pinned")
                 }
             }
-            // the aggregate ratchet counts the seven JS surfaces, whether the
-            // row came from the manifest or from the working file.
+            // the whole-js fold counts the seven JS surfaces, whether the row came
+            // from the manifest or from the working file.
             if Self.jsAggregateSurfaces.contains(ceiling.surface) {
-                aggregateRaw += raw
-                aggregateFiles += 1
-                if let br { aggregateBrotli += br } else { aggregateBrotliMissing += 1 }
+                fold.add(raw: raw, gz: gz, br: br)
             }
             let rawVerdict = raw <= ceiling.raw ? "ok" : "OVER"
             rows.append((
@@ -1500,21 +1677,45 @@ struct WebUIBudgetPlugin: CommandPlugin {
             ))
         }
 
-        // per-client-module rows (C2 G7): the eleven generated client fragments
-        // the server serves as content-addressed shards. each carries its own
-        // ceiling so one heavy module cannot hide inside a family average.
+        // per-client-module rows (C2 G7): the generated client fragments the server
+        // serves as content-addressed shards. each carries its own ceiling so one heavy
+        // module cannot hide inside a family average. the pinned table is the ceiling
+        // vocabulary; the manifest's `clientModules` keys are the shipped set — a key
+        // with no pinned row breaches (WA-HR3 L2) and a live pinned module missing from
+        // the manifest breaches (M2).
         var clientRows: [(String, String, Int, String, String, String, String)] = []
+        if let manifest {
+            let recorded = Set(manifest.clientModules.keys)
+            for name in recorded.sorted() where !Self.clientModuleCeilings.contains(where: { $0.name == name }) {
+                breaches.append("client module \(name): in AssetsManifest.json clientModules with no pinned ceiling row")
+            }
+            for ceiling in Self.clientModuleCeilings where ceiling.raw > 0 && !recorded.contains(ceiling.name) {
+                breaches.append("client module \(ceiling.name): live module missing from AssetsManifest.json clientModules")
+            }
+            for name in manifest.retiredModules where !name.isEmpty {
+                breaches.append("client module \(name): reported retired but the build still emitted it")
+            }
+        }
         for ceiling in Self.clientModuleCeilings {
             var raw: Int
             var gz: Int?
             var br: Int?
             var source: String
-            if let served = manifest?.clientModules[ceiling.name],
-               let servedRaw = served["raw"], let servedGz = served["gz"] {
+            if let served = manifest?.clientModules[ceiling.name] {
+                guard let servedRaw = served["raw"] else {
+                    breaches.append("client module \(ceiling.name): served row carries no raw byte count")
+                    continue
+                }
                 raw = servedRaw
-                gz = servedGz > 0 ? servedGz : nil
+                gz = (served["gz"] ?? 0) > 0 ? served["gz"] : nil
                 br = (served["br"] ?? 0) > 0 ? served["br"] : nil
                 source = "served"
+                if gz == nil || br == nil {
+                    let missing = [gz == nil ? "gz" : nil, br == nil ? "br" : nil].compactMap { $0 }
+                    if strict {
+                        breaches.append("client module \(ceiling.name): no \(missing.joined(separator: "/")) measurement (M5)")
+                    }
+                }
             } else if ceiling.raw == 0 {
                 // a retired module row (zero ceiling): the fragment file is gone
                 // and the manifest omits it — zero bytes is the pinned state
@@ -1552,6 +1753,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
                     breaches.append("client module \(ceiling.name): \(br) brotli bytes > \(limit) pinned")
                 }
             }
+            // the whole-js fold counts the non-retired modules (a retired zero row
+            // carries no bytes and is not a member).
+            if ceiling.raw > 0 {
+                fold.add(raw: raw, gz: gz, br: br)
+            }
             clientRows.append((
                 "client:\(ceiling.name)",
                 "\(rawVerdict)/\(gzVerdict)/\(brVerdict)",
@@ -1563,16 +1769,64 @@ struct WebUIBudgetPlugin: CommandPlugin {
             ))
         }
 
-        // the aggregate: the Hard JS Boundary's whole-surface ratchet. a file
-        // inside its own row still trips this one, which is the point.
+        // the passkeys asset (WA-HR3 M4): its embed manifest carries no `minify` flag, so
+        // the served bytes ARE its source bytes. the budget measures the source and holds
+        // the embed receipt to it — a receipt whose raw/gz disagree means the
+        // served-vs-source contract moved and the fold (and KernelFreeze) must re-pin.
+        var passkeys: (raw: Int, gz: Int?, br: Int?)? = nil
+        let passkeysURL = packageDir.appendingPathComponent(Self.passkeysSource)
+        if let data = FileManager.default.contents(atPath: passkeysURL.path) {
+            passkeys = (raw: data.count, gz: gzipSize(of: passkeysURL), br: brotliSize(of: passkeysURL))
+            fold.add(raw: data.count, gz: passkeys?.gz, br: passkeys?.br)
+        } else {
+            breaches.append("\(Self.passkeysSource): missing at \(passkeysURL.path)")
+        }
+
+        // the whole-js aggregate: the Hard JS Boundary's whole-surface ratchet. a file
+        // inside its own row still trips this one, which is the point. the fold is the 7
+        // surfaces + the non-retired client modules + passkeys + the shard installer
+        // overhead (WA-HR3 M1); a missing member or a member without a compressed
+        // measurement is a breach in strict mode rather than a quietly smaller fold or a
+        // `n/a` verdict (M5).
+        var installer = Self.jsInstallerOverhead
+        if let recorded = manifest?.installer {
+            if recorded["raw"] != Self.jsInstallerOverhead.raw
+                || recorded["gz"] != Self.jsInstallerOverhead.gz
+                || recorded["br"] != Self.jsInstallerOverhead.br {
+                breaches.append(
+                    "js aggregate: AssetsManifest.json shardInstaller \(recorded["raw"] ?? 0)/\(recorded["gz"] ?? 0)/\(recorded["br"] ?? 0) != pinned \(Self.jsInstallerOverhead.raw)/\(Self.jsInstallerOverhead.gz)/\(Self.jsInstallerOverhead.br) — re-pin the fold"
+                )
+            }
+            installer = (
+                raw: recorded["raw"] ?? Self.jsInstallerOverhead.raw,
+                gz: recorded["gz"] ?? Self.jsInstallerOverhead.gz,
+                br: recorded["br"] ?? Self.jsInstallerOverhead.br
+            )
+        } else if strict {
+            breaches.append("js aggregate: AssetsManifest.json carries no shardInstaller row — the installer overhead cannot be folded (rebuild)")
+        }
+        let aggregateRaw = fold.raw + installer.raw
+        let aggregateGzip = fold.gz + installer.gz
+        let aggregateBrotli = fold.br + installer.br
+        if fold.members != Self.jsAggregateMembers {
+            breaches.append(
+                "js aggregate: \(fold.members) member(s) folded, expected \(Self.jsAggregateMembers) (7 surfaces + 7 client modules + passkeys)"
+            )
+        }
+        if fold.gzMissing > 0 && strict {
+            breaches.append("js aggregate: \(fold.gzMissing) member(s) carry no gzip measurement")
+        }
+        if fold.brMissing > 0 && strict {
+            breaches.append("js aggregate: \(fold.brMissing) member(s) carry no brotli measurement")
+        }
         let aggregateRawVerdict = aggregateRaw <= Self.jsAggregateRaw ? "ok" : "OVER"
         if aggregateRaw > Self.jsAggregateRaw {
             breaches.append(
-                "js aggregate: \(aggregateFiles) files, \(aggregateRaw) raw bytes > \(Self.jsAggregateRaw) pinned"
+                "js aggregate: \(fold.members) members + installer, \(aggregateRaw) raw bytes > \(Self.jsAggregateRaw) pinned"
             )
         }
         let aggregateBrotliVerdict: String
-        if aggregateBrotliMissing > 0 {
+        if fold.brMissing > 0 {
             aggregateBrotliVerdict = "n/a"
         } else if aggregateBrotli <= Self.jsAggregateBrotli {
             aggregateBrotliVerdict = "ok"
@@ -1586,29 +1840,41 @@ struct WebUIBudgetPlugin: CommandPlugin {
             "js total",
             "\(aggregateRawVerdict)/\(aggregateBrotliVerdict)",
             aggregateRaw,
-            "—",
-            aggregateBrotliMissing == 0 ? String(aggregateBrotli) : "n/a",
-            aggregateRaw > Self.jsAggregateRaw ? "breach" : "served",
-            "\(aggregateFiles) files · raw≤\(Self.jsAggregateRaw) br≤\(Self.jsAggregateBrotli)"
+            fold.gzMissing == 0 ? String(aggregateGzip) : "n/a",
+            fold.brMissing == 0 ? String(aggregateBrotli) : "n/a",
+            "whole-js",
+            "\(fold.members) members + installer \(installer.raw) · raw≤\(Self.jsAggregateRaw) br≤\(Self.jsAggregateBrotli)"
         ))
 
         // consumer manifests: one row per entry the embed plugin declared, with the manifest's
         // own pins. a breach here is defense in depth — the build that produced the receipt
         // would already have failed — but the row is what makes a consumer's bytes visible
-        // next to the framework's own.
+        // next to the framework's own. an unreadable/malformed receipt is a breach (M2),
+        // not a silently dropped row.
         var consumerRows: [(String, String, Int, String, String, String, String)] = []
-        for receiptFile in Self.embedReceipts(in: packageDir) {
+        var passkeysReceipt: (raw: Int, gz: Int)?
+        let receiptFiles = Self.embedReceipts(roots: roots)
+        if receiptFiles.isEmpty {
+            breaches.append("no EmbedReceipt.json under \(roots.outputs.path) — expected at least the WebUIAuth passkeys receipt (build first, or pass --build-root <the scratch the build used>)")
+        }
+        for receiptFile in receiptFiles {
             guard
                 let data = FileManager.default.contents(atPath: receiptFile.path),
                 let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                 let embedded = root["embedded"] as? [[String: Any]]
-            else { continue }
+            else {
+                breaches.append("\(receiptFile.path): unreadable or malformed EmbedReceipt.json")
+                continue
+            }
             let label = (root["manifest"] as? String)
                 .map { URL(fileURLWithPath: $0).lastPathComponent } ?? "webui-assets.json"
             for entry in embedded {
-                let type = (entry["type"] as? String) ?? "?"
-                let raw = entry["raw"] as? Int ?? 0
+                guard let type = entry["type"] as? String, let raw = entry["raw"] as? Int else {
+                    breaches.append("\(receiptFile.path): an embedded entry carries no type/raw")
+                    continue
+                }
                 let gz = entry["gz"] as? Int ?? 0
+                if type == Self.passkeysType { passkeysReceipt = (raw: raw, gz: gz) }
                 var verdict = "ok"
                 if let ceiling = entry["ceilingBytes"] as? Int, raw > ceiling {
                     verdict = "OVER"
@@ -1633,79 +1899,109 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 ))
             }
         }
+        // the passkeys receipt must exist and agree with the measured source (M4).
+        if let receipt = passkeysReceipt {
+            if let passkeys {
+                if receipt.raw != passkeys.raw {
+                    breaches.append("\(Self.passkeysType): EmbedReceipt raw \(receipt.raw) != source \(passkeys.raw) — passkeys ships as its source bytes (M4); the embed minify contract moved and KernelFreeze/the fold must re-pin")
+                }
+                if receipt.gz > 0, let gz = passkeys.gz, receipt.gz != gz {
+                    breaches.append("\(Self.passkeysType): EmbedReceipt gz \(receipt.gz) != source gz \(gz) — passkeys ships as its source bytes (M4)")
+                }
+            }
+        } else if !receiptFiles.isEmpty {
+            breaches.append("\(Self.passkeysType): no embed receipt carries it (expected the WebUIAuth EmbedReceipt.json from Sources/WebUIAuth/Assets/webui-assets.json)")
+        }
 
-        // islands and bundles: report every artifact, enforce the computed ceiling
-        // (floor ceiling + the closure modules' allowances, or the per-artifact override).
-        let islandDir = packageDir
-            .appendingPathComponent(".build")
-            .appendingPathComponent("out")
-            .appendingPathComponent("Products")
-            .appendingPathComponent("Release-webassembly-wasm32")
+        // islands and bundles (WA-HR3 M2/M3): the expected set is one artifact per
+        // Island/Bundle target in the package manifest (9 at HEAD: 8 islands + the smoke
+        // bundle). a missing manifest entry, a missing artifact, a missing manifest
+        // record or an unbudgeted artifact is a breach, and a manifest artifact must
+        // resolve to the budgeted out dir (the resolved path, not the basename).
+        let islandDir = roots.islandDir
         let shared = Self.builtInSharedModules.union(Self.declaredSharedModules(in: packageDir))
-        let manifestBundles = Self.manifestBundles(in: packageDir)
-        if let error = manifestBundles.error {
+        let artifacts = Self.islandsManifest(at: roots.islandsManifest)
+        if let error = artifacts.error {
             breaches.append(error)
         }
-        // bundle artifacts live in the same out dir as the islands; the manifest's
-        // bundles[] classifies them, so the island scan skips them and the bundle
-        // section judges them by their closure's deduped allowances.
-        var bundleByArtifact: [String: Self.ManifestBundle] = [:]
-        for bundle in manifestBundles.bundles {
-            bundleByArtifact[bundle.artifact] = bundle
+        let islandProducts = context.package.targets.filter { $0.name.hasSuffix("Island") }.map(\.name).sorted()
+        let bundleProducts = context.package.targets.filter { $0.name.hasSuffix("Bundle") }.map(\.name).sorted()
+        if (!islandProducts.isEmpty || !bundleProducts.isEmpty)
+            && artifacts.islands.isEmpty && artifacts.bundles.isEmpty && artifacts.error == nil {
+            breaches.append("IslandsManifest.json: no manifest at \(roots.islandsManifest.path) — run `swift package --disable-sandbox plugin wasm-island --all`")
         }
-        var islandRows: [(String, Int, String, String)] = []
-        var bundleRows: [(String, Int, String, String)] = []
-        if let entries = try? FileManager.default.contentsOfDirectory(
-            at: islandDir, includingPropertiesForKeys: [.fileSizeKey]
-        ) {
-            for entry in entries.filter({ $0.pathExtension == "wasm" })
-                .sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-                let name = entry.lastPathComponent
-                guard bundleByArtifact[name] == nil else { continue }
-                let size = (try? entry.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-                let product = name.hasSuffix(".wasm") ? String(name.dropLast(".wasm".count)) : name
-                let budget = Self.islandBudget(
-                    product: product,
-                    artifact: name,
-                    package: context.package,
-                    shared: shared
-                )
-                let verdict: String
-                if Self.retiredArtifacts.contains(name) {
-                    verdict = "stale"
-                } else if let ceiling = budget.ceiling {
-                    if size <= ceiling {
-                        verdict = "ok"
-                    } else {
-                        verdict = "OVER"
-                        breaches.append("\(name): \(size) > \(ceiling) pinned (\(budget.pinned))")
-                    }
-                } else {
-                    verdict = "UNPINNED"
-                    breaches.append(
-                        "\(name): closure module(s) \(budget.unknownModules.joined(separator: ", ")) have no allowance entry and no islandCeilings override"
-                    )
-                }
-                islandRows.append((name, size, verdict, budget.pinned))
+        // a standalone island entry is shadowed (dropped from islands[]) when a bundle
+        // member owns its capability name — the bundle's member row answers that name.
+        // its artifact stays on disk and is budgeted per island, so the manifest may omit
+        // the islands[] entry; anything else without an islands[] entry is a breach.
+        let bundleMembers = Set(artifacts.bundles.flatMap(\.members))
+        for product in islandProducts {
+            guard !artifacts.islands.contains(where: { $0.product == product }) else { continue }
+            let name = Self.capabilityName(for: product)
+            if bundleMembers.contains(name) { continue }
+            breaches.append("island \(product): no islands[] entry in IslandsManifest.json (and no bundle member shadows '\(name)')")
+        }
+        for product in bundleProducts where !artifacts.bundles.contains(where: { $0.product == product }) {
+            breaches.append("bundle \(product): no bundles[] entry in IslandsManifest.json")
+        }
+        for entry in artifacts.islands where !islandProducts.contains(entry.product) {
+            breaches.append("island \(entry.product): named by IslandsManifest.json but no Island target in the package")
+        }
+        for entry in artifacts.bundles where !bundleProducts.contains(entry.product) {
+            breaches.append("bundle \(entry.product): named by IslandsManifest.json but no Bundle target in the package")
+        }
+        // the manifest record held to disk: the artifact's resolved path must be exactly
+        // `<islandDir>/<product>.wasm` and its recorded byte count must match the file.
+        for entry in artifacts.islands + artifacts.bundles {
+            let expectedName = "\(entry.product).wasm"
+            let expectedURL = islandDir.appendingPathComponent(expectedName).standardizedFileURL
+            let resolved: URL
+            if entry.artifact.hasPrefix("/") {
+                resolved = URL(fileURLWithPath: entry.artifact).standardizedFileURL
+            } else {
+                resolved = packageDir.appendingPathComponent(entry.artifact).standardizedFileURL
+            }
+            guard resolved.path == expectedURL.path else {
+                breaches.append("IslandsManifest.json \(entry.kind) \(entry.product): artifact '\(entry.artifact)' resolves to \(resolved.path), not the budgeted \(expectedURL.path)")
+                continue
+            }
+            guard let size = (try? expectedURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) else {
+                breaches.append("IslandsManifest.json \(entry.kind) \(entry.product): artifact \(expectedName) is not on disk at \(expectedURL.path)")
+                continue
+            }
+            if size != entry.bytes {
+                breaches.append("IslandsManifest.json \(entry.kind) \(entry.product): record says \(entry.bytes) bytes, \(expectedName) is \(size) — stale manifest record")
             }
         }
-        for bundle in manifestBundles.bundles.sorted(by: { $0.artifact < $1.artifact }) {
-            let url = islandDir.appendingPathComponent(bundle.artifact)
-            let members = bundle.members.isEmpty
-                ? ""
-                : " · members: \(bundle.members.joined(separator: ", "))"
-            guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) else {
-                bundleRows.append((
-                    bundle.artifact,
-                    0,
-                    "missing",
-                    "declared by manifest bundle \(bundle.name)\(members); artifact not on disk"
-                ))
+        let entriesOnDisk = (try? FileManager.default.contentsOfDirectory(
+            at: islandDir, includingPropertiesForKeys: [.fileSizeKey]
+        )) ?? []
+        var onDiskByName: [String: URL] = [:]
+        for url in entriesOnDisk where url.pathExtension == "wasm" {
+            onDiskByName[url.lastPathComponent] = url
+        }
+        let bundleByProduct = Dictionary(uniqueKeysWithValues: artifacts.bundles.map { ($0.product, $0) })
+        var expectedNames: Set<String> = []
+        for product in islandProducts { expectedNames.insert("\(product).wasm") }
+        for product in bundleProducts { expectedNames.insert("\(product).wasm") }
+        var islandRows: [(String, Int, String, String)] = []
+        var bundleRows: [(String, Int, String, String)] = []
+        for name in expectedNames.sorted() {
+            let product = String(name.dropLast(".wasm".count))
+            let isBundle = product.hasSuffix("Bundle")
+            guard let url = onDiskByName[name],
+                  let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) else {
+                breaches.append("\(isBundle ? "bundle" : "island") \(product): expected artifact \(name) missing from \(islandDir.path) — run `swift package --disable-sandbox plugin wasm-island --all`")
+                if isBundle {
+                    bundleRows.append((name, 0, "MISSING", "expected Bundle target artifact \(name)"))
+                } else {
+                    islandRows.append((name, 0, "MISSING", "expected Island target artifact \(name)"))
+                }
                 continue
             }
             let budget = Self.islandBudget(
-                product: bundle.product,
-                artifact: bundle.artifact,
+                product: product,
+                artifact: name,
                 package: context.package,
                 shared: shared
             )
@@ -1715,26 +2011,66 @@ struct WebUIBudgetPlugin: CommandPlugin {
                     verdict = "ok"
                 } else {
                     verdict = "OVER"
-                    breaches.append("\(bundle.artifact): \(size) > \(ceiling) pinned (\(budget.pinned))")
+                    breaches.append("\(name): \(size) > \(ceiling) pinned (\(budget.pinned))")
                 }
             } else {
                 verdict = "UNPINNED"
                 breaches.append(
-                    "\(bundle.artifact): closure module(s) \(budget.unknownModules.joined(separator: ", ")) have no allowance entry and no islandCeilings override"
+                    "\(name): closure module(s) \(budget.unknownModules.joined(separator: ", ")) have no allowance entry and no islandCeilings override"
                 )
             }
-            bundleRows.append((bundle.artifact, size, verdict, budget.pinned + " · bundle \(bundle.name)" + members))
+            if isBundle {
+                let entry = bundleByProduct[product]
+                let members = entry?.members ?? []
+                let memberText = members.isEmpty ? "" : " · members: \(members.joined(separator: ", "))"
+                let bundleName = entry?.name ?? product
+                bundleRows.append((name, size, verdict, budget.pinned + " · bundle \(bundleName)" + memberText))
+            } else {
+                islandRows.append((name, size, verdict, budget.pinned))
+            }
+        }
+        // artifacts in the out dir the package does not declare: a retired build product
+        // is reported (stale), anything else is an unbudgeted artifact — a breach.
+        for name in onDiskByName.keys.sorted() where !expectedNames.contains(name) {
+            let size = onDiskByName[name].flatMap { (try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize) } ?? 0
+            if Self.retiredArtifacts.contains(name) {
+                islandRows.append((name, size, "stale", "retired by NEXT_ARCHITECTURE.md §3"))
+            } else {
+                breaches.append("\(name): artifact in \(islandDir.path) has no Island/Bundle target in the package — unbudgeted artifact (delete it or add its product)")
+                islandRows.append((name, size, "UNBUDGETED", "no product target"))
+            }
         }
 
         // page shards (D19): the pruned sheets, each held to its own ceiling.
         // a page that grew a component shows up as its own row and its own
-        // breach — never as a bump in a family average.
+        // breach — never as a bump in a family average. the expected set is the scope
+        // list `designer/assets/page-scopes.txt` declares (WA-HR3 M2): a manifest that
+        // lost a shard, or carries one the scope file does not declare, is a breach.
         var shardRows: [(String, String, Int, String, String, Int, String)] = []
         let engineRaw = manifest?.surfaces["kernel"]?["raw"] ?? 0
         let engineExtRaw = manifest?.surfaces["anchorFallback"]?["raw"] ?? 0
+        let expectedScopes = Self.pageScopeNames(in: assets)
+        if expectedScopes.isEmpty {
+            breaches.append("designer/assets/page-scopes.txt: missing or declares no scopes — the page-shard set cannot be asserted")
+        }
+        if let manifest {
+            let recordedScopes = manifest.shards.map(\.name)
+            for name in expectedScopes where !recordedScopes.contains(name) {
+                breaches.append("page shard \(name): declared by page-scopes.txt but missing from AssetsManifest.json shards[]")
+            }
+            for name in recordedScopes where !expectedScopes.contains(name) {
+                breaches.append("page shard \(name): in AssetsManifest.json shards[] but not declared by page-scopes.txt")
+            }
+        }
         for shard in manifest?.shards ?? [] {
             let ceiling = Self.shardCeiling(for: shard.name)
             var verdicts: [String] = []
+            if shard.gz == 0 || shard.br == 0 {
+                let missing = [shard.gz == 0 ? "gz" : nil, shard.br == 0 ? "br" : nil].compactMap { $0 }
+                if strict {
+                    breaches.append("page shard \(shard.name): no \(missing.joined(separator: "/")) measurement (M5)")
+                }
+            }
             if shard.raw > ceiling.raw {
                 verdicts.append("raw")
                 breaches.append("shard \(shard.name): \(shard.raw) raw bytes > \(ceiling.raw) pinned")
@@ -1763,6 +2099,46 @@ struct WebUIBudgetPlugin: CommandPlugin {
             ))
         }
 
+        // staleness (WA-HR3 M2): AssetsManifest.json records the package-relative inputs
+        // it was built from. in strict/release mode a missing input, a source newer than
+        // the manifest, or a feature shard the manifest does not record is a breach — a
+        // deleted or edited source must not grade against an old record.
+        if strict, let manifest {
+            if manifest.inputs.isEmpty {
+                breaches.append("\(manifest.path): carries no inputs[] — the manifest predates the staleness record (rebuild)")
+            }
+            let expectedInputs = Self.ceilings.map { "designer/assets/\($0.label)" }
+                + [
+                    "designer/assets/design-system.css",
+                    "designer/assets/client-features.txt",
+                    "designer/assets/page-scopes.txt",
+                ]
+            for path in expectedInputs where !manifest.inputs.contains(path) {
+                breaches.append("\(manifest.path): inputs[] omits \(path) — the staleness record does not cover every build input")
+            }
+            let manifestDate = manifest.modified ?? .distantPast
+            for path in manifest.inputs {
+                let url = path.hasPrefix("/") ? URL(fileURLWithPath: path) : packageDir.appendingPathComponent(path)
+                guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+                      let modified = attributes[.modificationDate] as? Date else {
+                    breaches.append("manifest input \(path): missing on disk — the served manifest is stale (rebuild)")
+                    continue
+                }
+                if modified > manifestDate {
+                    breaches.append("manifest input \(path): newer than AssetsManifest.json — stale manifest (rebuild)")
+                }
+            }
+            let featureDir = assets.appendingPathComponent("engine/features")
+            let onDiskFeatures = ((try? FileManager.default.contentsOfDirectory(atPath: featureDir.path)) ?? [])
+                .filter { $0.hasSuffix(".js") }
+                .map { String($0.dropLast(3)) }
+                .sorted()
+            let recordedFeatures = manifest.clientModules.keys.sorted()
+            if onDiskFeatures != recordedFeatures {
+                breaches.append("designer/assets/engine/features: shards on disk \(onDiskFeatures) != AssetsManifest.json clientModules \(recordedFeatures) — stale manifest (rebuild)")
+            }
+        }
+
         // report. plain concatenation — never `String(format:)` with `%s`, because a
         // Swift String is not a C string and passing one is undefined behaviour (it
         // segfaulted this plugin on its first run).
@@ -1774,6 +2150,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         }
 
         print("── webui shipped-surface budget ─────────────────────────────────")
+        print("  build root: \(roots.scratch.path) · islands: \(roots.islandDir.path)\(strict ? " · strict" : "")")
         print("  " + pad("surface", 10) + padLeft("raw", 10) + padLeft("gzip", 10)
               + padLeft("brotli", 10) + "  " + pad("verdict", 14) + pad("source", 18) + "pinned")
         for (surface, verdict, raw, gz, br, source, pinned) in rows {
@@ -1792,7 +2169,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
                   + padLeft(br, 10) + "  " + pad(verdict, 14) + pad(source, 18) + pinned)
         }
         if islandRows.isEmpty {
-            print("  islands: none built (opt-in — run `plugin wasm-island` to produce one)")
+            print("  islands: none expected (no Island target in the package manifest)")
         } else {
             for (name, size, verdict, pinned) in islandRows {
                 print("  " + pad(name, 10) + padLeft(String(size), 10) + padLeft("—", 10)
@@ -1801,7 +2178,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
             }
         }
         if bundleRows.isEmpty {
-            print("  bundles: none built (no bundles[] entry in .build/wasm-islands/IslandsManifest.json)")
+            print("  bundles: none expected (no Bundle target in the package manifest)")
         } else {
             print("── bundles (one artifact, several capability members; deduped allowances) ─")
             for (name, size, verdict, pinned) in bundleRows {
@@ -1901,21 +2278,28 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// `[String: [String: Int]]` cast over the whole block silently fails — which
     /// would drop the gate back to measuring working files without saying so.
     private struct ServedManifest {
+        /// the manifest file the numbers came from (named in breaches).
+        var path: String
+        /// the manifest's modification date — the build stamp the staleness check reads.
+        var modified: Date?
         var surfaces: [String: [String: Int]]
-        /// the eleven generated client fragments (`served.clientModules`),
+        /// the generated client fragments (`served.clientModules`),
         /// keyed by feature-module name (`a11y-ext`, `islands`, …).
         var clientModules: [String: [String: Int]]
+        /// `served.retiredModules` — a retired module must ship no bytes.
+        var retiredModules: [String]
+        /// `served.shardInstaller` — the installer overhead the whole-js fold adds.
+        var installer: [String: Int]?
         var shards: [ServedShard]
+        /// the package-relative inputs the build read (`inputs`), for the staleness check.
+        var inputs: [String]
     }
 
     /// `WebUIAssetTool` writes the served byte counts next to the generated assets, which
     /// live in a plugin-work path whose hash SwiftPM owns. found by walking the known
-    /// shape rather than guessing the hash.
-    private static func servedManifest(in packageDir: URL) -> ServedManifest? {
-        let outputs = packageDir
-            .appendingPathComponent(".build")
-            .appendingPathComponent("plugins")
-            .appendingPathComponent("outputs")
+    /// shape under the build root's `plugins/outputs` rather than guessing the hash.
+    private static func servedManifest(roots: Roots) -> ServedManifest? {
+        let outputs = roots.outputs
         guard let packages = try? FileManager.default.contentsOfDirectory(
             at: outputs, includingPropertiesForKeys: nil
         ) else { return nil }
@@ -1934,9 +2318,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 else { continue }
                 var surfaces: [String: [String: Int]] = [:]
                 for (key, value) in served {
-                    // `clientModules` is a nested map and `shards` an array —
-                    // neither is a single surface row.
-                    guard key != "clientModules", key != "shards" else { continue }
+                    // `clientModules` is a nested map and `shards` an array — neither is a
+                    // single surface row.
+                    guard key != "clientModules", key != "shards", key != "retiredModules",
+                          key != "shardInstaller", key != "tokens" else { continue }
                     guard let row = value as? [String: Any] else { continue }
                     var numbers: [String: Int] = [:]
                     for (field, raw) in row {
@@ -1955,6 +2340,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
                         clientModules[name] = numbers
                     }
                 }
+                var installer: [String: Int]?
+                if let row = served["shardInstaller"] as? [String: Any] {
+                    var numbers: [String: Int] = [:]
+                    for (field, raw) in row {
+                        if let number = raw as? Int { numbers[field] = number }
+                    }
+                    installer = numbers
+                }
                 var shards: [ServedShard] = []
                 for entry in (served["shards"] as? [[String: Any]]) ?? [] {
                     shards.append(ServedShard(
@@ -1965,7 +2358,17 @@ struct WebUIBudgetPlugin: CommandPlugin {
                         br: entry["br"] as? Int ?? 0
                     ))
                 }
-                return ServedManifest(surfaces: surfaces, clientModules: clientModules, shards: shards)
+                let modified = (try? FileManager.default.attributesOfItem(atPath: manifest.path))?[.modificationDate] as? Date
+                return ServedManifest(
+                    path: manifest.path,
+                    modified: modified,
+                    surfaces: surfaces,
+                    clientModules: clientModules,
+                    retiredModules: served["retiredModules"] as? [String] ?? [],
+                    installer: installer,
+                    shards: shards,
+                    inputs: (root["inputs"] as? [String]) ?? []
+                )
             }
         }
         return nil
@@ -1992,12 +2395,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
     }
 
     /// every `EmbedReceipt.json` the embed plugin wrote — found by walking the known
-    /// plugin-output shape rather than guessing the package hash swiftpm owns.
-    private static func embedReceipts(in packageDir: URL) -> [URL] {
-        let outputs = packageDir
-            .appendingPathComponent(".build")
-            .appendingPathComponent("plugins")
-            .appendingPathComponent("outputs")
+    /// plugin-output shape under the build root rather than guessing the package hash
+    /// swiftpm owns.
+    private static func embedReceipts(roots: Roots) -> [URL] {
+        let outputs = roots.outputs
         guard let packages = try? FileManager.default.contentsOfDirectory(
             at: outputs, includingPropertiesForKeys: nil
         ) else { return [] }

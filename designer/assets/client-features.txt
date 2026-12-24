@@ -14,16 +14,17 @@
 # format: `feature: token token …` (`#` starts a comment); a wrapped line is
 # indented and continues the feature above it.
 #
-# retired features (WA-12..WA-18): the three capability modules (islands,
-# extensions, upload) remain active. the eight rows annotated `# retired:` keep
-# their bit and their tokens so a page's attribute set still selects the bit,
-# but their client fragment is retired — zero bytes once the shard file is
-# deleted. the anchor shard was deleted by WA-12, the filter and table shards
-# by WA-15 (the server behaviour in Sources/WebUIServer/TableFilterBehaviour.swift
-# owns sort/filter/insert/keyboard and the panel's open state), the forms shard
-# by WA-16 (the server behaviour in Sources/WebUIServer/FormsBehaviour.swift
-# owns clear-on-submit, the inline-edit phases, the autogrow rows fallback and
-# the native drawer invoker). the other four shard files go with WA-17/18.
+# retired / deferred features (WA-12..WA-18): the three capability modules (islands,
+# extensions, upload) remain active. every non-active row keeps its bit and its tokens
+# so a page's attribute set still selects the bit. four rows are annotated `# retired:`
+# and their shard file is deleted — their client fragment is zero bytes: the anchor
+# shard (WA-12), the filter and table shards (WA-15 — the server behaviour in
+# Sources/WebUIServer/TableFilterBehaviour.swift owns sort/filter/insert/keyboard and
+# the panel's open state), and the forms shard (WA-16 — the server behaviour in
+# Sources/WebUIServer/FormsBehaviour.swift owns clear-on-submit, the inline-edit
+# phases, the autogrow rows fallback and the native drawer invoker). the other four
+# rows are annotated `# deferred:` — dnd, split, selection and a11yExt still ship
+# their shard file (WA-17/18 pending); they are not retired yet.
 # comments are ignored by the parser; the bit order is unchanged.
 #
 # core-row tokens worth a note: `data-open` stays for the frozen
@@ -55,21 +56,21 @@ upload: data-no-upload-pick data-open-into data-save-from data-save-name data-up
 # retired: anchor (bit 4 kept; shard deleted — the native css anchor path and the frozen webui-anchor-fallback.js own placement)
 anchor: data-anchor data-anchor-to data-overlay-context data-overlay-hover
   data-overlay-open-class data-overlay-trigger data-submenu-for
-# retired: dnd (bit 5 kept; fragment retired — zero bytes)
+# deferred: dnd (bit 5 kept; shard still ships — WA-17/18 pending, not retired yet)
 dnd: data-copy data-copy-rich
-# retired: split (bit 6 kept; fragment retired — zero bytes)
+# deferred: split (bit 6 kept; shard still ships — WA-17/18 pending, not retired yet)
 split: data-split-collapse data-split-default data-split-grip data-split-max data-split-min
   data-split-orientation data-split-pane data-split-storage
 # retired: filter (bit 7 kept; shard deleted — the server filter-panel behaviour owns it)
 filter: data-filter-clear data-filter-insert data-filter-list data-filter-panel
   data-filter-template
-# retired: selection (bit 8 kept; fragment retired — zero bytes)
+# deferred: selection (bit 8 kept; shard still ships — WA-17/18 pending, not retired yet)
 selection: data-clamp data-selection-quote
 # retired: table (bit 9 kept; shard deleted — the server table behaviour owns it)
 table: data-table-enhance data-table-filter
 # retired: forms (bit 10 kept; shard deleted — the server forms behaviour in Sources/WebUIServer/FormsBehaviour.swift owns clear-on-submit, the inline-edit phases, the autogrow rows fallback and the native drawer invoker)
 forms: data-autogrow data-clear-on-submit data-drawer-toggle data-inline-edit
-# retired: a11yExt (bit 11 kept; fragment retired — zero bytes)
+# deferred: a11yExt (bit 11 kept; shard still ships — WA-17/18 pending, not retired yet)
 a11yExt: data-focus-into data-reltime data-roving data-scrollspy data-skip-to data-started
   data-virtual-count data-virtual-format data-virtual-item-height data-virtual-label
   data-virtual-list data-virtual-overscan data-virtual-page-height data-virtual-sizer
