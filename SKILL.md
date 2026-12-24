@@ -22,9 +22,9 @@ internal skill, and the consumer-facing guidance lives there (plus the repo's
 
 ## Repo layout (one Package.swift)
 
-one manifest, **15 library products / 44 targets** (17 `.target`, 13
-`.executableTarget`, 6 `.testTarget`, 1 `.macro`, 7 `.plugin`; 22 products
-including 15 libraries, 5 executables and 2 plugins). re-measure rather than
+one manifest, **46 targets / 23 products** (18 `.target`, 14
+`.executableTarget`, 6 `.testTarget`, 1 `.macro`, 7 `.plugin`; 23 products
+including 15 libraries, 6 executables and 2 plugins). re-measure rather than
 trust; the authoritative numbers come from the tool itself:
 
 ```bash
@@ -44,11 +44,12 @@ swift package describe --type json | python3 -c \
   harness: island artifacts' shared `webui_*` export surface, not a monolith
   client), and `WebUIChartSpec` (the typed chart spec + `ChartIsland` shared by
   host and wasm artifact).
-- **Executables (5 products):** `WebUIExample` (:9090 demo, `--auth` demo on
+- **Executables (6 products):** `WebUIExample` (:9090 demo, `--auth` demo on
   :9091), `WebUIProbe` (`--styled` / `--cascade` / `--event-deck` / `bench`),
   `WebUIShowcase` (the static generator, `--serve` for the live server on
   :9092, `--block <name>` for one standalone block), `WebUISmokeTest` (the
-  interactive page the smoke gates drive), `WebUISignatureIsland`. the target
+  interactive page the smoke gates drive), `WebUISignatureIsland`, and
+  `WebUISmokeBundle` (the in-repo `IslandBundle` fixture). the target
   list also carries the other island executables the `wasm-island` verb
   discovers by their `*Island` suffix (`WebUIChartIsland`, `WebUICounterIsland`,
   `WebUIEditorIsland`, `WebUICanvaWorkspaceIsland`, `WebUIValidateIsland`,
@@ -59,11 +60,13 @@ swift package describe --type json | python3 -c \
   `WebUIGatePlugin`, `WebUIShowcasePlugin`, `WebUIBudgetPlugin`,
   `WebUIIslandPlugin`.
 - **`designer/`** — the design system's working dir: `assets/design-system.css`
-  + `assets/webui-kernel.js` and `assets/engine/features/*.js` (the client
-  runtime, read at build time), `assets/client-features.txt` (client feature
-  bits → `ClientFeatures` / `ClientAttribute`), `assets/page-scopes.txt`
-  (per-page css scope pruning), `icons/icon-manifest.json`, `previews/`
-  (regenerated artifacts), and the `*.mjs` node gates.
+  + `assets/webui-kernel.js` (the single kernel source) and
+  `assets/engine/features/*.js` (the client feature shards — three active, four
+  deferred-live), `assets/engine/kernel-freeze.json` (the measured kernel-freeze
+  manifest), `assets/client-features.txt` (client feature bits → `ClientFeatures`
+  / `ClientAttribute`), `assets/page-scopes.txt` (per-page css scope pruning),
+  `icons/icon-manifest.json`, `previews/` (regenerated artifacts), and the `*.mjs`
+  node gates.
 
 ## Serve your page — WebApp and @WebSceneBuilder
 
@@ -106,7 +109,9 @@ private struct RootHomePage: WebPage {
   `body: [WebSceneItem]`; the protocol extension also carries `durableRoomID`
   (static, default `"app"`) and `roomStorageRoot` (default `.webui-rooms` in
   the working directory). a simple periodic task is
-  `PeriodicService(every:clock:logger:_:)` rather than a hand-rolled loop.
+  `PeriodicService(every:clock:logger:_:)` rather than a hand-rolled loop; the
+  dynamic door `PeriodicService(interval: { … })` asks the closure for the next
+  interval before every sleep.
 - `WebApp.main()` builds the plan, calls `configure(server:)`, then runs one
   `ServiceGroup` with SIGTERM/SIGINT graceful shutdown. cleanup belongs at the
   end of a service's `run()`, not in an ad-hoc `shutdown()`.
@@ -115,20 +120,28 @@ private struct RootHomePage: WebPage {
 
 ```bash
 swift build                  # build-tool plugins regenerate the generated sources
-swift test --no-parallel     # the always-on gate (asserts embedded css/js == designer/assets sources)
+swift test                   # the unit/contract gate (parallel is the default)
 swift run WebUIExample       # example server on :9090
 ```
+
+`swift test` runs in parallel by default and needs no serial flag (`--no-parallel`
+is gone): the round-2 flake fix took the suite to 5/5 consecutive green runs under
+plain parallel `swift test` (see `Documentation/MIGRATION_NEXT.md` §12). the one
+residual is load-dependent — a timing-ratio assertion in `ArenaDepthTests` and an
+occasional `WireSeamTests` failure under extreme parallel load; both re-run green
+and neither is a suite dependency. put `PATH=$HOME/.swiftly/bin:$PATH` first: a
+mismatched `swift-symbolgraph-extract` fails `FrozenSurfaceTests`.
 
 **the test count is measured, never asserted.** re-count instead of trusting a
 number in this file:
 
 ```bash
 grep -rnE '@Test[[:space:]]*(\(|[A-Za-z_])' Tests/ | wc -l   # @Test DECLARATIONS
-swift test --no-parallel 2>&1 | grep -oE 'Test run with [0-9]+ tests' | grep -oE '[0-9]+' | awk '{s+=$1} END {print s"s executed"}'
+swift test 2>&1 | grep -oE 'Test run with [0-9]+ tests' | grep -oE '[0-9]+' | awk '{s+=$1} END {print s"s executed"}'
 ```
 
-at HEAD the tree carries **5,160** `@Test` lines (`grep -rc '@Test' Tests/`),
-**5,158** of them declarations — the raw grep also matches two prose comments
+the tree carried **5,483** `@Test` lines (`grep -rc '@Test' Tests/`) and **5,481**
+declarations when last counted — the raw grep also matches two prose comments
 (`StateTests.swift`, `CeremonyParityTests.swift`), so the recipe above excludes
 them. the suite runs across six bundles; Swift Testing prints one summary line
 per test target, so the second command sums six of them, and the executed count
@@ -186,7 +199,7 @@ dispatch from their first argument.
 
 ## Asset embedding
 
-- edit `designer/assets/design-system.css`, the engine inputs
+- edit `designer/assets/design-system.css`, the kernel inputs
   (`designer/assets/webui-kernel.js`, `engine/features/*.js`), the shell/link/
   worker/surface js, or `client-features.txt`, then `swift build` —
   `WebUIBuildPlugin` (a build tool plugin, runs automatically) regenerates the
@@ -238,6 +251,61 @@ and are regenerated by `swift build`. `ClientFeatures+Generated.swift` and
 with that file. if a build fails on a plugin error, check `designer/assets/`
 still contains the required css/js files.
 
+## The runtime, the kernel freeze and the stylesheet shard
+
+- **the client runtime is the kernel.** one source file,
+  `designer/assets/webui-kernel.js`, is the single kernel — the old
+  partial-directory assembly is gone. it is served at `/ui/webui-kernel.js`
+  (`WebUIAssets.kernel`),
+  with `/ui/webui-engine.js` a zero-duplication compatibility alias (same cached
+  buffer and etags — the url the emitted page boot script still uses). the
+  feature shards live in `designer/assets/engine/features/*.js`: seven files —
+  `islands`, `extensions`, `upload` active; `a11y-ext`, `dnd`, `selection`,
+  `split` deferred-live; the `anchor`, `filter`, `table` and `forms` shards are
+  deleted and ship zero bytes (the native anchor rules + frozen
+  `webui-anchor-fallback.js` and the server behaviour own them).
+- **the kernel freeze** is the second size gate and the hard CI guard on every
+  shipped js surface. `designer/assets/engine/kernel-freeze.json` is a *measured*
+  manifest (state `measured`, schema 2, **15 roles**, aggregate 298,457 served /
+  83,273 gzip / 73,203 brotli against ceilings 301,500 / 84,200 / 74,000,
+  minifier `jsmin/1` + `minifierSha256`, and the complete **9**-route `/ui/*.js`
+  table). the five frozen drivers (`kernel`, `anchor-fallback`, `surface`,
+  `link`, `worker`) must verify against disk; the four deferred feature shards
+  are ratcheted rows (hashed and counted, ceiling-bounded, no route of their own
+  — they ship inside the content-addressed `/__assets/client.<tag>.js`).
+  `KernelFreezeTests` refuses every drift (hash, bytes, compressed recompute,
+  unknown file, route, exports, ceiling, minifier hash); the
+  re-measure/re-freeze ceremony is `Documentation/KERNEL.md`. the release ladder
+  is `swift package --disable-sandbox plugin gate release [--scratch .build/release-gate]`:
+  **7 rungs** — `wasm-island --all` → release build → budget
+  (`--build-root <scratch> --strict`) → kernel freeze (`KernelFreezeTests`) →
+  the tree-only probe suite → smoke → fullstack-smoke; rungs 6-7 grade the
+  invoking debug `.build`, rungs 2-4 the release scratch.
+- **stylesheet sharding.** `WebUIDocument.styleSharding(_:)` takes `StyleSharding`
+  — `.full` (the default on every init: the document is byte-identical to a
+  full-sheet page) or `.automatic` (prune the sheet to the classes the rendered
+  body declares, register the shard and link it alone; memoised one prune per
+  declared class set). the record behind it is `DesignSystemAssets.Sheet` — `tag`,
+  `name`, `css`, `gzip`, `brotli`, `url`, `classes: Set<String>` (derived at
+  construction from the bytes) and `fallbackURL` (the full sheet's url) — and
+  `DesignSystemAssets.sheet(tag:)` answers a `/__assets/css.<tag>` request (nil →
+  the full sheet). `.automatic` suits a page whose declared-class shard stays at
+  or under 45,000 raw bytes: the representative dashboard page prunes to 41,771
+  raw of 252,661 (83.5%). an explicit `.stylesheetURL(nil)` still inlines the
+  full sheet. the server-side shard guard (`Sources/WebUIServer/ShardGuard.swift`)
+  records the shard a session's served document linked and, on the first fragment
+  whose classes the shard cannot style but the full sheet can, puts the
+  full-sheet fallback `<link>` (carrying `data-webui-shard-fallback`) inside that
+  fragment's root once for that session — every later fragment passes through
+  unchanged, and a re-rendered document clears the flag. a full-sheet page is
+  never guarded.
+- **the css pass (Wave D).** `minifyCSS` is a whitespace-collapsing scanner
+  (strings, `url(…)`, custom-property token spacing, `calc()` spaces and the
+  `@layer` comma list preserved); the dark pass is authored once under
+  `[data-theme="dark"]` and the `@media (prefers-color-scheme: dark)` block is
+  derived with the token rule only (`expandDarkThemeRules`). `Documentation/MIGRATION_NEXT.md`
+  §15 has the exact semantics.
+
 ## Interaction and client surface (the current doors)
 
 - **one handler type.** `OutcomeHandler` is
@@ -262,6 +330,19 @@ still contains the required css/js files.
   `ClientAssets.resolved` folds in a pre-rendered body's tokens). `ClientAttribute`
   is the generated typed door (`.client(.action)`, `.client(.dropTarget)` …),
   and `ClientFeatureTable` maps attribute tokens for host-only pruning.
+- **server behaviour doors:** `TableFilterBehaviour.swift` (`TableBehaviour`,
+  `TableSort`, `TableSortState`, `TableSortDirection`, `TableFilter`,
+  `FilterPanel`, `BehaviourPatch`) and `FormsBehaviour.swift` (`FormSubmission`,
+  `InlineEditBehaviour`, `InlineEditPhase`, `AutogrowContract`,
+  `DrawerToggleInvoker`, `DrawerBehaviour`, `SubmitGate`) are the public
+  `WebUIServer` replacements for the deleted `table.js`/`filter.js`/`forms.js`
+  shards — the server owns sort/filter, clear-on-submit, the inline-edit phases,
+  the autogrow rows fallback and the native drawer invoker.
+- **form controls:** `Select(noRestore: true)` (or the `.noRestore()` view
+  modifier on any element) emits `data-no-restore` — the clean morph's
+  form-restore opt-out; `LabeledField(_:field:)` pairs a typed `FormField` with
+  `Input(field:)` / `Select(field:options:selected:)`; `Route.dropZone(_:into:policy:)`
+  streams an upload under an `UploadPolicy` and answers an `UploadReceipt` JSON.
 - **hosted pages:** `WebUIHost` supplies `SessionPages` (per-session store +
   render loop + router), `HostedDocument` / `SessionPages.DocumentBuilder` (the
   rendered body + render token + harvested manifest a host document builder
@@ -308,18 +389,25 @@ build on prose in served payloads. the detailed table is in
   outrank the framework by origin. restyling a component needs no `!important` and
   no matching specificity.
 - **Comments**: `design-system.css` may carry designer notes (the build minifies
-  them away); the served payloads — the minified sheet, the runtime, the engine,
-  the shell — are comment-free, and `ProseGuard` fails the build if one appears.
+  them away); the served payloads — the minified sheet, the kernel
+  (`webui-kernel.js`), the feature shards, the shell — are comment-free, and
+  `ProseGuard` fails the build if one appears.
   comments otherwise live in Swift and `Documentation/*.md`.
-- **Dark mode**: the sheet carries both `[data-theme="dark"]` rules and an
-  `@media (prefers-color-scheme: dark)` block keyed on
-  `:root:not([data-theme="light"])`. the engine resolves the mode
-  (`light` / `dark` / `system`, from `localStorage["webui-theme"]` or the
-  server's `data-theme`) and reflects it onto `data-theme` at boot; the sheet's
-  media block applies the OS preference while the mode is `system` (any value
-  other than `light`). a pre-paint prelude applies the stored choice before
-  first paint (the prelude is inline and carries the render nonce — the page's
-  CSP names it). design and verify both themes.
+- **Dark mode**: one authored dark pass. the working sheet authors the
+  `[data-theme="dark"]` rules once (the token block plus every component
+  override) beside a stub `@media (prefers-color-scheme: dark)` block; the build
+  derives the media block's one rule (`:root:not([data-theme="light"])` —
+  `color-scheme: dark` plus the dark token declarations) with the package
+  `WebUIWire.expandDarkThemeRules` and ships no component mirrors in it. the
+  kernel resolves the mode (`light` / `dark` / `system`, from
+  `localStorage["webui-theme"]` or the server's `data-theme-mode` / legacy
+  `data-theme`) and reflects it onto `data-theme` at boot, so a runtime page
+  gets the whole dark pass; a page with no runtime (`includeRuntime: false`)
+  under OS dark gets the dark tokens alone — token-driven colours resolve
+  dark-correct, the non-token component tweaks are absent. a pre-paint prelude
+  applies the stored choice before first paint (the prelude is inline and
+  carries the render nonce — the page's CSP names it). design and verify both
+  themes.
 - **Icons, never emoji**; each icon slot needs an explicit CSS box.
 
 ## Maintainer pitfalls
@@ -351,6 +439,15 @@ build on prose in served payloads. the detailed table is in
   not the count — only the strict pin bites.
 - **A rendered artifact showing something the source lacks = stale artifact** —
   regenerate the showcase, don't hand-edit; don't treat it as a framework bug.
+- **A kernel or feature-shard edit needs the freeze ceremony.** `swift build`
+  verifies `designer/assets/engine/kernel-freeze.json` and refuses any drift;
+  after an intended change, re-emit it with
+  `env WEBUI_KERNEL_FREEZE_EMIT=1 swift run WebUITool assets --write-kernel-manifest designer/assets/engine/kernel-freeze.json`
+  (and bump `KernelFreeze.kernelVersion` / `JSMinify.version` when the contract
+  moved), then run `KernelFreezeTests`. see `Documentation/KERNEL.md`.
+- **The `swift test` suite runs in parallel by default** — do not pass a serial
+  flag; the round-2 flake fix holds 5/5 green under plain `swift test` (a
+  load-dependent `ArenaDepthTests`/`WireSeamTests` flake re-runs green).
 
 ## Verification — the gate ladder plus the byte pin
 
@@ -358,15 +455,18 @@ every change ships on all the rungs, run in order. each gate hosts its own
 server and tears it down — never run one while `dev serve` or another gate is up
 (the `.build` lock forbids concurrency). **every rung prints its own count; this
 file deliberately quotes none of them except the two source pins below, because
-a copied number is a number that rots.** read the count off the run.
+a copied number is a number that rots.** read the count off the run. the whole
+ladder also ships as `swift package --disable-sandbox plugin gate release`
+(7 rungs — wasm-island → release build → budget → kernel freeze → probes →
+smoke → fullstack-smoke — in one `.build/release-gate` scratch; see the plugin
+verbs table).
 
 1. `swift build` — the build-tool plugins regenerate the generated sources
    (`Assets+Generated.swift`, `ClientFeatureNames+Generated.swift`,
    `ClientAssets+Generated.swift`, `IconLibrary.swift`,
    `DesignTokens+Generated.swift`, `SheetClass+Generated.swift`,
    `PageScope+Generated.swift`).
-2. `swift test --no-parallel` — the unit/contract gate (see *Build & test* for
-   the re-count).
+2. `swift test` — the unit/contract gate (see *Build & test* for the re-count).
 3. `swift package --disable-sandbox plugin gate smoke` — served bytes, page
    signatures, CSP, and the **16** pinned interactive components.
 4. `swift package --disable-sandbox plugin gate fullstack-smoke` — live WS
@@ -422,6 +522,8 @@ HEAD), so its byte count is not the pin. re-measure that file separately with
 
 `AGENTS.md` is authoritative for build/test/verbs/pitfalls; `Documentation/*`
 covers `ASSEMBLY.md` (stage map), `API.md`, `DESIGN_SYSTEM.md`, `CHARTS.md`,
-`ICONS.md`, `ISLANDS.md`, `ARCHITECTURE.md`, `AUTH_SESSIONS.md`, `BEHAVIOUR.md`,
-`GETTING_STARTED.md`, `UPLOAD.md`, `PASSKEYS.md`, `OFFLINE_SYNC.md`. **Consumers**
+`ICONS.md`, `ISLANDS.md`, `KERNEL.md` (the kernel-freeze ceremony),
+`WORKSPACES.md`, `ARCHITECTURE.md`, `AUTH_SESSIONS.md`, `BEHAVIOUR.md`,
+`GETTING_STARTED.md`, `UPLOAD.md`, `PASSKEYS.md`, `OFFLINE_SYNC.md`, and
+`MIGRATION_NEXT.md` (Wave A–D cuts and new doors). **Consumers**
 of the public API → `webui-design-system`.

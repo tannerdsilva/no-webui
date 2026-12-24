@@ -15,9 +15,13 @@ the sheet's `.select` styling — the same class `WebUIPagination`'s rows-per-pa
 select carries.
 
 `noRestore: Bool = false` (or the fluent `.noRestore()` / `.noRestore(_ active: Bool)`)
-emits `data-no-restore` on the select — the clean-morph form-restore opt-out,
-for a control whose value the server owns and the engine must not resurrect
-from its pre-patch snapshot. When the select belongs to a typed `FormField`,
+emits `data-no-restore` on the select — the clean-morph form-restore opt-out.
+it is an **opt-out, not a requirement:** under the clean-morph decision table an
+unfocused control already adopts a changed server value and a focused control
+keeps its live value, so a server-owned field needs no marker; use it only for
+a field the server must not touch (a value the page wants left out of the
+restore pass entirely). `<input type="file">` is already skipped. When the
+select belongs to a typed `FormField`,
 `Select(field:options:selected:)` takes the field's minted id and wire name in
 one call (the mirror of `Input(field:)` and the partner of
 `LabeledField(_:field:)`).

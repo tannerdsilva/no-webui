@@ -43,8 +43,14 @@ Other shell pieces in `Sources/WebUI/` and the design system:
   `DrawerStyle.drawer` (in `WebUIDesignSystem`) lands the sheet's slots.
 - `Dismissible` (`Sources/WebUI/Dismissible.swift`) — a view that renders a
   close/remove affordance; conformers `WebUIToast`, `WebUIBanner` and
-  `WebUIAttachment` take `.onDismiss { me, _ in [me.remove()] }`, and an unwired dismissible
-  falls back to the static `data-dismiss` marker.
+  `WebUIAttachment` take `.onDismiss { me, _ in [me.remove()] }`. with no
+  handler wired every dismissible's close is still a wired click control; only
+  the toast keeps the static `data-dismiss` marker (the `data-toast-expire`
+  fallback fires its `button[data-dismiss]`), every other `dismissMarker` is
+  empty — no `data-dismiss` attribute.
+- `WebUISheetTable` (`WebUIDesignSystem`, over `WebUIWorkspaces.SheetSession`) —
+  the server-rendered interactive sheet-grid component; see
+  `references/interactive-table-recipe.md` for its cell-region contract.
 
 Compose with `TabView`/`WebUITree`/`Button`/`WebUIBadge`/`WebUIEmptyState` and
 `ProgressView(value: 0.4).progressViewStyle(.circular)` for the rest. Layout
@@ -100,6 +106,15 @@ WebUIAppShell("Acme", navigation: { /* nav links */ }) {
 Give a shell root `.fill()` so it takes the remaining space and owns its scroll
 regions; the sizing doors come from `Sources/WebUI/Modifiers.swift`:
 
+- **the workspace split.** `WebUISplitView(presentation: .workspace)` is the
+  borderless fill split (`.split-view--workspace`: no border, no radius,
+  `flex: 1 1 0` + `height: 100%`, transparent background; the horizontal split
+  stacks below 48rem) — use it for a resizable workspace region instead of
+  hand-writing fill overrides on two panels. `.split-view__pane--leading` is
+  ratio-sized (`flex: 0 0 calc(var(--split-ratio) * 1%)`), the trailing pane
+  takes the rest, and the sash is the engine's `data-split-pane` binder
+  (pointer drag, arrow-key resize, double-click reset, `localStorage`
+  persistence under `webui-split:<storageKey>`; `collapsible:` adds one toggle).
 - `.fill()` — grow on the main axis, shrink below content size, stretch across
   the cross axis, and drop the `min-width`/`min-height` floors
   (`flex: 1 1 0%` + `align-self: stretch`).
@@ -138,9 +153,13 @@ regions; the sizing doors come from `Sources/WebUI/Modifiers.swift`:
   (`wiredControlAttributeList(id:event: .submit, outcome: onSubmit)`). The
   textarea carries `name="message"`; the submit handler is an `OutcomeHandler`
   and reads `event.string("message")`. Pass `clearOnSubmit: true` to put
-  `data-clear-on-submit` on the textarea: the engine's forms module empties it
-  in place when the form submits (focus kept) — a form descendant, never the
-  root.
+  `data-clear-on-submit` on the textarea (a form descendant, never the root):
+  the clear is **server-owned** now (the `forms.js` shard is deleted) — keep a
+  `FormSubmission(clearOnSubmit: ["message"])` in the page state, call
+  `submit(...)` on the submit, render the cleared control under
+  `renderedID(_:field:)` (a fresh id per generation is a fresh clean-morph
+  control key, so the empty value lands even while focused) and stamp
+  `data-focus-on-appear` when `refocuses(_:)` is true.
 - **Fresh input id per composer render.** With `inputID: nil` the composer
   mints a fresh id per render (`mintedRenderToken()`), so the runtime's
   input-state preservation can't restore a sent message into the cleared box.

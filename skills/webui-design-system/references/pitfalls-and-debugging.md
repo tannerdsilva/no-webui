@@ -5,16 +5,42 @@ stretch, full-height, collapse) are in `references/css-layout-shrink-stretch.md`
 
 ## CSS cascade / selector pitfalls
 
-- **Dark-mode component overrides can lose the cascade silently.**
-  `design-system.css` carries two dark blocks: `:root[data-theme="dark"]`
-  (~line 7505, re-keying every dark rule) and `@media (prefers-color-scheme:
-  dark)` (~line 7776, scoped to `:root:not([data-theme="light"])`). The
-  solid-button ink overrides in both blocks use two-class selectors
+- **Dark-mode component overrides can lose the cascade silently.** the sheet
+  authors its dark rules once under `:root[data-theme="dark"]` (the token block
+  plus every component override). the `@media (prefers-color-scheme: dark)`
+  block is derived at build time and carries the **token rule only** — one
+  `:root:not([data-theme="light"])` rule with `color-scheme: dark` and the dark
+  token declarations, no component mirrors — so a component dark override lives
+  in exactly one place. The solid-button ink overrides use two-class selectors
   (`.button.button--success`, `.button.button--warning`, `.button.button--danger`)
   because the base `.button--success`/`.button--warning` rules live earlier in
   the file; an equal-specificity override can still be beaten by any later base
   rule you add. Use two-class selectors and verify with a **computed-style
-  re-measure**, not just the token audit.
+  re-measure**, not just the token audit. consequence: a page with the kernel
+  resolves OS dark to `data-theme="dark"` before paint and gets the component
+  overrides; an `includeRuntime: false` page under OS dark gets the dark tokens
+  alone (non-token component tweaks keep their base declarations).
+- **A `.styleSharding(.automatic)` shard only styles the classes it covers.**
+  the shard is pruned to the rendered body's declared class set (plus the
+  kernel's class vocabulary); a class a hand-written fragment adds later is not
+  in `Sheet.classes` and renders unstyled until the fallback lands. the
+  server-side shard guard (`Sources/WebUIServer/ShardGuard.swift`) catches that
+  case for server-rendered fragments: on the first fragment naming a class the
+  linked shard cannot style (but the full sheet can) it puts the full-sheet
+  fallback `<link data-webui-shard-fallback>` into the fragment's root, once per
+  session — the full sheet loads asynchronously, so the class is unstyled for a
+  frame. a page that links the full sheet is never guarded; prefer
+  `.styleSharding(.full)` (the default) when a region's markup is not known at
+  render time.
+- **Retired client tokens are inert.** `data-open` is written only by the frozen
+  `webui-anchor-fallback.js` driver (a non-popover anchored layer) and
+  `data-dismiss` survives only on the toast (the `data-toast-expire` fallback);
+  no core kernel code reads either for new work, so hand-writing them does
+  nothing — use the native primitives (`popover`, `<dialog data-dialog>`,
+  `.onDismiss`) or a wired control.
+- **`swift test` runs in parallel by default.** no serial flag is needed; the
+  round-2 flake fix holds 5/5 green (a load-dependent `ArenaDepthTests` /
+  `WireSeamTests` flake re-runs green).
 - **Missing leading dot on a BEM modifier matches nothing.** `tbody tr--selected`
   is a *type selector* (custom element `<tr--selected>`), not a class —
   build passes, the state never styles. When a rule has no visual effect,
@@ -45,9 +71,10 @@ let swatch = Div(class: "swatch swatch-primary") {
   framework emits `display:grid; place-items:center`, which otherwise stacks
   children in separate rows).
 - **Dark mode must remap the primary tint scale (50–400) and
-  `--color-primary-soft/-strong/-ring`** in BOTH dark blocks; the alias
-  definitions must be in the MAIN `:root` (before the dark blocks) so the dark
-  remap wins by source order.
+  `--color-primary-soft/-strong/-ring`** in the `:root[data-theme="dark"]` token
+  block (the `@media` block's token rule is derived from it, so one authored
+  remap covers both); the alias definitions must be in the MAIN `:root` (before
+  the dark block) so the dark remap wins by source order.
 - **Inputs and avatars emit wrapper markup** — `WebUIAvatar` emits
   `.avatar__status` (`Sources/WebUIDesignSystem/WebUIComponents.swift`); the
   sheet still declares `.input__label`/`.input-wrapper`/`.input__help` for host

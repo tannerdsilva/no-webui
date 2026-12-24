@@ -12,10 +12,12 @@ Extract the tokens and compute WCAG ratios for every fg/bg pair, light AND
 dark, in one script. Far more reliable than eyeballing:
 
 - Light scope: the main `:root { … }` block.
-- Dark scope: the two dark remaps layered over the light tokens —
-  `:root[data-theme="dark"]` (the runtime theme override) and the
-  `@media (prefers-color-scheme: dark)` `:root:not([data-theme="light"])` block
-  (tokens they don't redefine inherit).
+- Dark scope: the remap in `:root[data-theme="dark"]` (tokens it does not
+  redefine inherit from `:root`). the `@media (prefers-color-scheme: dark)`
+  `:root:not([data-theme="light"])` block is derived from that token block at
+  build time and carries the same dark token declarations only (no component
+  overrides), so auditing the `[data-theme="dark"]` block covers the OS-dark
+  media path for tokens.
 - `resolve()` any `var(--x)` chains; parse `#hex`, `#hex3`, `rgb()/rgba()`.
   Literal colors in the pair list stay literals — the resolver is for
   tokens only (see the harness-artifact list below).
@@ -89,23 +91,27 @@ Pick the lightest/darkest passing value to preserve the intended hierarchy
 
 ## 3. Cascade pitfall (bit us once — verify computed style, not just tokens)
 
-`design-system.css` carries two dark blocks: `:root[data-theme="dark"]`
-(~line 7505) and `@media (prefers-color-scheme: dark)` (~line 7776, scoped to
-`:root:not([data-theme="light"])`). Both re-key the solid-button ink with
+`design-system.css` authors its dark pass once: the `:root[data-theme="dark"]`
+block re-keys the dark tokens and every component override (its
+`@media (prefers-color-scheme: dark)` sibling is a stub the build fills with the
+derived `:root:not([data-theme="light"])` **token rule only** — no component
+mirrors). the solid-button ink override lives in that one authored block, with
 two-class selectors:
 
 ```css
 [data-theme="dark"] .button.button--success { color: var(--color-on-color); }
-:root:not([data-theme="light"]) .button.button--success { color: var(--color-on-color); }
 ```
 
 The two-class form is deliberate: the base `.button--success` /
-`.button--warning` rules sit earlier in the sheet (~line 5846 / ~6404), but a
+`.button--warning` rules sit earlier in the sheet, but a
 single-class dark rule still loses to any equal-specificity base rule added
 later — and the first pass shipped a single-class override that the token
 audit passed while the live computed style stayed `rgb(255,255,255)`. General
-rule: for component overrides inside a dark block, use two-class selectors and
-confirm with a computed-style re-measure, not just the token audit.
+rule: for component overrides inside the dark block, use two-class selectors and
+confirm with a computed-style re-measure, not just the token audit. a page with
+the kernel resolves OS dark to `data-theme="dark"` before paint and gets these
+component overrides; an `includeRuntime: false` page under OS dark gets the dark
+tokens only.
 
 ## 4. Guardrail tests (make the tuning checkable)
 

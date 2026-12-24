@@ -55,6 +55,21 @@ let headerRow = HStack(spacing: 0) {
 }.stretch()
 ```
 
+## The workspace split: `.split-view--workspace`
+
+`WebUISplitView` ships two presentations. the default `.card` is a bordered,
+rounded, raised box; `presentation: .workspace` emits `.split-view--workspace`
+(no border, no radius, `flex: 1 1 0` + `height: 100%`, transparent background)
+so a slot can drop its hand-written fill overrides. the leading pane is
+ratio-sized (`flex: 0 0 calc(var(--split-ratio) * 1%)`), the trailing pane takes
+the rest (`flex: 1 1 0`), and the sash is the kernel's `data-split-pane` binder
+(pointer drag, arrow-key resize — arrows move the sash 16px, Home/End go to the
+constraints — double-click reset, `localStorage` persistence under
+`webui-split:<storageKey>`; `collapsible:` adds one toggle). a horizontal split
+stacks to a column below 48rem (`.split-view--horizontal { flex-direction:
+column }`, the sash becomes a row resizer). use it for a resizable workspace
+region in an app shell instead of hand-writing a fill on two panels.
+
 ## `.composer` / form rows: width AND height
 
 - **Width**: `.composer` is a flex-column with a `max-width`; a `max-width`

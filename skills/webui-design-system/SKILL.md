@@ -21,8 +21,10 @@ components.
 
 Core idea: **your UI is written in Swift.** Views compose like SwiftUI,
 `render(into:)` writes each view's bytes into a shared `HTMLBuffer` that
-becomes semantic HTML, and the engine JS runtime patches the DOM over a
-WebSocket. The web is only the delivery surface. `render(into:)` is the sole
+becomes semantic HTML, and the kernel JS runtime (`webui-kernel.js`, served at
+`/ui/webui-kernel.js` and as the `/ui/webui-engine.js` alias the boot script
+uses) patches the DOM over a WebSocket. The web is only the delivery surface.
+`render(into:)` is the sole
 `View` requirement; materialize any `BufferRendering` value with `.markup.html`.
 
 ## When to use
@@ -198,7 +200,7 @@ enum Action: Hashable, Sendable { case open, rename }
 
 // the door every in-tree page uses: a typed `@ViewBuilder` body, not a
 // pre-rendered `String`. `WebUIDocument` assembles the whole document — the
-// design-system sheet link, the engine script + `webui-config` meta, the
+// design-system sheet link, the kernel script + `webui-config` meta, the
 // auto-generated CSP + nonce, and the theme.
 let doc = WebUIDocument(title: "Page") {
     // spacing is a step count on the sheet's scale: 1 == 4px, so 4 == 16px.
@@ -242,7 +244,7 @@ let html = doc.markup.html
   `.contentSecurityPolicy(_:)` (typed) / `.contentSecurityPolicy(raw:)`,
   `.bodyAttributes(_:)`, `.checkClasses(_:)`, `.scheme(_:)`,
   `.themeStylesheet(_:)`, `.devMode(_:)`, `.rawStyles(_:)`, `.lang(_:)`,
-  `.dir(_:)`, `.stylesheetURL(_:)`, `.clientMode(_:)`,
+  `.dir(_:)`, `.stylesheetURL(_:)`, `.styleSharding(_:)`, `.clientMode(_:)`,
   `.contentSecurityPolicyExtras(_:)`, `.contentSecurityPolicyCapabilities(_:)`).
   a pre-rendered page takes a `RenderedBody` through
   `WebUIDocument(title:runtimeConfig:includeRuntime:rendered:)` — the bytes a
@@ -270,8 +272,52 @@ let html = doc.markup.html
 
 `WebUIDocument` assembles the full HTML document: the design-system sheet link
 (`DesignSystemAssets.stylesheetURL`, or an inline sheet when `stylesheetURL:
-nil`), the engine script + `webui-config` meta, an auto-generated CSP + nonce,
+nil`), the kernel script + `webui-config` meta, an auto-generated CSP + nonce,
 and the theme.
+
+### Stylesheet sharding (`StyleSharding`)
+
+`WebUIDocument.styleSharding(_:)` chooses how the page links the design-system
+sheet:
+
+- **`.full` (the default on every init)** — the page links the full
+  content-addressed sheet (`DesignSystemAssets.stylesheetURL`); byte-identical
+  to what an unmodified document emits.
+- **`.automatic`** — prune the sheet to the classes the rendered body declares
+  (`DesignSystemAssets.stylesheetURL(declaringClassesIn:)`), register that shard
+  under its content address and link it alone: one
+  `<link rel="stylesheet" href="/__assets/css.<tag>">`, memoised so a steady page
+  pays one prune for the life of the process. use it when the page's declared
+  shard fits the budget (≤ 45,000 raw bytes) — a representative dashboard page
+  prunes to 41,771 raw of the full 252,661 (83.5%). an explicit
+  `.stylesheetURL(nil)` still inlines the full sheet (the documented opt-out).
+
+```swift,body
+let page = WebUIDocument(title: "dashboard") {
+    VStack(spacing: 3) { Text("hello") }
+}
+.styleSharding(.automatic)
+```
+
+the sheet record behind the link is `DesignSystemAssets.Sheet` — `tag`, `name`,
+`css`, `gzip`, `brotli`, `url`, `classes: Set<String>` (the class vocabulary the
+sheet's rules style, derived from the bytes at construction) and `fallbackURL`
+(the full sheet's url). `DesignSystemAssets.sheet(tag:)` answers the registry for
+a `/__assets/css.<tag>` request (`nil` for an unknown tag — the server falls back
+to the full sheet); `WebUIServer` serves that prefix route out of the box, and
+`DesignSystemAssets.prewarm()` warms the full sheet and the build shards. the
+server-side shard guard (`Sources/WebUIServer/ShardGuard.swift`) remembers the
+shard a session's served document linked (read from the document's own
+`<link rel="stylesheet">` href) and, on the first fragment whose classes the
+shard cannot style but the full sheet can, puts the full-sheet fallback
+`<link href="<fallbackURL>" data-webui-shard-fallback>` into that fragment —
+once per session (the flag clears when the session's document is rendered
+again), so a later patch passes through unchanged. a page that links the full
+sheet is never guarded; the full sheet loads asynchronously, so the missing
+class is unstyled for a frame. one css consequence to know: the sheet's
+`@media (prefers-color-scheme: dark)` block carries the dark token rule only, so
+an `includeRuntime: false` page under OS dark gets the dark tokens without the
+component tweaks (see *Tokens & theming*).
 
 ## The element layer (4.0): typed elements beyond the primitives
 
@@ -348,10 +394,14 @@ never an `<a>` with no href.
 
 The `View`/`ViewModifier` core can also run **inside the browser** as a wasm
 capability island.
-- **the client runtime is the engine** (`/ui/webui-engine.js`, shipped by the
-  framework): a consumer app links `WebUI` and nothing else. the published
-  monolith `.wasm` **client application** was deleted — the engine plus
-  per-page wasm capability islands is the client architecture now.
+- **the client runtime is the kernel** — one source file,
+  `designer/assets/webui-kernel.js`, shipped by the framework and served at
+  `/ui/webui-kernel.js` (the emitted page boot script uses the compatibility
+  alias `/ui/webui-engine.js`, the same cached bytes; older docs say "the
+  engine" for this same runtime): a consumer app links
+  `WebUI` and nothing else. the published monolith `.wasm` **client
+  application** was deleted — the kernel plus per-page wasm capability islands
+  is the client architecture now.
   `WebUIClientRuntime` still ships as a product, but it is not a client app: it
   is the island-side wasi entry harness (the shared `webui_*` export surface
   every artifact implements), and you do not link it from a host.
@@ -381,17 +431,39 @@ capability island.
   `reduce(_:action:)`, and a control tagged `.islandAction(_:)` re-renders just
   that region through the artifact — zero websocket frames. `handle(_:state:host:)`
   and `render(_:host:)` are the binary-event / canvas doors.
+- **`IslandMount`** is the handle-backed page door for an island whose
+  conformance lives in a wasm-only target (or that hands you a handle):
+  `IslandMount(MyIsland.handle, argsJSON: args, fallback: fallback)` emits the
+  same region bytes as `IslandView<I>` (`Sources/WebUI/Island.swift`) without
+  naming the conformance type at the call site.
+- **app bundles (`IslandBundle` + `ClientFeature`, `WebUIClientRuntime`).** one
+  artifact can register several members: a type with
+  `@IslandBundleBuilder static var islands: IslandList` (accepting `Island`,
+  typed `Island`, `InteractiveIsland` and `ClientFeature` members) plus the
+  extension `static func main()`; `capabilities` defaults to the union of every
+  member's grant. a `ClientFeature` is a local client behaviour delivered with
+  the bundle — `static var name: String`, `static var capabilities`
+  (default `[]`), `static var channels: [FeatureChannel]` (a feature with no
+  declared channels is bound to the `.domAction` channel 16), and
+  `static func handle(_:sink:) -> FeatureOutcome?` (returning `.ops([DOMApplyOp…])`
+  — v1 opcodes only — or `.handled` / `.reply`); `frame(_:sink:)` defaults to
+  `nil`. a page mounts a bundle member with `IslandView<MyIsland.self>` — no
+  bundle reference appears in the host page.
 - **if you came here for a wasm *client* app: that path is gone.** migrate to the
-  engine, or to an island for the specific local behaviour you needed.
+  kernel, or to an island for the specific local behaviour you needed.
 
 the authoring contract, with both worked examples, is `Documentation/ISLANDS.md` in
 the framework repo.
 
 ## Client features (modular shards)
 
-The engine is modular: every client module cluster is one bit of a
+The kernel's client modules are modular: every module cluster is one bit of a
 `ClientFeatures` bitmask, and a page's bit set selects the content-addressed
-shard script its document links.
+shard script its document links. the `anchor`, `filter`, `table` and `forms`
+rows are **retired** — their bit is kept, their shard file is deleted and ships
+zero bytes (the native anchor rules + frozen `webui-anchor-fallback.js` and the
+server behaviour own them); the `a11y-ext`, `dnd`, `selection` and `split` rows
+are **deferred-live** — their shards still ship.
 
 - **`ClientFeatures`** is an `OptionSet` over `UInt16` (`WebUIWire`), generated
   from `designer/assets/client-features.txt`: `.core`, `.islands`,
@@ -432,13 +504,19 @@ shard script its document links.
   `#ffffff`; dark bg `#060910`, raised `#0c111c`; primary indigo `#6366f1`
   (light action fill `#4f46e5`; dark link `#818cf8`); radii `--radius-md` 6px
   (buttons/inputs), `--radius-xl` 12px (cards).
-- **Dark mode is a dual CSS selector plus a `data-theme` attribute.** the
-  sheet re-keys its dark rules on `:root[data-theme="dark"]` **and** ships an
-  `@media (prefers-color-scheme: dark)` pass scoped to
-  `:root:not([data-theme="light"])`, so an explicit choice and the OS
-  preference both resolve. `data-theme` on `<html>` is the **resolved** theme
+- **Dark mode is one authored dark pass plus a `data-theme` attribute.** the
+  sheet authors its dark rules once on `:root[data-theme="dark"]` (the token
+  block and every component override); the `@media (prefers-color-scheme: dark)`
+  block is derived at build time and carries the **token rule only** — one
+  `:root:not([data-theme="light"])` rule with `color-scheme: dark` and the dark
+  token declarations, no component mirrors. a page with the kernel resolves
+  `system` to `data-theme="dark"` before paint and gets the whole dark pass
+  (tokens + component overrides); a page with no runtime
+  (`includeRuntime: false`) under OS dark gets the dark tokens alone —
+  token-driven colours are dark-correct, the non-token component tweaks keep
+  their base declarations. `data-theme` on `<html>` is the **resolved** theme
   (`light` / `dark`) and `data-theme-mode` is the stored **preference**
-  (`light` / `dark` / `system`). the engine reads the `localStorage` preference
+  (`light` / `dark` / `system`). the kernel reads the `localStorage` preference
   (`webui-theme`) first, else a server-rendered `data-theme-mode` (falling back
   to a legacy server `data-theme`), else `system`; it resolves `system` against
   `prefers-color-scheme` and reflects both attributes. a server-rendered
@@ -451,7 +529,10 @@ shard script its document links.
   it in `WebUIDocument.rawStyles` — and note that **unlayered css always wins**:
   the sheet ships in `@layer webui, webui.utilities`, so rawStyles, an app
   stylesheet, and the theme sheet outrank the framework by cascade origin.
-  no `!important`, no matching specificity.
+  no `!important`, no matching specificity. the shipped sheet's minifier
+  (`minifyCSS`) collapses whitespace and drops the whitespace the grammar makes
+  insignificant, but keeps `calc()`/`min()`/`max()`/`clamp()` spaces,
+  custom-property value spacing and the `@layer` comma list.
 - **The theme surface** is `WebUITheme` (a base `ThemePalette` + optional
   `dark` palette + `defaultMode: ThemeMode` + `rules: [CSSRule]` +
   `aliases: [TokenAlias]`), `ThemeMode` (`.automatic` | `.light` | `.dark`),
@@ -882,11 +963,12 @@ struct SkillApp: WebApp {
   ```
 
 - **serving details:** `WebUIServer` serves the framework's asset routes (the
-  sheet at `DesignSystemAssets.stylesheetURL`, the engine script
-  `WebUIAssets.engine`, the modular client shards from `ClientAssets`, the theme
+  sheet at `DesignSystemAssets.stylesheetURL`, the kernel
+  `WebUIAssets.kernel` at `/ui/webui-kernel.js` with the `/ui/webui-engine.js`
+  alias, the modular client shards from `ClientAssets`, the theme
   sheet, island artifacts), upgrades `/ws`, answers ping with pong, and binds
   each frame to its render token (`requireRenderToken` defaults to `true`).
-  `WebUIDocument` already links the sheet and emits the engine script +
+  `WebUIDocument` already links the sheet and emits the kernel script +
   `webui-config` meta, so commonly only the document + `/ws` are needed.
   prewarm `DesignSystemAssets.prewarm()` (and `ClientAssets.prewarm()`) before
   the first request; custom assets go in `WebUIServerConfig.assets:
@@ -918,6 +1000,13 @@ struct SkillApp: WebApp {
   `429` + `Retry-After`) and `POST logout` (validate CSRF → `host.signOut`).
   `logoutToken()` mints a page's sign-out token; `logoutPath:` defaults
   `/logout`; `csrfSecret` is `private` (pass it in, do not read it back).
+- **`PasskeyAutofill`** (`WebUIAuth`) is the conditional-UI passkey input: one
+  `<div class="passkey-autofill">` root around the inert options block, the
+  `autocomplete="username webauthn"` control and the runtime script. the bare
+  door is `PasskeyAutofill(ceremony:endpoint:placeholder:csrfToken:class:testHook:)`;
+  the labelled door takes `label:` (the input's post name) and
+  `csrf: PasskeyCSRF?` instead of a raw token string. the ceremony type
+  parameter is `PasskeyCeremonyKind`; the flow is `Documentation/PASSKEYS.md`.
 - **seeded pages + the principal.** `StatefulPage.initialState(for: PageSeed)`
   receives `sessionKey`, `identityID` and `roles`; `localization(for:)` returns
   the `WebUILocalization?` the loop installs **before** the body renders; a
@@ -988,12 +1077,14 @@ package checkout; the island authoring side is `Documentation/ISLANDS.md`.
 
 Serve the page and check it in a browser before shipping:
 
-- It renders correctly in **both light and dark** — the sheet resolves dark
-  from `:root[data-theme="dark"]` or, under a dark OS preference, from
-  `@media (prefers-color-scheme: dark)` scoped to
-  `:root:not([data-theme="light"])`; confirm the background actually flips —
-  dark `rgb(6,9,16)` / light `rgb(244,246,248)` — not a white page, and that
-  `WebUIThemeToggle` (or `data-theme`) overrides the OS either way.
+- It renders correctly in **both light and dark** — the sheet authors dark once
+  on `:root[data-theme="dark"]`, and its derived `@media (prefers-color-scheme:
+  dark)` block carries the dark tokens only (a runtime page under OS dark sets
+  `data-theme="dark"` before paint for the component overrides; an
+  `includeRuntime: false` page gets the tokens alone); confirm the background
+  actually flips — dark `rgb(6,9,16)` / light `rgb(244,246,248)` — not a white
+  page, and that `WebUIThemeToggle` (or `data-theme`) overrides the OS either
+  way.
 - **No console errors at load** (a websocket failed-handshake is the classic one).
 - **Populate a "used" state** before judging fullness — a live thread/panel
   after a few turns reads taller than an empty one.
@@ -1043,8 +1134,10 @@ package checkout. the short list:
   `WebUIWire` (`import WebUI`); the theme attribute split (`data-theme` is the
   resolved `light`/`dark`, `data-theme-mode` is the `light`/`dark`/`system`
   preference).
-- **additive:** the typed `StyleDecl` vocabulary (colors, adaptive grid,
-  text-flow/geometry/borders/effects, `.monospacedDigit()`), the lean
+- **additive:** the typed `StyleDecl` vocabulary (colors, adaptive grid —
+  `GridTrack`/`GridTemplate.adaptive(minimum:)`, `CSSColor`/`HexColor`,
+  text-flow/geometry/borders/effects, `.monospacedDigit()`, the `CSSProperty`
+  vocabulary), the lean
   `WebUIDocument` + fluent modifiers + `(rendered:)` + `.clientFeatures`,
   `StatefulPage.initialState(for:)/localization(for:)` + `@Environment(\.principal)`,
   native `<dialog>` `WebUILightbox`, `WebUICommandPalette` Enter,
@@ -1052,16 +1145,70 @@ package checkout. the short list:
   `WebUISplitView(presentation: .workspace)`, `HStack(wraps:)`,
   `WebUIKanban.onReorder`, `WebUIAppShell`, `Route.dropZone`/`UploadPolicy`,
   `LabeledField` `.field` + `Select(field:)`/`Input(field:)` + `Select.noRestore`,
-  `PasswordLoginCeremony`, `SessionPages.refreshAll`/`refreshAllSessions`,
+  `WebUIDropZone(id:)` (the id always reaches the zone root),
+  `WebUIInlineEdit` (its editing input carries a stable derived `name`/`id`),
+  `PasswordLoginCeremony`, `PasskeyAutofill`, `SessionPages.refreshAll`/`refreshAllSessions`,
   `Route.page` headers/cookies, dynamic `PeriodicService`, `patchWhenIdle`,
   `HLC.next(peer:now:)`, `Binding.mutate`, `ButtonStyleToken`,
   `WebUISheetTable` cell regions + `label:`, `WebUITable` `label:` + keyboard
   + intersection `aria-checked`, `A11yAudit.audit(_ view:)`, the typed grid
   `AriaRole`/`Aria.rowindex`/`.colindex` additions.
+- **new island / client doors:** `IslandMount(handle, argsJSON:fallback:)` (the
+  handle-backed page door), `IslandBundle` (`@IslandBundleBuilder` — one artifact
+  registering several members) and the `ClientFeature` protocol
+  (`name`/`capabilities`/`channels`/`handle`, `.ops` v1-only) for a local client
+  behaviour delivered with a bundle.
+- **server behaviour doors (`WebUIServer`):** `TableBehaviour` / `TableSort` /
+  `TableFilter` / `FilterPanel` / `BehaviourPatch` replace the deleted
+  `table.js`/`filter.js` shards (server-owned sort, filter, panel open state),
+  and `FormSubmission` / `InlineEditBehaviour` / `AutogrowContract` /
+  `DrawerToggleInvoker` / `DrawerBehaviour` / `SubmitGate` replace `forms.js`
+  (clear-on-submit, inline-edit phases, the autogrow rows fallback, the native
+  drawer invoker, enter-send gating).
 - **kernel hooks now core:** `data-dialog`, `data-dialog-close`,
   `data-key-activate`, `data-toast-expire`, `data-reorder`,
   `data-focus-on-appear`, `data-submit-on-enter` are classified `core` in
   `client-features.txt`; a page using them needs no feature bit.
+
+## Hardening round 2 (Wave D): the css pass, sheet sharding and the kernel freeze
+
+the full inventory and old → new pairs are `Documentation/MIGRATION_NEXT.md`
+§15; the short consumer list:
+
+- **`minifyCSS` is a real minifier now.** the shipped sheet's bytes are produced
+  by a single-pass whitespace-collapsing scanner: `/* */` comments dropped,
+  whitespace runs collapsed, the whitespace the grammar makes insignificant
+  removed (around `{ } ; , > + ~`, a declaration's `:` inside a declaration
+  block only, `!`) and a block-final `;` stripped. it preserves quoted strings,
+  quoted or unquoted `url(…)`, a custom property's value spacing, the
+  `calc()`/`min()`/`max()`/`clamp()` spaces, `var(--x)`, attribute selectors,
+  `@supports`/`@keyframes` preludes, escapes and the `@layer` comma list. a page's
+  inline `<style>` writer shares the same grammar. if you parsed the served sheet
+  expecting one declaration per line or a trailing `;`, don't.
+- **one authored dark pass; the `@media` block is tokens only.** the working
+  sheet authors its `[data-theme="dark"]` rules once; the build derives the
+  `@media (prefers-color-scheme: dark)` block's single
+  `:root:not([data-theme="light"])` token rule (dark tokens + `color-scheme:
+  dark`) and ships no component mirrors. a runtime page resolves OS dark to
+  `data-theme="dark"` and gets everything; an `includeRuntime: false` page under
+  OS dark gets the tokens alone (see *Tokens & theming*).
+- **sheet sharding (`StyleSharding`).** `.styleSharding(.automatic)` is the
+  zero-ceremony door for a pruned, content-addressed stylesheet link; `.full`
+  stays the default and byte-identical. `DesignSystemAssets.Sheet` carries
+  `classes` and `fallbackURL` (the shard's selector vocabulary and the full
+  sheet url the server-side shard guard reads when a fragment names a class the
+  shard cannot style); `DesignSystemAssets.sheet(tag:)`
+  answers a `/__assets/css.<tag>` request; a steady page pays one prune per
+  declared class set (see *Stylesheet sharding* above).
+- **the kernel freeze + budget.** the client runtime is `webui-kernel.js`
+  (served at `/ui/webui-kernel.js`, with `/ui/webui-engine.js` the compatibility
+  alias the boot script uses); every shipped js surface is pinned by a measured
+  freeze manifest (15 roles, 9 `/ui/*.js` routes) and by the budget plugin — a
+  page never has to size them, and `Documentation/KERNEL.md` is the ceremony
+  when you do. `swift package --disable-sandbox plugin gate release` runs the
+  7-rung ladder (wasm-island → release build → budget → kernel freeze → probes →
+  smoke → fullstack-smoke); the budget takes `--build-root <scratch>` and
+  `--strict`.
 
 ## The 2.0 contract (what changed)
 

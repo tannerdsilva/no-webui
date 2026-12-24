@@ -28,7 +28,7 @@ the worked detail.
 ## The five load-bearing facts
 
 1. **`replaceElement` CONSUMES the patched node.**
-   `webui-engine.js`'s fragment patcher does `replaceChild(fragment, el)` — the
+   the kernel's (`webui-kernel.js`) fragment patcher does `replaceChild(fragment, el)` — the
    element you patch is destroyed and swapped. So any node re-rendered by the
    server must re-carry its routing anchor, and the anchor must live on a
    *persistent wrapper* that is NOT the patch target — or the patched node must
@@ -175,6 +175,38 @@ let recipeTable = WebUITable<String>(
 )
 ```
 
+## The server-side table + filter behaviour (14.0 hardening)
+
+the old `table.js` / `filter.js` shards are deleted; the sort/filter semantics
+and the filter-panel (combo/palette) state are now **server values** in
+`WebUIServer` (`Sources/WebUIServer/TableFilterBehaviour.swift`), all public:
+
+- **`TableBehaviour`** — one table's server state: `sort: TableSortState?` and
+  `query: String`; `sortClick(column:)` (one header click → the next sort state,
+  ascending/descending toggle), `filter(_:)`, `ariaSort(column:)`,
+  `isHidden(rowCells:)`, `order(rowCells:)` (visible rows in incoming order,
+  sorted by the active column), and the `orderedRows(_:cells:)` /
+  `renderedCells(_:)` helpers.
+- **`TableSort` / `TableSortState` / `TableSortDirection`** — the numeric-aware
+  cell compare (case-insensitive text fallback), the active column + direction,
+  and the `aria-sort` value string.
+- **`TableFilter`** — the case-insensitive substring match and the row-text join.
+- **`FilterPanel`** — the combo/palette panel state: `prefix`/`template`/
+  `clearsQuery`, `value`/`caret`/`highlight`/`isOpen`, the `prefix|source` token
+  gate (`split(_:)`, `token`, `gated`, `query`, `resolvedCaret`),
+  `visible(labels:)`, `input(_:labels:)`, `step(_:labels:)`,
+  `select(item:labels:)`, `insertion(item:in:caret:)`,
+  `firstVisible(_:keeping:)`, `syncOpen()`, `dismiss()`.
+- **`BehaviourPatch`** — the patch door over the one fragment path (`replace`
+  overloads for a String id and a typed `DOMTarget`).
+
+the pattern: the handler mutates the store (a `TableBehaviour` / `FilterPanel`
+value), then answers a fragment patch rendered from the post-state; the patched
+region's controls carry stable ids so the clean morph keeps the focused filter
+field's caret. `WebUITable` still hands you the typed `.onSort { me, column in
+… }` / `.onSelectAll` / `.onSelect` / `.onToggleExpand` doors above — the
+behaviour value is what the rows are sorted and filtered with.
+
 ## Gate bookkeeping when you touch the smoke page
 
 - **`Plugins/WebUIGatePlugin/WebUIGatePlugin.swift` pins the EXACT
@@ -196,7 +228,8 @@ let recipeTable = WebUITable<String>(
 
 1. `swift build` (asset plugin re-embeds CSS; confirm a new/changed selector
    actually made it into the generated `Assets+Generated.swift` by `grep`).
-2. `swift test --no-parallel` (new unit tests for the emitted markup/ids).
+2. `swift test` (new unit tests for the emitted markup/ids; parallel is the
+   default — no serial flag).
 3. `swift package --disable-sandbox plugin gate fullstack-smoke` — raw-WS
    round-trips on a FRESH server; the strongest proof the server logic +
    stable-id routing work.

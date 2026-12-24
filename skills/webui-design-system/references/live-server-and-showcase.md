@@ -95,7 +95,27 @@ struct LiveShowcaseApp: WebApp {
   `/ws` and at least answer `.ping` frames with `.pong` (and echo a close),
   or the client logs a failed-handshake console error on every load. A purely
   static reference page uses `includeRuntime: false` for exactly this reason
-  (`WebUIShowcase --generate` does).
+  (`WebUIShowcase --generate` does) — and an `includeRuntime: false` page under
+  OS dark gets the dark **tokens** only (the `@media` block carries the token
+  rule, not the component dark overrides).
+- **route doors on the host:** both `Route.page` overloads take
+  `headers: [String: String]` and `cookies: @Sendable (HTTPRequest) -> [HTTPCookie]`;
+  `Route.dropZone(_:into:policy:)` streams one uploaded file under an
+  `UploadPolicy` (`maxBytes`, `allowedContentTypes`, `pathRule`) and answers an
+  `UploadReceipt` JSON — `Route.upload(path) { head, body in … }` is the
+  chunked/streamed door. a dynamic cadence task is
+  `PeriodicService(interval: { … }) { … }` (asked for the next interval before
+  every sleep).
+- **the sheet link.** `WebUIDocument` links `DesignSystemAssets.stylesheetURL`
+  by default; `.styleSharding(.automatic)` links the rendered body's
+  content-addressed pruned shard instead (`/__assets/css.<tag>`, memoised per
+  declared class set, `.full` stays the default). the server answers
+  `/__assets/css.<tag>` through `DesignSystemAssets.sheet(tag:)` (an unknown tag
+  serves the full sheet) and `/__assets/client.<tag>.js` from `ClientAssets`.
+  the kernel is served at `/ui/webui-kernel.js` with `/ui/webui-engine.js` an
+  exact alias — `WebUIServer` answers both (plus the shell, link, surface,
+  worker and dev-hud shims) out of the box; the sizes/hashes/routes are pinned
+  by the kernel freeze (`Documentation/KERNEL.md`).
 - **Render the page per request** to reflect current Swift source (each render
   mints a fresh CSP nonce). Prewarm `DesignSystemAssets.prewarm()` before the
   first request so the one-time sheet/asset work never lands in a handler.
