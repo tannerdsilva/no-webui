@@ -44,8 +44,8 @@ import WebUIDesignSystem
 		"padding-right": 0,
 		"border-left": 2,
 		"border-right": 4,
-		"text-align: left": 0,
-		"text-align: right": 0,
+		"text-align:left": 0,
+		"text-align:right": 0,
 	]
 
 	@Test func onlyTheGeometryAllowlistStaysPhysical() {
@@ -61,6 +61,6 @@ import WebUIDesignSystem
 		let css = DesignSystemAssets.minifiedCss
 		#expect(occ(css, "margin-inline-start") > 10)
 		#expect(occ(css, "border-inline-end") > 5)
-		#expect(occ(css, "text-align: start") >= 1)
+		#expect(occ(css, "text-align:start") >= 1)
 	}
 }

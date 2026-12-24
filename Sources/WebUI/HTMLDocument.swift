@@ -991,11 +991,10 @@ private struct StyleByteParts {
 
     /// append one part.
     ///
-    /// each part is minified on its own and the results join on one newline,
-    /// which is byte-for-byte what minifying the parts' joined text produced:
-    /// the minifier trims every line and drops the blank ones, so the `"\n\n"`
-    /// separator between parts was an empty line by the time it reached the
-    /// page.
+    /// each part is minified on its own and the results are concatenated, which
+    /// is byte-for-byte what minifying the parts' joined text produces: the
+    /// minifier drops the whitespace a block ends with, so the `"\n\n"`
+    /// separator between parts reached the page as nothing.
     mutating func append(_ part: [UInt8]) {
         if verbatim {
             if partCount > 0 {
@@ -1008,71 +1007,16 @@ private struct StyleByteParts {
         }
         let minified = minifiedCSSBytes(part)
         guard !minified.isEmpty else { return }
-        if partCount > 0 { bytes.append(UInt8(ascii: "\n")) }
         partCount += 1
         bytes.append(contentsOf: minified)
     }
 }
 
-/// ``minifyCSS`` over bytes: strip `/* */` comments, trim every line's spaces and
-/// tabs, drop the blank lines, join on one newline.
-///
-/// the same transform as the string door, applied to the same bytes: every
-/// character the minifier looks at is ascii, and an ascii byte cannot appear
-/// inside a multi-byte scalar, so a byte scan sees exactly what a scalar scan
-/// sees. no `String` is built, and no `Array(css)` of characters is either.
+/// ``minifyCSS`` over bytes — the one implementation lives in the wire leaf
+/// (`WebUIWire.minifyCSSBytes`, `Sources/WebUIWire/CSSMinify.swift`), so the
+/// inline `<style>` block this file assembles and the shipped sheet the asset
+/// tool embeds are the same grammar. `UnifiedCSSASTTests` pins the byte door
+/// and the string door byte-identical; no `String` is built on either door.
 private func minifiedCSSBytes(_ css: [UInt8]) -> [UInt8] {
-    let newline = UInt8(ascii: "\n")
-    let space = UInt8(ascii: " ")
-    let tab = UInt8(ascii: "\t")
-    let slash = UInt8(ascii: "/")
-    let star = UInt8(ascii: "*")
-
-    // pass one: drop comments
-    var stripped: [UInt8] = []
-    stripped.reserveCapacity(css.count)
-    var index = 0
-    var inComment = false
-    while index < css.count {
-        let byte = css[index]
-        if inComment {
-            if byte == star, index + 1 < css.count, css[index + 1] == slash {
-                inComment = false
-                index += 2
-                continue
-            }
-            index += 1
-            continue
-        }
-        if byte == slash, index + 1 < css.count, css[index + 1] == star {
-            inComment = true
-            index += 2
-            continue
-        }
-        stripped.append(byte)
-        index += 1
-    }
-
-    // pass two: trim each line, drop the blank ones
-    var out: [UInt8] = []
-    out.reserveCapacity(stripped.count)
-    var lineStart = 0
-    var wroteLine = false
-    var cursor = 0
-    while cursor <= stripped.count {
-        if cursor == stripped.count || stripped[cursor] == newline {
-            var start = lineStart
-            var end = cursor
-            while start < end, stripped[start] == space || stripped[start] == tab { start += 1 }
-            while end > start, stripped[end - 1] == space || stripped[end - 1] == tab { end -= 1 }
-            if start < end {
-                if wroteLine { out.append(newline) }
-                wroteLine = true
-                out.append(contentsOf: stripped[start..<end])
-            }
-            lineStart = cursor + 1
-        }
-        cursor += 1
-    }
-    return out
+    minifyCSSBytes(css)
 }

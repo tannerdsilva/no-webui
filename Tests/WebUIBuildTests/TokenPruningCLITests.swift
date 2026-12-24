@@ -198,7 +198,7 @@ struct TokenPruningCLITests {
 		let working = try #require(Self.block(named: "css", in: source))
 		let minified = try #require(Self.block(named: "cssMinified", in: source))
 		#expect(working.contains("--alpha: 1"))
-		#expect(minified.contains("--alpha: 1"), "the minifier strips comments and blank lines, not intra-line spacing")
+		#expect(minified.contains("--alpha:1"), "the minifier collapses the declaration's colon padding")
 		#expect(!working.contains("--beta"))
 		#expect(!minified.contains("--beta"), "a pruned token must not survive minification")
 	}

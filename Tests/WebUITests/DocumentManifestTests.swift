@@ -59,7 +59,7 @@ struct DocumentManifestTests {
 		// … and the rule that answers it, inside the host layer, with the
 		// canonical order statement in front (so the layer's position is fixed
 		// even on a page whose only css is this block).
-		#expect(html.contains(".\(token){padding:4px;}"))
+		#expect(html.contains(".\(token){padding:4px}"))
 		#expect(html.contains("@layer webui, webui.utilities, host;@layer host{"))
 		// the declarations live in the sheet, never inline on the element
 		#expect(!html.contains("style=\""), "a declared style must not reach the element as an inline attribute")
@@ -257,16 +257,7 @@ struct DocumentManifestTests {
 		"<script src=\"/ui/webui-engine.js\"></script>",
 		"          <script nonce=\"N\">(function(){try{var r=document.documentElement,m=localStorage.getItem('webui-theme'),s=localStorage.getItem('webui-scheme');if(m)r.setAttribute('data-theme',m);if(s)r.setAttribute('data-scheme',s);}catch(e){}})();</script>",
 		"  <style>",
-		".pinned {",
-		"color: red;",
-		"}",
-		".raw { color: blue; }",
-		"@layer webui, webui.utilities, host;",
-		"@layer host {",
-		".host-pin {",
-		"padding: 1rem;",
-		"}",
-		"}",
+		".pinned{color:red}.raw{color:blue}@layer webui, webui.utilities, host;@layer host{.host-pin{padding:1rem}}",
 		"</style>",
 		"</head>",
 		"<body data-pin=\"body\">",

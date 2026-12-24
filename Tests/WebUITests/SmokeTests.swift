@@ -1203,7 +1203,7 @@ struct DocumentTests {
         #expect(html.contains("<meta charset=\"UTF-8\">"))
         #expect(html.contains("<meta name=\"viewport\""))
         #expect(html.contains("<style>"))
-        #expect(html.contains("color: red;"))
+        #expect(html.contains("color:red"))
         #expect(html.contains("</style>"))
         #expect(html.contains("<meta name=\"webui-config\""))
         #expect(html.contains("<script src=\"/ui/webui-engine.js\">"))
@@ -1228,7 +1228,7 @@ struct DocumentTests {
         #expect(html.contains("<link rel=\"stylesheet\" href=\"/ui/styles.css\">"))
         #expect(html.contains("<script src=\"/ui/webui-engine.js\">"))
         #expect(!html.contains("<style>"))
-        #expect(!html.contains("color: red;"))
+        #expect(!html.contains("color:red"))
         #expect(validateTagBalance(html))
     }
 

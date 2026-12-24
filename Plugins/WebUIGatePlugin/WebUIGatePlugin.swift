@@ -287,13 +287,16 @@ struct WebUIGatePlugin: CommandPlugin {
 		// against the served stylesheet body.
 		if let cssData = await GET(session, "\(base)/__assets/css") {
 			let cssText = String(decoding: cssData, as: UTF8.self)
+			// the served sheet is minified: a declaration's `:` carries no space
+			// and a block no trailing `;`, so the signatures are the minified
+			// bytes (a custom property's value keeps its token spacing).
 			let cssSignatures: [(sig: String, label: String)] = [
 				("color-mix(in srgb, var(--color-neutral-200) 45%, var(--color-bg))", "progress groove color"),
-				("box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.12)", "progress groove inset shadow"),
-				("flex-direction: row", "progress left-anchor (row)"),
-				("grid-area: 1 / 1", "zstack overlap"),
-				("align-self: stretch", "block-component stretch"),
-				("margin-top: 1.75rem", "progress label lane"),
+				("box-shadow:inset 0 1px 2px rgba(15,23,42,0.12)", "progress groove inset shadow"),
+				("flex-direction:row", "progress left-anchor (row)"),
+				("grid-area:1 / 1", "zstack overlap"),
+				("align-self:stretch", "block-component stretch"),
+				("margin-top:1.75rem", "progress label lane"),
 			]
 			for entry in cssSignatures {
 				if cssText.contains(entry.sig) {

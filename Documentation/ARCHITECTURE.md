@@ -655,8 +655,11 @@ parameter and the slot that wins when both are set; `CascadeLayer` and the style
 compiler are in Layer 1.
 
 At render time the combined css (`styles` + `rawStyles`) is passed through
-`minifyCSS()` — `/* */` comments, blank lines, and line padding are stripped
-before the `<style>` tag is emitted, so shipped pages carry no css comments.
+`minifyCSS()` — `/* */` comments are stripped and whitespace is collapsed (runs
+to one space; around `{ } ; , > + ~` and a declaration's `:`, and the
+block-final `;`, to nothing; strings, `url(…)`, `calc(…)` and custom-property
+values untouched) before the `<style>` tag is emitted, so shipped pages carry no
+css comments and no redundant whitespace.
 
 the design sheet is **layered**: `@layer webui, webui.utilities;` wraps the
 framework's rules — components in `webui`, the layout primitives in

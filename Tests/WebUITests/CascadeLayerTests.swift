@@ -19,6 +19,8 @@ struct CascadeLayerTests {
 
 	@Test("the order statement opens the sheet, before any rule")
 	func orderStatementFirst() {
+		// the served bytes are minified, but the layer-order statement keeps its
+		// authored comma list (the cascade probes read it literally).
 		#expect(composed.hasPrefix("@layer webui, webui.utilities;"))
 		// the working payload carries the file verbatim and the file opens with
 		// blank lines; what matters is that the statement precedes the block that
@@ -36,8 +38,8 @@ struct CascadeLayerTests {
 	@Test("the utility layer sits between the order statement and the sheet")
 	func utilityLayerOrder() throws {
 		let order = try #require(composed.range(of: "@layer webui, webui.utilities;"))
-		let utilities = try #require(composed.range(of: "@layer webui.utilities {"))
-		let framework = try #require(composed.range(of: "@layer webui {"))
+		let utilities = try #require(composed.range(of: "@layer webui.utilities{"))
+		let framework = try #require(composed.range(of: "@layer webui{"))
 		#expect(order.lowerBound < utilities.lowerBound)
 		#expect(utilities.lowerBound < framework.lowerBound)
 		// the layout primitives ride the utility layer, not the framework layer
@@ -77,8 +79,8 @@ struct CascadeLayerTests {
 
 	@Test("the framework layer holds the sheet's rules, the utility layer holds layout")
 	func layerContents() {
-		let utilities = composed.range(of: "@layer webui.utilities {")
-		let framework = composed.range(of: "@layer webui {")
+		let utilities = composed.range(of: "@layer webui.utilities{")
+		let framework = composed.range(of: "@layer webui{")
 		guard let utilities, let framework else {
 			Issue.record("layer blocks missing")
 			return
@@ -86,10 +88,10 @@ struct CascadeLayerTests {
 		let utilitiesBody = composed[utilities.upperBound..<framework.lowerBound]
 		#expect(utilitiesBody.contains(".vstack"))
 		#expect(utilitiesBody.contains(".align-flex-start"))
-		#expect(!utilitiesBody.contains(".button {"), "component rules never ride the utility layer")
+		#expect(!utilitiesBody.contains(".button{"), "component rules never ride the utility layer")
 
 		let frameworkBody = composed[framework.upperBound...]
-		#expect(frameworkBody.contains(".button {"))
+		#expect(frameworkBody.contains(".button{"))
 		#expect(frameworkBody.contains("--color-primary-500"))
 	}
 

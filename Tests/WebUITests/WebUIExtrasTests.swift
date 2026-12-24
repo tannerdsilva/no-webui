@@ -824,13 +824,13 @@ func dropdownPanelIsStyled() {
     // the component is inert without these two rules: its panel would render
     // inline, unstyled and permanently visible — the pre-change behaviour.
     let css = DesignSystemAssets.minifiedCss
-    let base = css.range(of: ".dropdown__panel {").map { css[$0.upperBound...].prefix { $0 != "}" } }
+    let base = css.range(of: ".dropdown__panel{").map { css[$0.upperBound...].prefix { $0 != "}" } }
     #expect(base != nil, "`.dropdown__panel` has no rule in the served sheet")
-    #expect(base?.contains("display: none") == true, "the panel must not paint while closed")
-    #expect(base?.contains("position: absolute") == true, "the panel floats under the trigger")
-    #expect(base?.contains("min-width: 11rem") == true)
-    #expect(base?.contains("z-index: var(--z-dropdown)") == true)
-    #expect(css.contains(".dropdown--open .dropdown__panel { display: block; }"),
+    #expect(base?.contains("display:none") == true, "the panel must not paint while closed")
+    #expect(base?.contains("position:absolute") == true, "the panel floats under the trigger")
+    #expect(base?.contains("min-width:11rem") == true)
+    #expect(base?.contains("z-index:var(--z-dropdown)") == true)
+    #expect(css.contains(".dropdown--open .dropdown__panel{display:block}"),
             "the open state must be the only thing that paints the panel")
 }
 

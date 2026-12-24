@@ -263,8 +263,11 @@ carried in the manifest rather than read from disk).
 ## prose, minify and ceilings
 
 - **`minify`** runs `minifyCSS` (in `WebUIWire`) — the same minifier the framework's own
-  sheet goes through. it strips `/* … */` comments, trims each line, and drops blank
-  lines; it does not touch whitespace inside rules.
+  sheet goes through. it strips `/* … */` comments, collapses whitespace runs to one
+  space, drops the whitespace around `{ } ; , > + ~` and around a declaration's `:` (never
+  a selector's — `.a :hover` stays), and strips the `;` a block ends with. strings,
+  `url(…)`, `calc(…)`'s `+`/`-` operands, custom-property values and the `@layer` order
+  statement keep their bytes.
 - **`prose: "check"`** runs `ProseGuard` over the payload *as it will ship* (after minify),
   and fails the build naming line and text. the guard is a comment grammar: css block
   comments and javascript `//`/`/* */`, with string/regex/template-literal awareness. its

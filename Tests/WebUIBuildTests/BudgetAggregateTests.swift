@@ -310,7 +310,7 @@ struct BudgetAggregateTests {
 		let rows: [(marker: String, measured: (raw: Int, gz: Int, br: Int), pinned: (raw: Int, gz: Int, br: Int))] = [
 			("Ceiling(surface: \"kernel\", label: \"webui-kernel.js\",", (112_520, 29_037, 25_207), (113_700, 29_400, 25_500)),
 			("Ceiling(surface: \"anchorFallback\", label: \"webui-anchor-fallback.js\",", (3_381, 1_503, 1_326), (3_500, 1_700, 1_500)),
-			("Ceiling(surface: \"sheet\", label: \"design-system.css\",", (285_121, 40_771, 32_271), (288_000, 41_200, 32_600)),
+			("Ceiling(surface: \"sheet\", label: \"design-system.css\",", (258_823, 38_184, 30_591), (261_500, 38_600, 30_900)),
 			("Ceiling(surface: \"worker\", label: \"webui-worker.js\",", (8_245, 2_547, 2_281), (8_400, 2_700, 2_400)),
 			("ClientModuleCeiling(name: \"islands\",", (41_361, 9_440, 8_496), (41_800, 9_600, 8_600)),
 		]
@@ -332,11 +332,16 @@ struct BudgetAggregateTests {
 			let literal = "raw: \(digits(row.pinned.raw)), gz: \(digits(row.pinned.gz)), br: \(digits(row.pinned.br))"
 			#expect(plugin.contains(literal), "plugins row not re-pinned: expected \(literal)")
 		}
-		// the page shard pin: blocks-dashboard 43,213 / 8,193 / 7,014.
-		#expect(Self.headroomPin(43_213) == 43_700)
-		#expect(Self.headroomPin(8_193) == 8_300)
-		#expect(Self.headroomPin(7_014) == 7_200)
-		#expect(plugin.contains("private static let pageShardCeiling = (raw: 43_700, gz: 8_300, br: 7_200)"))
+		// the page shard pin: blocks-dashboard 40,184 / 7,838 / 6,795.
+		#expect(Self.headroomPin(40_184) == 40_600)
+		#expect(Self.headroomPin(7_838) == 8_000)
+		#expect(Self.headroomPin(6_795) == 6_900)
+		#expect(plugin.contains("private static let pageShardCeiling = (raw: 40_600, gz: 8_000, br: 6_900)"))
+		// the showcase shard pin: 117,799 / 18,625 / 15,783.
+		#expect(Self.headroomPin(117_799) == 119_000)
+		#expect(Self.headroomPin(18_625) == 18_900)
+		#expect(Self.headroomPin(15_783) == 16_000)
+		#expect(plugin.contains("private static let showcaseShardCeiling = (raw: 119_000, gz: 18_900, br: 16_000)"))
 		// the old seven-surface ceilings are gone.
 		#expect(!plugin.contains("private static let jsAggregateRaw = 363_700"))
 		#expect(!plugin.contains("Ceiling(surface: \"kernel\", label: \"webui-kernel.js\", raw: 112_600"))

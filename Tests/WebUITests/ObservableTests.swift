@@ -272,7 +272,7 @@ func htmlDocumentWithRawStyles() {
         rawStyles: [".custom { color: red; }"]
     )
     let html = doc.markup.html
-    #expect(html.contains(".custom { color: red; }"))
+    #expect(html.contains(".custom{color:red}"))
     #expect(validateTagBalance(html))
 }
 
@@ -287,8 +287,8 @@ func htmlDocumentWithMultipleRawStyles() {
         ]
     )
     let html = doc.markup.html
-    #expect(html.contains(".a { color: red; }"))
-    #expect(html.contains(".b { color: blue; }"))
+    #expect(html.contains(".a{color:red}"))
+    #expect(html.contains(".b{color:blue}"))
     #expect(validateTagBalance(html))
 }
 
@@ -319,9 +319,9 @@ func webuiDocumentIncludesFullCSS() {
     // live on the asset, not the page.
     #expect(html.contains("href=\"\(DesignSystemAssets.stylesheetURL)\""))
     #expect(DesignSystemAssets.minifiedCss.contains("--color-primary-500"))
-    #expect(DesignSystemAssets.minifiedCss.contains(".button {"))
-    #expect(DesignSystemAssets.minifiedCss.contains(".card {"))
-    #expect(DesignSystemAssets.minifiedCss.contains(".modal {"))
+    #expect(DesignSystemAssets.minifiedCss.contains(".button{"))
+    #expect(DesignSystemAssets.minifiedCss.contains(".card{"))
+    #expect(DesignSystemAssets.minifiedCss.contains(".modal{"))
     #expect(validateTagBalance(html))
 }
 
@@ -418,8 +418,8 @@ func fullPipelineRender() {
     // design system checks (linked sheet; the bytes live on the css route)
     #expect(html.contains("href=\"\(DesignSystemAssets.stylesheetURL)\""))
     #expect(DesignSystemAssets.minifiedCss.contains("--color-primary-500"))
-    #expect(DesignSystemAssets.minifiedCss.contains(".button {"))
-    #expect(DesignSystemAssets.minifiedCss.contains(".card {"))
+    #expect(DesignSystemAssets.minifiedCss.contains(".button{"))
+    #expect(DesignSystemAssets.minifiedCss.contains(".card{"))
 
     // runtime checks
     #expect(html.contains("webui-engine"))

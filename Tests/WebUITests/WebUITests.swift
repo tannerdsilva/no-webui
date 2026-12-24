@@ -473,7 +473,7 @@ func htmlDocumentRenders() {
     #expect(html.contains("<title>Test Page</title>"))
     #expect(html.contains("<p>Hello</p>"))
     #expect(html.contains("<style>"))
-    #expect(html.contains("color: red;"))
+    #expect(html.contains("color:red"))
     #expect(html.contains("<meta name=\"webui-config\""))
     #expect(html.contains("<script src=\"/ui/webui-engine.js\">"))
     #expect(!html.contains("console.log('hello');"))

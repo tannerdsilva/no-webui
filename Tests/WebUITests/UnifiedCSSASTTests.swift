@@ -328,24 +328,14 @@ struct UnifiedCSSASTTests {
 		)
 		let block = try #require(Self.styleBlock(in: doc.markup.html))
 		#expect(block == """
-			.fw {
-			color: red;
-			}
-			.raw { color: red; }
-			@layer webui, webui.utilities, host;@layer host{.w-fq2y7472{background-color:var(--color-primary-500);}}
-			@layer webui, webui.utilities, host;
-			@layer host {
-			.host {
-			padding: 1rem;
-			}
-			}
+			.fw{color:red}.raw{color:red}@layer webui, webui.utilities, host;@layer host{.w-fq2y7472{background-color:var(--color-primary-500)}}@layer webui, webui.utilities, host;@layer host{.host{padding:1rem}}
 			""")
 
 		// the harvested rule is the one the body's own modifiers minted: the
 		// class token in the block is `Style([.backgroundColor(.primary)])`'s
 		let harvested = Style([.backgroundColor(.primary)])
 		#expect(block.contains(".\(harvested.token.cssClass){"))
-		#expect(block.contains("background-color:var(--color-primary-500);"))
+		#expect(block.contains("background-color:var(--color-primary-500)"))
 	}
 
 	@Test("a pre-minified document joins its parts verbatim")

@@ -422,10 +422,10 @@ every ceiling follows the headroom policy **smallest hundred at or above
 `max(measured + 100, ceil(1%))`** (WA-25 re-pinned the sheet and the island rows
 to it).
 
-the sheet (`design-system.css`, 285,121 raw / 40,771 gz / 32,271 br as served —
-minified from a 321,964-byte working file — pinned raw ≤ 288,000 / gz ≤ 41,200 /
-br ≤ 32,600) is served alongside them but is not one of the seven: the boundary
-counts JS files.
+the sheet (`design-system.css`, 258,823 raw / 38,184 gz / 30,591 br as served —
+minified from a 321,964-byte working file by the whitespace-collapsing minifier —
+pinned raw ≤ 261,500 / gz ≤ 38,600 / br ≤ 30,900) is served alongside them but
+is not one of the seven: the boundary counts JS files.
 
 the single-worker row is now literal: `webui-worker.js` carries both the chunked
 compute and the coalesced OPFS access in **one** lazy isolate. the

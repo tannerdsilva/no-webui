@@ -4,9 +4,10 @@ The WebUI design system provides the nexus token set and styled components.
 the canonical token source is `designer/assets/design-system.css` — **176** css
 custom properties declared on `:root` (plus the dual dark re-keying rules) —
 embedded in the binary as `WebUIAssets.css` (the working file, verbatim:
-315,552 bytes) and minified at build time into the content-addressed sheet
-`/__assets/css.<sha256>` (immutable for a year; `plugin budget` pins the served
-sheet at ceilings of 284,200 raw / 40,500 gzip / 32,100 brotli).
+321,964 bytes) and minified at build time into the content-addressed sheet
+`/__assets/css.<sha256>` (immutable for a year; 258,823 bytes served as raw /
+38,184 gzip / 30,591 brotli — `plugin budget` pins the served sheet at ceilings
+of 261,500 raw / 38,600 gzip / 30,900 brotli).
 a page that declares its classes to the build tool gets a **pruned shard**
 instead of the full sheet (see `delivery: page-scoped shards` below). the
 design-token sections below are pinned by the `Design Token Integrity` suite and

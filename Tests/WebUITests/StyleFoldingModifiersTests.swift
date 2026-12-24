@@ -149,7 +149,8 @@ struct StyleFoldingModifiersTests {
 
 		#expect(page.sheet.ruleCount == 1, "expected one rule for one style, got \(page.sheet.ruleCount)")
 		#expect(Self.count("@layer host{", in: page.html) == 1)
-		#expect(Self.count("padding:var(--space-4)", in: page.html) == 1, "the declaration shipped more than once")
+		let token = Style([.padding(4)]).token.cssClass
+		#expect(Self.count(".\(token){padding:var(--space-4);}", in: page.html) == 1, "the declaration shipped more than once")
 		// every row still names the class: the dedupe is in the sheet, not in the markup
 		#expect(Self.count("class=\"w-", in: page.html) == 1_000)
 	}

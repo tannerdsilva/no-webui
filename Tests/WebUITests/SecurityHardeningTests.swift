@@ -237,7 +237,7 @@ struct MarkdownRenderingTests {
 @Suite("CSS Minification")
 struct CSSMinificationTests {
 
-	@Test("minifyCSS strips comments, trims lines, drops blank lines")
+	@Test("minifyCSS strips comments and collapses whitespace")
 	func minify() {
 		let input = """
 		/* todo: explain */
@@ -250,15 +250,15 @@ struct CSSMinificationTests {
 		"""
 		let out = minifyCSS(input)
 		#expect(!out.contains("/* todo"))
-		#expect(out == ".a {\ncolor: red;\n}\n.b { background: blue; }")
+		#expect(out == ".a{color:red}.b{background:blue}")
 	}
 
 	@Test("minifyCSS preserves declarations and selectors")
 	func preservesDeclarations() {
 		let css = "/* c */\n.x { display: flex; flex-direction: row; }"
 		let out = minifyCSS(css)
-		#expect(out.contains("display: flex"))
-		#expect(out.contains("flex-direction: row"))
+		#expect(out.contains("display:flex"))
+		#expect(out.contains("flex-direction:row"))
 	}
 
 	@Test("shipped css carries no comments")
@@ -276,7 +276,7 @@ struct CSSMinificationTests {
 		let sheet = DesignSystemAssets.minifiedCss
 		#expect(sheet.contains(".vstack"))
 		#expect(sheet.contains(".zstack"))
-		#expect(sheet.contains("grid-area: 1 / 1"))
+		#expect(sheet.contains("grid-area:1 / 1"))
 		let page = WebUIDocument(title: "t", body: { Raw(.trusted("<p>hi</p>")) }).markup.html
 		#expect(page.contains("href=\"\(DesignSystemAssets.stylesheetURL)\""))
 	}

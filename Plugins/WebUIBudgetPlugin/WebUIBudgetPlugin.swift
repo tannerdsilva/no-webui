@@ -712,7 +712,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // re-pinned 2026-12-23 (WA-25, WA-HR3 L1 headroom policy): measured
         // 285,121 raw / 40,771 gz / 32,271 br -> headroomPin 288,000 (+2,879) /
         // 41,200 (+429) / 32,600 (+329).
-        Ceiling(surface: "sheet", label: "design-system.css", raw: 288_000, gz: 41_200, br: 32_600),
+        // re-pinned 2026-12-24 (round 2, D-C2): `minifyCSS` is a real
+        // whitespace-collapsing minifier now (comments stripped, runs collapsed,
+        // whitespace dropped around `{ } ; , > + ~` and a declaration's `:`,
+        // block-final `;` stripped — strings, `url(…)`, `calc(…)`, custom
+        // property values and a selector's `:hover` space preserved). the
+        // working file is unchanged (321,964); measured 258,823 raw / 38,184 gz
+        // / 30,591 br -> headroomPin 261,500 / 38,600 / 30,900.
+        Ceiling(surface: "sheet", label: "design-system.css", raw: 261_500, gz: 38_600, br: 30_900),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),
         // d8's canvas interpreter: measured 31,785 raw / 7,006 gz on this tree.
         // the smallest hundred strictly above the measurement — a lazy-loaded
@@ -1560,8 +1567,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// re-pinned 2026-12-23 (round 2, WA-21, WA-HR3 L1 headroom policy): measured
     /// 43,213 raw / 8,193 gz / 7,014 br (blocks-dashboard) -> headroomPin 43,700
     /// (+487) / 8,300 (+107) / 7,200 (+186).
-    private static let showcaseShardCeiling = (raw: 135_000, gz: 21_500, br: 18_000)
-    private static let pageShardCeiling = (raw: 43_700, gz: 8_300, br: 7_200)
+    /// re-pinned 2026-12-24 (round 2, D-C2): the whitespace-collapsing minifier
+    /// shrinks every shard with the sheet. measured on this tree, from the asset
+    /// tool's manifest: showcase 117,799 raw / 18,625 gz / 15,783 br; the heaviest
+    /// non-showcase shard (`blocks-dashboard`, 48 classes) 40,184 raw / 7,838 gz /
+    /// 6,795 br -> headroomPin (showcase) 119,000 / 18,900 / 16,000, headroomPin
+    /// (page) 40,600 / 8,000 / 6,900.
+    private static let showcaseShardCeiling = (raw: 119_000, gz: 18_900, br: 16_000)
+    private static let pageShardCeiling = (raw: 40_600, gz: 8_000, br: 6_900)
 
     /// the ceiling that applies to one page shard, by scope name.
     private static func shardCeiling(for scope: String) -> (raw: Int, gz: Int, br: Int) {

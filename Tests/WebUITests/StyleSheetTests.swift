@@ -103,7 +103,7 @@ struct StyleSheetTests {
 		#expect(hostStatement.lowerBound < hostBlock.lowerBound, "the host statement must precede the host layer block")
 		#expect(hostBlock.lowerBound < hostRule.lowerBound, "the host rule must ride inside the host layer block")
 		// the framework's own collision rule (indentation stripped by minify)
-		#expect(doc.contains("background: var(--btn-bg);"), "the framework's own rule must still be on the page for the collision to exist")
+		#expect(doc.contains("background:var(--btn-bg)"), "the framework's own rule must still be on the page for the collision to exist")
 	}
 
 	@Test("a linked-framework page still carries the host sheet inline, after the link")

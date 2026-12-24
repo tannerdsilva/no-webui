@@ -152,7 +152,8 @@ struct RenderedBodyHostTests {
 			title: "Plain Prior",
 			body: { Div(id: WebUIServer.pageRegion) { Raw(UnsafeMarkup.trusted(body)) } },
 			rawStyles: [css],
-			runtimeConfig: RuntimeConfig(renderToken: token.value)
+			runtimeConfig: RuntimeConfig(renderToken: token.value),
+			preMinifiedStyles: true
 		).markup.html
 		// the prior document with the manifest's other facts folded by hand:
 		// the island grant in the config, the wasm CSP source and the
@@ -169,6 +170,7 @@ struct RenderedBodyHostTests {
 				islandURLs: ["probe": "/__assets/webui-probe.wasm"]
 			),
 			contentSecurityPolicyCapabilities: [.wasm],
+			preMinifiedStyles: true,
 			clientFeatures: [.islands]
 		).markup.html
 
@@ -196,7 +198,8 @@ struct RenderedBodyHostTests {
 			title: "Plain Bare",
 			body: { Div(id: WebUIServer.pageRegion) { Raw(UnsafeMarkup.trusted(body)) } },
 			rawStyles: [],
-			runtimeConfig: RuntimeConfig(renderToken: token.value)
+			runtimeConfig: RuntimeConfig(renderToken: token.value),
+			preMinifiedStyles: true
 		).markup.html
 		let bareUnfolded = bare.replacingOccurrences(of: hostDesignLinkLine, with: "  ")
 		#expect(hostScrubbedNonces(bareUnfolded) == hostScrubbedNonces(barePrior))
