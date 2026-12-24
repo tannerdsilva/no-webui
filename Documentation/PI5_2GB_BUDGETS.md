@@ -422,10 +422,10 @@ every ceiling follows the headroom policy **smallest hundred at or above
 `max(measured + 100, ceil(1%))`** (WA-25 re-pinned the sheet and the island rows
 to it).
 
-the sheet (`design-system.css`, 258,795 raw / 38,184 gz / 30,608 br as served —
-minified from a 313,480-byte working file by the whitespace-collapsing minifier,
-with the dark media pass derived from the authored `[data-theme="dark"]` rules —
-pinned raw ≤ 261,400 / gz ≤ 38,600 / br ≤ 31,000) is served alongside them but
+the sheet (`design-system.css`, 252,661 raw / 37,741 gz / 30,254 br as served —
+minified from a 313,678-byte working file by the whitespace-collapsing minifier,
+with the dark media token rule derived from the authored `[data-theme="dark"]`
+rules — pinned raw ≤ 255,200 / gz ≤ 38,200 / br ≤ 30,600) is served alongside them but
 is not one of the seven: the boundary counts JS files.
 
 the single-worker row is now literal: `webui-worker.js` carries both the chunked

@@ -310,7 +310,7 @@ struct BudgetAggregateTests {
 		let rows: [(marker: String, measured: (raw: Int, gz: Int, br: Int), pinned: (raw: Int, gz: Int, br: Int))] = [
 			("Ceiling(surface: \"kernel\", label: \"webui-kernel.js\",", (112_520, 29_037, 25_207), (113_700, 29_400, 25_500)),
 			("Ceiling(surface: \"anchorFallback\", label: \"webui-anchor-fallback.js\",", (3_381, 1_503, 1_326), (3_500, 1_700, 1_500)),
-			("Ceiling(surface: \"sheet\", label: \"design-system.css\",", (258_795, 38_184, 30_608), (261_400, 38_600, 31_000)),
+			("Ceiling(surface: \"sheet\", label: \"design-system.css\",", (252_661, 37_741, 30_254), (255_200, 38_200, 30_600)),
 			("Ceiling(surface: \"worker\", label: \"webui-worker.js\",", (8_245, 2_547, 2_281), (8_400, 2_700, 2_400)),
 			("ClientModuleCeiling(name: \"islands\",", (41_361, 9_440, 8_496), (41_800, 9_600, 8_600)),
 		]
@@ -332,16 +332,16 @@ struct BudgetAggregateTests {
 			let literal = "raw: \(digits(row.pinned.raw)), gz: \(digits(row.pinned.gz)), br: \(digits(row.pinned.br))"
 			#expect(plugin.contains(literal), "plugins row not re-pinned: expected \(literal)")
 		}
-		// the page shard pin: blocks-dashboard 40,184 / 7,838 / 6,795.
-		#expect(Self.headroomPin(40_184) == 40_600)
-		#expect(Self.headroomPin(7_838) == 8_000)
-		#expect(Self.headroomPin(6_795) == 6_900)
-		#expect(plugin.contains("private static let pageShardCeiling = (raw: 40_600, gz: 8_000, br: 6_900)"))
-		// the showcase shard pin: 117,799 / 18,625 / 15,783.
-		#expect(Self.headroomPin(117_799) == 119_000)
-		#expect(Self.headroomPin(18_625) == 18_900)
-		#expect(Self.headroomPin(15_783) == 16_000)
-		#expect(plugin.contains("private static let showcaseShardCeiling = (raw: 119_000, gz: 18_900, br: 16_000)"))
+		// the page shard pin: blocks-dashboard 39,543 / 7,787 / 6,726.
+		#expect(Self.headroomPin(39_543) == 40_000)
+		#expect(Self.headroomPin(7_787) == 7_900)
+		#expect(Self.headroomPin(6_726) == 6_900)
+		#expect(plugin.contains("private static let pageShardCeiling = (raw: 40_000, gz: 7_900, br: 6_900)"))
+		// the showcase shard pin: 113,866 / 18,362 / 15,534.
+		#expect(Self.headroomPin(113_866) == 115_100)
+		#expect(Self.headroomPin(18_362) == 18_600)
+		#expect(Self.headroomPin(15_534) == 15_700)
+		#expect(plugin.contains("private static let showcaseShardCeiling = (raw: 115_100, gz: 18_600, br: 15_700)"))
 		// the old seven-surface ceilings are gone.
 		#expect(!plugin.contains("private static let jsAggregateRaw = 363_700"))
 		#expect(!plugin.contains("Ceiling(surface: \"kernel\", label: \"webui-kernel.js\", raw: 112_600"))

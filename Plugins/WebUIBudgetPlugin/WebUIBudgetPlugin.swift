@@ -733,7 +733,15 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // (the br ceiling moves up 100 with the measurement: the compressed twin
         // grew 17 B over the merged rule's shorter selector — a compressor-window
         // effect, not a payload change; the raw pin still tightens 261,500 -> 261,400.)
-        Ceiling(surface: "sheet", label: "design-system.css", raw: 261_400, gz: 38_600, br: 31_000),
+        // re-pinned 2026-12-24 (round 2, D-C3-fix, plan R-4): the derived
+        // `@media (prefers-color-scheme: dark)` block carries only the
+        // `:root:not([data-theme="light"])` token rule (the 56 component mirrors do
+        // not ship — the explicit `[data-theme="dark"]` component rules are the only
+        // dark component overrides; a `includeRuntime: false` page under OS dark gets
+        // the working file gains only the stub note (working
+        // 313,480 -> 313,678), served 258,795 -> 252,661: measured 252,661 raw /
+        // 37,741 gz / 30,254 br -> headroomPin 255,200 / 38,200 / 30,600.
+        Ceiling(surface: "sheet", label: "design-system.css", raw: 255_200, gz: 38_200, br: 30_600),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),
         // d8's canvas interpreter: measured 31,785 raw / 7,006 gz on this tree.
         // the smallest hundred strictly above the measurement — a lazy-loaded
@@ -1592,8 +1600,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// scope's class closure, and the derived media pass is pruned by the same
     /// reachability test as its `[data-theme="dark"]` source. every row is the D-C2
     /// measurement unchanged; the pins hold.
-    private static let showcaseShardCeiling = (raw: 119_000, gz: 18_900, br: 16_000)
-    private static let pageShardCeiling = (raw: 40_600, gz: 8_000, br: 6_900)
+    /// re-measured 2026-12-24 (round 2, D-C3-fix): the media block no longer ships
+    /// the 56 component mirrors, so every shard that reaches a dark component rule
+    /// shrinks: showcase 113,866 raw / 18,362 gz / 15,534 br; the heaviest
+    /// non-showcase shard (`blocks-dashboard`, 48 classes) 39,543 raw / 7,787 gz /
+    /// 6,726 br -> headroomPin (showcase) 115,100 / 18,600 / 15,700, headroomPin
+    /// (page) 40,000 / 7,900 / 6,900.
+    private static let showcaseShardCeiling = (raw: 115_100, gz: 18_600, br: 15_700)
+    private static let pageShardCeiling = (raw: 40_000, gz: 7_900, br: 6_900)
 
     /// the ceiling that applies to one page shard, by scope name.
     private static func shardCeiling(for scope: String) -> (raw: Int, gz: Int, br: Int) {

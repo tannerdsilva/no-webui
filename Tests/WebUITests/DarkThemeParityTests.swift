@@ -4,22 +4,32 @@ import WebUI
 import WebUIDesignSystem
 import WebUIWire
 
-// MARK: - dark parity: one authored pass, both selector forms
+// MARK: - dark parity: one authored pass, one derived media token rule
 //
-// dark is encoded twice in the shipped sheet: the explicit `[data-theme="dark"]`
-// rules (the resolved-theme attribute the engine writes) and a `@media
-// (prefers-color-scheme: dark)` pass prefixed `:root:not([data-theme="light"])`
-// (the no-JS / OS-dark encoding). the working sheet authors the explicit form
-// only; `expandDarkThemeRules` derives the media pass from it at build time (and
-// on the inline `<style>` path). these tests pin the derivation rule for rule:
+// dark is authored once, in the explicit `[data-theme="dark"]` rules (the
+// resolved-theme attribute the runtime writes in its pre-paint prelude): the
+// `:root[data-theme="dark"]` token block plus the 56 component overrides
+// re-keyed under `[data-theme="dark"]`. a page that ships the runtime gets that
+// whole pass — tokens and component overrides.
 //
-//   - every authored `[data-theme="dark"] X` component rule has its mapped
-//     `:root:not([data-theme="light"]) X` twin in the media pass with the
-//     identical declaration list, and no media component rule exists without a
-//     source;
-//   - the media token rule carries the explicit token declarations plus
+// a page with `includeRuntime: false` has no script to set the attribute, so
+// the shipped sheet also carries a `@media (prefers-color-scheme: dark)` block
+// prefixed `:root:not([data-theme="light"])`. it carries the token rule ONLY:
+// the `:root[data-theme="dark"]` declarations plus `color-scheme: dark`, so
+// every token-driven colour resolves dark-correct on an OS-dark page without
+// js; the component-level overrides do not apply there (no component twin
+// ships). the working sheet authors the explicit form plus a media stub;
+// `expandDarkThemeRules` derives the token rule from it at build time (and on
+// the inline `<style>` path). these tests pin that rule for rule:
+//
+//   - the media block is exactly one rule — the `:root:not([data-theme="light"])`
+//     token rule, 60 declarations opening with `color-scheme: dark`;
+//   - the media token declarations are the explicit token declarations plus
 //     `color-scheme: dark` — nothing else, nothing missing — and the explicit
 //     token rule carries no `color-scheme`;
+//   - the media block carries ZERO component rules: the 56 explicit
+//     `[data-theme="dark"]` component rules are the only dark component
+//     overrides in the derived and the served sheet;
 //   - the rule counts, the `@layer` placement and the catalog size (`SheetClass`
 //     1,500) are pinned;
 //   - the derivation is deterministic, idempotent, and a no-op on a sheet that
@@ -47,7 +57,6 @@ private enum Parity {
 	static let darkPrefix = "[data-theme=\"dark\"]"
 	static let systemPrefix = ":root:not([data-theme=\"light\"])"
 	static let tokenSelector = ":root[data-theme=\"dark\"]"
-	static let darkMediaPrelude = "@media (prefers-color-scheme: dark)"
 	static let darkMediaCompact = "@media(prefers-color-scheme:dark)"
 
 	static let groupingAtRules: Set<String> = [
@@ -231,6 +240,23 @@ private enum Parity {
 		collapse(stripComments(text))
 	}
 
+	/// the whitespace-collapsed text with the whitespace around the punctuators the
+	/// minifier drops (`,`, `>`) removed — the form a minified selector list and a
+	/// declaration list are compared in.
+	static func minifiedForm(_ text: String) -> String {
+		var out = ""
+		for character in collapse(text) {
+			if character == "," || character == ">" {
+				if out.hasSuffix(" ") { out.removeLast() }
+				out.append(character)
+				continue
+			}
+			if character == " ", let last = out.last, last == "," || last == ">" { continue }
+			out.append(character)
+		}
+		return out
+	}
+
 	static func splitTopLevel(_ text: String, separator: Character) -> [String] {
 		var parts: [String] = []
 		var current = ""
@@ -326,7 +352,7 @@ private enum Parity {
 	}
 
 	/// every branch is `:root:not([data-theme="light"]) X` inside the dark media block
-	/// — the derived component rules (the token rule has no descendant).
+	/// — the component mirrors the sheet must not ship (the token rule has no descendant).
 	static func mediaComponents(_ rules: [ParityRule]) -> [ParityRule] {
 		rules.filter { rule in
 			guard rule.insideDarkMedia else { return false }
@@ -336,11 +362,9 @@ private enum Parity {
 		}
 	}
 
-	/// the media form of an explicit dark selector list.
-	static func mirrored(_ selector: String) -> [String] {
-		branches(selector).map { branch in
-			systemPrefix + branch.dropFirst(darkPrefix.count)
-		}
+	/// every rule inside the dark media block.
+	static func mediaRules(_ rules: [ParityRule]) -> [ParityRule] {
+		rules.filter { $0.insideDarkMedia }
 	}
 
 	static func mediaBlocks(_ css: String) -> Int {
@@ -352,49 +376,79 @@ private enum Parity {
 @Suite("dark theme parity")
 struct DarkThemeParityTests {
 
-	/// the authored source: the working file, its dark pass derived.
+	/// the authored source: the working file, its dark token rule derived.
 	private var expanded: String { expandDarkThemeRules(WebUIAssets.css) }
 	private var workingRules: [ParityRule] { Parity.rules(in: WebUIAssets.css) }
 	private var expandedRules: [ParityRule] { Parity.rules(in: expanded) }
 	private var servedRules: [ParityRule] { Parity.rules(in: DesignSystemAssets.minifiedCss) }
 
-	// MARK: the rule-level mirror
+	// MARK: the media block is the token rule only
 
-	@Test("every authored dark component rule has its media twin, rule for rule")
-	func authoredDarkRulesMirrorIntoTheMediaPass() {
-		// the working file authors the component overrides once
+	@Test("the media block is exactly one rule: the :root token rule, 60 declarations")
+	func mediaBlockIsTheTokenRuleOnly() throws {
+		for (name, rules) in [("derived", expandedRules), ("served", servedRules)] {
+			let media = Parity.mediaRules(rules)
+			#expect(media.count == 1, "\(name) media rules: \(media.map(\.selector))")
+			let token = try #require(media.first, "\(name) media block has no rule")
+			#expect(token.selector == Parity.systemPrefix, "\(name) media rule: \(token.selector)")
+			#expect(token.declarations.count == 60, "\(name) media token declarations: \(token.declarations.count)")
+			#expect(token.declarations.first == "color-scheme:dark", "\(name): the media rule opens with the scheme")
+			#expect(Parity.mediaComponents(rules).isEmpty, "\(name) ships media component mirrors")
+		}
+		// the stub itself (working file) is the same one-rule block, scheme only
+		let workingMedia = Parity.mediaRules(workingRules)
+		#expect(workingMedia.count == 1, "working media rules: \(workingMedia.map(\.selector))")
+		#expect(workingMedia.first?.selector == Parity.systemPrefix, "the working media block is the token stub")
+		#expect(workingMedia.first?.declarations == ["color-scheme:dark"])
+	}
+
+	@Test("the 56 explicit [data-theme=\"dark\"] component rules are the only dark component overrides")
+	func explicitComponentsAreTheOnlyDarkOverrides() {
+		// the working file authors the component overrides once, under the attribute
 		let authored = Parity.explicitComponents(workingRules)
 		#expect(authored.count == 56, "authored [data-theme=\"dark\"] component rules: \(authored.count)")
 		#expect(Parity.mediaComponents(workingRules).isEmpty, "the working sheet authors no media component rule")
 
-		// the derived pass carries one twin per authored rule, in authored order
-		let derived = Parity.mediaComponents(expandedRules)
-		#expect(derived.count == authored.count, "derived media component rules: \(derived.count)")
-		for (source, twin) in zip(authored, derived) {
-			#expect(Parity.branches(twin.selector) == Parity.mirrored(source.selector),
-				"media selector mismatch: \(twin.selector) vs \(source.selector)")
-			#expect(twin.declarations == source.declarations, "declaration drift on \(source.selector)")
-		}
-		// and the mirror is one-to-one: no media component rule without a source
-		let sources = Set(authored.map(\.selector))
-		for rule in derived {
-			let back = Parity.branches(rule.selector).map { branch in
-				Parity.darkPrefix + branch.dropFirst(Parity.systemPrefix.count)
-			}.joined(separator: ", ")
-			#expect(sources.contains(back), "media component rule without an authored source: \(rule.selector)")
-		}
+		// the derivation adds no component mirror and drops no authored rule: the
+		// derived sheet's explicit component rules are the authored ones verbatim
+		let derived = Parity.explicitComponents(expandedRules)
+		#expect(derived.count == 56, "derived [data-theme=\"dark\"] component rules: \(derived.count)")
+		#expect(derived.map(\.selector) == authored.map(\.selector),
+			"derived explicit component rules drifted from the authored order")
+		#expect(derived.map(\.declarations) == authored.map(\.declarations),
+			"derived explicit component declarations drifted from the authored source")
+		#expect(Parity.mediaComponents(expandedRules).isEmpty, "the derived sheet ships a media component mirror")
+
+		// the served (minified) sheet ships the same 56: the minifier drops the
+		// whitespace around `,` and `>`, so both sides are compared in that form
+		let served = Parity.explicitComponents(servedRules)
+		#expect(served.count == 56, "served [data-theme=\"dark\"] component rules: \(served.count)")
+		#expect(served.map { Parity.minifiedForm($0.selector) } == authored.map { Parity.minifiedForm($0.selector) },
+			"served explicit component selectors drifted from the authored order")
+		#expect(served.map { $0.declarations.map(Parity.minifiedForm) } == authored.map { $0.declarations.map(Parity.minifiedForm) },
+			"served explicit component declarations drifted from the authored source")
+		#expect(Parity.mediaComponents(servedRules).isEmpty, "the served sheet ships a media component mirror")
 	}
 
-	@Test("the served sheet ships the same mirrored pass")
-	func servedSheetShipsTheMirroredPass() {
-		let authored = Parity.explicitComponents(servedRules)
-		let derived = Parity.mediaComponents(servedRules)
-		#expect(authored.count == 56, "served [data-theme=\"dark\"] component rules: \(authored.count)")
-		#expect(derived.count == 56, "served media component rules: \(derived.count)")
-		for (source, twin) in zip(authored, derived) {
-			#expect(Parity.branches(twin.selector) == Parity.mirrored(source.selector),
-				"served media selector mismatch: \(twin.selector) vs \(source.selector)")
-			#expect(twin.declarations == source.declarations, "served declaration drift on \(source.selector)")
+	@Test("the media block declares the root token vocabulary only — no component override")
+	func mediaBlockDeclaresRootTokensOnly() throws {
+		for (name, rules) in [("derived", expandedRules), ("served", servedRules)] {
+			let media = Parity.mediaRules(rules)
+			#expect(media.count == 1, "\(name) media rules: \(media.map(\.selector))")
+			let token = try #require(media.first)
+			#expect(token.selector == Parity.systemPrefix, "\(name) media rule: \(token.selector)")
+			for declaration in token.declarations {
+				let property = String(declaration.split(separator: ":")[0])
+				#expect(property == "color-scheme" || property.hasPrefix("--"),
+					"\(name) media rule declares a non-token property: \(declaration)")
+			}
+			// the 56 explicit `[data-theme="dark"] X` rules are the only dark component overrides
+			let explicit = Parity.explicitComponents(rules)
+			#expect(explicit.count == 56, "\(name) explicit dark component rules: \(explicit.count)")
+			for rule in explicit {
+				#expect(Parity.branches(rule.selector).allSatisfy { $0.hasPrefix(Parity.darkPrefix + " ") },
+					"\(name) explicit dark rule without a component selector: \(rule.selector)")
+			}
 		}
 	}
 
@@ -459,19 +513,16 @@ struct DarkThemeParityTests {
 		let workingDark = workingRules.filter { $0.selector.contains("[data-theme=\"dark\"]") }
 		#expect(workingDark.count == 58, "working [data-theme=\"dark\"] rules: \(workingDark.count)")
 		#expect(Parity.mediaBlocks(WebUIAssets.css) == 1)
-		let workingMedia = workingRules.filter { $0.insideDarkMedia }
-		#expect(workingMedia.count == 1, "working media rules: \(workingMedia.count)")
-		#expect(workingMedia.first?.selector == Parity.systemPrefix, "the working media block is the token stub")
-		#expect(workingMedia.first?.declarations == ["color-scheme:dark"])
+		#expect(Parity.mediaRules(workingRules).count == 1, "working media rules: \(Parity.mediaRules(workingRules).count)")
 
-		// derived: 58 explicit + 57 media (token + 56 components)
+		// derived: 58 explicit + 1 media (the token rule)
 		#expect(expandedRules.filter { $0.selector.contains("[data-theme=\"dark\"]") && !$0.insideDarkMedia }.count == 58)
-		#expect(expandedRules.filter { $0.insideDarkMedia }.count == 57)
+		#expect(Parity.mediaRules(expandedRules).count == 1)
 		#expect(Parity.mediaBlocks(expanded) == 1)
 
-		// served: the same 58 + 57
+		// served: the same 58 + 1
 		#expect(servedRules.filter { $0.selector.contains("[data-theme=\"dark\"]") && !$0.insideDarkMedia }.count == 58)
-		#expect(servedRules.filter { $0.insideDarkMedia }.count == 57)
+		#expect(Parity.mediaRules(servedRules).count == 1)
 		#expect(Parity.mediaBlocks(DesignSystemAssets.minifiedCss) == 1)
 	}
 
@@ -484,8 +535,8 @@ struct DarkThemeParityTests {
 		for rule in servedDark {
 			#expect(rule.inFrameworkLayer, "dark rule outside @layer webui: \(rule.selector) [\(rule.context)]")
 		}
-		let mediaRules = servedRules.filter { $0.insideDarkMedia }
-		#expect(mediaRules.count == 57)
+		let mediaRules = Parity.mediaRules(servedRules)
+		#expect(mediaRules.count == 1)
 		for rule in mediaRules {
 			#expect(rule.context.count == 2 && rule.context[0] == "@layer webui",
 				"dark media rule context: \(rule.context)")
@@ -505,7 +556,7 @@ struct DarkThemeParityTests {
 		let twice = expandDarkThemeRules(once)
 		#expect(once == twice, "the derivation is not idempotent")
 		#expect(expandDarkThemeRules(WebUIAssets.css) == once, "the derivation is not deterministic")
-		// the served sheet already carries its complete pass: the derivation is a no-op
+		// the served sheet already carries its derived token rule: the derivation is a no-op
 		#expect(expandDarkThemeRules(DesignSystemAssets.minifiedCss) == DesignSystemAssets.minifiedCss)
 	}
 
@@ -536,10 +587,20 @@ struct DarkThemeParityTests {
 			}
 			"""
 		#expect(expandDarkThemeRules(stubOnly) == stubOnly)
+
+		// a stub with component rules but no explicit token rule derives nothing
+		// either: the media block carries the token rule only
+		let noToken = """
+			[data-theme="dark"] .card { background: #0c111c; }
+			@media (prefers-color-scheme: dark) {
+			:root:not([data-theme="light"]) { color-scheme: dark; }
+			}
+			"""
+		#expect(expandDarkThemeRules(noToken) == noToken)
 	}
 
-	@Test("a stub expands to the authored rules, with the token body derived")
-	func stubExpandsFromTheAuthoredRules() {
+	@Test("a stub expands to the token rule only, with the token body derived")
+	func stubExpandsToTheTokenRuleOnly() {
 		let small = """
 			:root[data-theme="dark"] { --color-bg: #060910; }
 			html[data-theme="dark"] { color-scheme: dark; }
@@ -551,23 +612,21 @@ struct DarkThemeParityTests {
 			"""
 		let derived = expandDarkThemeRules(small)
 		let rules = Parity.rules(in: derived)
-		let media = rules.filter { $0.insideDarkMedia }
-		#expect(media.count == 3, "derived media rules: \(media.count)")
+		let media = Parity.mediaRules(rules)
+		#expect(media.count == 1, "derived media rules: \(media.count)")
 		#expect(media[0].selector == Parity.systemPrefix)
 		#expect(media[0].declarations == ["color-scheme:dark", "--color-bg:#060910"])
-		#expect(media[1].selector == #":root:not([data-theme="light"]) .card"#)
-		#expect(media[1].declarations == ["background:#0c111c"])
-		#expect(media[2].selector == #":root:not([data-theme="light"]) .card, :root:not([data-theme="light"]) .panel"#)
-		#expect(media[2].declarations == ["color:#e7ecf5"])
-		// the html rule is not a component: only the token rule and the two component
-		// rules are mirrored
+		// neither the html rule nor a component rule is mirrored into the media block
 		#expect(!media.contains { $0.selector.contains("html") })
+		#expect(Parity.mediaComponents(rules).isEmpty, "component rules leaked into the media block")
+		// the explicit component rules still ship, once
+		#expect(Parity.explicitComponents(rules).count == 2)
 	}
 
 	// MARK: the inline path and the pruner
 
-	@Test("the inline <style> path carries the derived dark pass")
-	func inlineStylePathCarriesTheDerivedPass() throws {
+	@Test("the inline <style> path carries the token-only media rule")
+	func inlineStylePathCarriesTheTokenOnlyMediaRule() throws {
 		let doc = HTMLDocument(
 			title: "dark parity",
 			body: { Div { Text("x") } },
@@ -585,18 +644,20 @@ struct DarkThemeParityTests {
 		#expect(block == minifyCSS(expandDarkThemeRules(WebUIAssets.css)),
 			"the inline style block must be the derived sheet, minified")
 		#expect(block.contains(#"@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--color-bg:#060910"#))
-		#expect(block.contains(#":root:not([data-theme="light"]) .button{--btn-bg-active:var(--color-bg-inset)}"#))
 		#expect(block.contains(#"[data-theme="dark"] .button{--btn-bg-active:var(--color-bg-inset)}"#))
+		#expect(!block.contains(#":root:not([data-theme="light"]) .button{"#),
+			"the inline sheet must not carry a media component mirror")
 	}
 
-	@Test("the rule pruner keeps a mirrored rule exactly when it keeps its source")
-	func prunerKeepsMirroredRulesWithTheirSource() {
+	@Test("the rule pruner keeps the media token rule and the explicit component overrides")
+	func prunerKeepsTheMediaTokenRule() {
 		let served = DesignSystemAssets.minifiedCss
 		let keepsButton = CSSRulePruner.pruning(served, usedClasses: ["button"])
 		#expect(keepsButton.css.contains(#"[data-theme="dark"] .button{--btn-bg-active:var(--color-bg-inset)}"#))
-		#expect(keepsButton.css.contains(#":root:not([data-theme="light"]) .button{--btn-bg-active:var(--color-bg-inset)}"#))
 		#expect(keepsButton.css.contains(#":root:not([data-theme="light"]){color-scheme:dark;"#),
 			"the media token rule is structural and must survive every prune")
+		#expect(!keepsButton.css.contains(#":root:not([data-theme="light"]) .button{"#),
+			"no media component mirror exists to keep")
 		let dropsButton = CSSRulePruner.pruning(served, usedClasses: ["card"])
 		#expect(!dropsButton.css.contains(#"[data-theme="dark"] .button{"#))
 		#expect(!dropsButton.css.contains(#":root:not([data-theme="light"]) .button{"#))

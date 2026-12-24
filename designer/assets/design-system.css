@@ -7802,14 +7802,17 @@ html[data-theme="dark"] {
  color: var(--color-primary-strong); 
 }
 /* the no-JS / OS-dark pass. dark is authored once, above: the `[data-theme="dark"]`
-   rules carry every declaration and every component override, and the build derives
-   this block from them (`WebUIWire.expandDarkThemeRules`) — the
-   `:root:not([data-theme="light"])` rule gets the `:root[data-theme="dark"]` token
-   declarations plus `color-scheme: dark`, and each `[data-theme="dark"] X` component
-   rule is mirrored as `:root:not([data-theme="light"]) X` with the same declarations
-   in authored order. author the explicit form only: a rule added inside this block is
-   NOT derived and stays as written (and the block's shape is no longer a stub, so the
-   derivation leaves the whole block alone). */
+   rules carry the token block and every component override, and the build derives
+   only the token rule of this block from them (`WebUIWire.expandDarkThemeRules`) —
+   `:root:not([data-theme="light"])` gets the `:root[data-theme="dark"]` token
+   declarations plus `color-scheme: dark`. component overrides are NOT mirrored: a
+   page with the runtime gets them through the explicit attribute (its pre-paint
+   prelude sets `data-theme`), while an `includeRuntime: false` page under OS dark
+   gets the dark tokens alone — token-driven colours are dark-correct, the
+   non-token component tweaks are absent without js. author the explicit form only:
+   a rule added inside this block is NOT derived and stays as written (and the
+   block's shape is no longer a stub, so the derivation leaves the whole block
+   alone). */
 @media (prefers-color-scheme: dark) {
 :root:not([data-theme="light"]) {
   color-scheme: dark;

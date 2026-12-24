@@ -4,10 +4,10 @@ The WebUI design system provides the nexus token set and styled components.
 the canonical token source is `designer/assets/design-system.css` — **176** css
 custom properties declared on `:root` (plus the dual dark re-keying rules) —
 embedded in the binary as `WebUIAssets.css` (the working file, verbatim:
-313,480 bytes) and minified at build time into the content-addressed sheet
-`/__assets/css.<sha256>` (immutable for a year; 258,795 bytes served as raw /
-38,184 gzip / 30,608 brotli — `plugin budget` pins the served sheet at ceilings
-of 261,400 raw / 38,600 gzip / 31,000 brotli).
+313,678 bytes) and minified at build time into the content-addressed sheet
+`/__assets/css.<sha256>` (immutable for a year; 252,661 bytes served as raw /
+37,741 gzip / 30,254 brotli — `plugin budget` pins the served sheet at ceilings
+of 255,200 raw / 38,200 gzip / 30,600 brotli).
 a page that declares its classes to the build tool gets a **pruned shard**
 instead of the full sheet (see `delivery: page-scoped shards` below). the
 design-token sections below are pinned by the `Design Token Integrity` suite and
@@ -249,15 +249,20 @@ the theme surface is exactly the set of custom properties declared on `:root`
 sheet carries the dual dark selector: an explicit `:root[data-theme="dark"]`
 block (with component rules re-keyed under `[data-theme="dark"]`) **and** an
 `@media (prefers-color-scheme: dark)` pass scoped to
-`:root:not([data-theme="light"])` (component twins under the same prefix), so an
-OS dark preference applies by pure css unless the page explicitly opted into
-light with `data-theme="light"`. the working file authors the explicit form
+`:root:not([data-theme="light"])`, so an OS dark preference applies by pure css
+unless the page explicitly opted into light with `data-theme="light"`. the working file authors the explicit form
 only: the media pass is derived from it at build time
 (`WebUIWire.expandDarkThemeRules`, the same pass the inline `<style>` path runs)
 — the media block in `designer/assets/design-system.css` holds just the
-`:root:not([data-theme="light"])` token stub with `color-scheme: dark`, its token
-body comes from the `:root[data-theme="dark"]` rule, and each component twin
-mirrors its `[data-theme="dark"] X` source rule for rule.
+`:root:not([data-theme="light"])` token stub with `color-scheme: dark`, and the
+derived media block carries that token rule only (its body comes from the
+`:root[data-theme="dark"]` rule): the 56 component overrides ship once, under the
+explicit `[data-theme="dark"]` attribute, and are not mirrored into the media
+block. a page with the runtime sets `data-theme` in its pre-paint prelude and
+gets the whole dark pass (tokens + component overrides); a page with
+`includeRuntime: false` under OS dark gets the dark **token** rule alone — its
+token-driven colours are dark-correct, while a component's non-token dark tweak
+(a raw colour, shadow or border) does not apply without js.
 
 server-side, `WebUITheme.defaultMode` sets the rendered `data-theme` attribute
 (`.light` → `light`, `.dark` → `dark`; `.automatic` emits nothing unless a

@@ -521,35 +521,34 @@ private struct CSSByteMinifier {
 	}
 }
 
-// MARK: - one authored dark pass, both selector forms
+// MARK: - one authored dark pass, one derived media token rule
 //
-// dark is encoded twice in the shipped sheet: the explicit `[data-theme="dark"]` rules
-// (the resolved-theme attribute the engine writes) and a `@media (prefers-color-scheme:
-// dark)` pass prefixed `:root:not([data-theme="light"])` (the no-JS / OS-dark encoding).
-// the two are the same declarations behind two selectors, so the working file authors
-// only the explicit form and this pass derives the media one at build time:
+// dark is authored once, in the explicit `[data-theme="dark"]` rules (the resolved-theme
+// attribute the runtime writes in its pre-paint prelude): the `:root[data-theme="dark"]`
+// token block and the component overrides re-keyed under `[data-theme="dark"]`. a page
+// that ships the runtime gets that whole pass.
 //
-//   - the media block must be a STUB: its only child is the `:root:not([data-theme=
-//     "light"])` token rule and that rule declares no custom property. that keeps the
-//     derivation total on the one authored file and a no-op everywhere else — the
-//     served sheet (whose media block is already complete), a host theme sheet (which
-//     carries its own palette pass), a page-scoped stylesheet. calling it twice returns
-//     the same bytes.
-//   - the token rule is rebuilt from the `:root[data-theme="dark"]` token rule: the
-//     same declarations in the same order plus `color-scheme: dark` (the one thing the
-//     media side adds — the browser's own chrome follows the scheme). the token body is
-//     never authored twice.
-//   - every `[data-theme="dark"] X` component rule becomes `:root:not([data-theme=
-//     "light"]) X` in authored order, its declaration list copied through. no rule is
-//     invented and none is dropped: the media pass mirrors the explicit one, rule for
-//     rule.
+// a page with `includeRuntime: false` has no script to set the attribute, so the shipped
+// sheet also carries a `@media (prefers-color-scheme: dark)` block prefixed
+// `:root:not([data-theme="light"])` — the OS-dark encoding. it carries the token rule
+// ONLY: the `:root[data-theme="dark"]` declarations plus `color-scheme: dark`, so every
+// token-driven colour resolves dark-correct without js. the component-level overrides
+// (the `[data-theme="dark"] X` rules) are not mirrored into the media block: they ship
+// once, under the explicit attribute, so a no-js page keeps the base declaration of a
+// component whose dark tweak is a non-token value.
 //
-// `CSSRulePruner` sees the generated rules as ordinary `@media` children — the prefix
-// names no class, so a generated rule is kept or dropped by the same test as its
-// `[data-theme="dark"]` source. the output is a pure function of the input bytes.
+// the working file authors the explicit form plus a STUB media block: its only child is
+// the `:root:not([data-theme="light"])` rule and that rule declares no custom property.
+// that keeps the derivation total on the one authored file and a no-op everywhere else
+// — the served sheet (whose media block already declares tokens), a host theme sheet
+// (which carries its own palette pass), a page-scoped stylesheet. calling it twice
+// returns the same bytes.
+//
+// `CSSRulePruner` sees the media token rule as structural — its selector names no class
+// — so it is kept by every prune. the output is a pure function of the input bytes.
 
-/// derive the `@media (prefers-color-scheme: dark)` pass from the authored
-/// `[data-theme="dark"]` rules — see the section header above the scanner.
+/// derive the `@media (prefers-color-scheme: dark)` token rule from the authored
+/// `:root[data-theme="dark"]` rule — see the section header above the scanner.
 ///
 /// the byte door skips the scan (and the string conversion) when the payload cannot
 /// carry a stub: a stylesheet without `prefers-color-scheme` in it has no dark media
@@ -562,7 +561,7 @@ package func expandingDarkThemeRules(_ css: [UInt8]) -> [UInt8] {
 }
 
 /// the string form of ``expandingDarkThemeRules(_:)``: the stylesheet with its dark
-/// media stub filled from the explicit dark rules, or the input unchanged.
+/// media stub filled with the token rule, or the input unchanged.
 package func expandDarkThemeRules(_ css: String) -> String {
 	let chars = Array(css)
 	let nodes = DarkPass.scan(chars, from: 0, to: chars.count)
@@ -577,27 +576,17 @@ package func expandDarkThemeRules(_ css: String) -> String {
 	else { return css }
 	let stubBody = String(chars[stubBodyStart..<stubBodyEnd])
 	guard !stubBody.contains("--") else { return css }
-	guard sources.tokenBody != nil || !sources.components.isEmpty else { return css }
-	var lines: [String] = []
-	if let tokenBody = sources.tokenBody {
-		lines.append(DarkPass.mediaPrefix + "{" + DarkPass.tokenDeclarations(from: tokenBody) + "}")
-	} else {
-		// a stub with no token source keeps its authored declaration list
-		lines.append(DarkPass.mediaPrefix + "{" + DarkPass.trimmed(DarkPass.removingComments(stubBody)) + "}")
-	}
-	for component in sources.components {
-		let body = DarkPass.trimmed(DarkPass.removingComments(component.body))
-		lines.append(component.selector + "{" + body + "}")
-	}
-	let block = "\n" + lines.joined(separator: "\n") + "\n"
+	// a stub with no explicit token rule has nothing to derive
+	guard let tokenBody = sources.tokenBody else { return css }
+	let line = DarkPass.mediaPrefix + "{" + DarkPass.tokenDeclarations(from: tokenBody) + "}"
+	let block = "\n" + line + "\n"
 	return String(chars[0..<media.bodyStart]) + block + String(chars[media.bodyEnd...])
 }
 
-/// what the derivation reads off the stylesheet: the explicit token rule, the explicit
-/// component rules in authored order, and the dark media blocks found.
+/// what the derivation reads off the stylesheet: the explicit token rule and the dark
+/// media blocks found.
 private struct DarkPassSources {
 	var tokenBody: String?
-	var components: [(selector: String, body: String)] = []
 	var mediaBlocks: [(bodyStart: Int, bodyEnd: Int, children: [DarkPassNode])] = []
 }
 
@@ -612,7 +601,6 @@ private struct DarkPassNode {
 }
 
 private enum DarkPass {
-	static let themePrefix = "[data-theme=\"dark\"]"
 	static let mediaPrefix = ":root:not([data-theme=\"light\"])"
 	static let mediaPrelude = "@media(prefers-color-scheme:dark)"
 	static let tokenPrelude = ":root[data-theme=\"dark\"]"
@@ -707,35 +695,6 @@ private enum DarkPass {
 			index += 1
 		}
 		return String(out)
-	}
-
-	/// collapse every whitespace run to one space, quoted strings left whole.
-	static func collapsingSpace(_ text: String) -> String {
-		var out = ""
-		var pending = false
-		var quote: Character?
-		for character in text {
-			if let active = quote {
-				out.append(character)
-				if character == active { quote = nil }
-				continue
-			}
-			if character == "\"" || character == "'" {
-				if pending, !out.isEmpty { out.append(" ") }
-				pending = false
-				quote = character
-				out.append(character)
-				continue
-			}
-			if character.isWhitespace {
-				pending = true
-				continue
-			}
-			if pending, !out.isEmpty { out.append(" ") }
-			pending = false
-			out.append(character)
-		}
-		return out
 	}
 
 	/// split on a top-level separator: commas, brackets and quoted strings do not split.
@@ -926,7 +885,7 @@ private enum DarkPass {
 
 	// MARK: gather
 
-	/// read the explicit dark rules and the dark media blocks off the tree.
+	/// read the explicit token rule and the dark media blocks off the tree.
 	static func gather(
 		_ chars: [Character],
 		_ nodes: [DarkPassNode],
@@ -943,27 +902,8 @@ private enum DarkPass {
 				gather(chars, children, insideDarkMedia: insideDarkMedia || isDarkMedia, into: &sources)
 			case .rule(let prelude, let bodyStart, let bodyEnd):
 				if insideDarkMedia { continue }
-				let body = String(chars[bodyStart..<bodyEnd])
-				if compact(removingComments(prelude)) == tokenPrelude {
-					sources.tokenBody = body
-					continue
-				}
-				let selector = collapsingSpace(removingComments(prelude))
-				let branches = splitTopLevel(selector, separator: ",")
-				guard !branches.isEmpty else { continue }
-				var mapped: [String] = []
-				var allDark = true
-				for branch in branches {
-					guard branch.hasPrefix(themePrefix) else { allDark = false; break }
-					let rest = String(branch.dropFirst(themePrefix.count))
-					if let first = rest.first, !first.isWhitespace {
-						allDark = false
-						break
-					}
-					mapped.append(mediaPrefix + rest)
-				}
-				guard allDark else { continue }
-				sources.components.append((mapped.joined(separator: ", "), body))
+				guard compact(removingComments(prelude)) == tokenPrelude else { continue }
+				sources.tokenBody = String(chars[bodyStart..<bodyEnd])
 			}
 		}
 	}
