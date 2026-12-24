@@ -360,10 +360,10 @@ let local = Chart(rows) { d in
   shrinking.
 - the authoring contract for islands generally is `Documentation/ISLANDS.md`;
   the chart's contract is §"chart island" there.
-- the shipped artifact is `WebUIChartIsland.wasm` at **674,290 bytes** stripped
-  (254,656 gzip), pinned at 700,000 by `swift package plugin budget`. the chart
+- the shipped artifact is `WebUIChartIsland.wasm` at **649,217 bytes** stripped
+  (247,997 gzip), pinned at 655,800 by `swift package plugin budget`. the chart
   island links the full `WebUIWire` DSL, which is why its pin is per-artifact
-  rather than the 400,000 default.
+  rather than the default floor + allowance.
 
 ## theming
 

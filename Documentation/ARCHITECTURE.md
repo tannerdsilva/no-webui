@@ -1055,7 +1055,7 @@ runnable by one human:
 | gate | run as | passes expected |
 |---|---|---|
 | build | `swift build --build-tests` | clean, 0 warnings in `Sources/` and `Plugins/` |
-| test | `swift test` | 5,435 executed tests over 6 test targets (`WebUITests` · `WebUIServerTests` · `WebUIAuthTests` · `WebUIWorkspaceTests` · `WebUIBuildTests` · `WebUIDesignSystemMacroTests`) — includes the frozen-surface gate and the showcase byte pin. count with `grep -rc '@Test' Tests/` (sums to 5,437; 2 of those are comment-line mentions, so the declaration recipe discounts them → 5,435 declarations) |
+| test | `swift test` | 5,447 executed tests over 6 test targets (`WebUITests` · `WebUIServerTests` · `WebUIAuthTests` · `WebUIWorkspaceTests` · `WebUIBuildTests` · `WebUIDesignSystemMacroTests`) — includes the frozen-surface gate and the showcase byte pin. count with `grep -rc '@Test' Tests/` (sums to 5,449; 2 of those are comment-line mentions, so the declaration recipe discounts them → 5,447 declarations) |
 | smoke | `swift package --disable-sandbox plugin gate smoke` | 23/0 |
 | fullstack smoke | `swift package --disable-sandbox plugin gate fullstack-smoke` | 24/0 |
 | browser layout | `node designer/browser-smoke.mjs` | 113/2 — the 2 failures are the pre-existing clean-morph `scroll`/`details` checks (KNOWN-RED at the wave-A base) |
@@ -1069,7 +1069,7 @@ runnable by one human:
 | extension RPC | `node designer/extension-rpc-probe.mjs` | 68/0 |
 | desktop a11y | `node designer/a11y-desktop-audit.mjs` | 46/0 |
 | WebGL2 | `node designer/webgl2-probe.mjs` | 26/0 |
-| budget | `swift package plugin budget [--build-root <dir>] [--scratch-path <dir>] [--strict]` | PASS — every surface, the whole-js aggregate (15 members + installer, pinned 301,800 raw / 74,100 br) and page shard under its pin; `gate release` passes `--build-root <scratch> --strict`, and `--strict` breaches on a missing or stale manifest |
+| budget | `swift package plugin budget [--build-root <dir>] [--strict]` | PASS — every surface, the whole-js aggregate (15 members + installer, pinned 302,300 raw / 74,200 br) and page shard under its pin; `gate release` passes `--build-root <scratch> --strict`, and `--strict` breaches on a missing or stale manifest. `--build-root` (or `WEBUI_BUDGET_BUILD_ROOT`) is the only scratch flag the plugin accepts — `--scratch-path` is swiftpm's own option and is refused as an unknown budget argument; a non-strict run prints a `note: STALE-NOT-CHECKED` / `N-A` line for every check it skipped |
 | journal | `python3 .hermes/tools/validate-journal.py` | PASS |
 | passkey smoke | `node designer/passkey-smoke.mjs` | 19/0 |
 | showcase ws dispatch | `node designer/showcase-ws-smoke.mjs` | 9/0 |

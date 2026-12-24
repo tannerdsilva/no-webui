@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-24: 12444 symbols across 13 modules.
+# re-measured 2026-12-24: 12445 symbols across 13 modules.
 
 ## WebUIWire
 
@@ -12141,6 +12141,7 @@ KernelFreeze.Failure
 KernelFreeze.Failure.aggregateMismatch(field:expected:found:)
 KernelFreeze.Failure.ceilingExceeded(field:measured:ceiling:)
 KernelFreeze.Failure.ceilingMismatch(field:expected:found:)
+KernelFreeze.Failure.compressedBytesMismatch(path:field:expected:actual:)
 KernelFreeze.Failure.compressionUnavailable(path:)
 KernelFreeze.Failure.description
 KernelFreeze.Failure.duplicatePath(_:)

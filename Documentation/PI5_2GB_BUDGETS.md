@@ -398,8 +398,8 @@ decision.
 
 ### the JS surfaces (the Hard JS Boundary)
 
-re-measured at HEAD `0556ce1` with `swift package plugin budget` (the pins are
-the plugin's; the flat `webui-engine.js` and `webui-engine-ext.js` are deleted —
+re-measured at HEAD `cd10bfc` (WA-25) with `swift package plugin budget` (the pins
+are the plugin's; the flat `webui-engine.js` and `webui-engine-ext.js` are deleted —
 `/ui/webui-engine.js` is a zero-duplication alias of the kernel):
 
 | surface | raw | gzip | brotli | pinned |
@@ -409,21 +409,22 @@ the plugin's; the flat `webui-engine.js` and `webui-engine-ext.js` are deleted �
 | `webui-shell.js` | 3,560 | 1,172 | 1,018 | raw ≤ 4,500 · gz ≤ 1,400 · br ≤ 1,200 |
 | `webui-abi-surface.js` | 54,642 | 15,275 | 13,592 | raw ≤ 65,400 · gz ≤ 16,800 · br ≤ 14,600 |
 | `webui-abi-link.js` | 16,054 | 4,429 | 3,974 | raw ≤ 18,000 · gz ≤ 4,700 · br ≤ 4,400 |
-| `webui-worker.js` | 7,758 | 2,422 | 2,165 | raw ≤ 7,900 · gz ≤ 2,600 · br ≤ 2,300 |
+| `webui-worker.js` | 8,245 | 2,547 | 2,281 | raw ≤ 8,400 · gz ≤ 2,700 · br ≤ 2,400 |
 | `webui-dev-hud.js` | 8,754 | 3,192 | 2,822 | raw ≤ 11,500 · gz ≤ 3,600 · br ≤ 3,200 |
-| **whole-js aggregate** | **298,802** | **83,414** | **73,329** | **15 members + installer 508/221/171 · raw ≤ 301,800 · br ≤ 74,100** |
+| **whole-js aggregate** | **299,289** | **83,539** | **73,445** | **15 members + installer 508/221/171 · raw ≤ 302,300 · br ≤ 74,200** |
 
 the aggregate is the **whole-js fold** (WA-21): the 7 surfaces + the 7
 non-retired client modules + passkeys (served == source, not minified) + the
 shard installer overhead (508 raw / 221 gz / 171 br) = **15 members**, folded to
-298,802 raw / 83,414 gz / 73,329 br; the ceilings are 301,800 raw / 74,100 br.
+299,289 raw / 83,539 gz / 73,445 br; the ceilings are 302,300 raw / 74,200 br.
 the old 363,700 / 73,300 pair was the seven-surface-only arithmetic and is gone.
 every ceiling follows the headroom policy **smallest hundred at or above
-`max(measured + 100, ceil(1%))`**.
+`max(measured + 100, ceil(1%))`** (WA-25 re-pinned the sheet and the island rows
+to it).
 
 the sheet (`design-system.css`, 285,121 raw / 40,771 gz / 32,271 br as served —
-minified from a 321,964-byte working file — pinned raw ≤ 285,300 / gz ≤ 40,900 /
-br ≤ 32,400) is served alongside them but is not one of the seven: the boundary
+minified from a 321,964-byte working file — pinned raw ≤ 288,000 / gz ≤ 41,200 /
+br ≤ 32,600) is served alongside them but is not one of the seven: the boundary
 counts JS files.
 
 the single-worker row is now literal: `webui-worker.js` carries both the chunked

@@ -112,7 +112,10 @@ page's selected modules plus the installer into one content-addressed shard serv
 `/__assets/client.<tag>.js` prefix route (`AssetRoutes.swift`). `Role.hasOwnRoute` is
 false for them (`KernelFreeze.clientShardRoutePrefix = "/__assets/client."`), and
 `KernelFreezeTests.routeTableMatchesServerSource` pins every declared route against the
-route source and the passkeys path. an alias never adds to the aggregate.
+route source and the passkeys path in both directions: each pinned `/ui/*.js` route must
+be an `AssetRoutes.exact` row (or the host-registered passkeys path), and a regex scan of
+`AssetRoutes.swift` for `.exact("/ui/*.js")` must equal `KernelFreeze.routes` minus
+passkeys (WA-HR3 L4). an alias never adds to the aggregate.
 
 ## the ceremony — re-measure and re-freeze
 
@@ -152,12 +155,15 @@ when a frozen payload is intended to change:
 paths/roles, `minifierVersion`, `kernelVersion`, each row's role/path binding, frozen
 flag and frozen export list, then (for a measured manifest) the minifier source hash,
 every frozen role's presence, the unknown-file scan, every row's source/served sha-256
-and byte counts against disk, the route table, the aggregate arithmetic and the ceilings.
+and byte counts against disk, each row's gzip/brotli sizes recomputed from the served
+bytes, the route table, the aggregate arithmetic and the ceilings.
 the `Failure` cases that name a row or file:
 
 - `sourceHashMismatch`, `servedHashMismatch`, `sourceBytesMismatch`,
-  `servedBytesMismatch` — a row's disk hash or byte count drifted (`path`, expected,
-  actual, plus the ceremony hint);
+  `servedBytesMismatch`, `compressedBytesMismatch` — a row's disk hash, byte count or
+  compressed size drifted (`path`, expected, actual, plus the ceremony hint); the
+  compressed columns are recomputed with the same `gzip`/`brotli` `measure` runs, so a
+  re-canonicalized manifest with understated `gzipBytes`/`brotliBytes` is refused;
 - `unknownFile` — a `.js` under `designer/assets/**` or the passkeys asset has no row;
 - `missingFile` — a row names a file that is not on disk; `retiredFilePresent` — a
   retired zero row reappeared;
@@ -208,7 +214,10 @@ runs its ladder in order in the scratch root, stopping at the first failure:
 2. `release build` — `swift build -c release` in the scratch root;
 3. `budget` — `plugin budget --build-root <scratch> --strict` (grades the scratch the
    ladder built, not `.build`; strict refuses a nil manifest, a missing compressed column
-   or a missing artifact);
+   or a missing artifact). the island artifacts are the one exception: `plugin wasm-island`
+   writes them to the package's own `.build` regardless of the scratch path
+   (`Roots.islandRoot`), so the budget reads `IslandsManifest.json` and the `.wasm` files
+   from `<package>/.build` even when `--build-root` names another scratch;
 4. `kernel freeze` — `swift test --filter KernelFreezeTests` in the scratch root: the
    checked-in measured manifest is verified against the tree (canonical bytes, 15 rows,
    disk hashes, unknown-file scan, routes, minifier hash, aggregate ceilings, and a fresh
@@ -223,6 +232,12 @@ runs its ladder in order in the scratch root, stopping at the first failure:
    CSP, interactive count, bundle artifact);
 7. `fullstack-smoke` — the live websocket round-trips via
    `designer/fullstack-smoke.mjs`.
+
+rungs 6 and 7 are in-process and take no scratch: `generatedKernelBytes` /
+`generatedBodyPayload` read `<package>/.build/plugins/outputs` and the smoke server is
+the invoking invocation's `WebUISmokeTest` tool, so those two rungs observe the invoking
+debug `.build`, not the release scratch (WA-HR3 L9); only rungs 2-4 touch the release
+scratch. the budget rung reads the islands from `<package>/.build` as above.
 
 the probes that need the debug smoke server or a build product — `kernel-freeze-probe`,
 `behaviour-probe`, `bundle-probe` and `overlay-positioning-probe` (it reads
@@ -247,8 +262,11 @@ bytes to a fresh recompute of `designer/assets/webui-kernel.js` and the build ma
   `feature-split` are the four capability shards whose wasm migration was deferred
   (WA-17/18). their files are live and shipped, so they are ratcheted rows with empty
   export lists and no route of their own; when the migration lands, the files are deleted
-  and the rows become retired zero rows (like the deleted `anchor`, `filter`, `table` and
-  `forms` shards).
+  and the rows become retired zero rows. the deleted `anchor`, `filter`, `table` and
+  `forms` shards are **budget client-module rows** with explicit zero ceilings
+  (`clientModuleCeilings`), not freeze rows — `KernelFreeze.Role` has no case for them
+  (they were never frozen drivers); the budget's zero row plus the census's deleted-shard
+  assertion are what refuse a reappearance.
 - **passkeys ships raw:** served == source (5,583 B, no minify flag) — the freeze records
   what ships; adding `minify: true` later would move the row and the whole-js fold.
 - **bare-shard freeze fold:** the freeze aggregate is 832 B below the budget's whole-js

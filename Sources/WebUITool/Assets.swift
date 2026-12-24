@@ -768,15 +768,22 @@ enum WebUIAssetTool {
     /// the package root a manifest's package-relative paths resolve against: the working
     /// directory when it holds a `Package.swift` (how swiftpm runs a build command), else
     /// the nearest ancestor of the manifest that does. the islands manifest lives at
-    /// `<root>/.build/wasm-islands/`, so the walk is two levels — the search is there
-    /// because a consumer's tool may place the manifest anywhere.
+    /// `<root>/.build/wasm-islands/`, so the walk is two levels; the search is there
+    /// because a consumer's tool may place the manifest anywhere — and a build-tool
+    /// manifest under a custom scratch (`--scratch-path .build/release-gate`) sits nine
+    /// levels below the root, so the walk covers up to 16 ancestors and stops at the
+    /// filesystem root (WA-HR3 L8: the old 8-hop window fell back to cwd).
+    ///
+    /// the working directory stays first on purpose: a consumer's build runs the
+    /// framework's asset tool with `--manifest-output` in the *consumer's* scratch, and
+    /// the freeze hook must still verify the framework tree it was invoked from.
     static func packageRoot(forManifest manifest: URL) -> URL {
         let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         if FileManager.default.fileExists(atPath: cwd.appendingPathComponent("Package.swift").path) {
             return cwd
         }
         var directory = manifest.deletingLastPathComponent()
-        for _ in 0..<8 {
+        for _ in 0...16 {
             if FileManager.default.fileExists(atPath: directory.appendingPathComponent("Package.swift").path) {
                 return directory
             }

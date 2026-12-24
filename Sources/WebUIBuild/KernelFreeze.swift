@@ -364,6 +364,7 @@ public enum KernelFreeze {
 		case servedHashMismatch(path: String, expected: String, actual: String)
 		case sourceBytesMismatch(path: String, expected: Int, actual: Int)
 		case servedBytesMismatch(path: String, expected: Int, actual: Int)
+		case compressedBytesMismatch(path: String, field: String, expected: Int, actual: Int)
 		case aggregateMismatch(field: String, expected: Int, found: Int)
 		case ceilingMismatch(field: String, expected: Int, found: Int)
 		case ceilingExceeded(field: String, measured: Int, ceiling: Int)
@@ -421,6 +422,8 @@ public enum KernelFreeze {
 				return "kernel freeze: \(path) source is \(actual) bytes, manifest pins \(expected)\(Self.ceremonyHint)"
 			case .servedBytesMismatch(let path, let expected, let actual):
 				return "kernel freeze: \(path) served is \(actual) bytes, manifest pins \(expected)\(Self.ceremonyHint)"
+			case .compressedBytesMismatch(let path, let field, let expected, let actual):
+				return "kernel freeze: \(path) \(field) is \(actual) bytes, manifest pins \(expected)\(Self.ceremonyHint)"
 			case .aggregateMismatch(let field, let expected, let found):
 				return "kernel freeze manifest: aggregate '\(field)' is \(found), the rows plus installer overhead sum to \(expected)\(Self.ceremonyHint)"
 			case .ceilingMismatch(let field, let expected, let found):
@@ -600,6 +603,22 @@ public enum KernelFreeze {
 			}
 			guard row.servedBytes == servedBytes.count else {
 				throw Failure.servedBytesMismatch(path: row.path, expected: row.servedBytes, actual: servedBytes.count)
+			}
+			// the compressed columns are recomputed from the served bytes too (WA-HR3
+			// L3): a re-canonicalized manifest with understated gzip/brotli sizes would
+			// otherwise verify green, because only the aggregate arithmetic and the
+			// ceilings read them. the measurement is the one `measure` runs.
+			guard let gz = gzip(served) else { throw Failure.compressionUnavailable(path: row.path) }
+			guard let br = brotli(served) else { throw Failure.compressionUnavailable(path: row.path) }
+			guard row.gzipBytes == gz.count else {
+				throw Failure.compressedBytesMismatch(
+					path: row.path, field: "gzipBytes", expected: row.gzipBytes, actual: gz.count
+				)
+			}
+			guard row.brotliBytes == br.count else {
+				throw Failure.compressedBytesMismatch(
+					path: row.path, field: "brotliBytes", expected: row.brotliBytes, actual: br.count
+				)
 			}
 		}
 

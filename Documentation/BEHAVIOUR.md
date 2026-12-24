@@ -89,8 +89,8 @@ one file; the bytes `WebUIAssets.kernel` embeds — plus the feature shards):
 
 the `a11y-ext`, `dnd`, `selection` and `split` shards are **deferred** live
 shards (`client-features.txt` annotates all four `# deferred:`): they ship
-their fragment, and the wasm `dom_apply` contract owns their behaviour
-(WA-17/WA-18). The
+their fragment, and the wasm `dom_apply` contract is to own their behaviour
+(WA-17/WA-18 blocked — the shards still own it in this release). The
 interaction consequences live in the seven live feature modules under
 `designer/assets/engine/features/`: `a11y-ext.js` (feature name `a11yExt`),
 `dnd.js`, `extensions.js`, `islands.js`,

@@ -448,7 +448,7 @@ struct DevWatchAndReleaseGateTests {
 		#expect(source.contains("\"--no-strip\""))
 	}
 
-	@Test("contract pin: the release ladder runs its six steps in order and ends with both smoke gates")
+	@Test("contract pin: the release ladder runs its seven steps in order and ends with both smoke gates")
 	func releaseLadderContract() throws {
 		let source = try String(contentsOf: devxPlugin("WebUIGatePlugin/WebUIGatePlugin.swift"), encoding: .utf8)
 		let wasm = try #require(source.range(of: "plugin\", \"wasm-island\", \"--all\""))
@@ -485,10 +485,10 @@ struct DevWatchAndReleaseGateTests {
 			#expect(source.contains("\"\(probe)\""), "probe rung missing \(probe)")
 		}
 		#expect(!source.contains("WA-22 adds the freeze rung beside this one (a"))
-		// note: `IslandBudgetPluginPinsTests.swift:238` (outside this slice's write
-		// fence) pins the WA-21 hook sentence "WA-22 adds the freeze rung beside"; the
-		// budget-rung comment keeps that sentence as a quoted historical note so the
-		// landed rung and the pin agree until the pin is re-pointed to the freeze step.
+		// WA-25: the WA-21 hook sentence is gone from the budget rung; the freeze rung
+		// stands beside it as its own step and `IslandBudgetPluginPinsTests` pins that
+		// step (no prose pin remains).
+		#expect(!source.contains("WA-22 adds the freeze rung beside"))
 	}
 }
 
@@ -500,8 +500,9 @@ enum DevxPins {
 	/// the kernel's ceiling (`WebUIBudgetPlugin`'s `kernel` row, once re-pinned).
 	static let engine = 145_000
 	/// the whole-js aggregate ratchet (`WebUIBudgetPlugin.jsAggregateRaw`): seven
-	/// surfaces + seven live client modules + passkeys + the 508 B installer (WA-21).
-	static let jsAggregate = 301_800
+	/// surfaces + seven live client modules + passkeys + the 508 B installer (WA-21),
+	/// headroomPin 302,300 (WA-25 mirrors the plugin's constant).
+	static let jsAggregate = 302_300
 }
 
 /// a `designer/assets` file, resolved from the package root the test runner

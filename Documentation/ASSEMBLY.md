@@ -16,14 +16,14 @@ every developer action is a single command. there are no shell scripts.
 | host the auth demo on :9091 | `swift run WebUIExample --auth` | — |
 | smoke gate (server + checks + teardown) | `swift package --disable-sandbox plugin gate smoke` | disabled |
 | full-stack gate (server + live WS round-trips + teardown) | `swift package --disable-sandbox plugin gate fullstack-smoke` | disabled |
-| release gate (islands → release build → budget → both smoke gates, on `.build/release-gate`) | `swift package --disable-sandbox plugin gate release` | disabled |
+| release gate (islands → release build → budget → kernel freeze → probes → both smoke gates, on `.build/release-gate`) | `swift package --disable-sandbox plugin gate release` | disabled |
 | watch loop (rebuild + restart on source change; `--islands none\|all\|Product,...` also cross-builds `--no-strip` islands into its own `wasm/` scratch and broadcasts a dev-reload frame, `--cycles N` counts build+serve rounds, `--dry-run` prints the plan) | `swift package --disable-sandbox plugin dev watch` | disabled |
 | browser gate (playwright layout, self-contained) | `node designer/browser-smoke.mjs` | none (not a plugin) |
 | port probe | `swift package plugin dev probe [port]` | on |
 | regenerate showcase into designer/previews/ | `swift package plugin showcase --allow-writing-to-package-directory` | on (write permission) |
 | ad-hoc showcase to any path | `swift package plugin showcase --output <path> --allow-writing-to-package-directory` | on |
 | cross-build the capability islands | `swift package --disable-sandbox plugin wasm-island [--all] [--product X] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]…` | disabled |
-| shipped-surface budget | `swift package plugin budget [--build-root <dir>] [--scratch-path <dir>] [--strict]` | on (read-only) |
+| shipped-surface budget | `swift package plugin budget [--build-root <dir>] [--strict]` | on (read-only) |
 | svg icon tooling (generate/lint/list/stats/render-preview) | `swift run WebUITool icons <verb> --manifest designer/icons/icon-manifest.json …` | on |
 
 ## stage 1 — asset embedding (build time, automatic)

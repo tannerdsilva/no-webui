@@ -404,6 +404,21 @@ struct KernelFreezeTests {
 		}
 		#expect(serverRoutes.count == 8)
 		#expect(KernelFreeze.routes.keys.contains("/ui/passkeys.js"))
+
+		// WA-HR3 L4 reverse scan: every `.exact("/ui/*.js")` route the server source
+		// declares must be pinned — a new alias to an existing measured row would
+		// otherwise be served outside `KernelFreeze.routes` where verify never sees it.
+		var declaredExact: Set<String> = []
+		for match in assetRoutes.matches(of: /\.exact\("(\/ui\/[^"]+\.js)"\)/) {
+			declaredExact.insert(String(match.output.1))
+		}
+		#expect(declaredExact.count == 8, "AssetRoutes declares \(declaredExact.count) /ui/*.js exact routes: \(declaredExact.sorted())")
+		#expect(!declaredExact.contains("/ui/passkeys.js"), "passkeys is host-registered, not an AssetRoutes row")
+		let pinnedExceptPasskeys = Set(KernelFreeze.routes.keys.filter { $0 != "/ui/passkeys.js" })
+		#expect(
+			declaredExact == pinnedExceptPasskeys,
+			"server /ui/*.js routes \(declaredExact.sorted()) != pinned \(pinnedExceptPasskeys.sorted())"
+		)
 	}
 
 	// MARK: - determinism
@@ -502,6 +517,40 @@ struct KernelFreezeTests {
 		})
 		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: servedTampered), root: root)
 			== .servedBytesMismatch(path: surfacePath, expected: surface.servedBytes + 1, actual: surface.servedBytes))
+	}
+
+	@Test("the compressed columns are recomputed from the served bytes and refused when understated (WA-HR3 L3)")
+	func compressedBytesMismatch() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let linkPath = KernelFreeze.Role.link.path
+		let link = try #require(manifest.files.first { $0.role == "link" })
+		#expect(link.gzipBytes > 0 && link.brotliBytes > 0)
+		// an understated gzip size is refused naming the row, the column and both values.
+		let gzipTampered = Self.copy(manifest, files: manifest.files.map {
+			$0.role == "link" ? Self.copy($0, gzipBytes: $0.gzipBytes - 1) : $0
+		})
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: gzipTampered), root: root)
+			== .compressedBytesMismatch(
+				path: linkPath,
+				field: "gzipBytes",
+				expected: link.gzipBytes - 1,
+				actual: link.gzipBytes
+			))
+		// zeroing every row's compressed columns (the re-canonicalized manifest that
+		// used to verify green) is refused on the first row that carries bytes.
+		let zeroed = Self.copy(manifest, files: manifest.files.map {
+			Self.copy($0, gzipBytes: 0, brotliBytes: 0)
+		})
+		let zeroFailure = Self.verifyFailure(KernelFreeze.canonicalText(of: zeroed), root: root)
+		guard case .compressedBytesMismatch(let path, let field, let expected, let actual) = zeroFailure else {
+			Issue.record("expected compressedBytesMismatch for a zeroed compressed column, got \(String(describing: zeroFailure))")
+			return
+		}
+		#expect(path == manifest.files[0].path)
+		#expect(field == "gzipBytes")
+		#expect(expected == 0)
+		#expect(actual > 0)
 	}
 
 	@Test("a manifest whose row names a file that is not on disk is refused")

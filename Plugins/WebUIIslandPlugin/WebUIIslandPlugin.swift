@@ -387,6 +387,21 @@ struct WebUIIslandPlugin: CommandPlugin {
 		}
 
 		let bundleProducts = Set(bundles)
+		// WA-HR3 L2: the effective name (a `--product X=name` override or the derived
+		// name) must be a route segment — every name owns one `/__assets/webui-<name>`
+		// route, and the reader refuses a non-segment name at load. validate before the
+		// cross-build so a bad override never burns a wasm build on a manifest the
+		// embed could never load.
+		for product in products {
+			let isBundle = bundleProducts.contains(product)
+			let name = overrides[product]
+				?? (isBundle ? Self.bundleName(for: product) : Self.capabilityName(for: product))
+			guard Self.isRouteSegment(name) else {
+				throw WebUIIslandError.usage(
+					"--product \(product)\(overrides[product].map { "=\($0)" } ?? "") names '\(name)', which is not a route segment ([a-z0-9-]+) — every name owns one /__assets/webui-<name> route"
+				)
+			}
+		}
 		// a bare `--unicode-free` opts in whatever this invocation selected.
 		var unicodeFreeProducts = unicodeFreeNominated
 		if unicodeFreeSelected {
@@ -930,6 +945,10 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// the anatomy pins hold); only the manifest row is omitted. the reader
 		// stays strict: a hand-written manifest carrying both still refuses.
 		islands = Self.shadowedIslands(islands, bundles: bundles)
+		// WA-HR3 L2: refuse an island/bundle name collision at write time rather than
+		// writing a manifest the reader's one-name-one-route rule refuses at load (a
+		// single-product merge can reintroduce a colliding name).
+		try Self.rejectNameCollisions(islands: islands, bundles: bundles, path: path)
 		func sortKey(_ entry: [String: Any]) -> (String, String) {
 			(entry["name"] as? String ?? "", entry["product"] as? String ?? "")
 		}
@@ -983,6 +1002,51 @@ struct WebUIIslandPlugin: CommandPlugin {
 		}
 	}
 
+	/// the reader's owner map (`IslandsManifest.load`) applied on the write side: a
+	/// repeated island name, a bundle name repeating an island or another bundle, and a
+	/// member name repeating another owner's name (a member may equal its own bundle's
+	/// name) are all refused before the manifest is written (WA-HR3 L2).
+	private static func rejectNameCollisions(
+		islands: [[String: Any]],
+		bundles: [[String: Any]],
+		path: String
+	) throws {
+		var owner: [String: String] = [:]
+		for entry in islands {
+			guard let name = entry["name"] as? String, !name.isEmpty else { continue }
+			if let previous = owner[name] {
+				throw WebUIIslandError.manifestFailed(
+					"island name '\(name)' repeats — every name owns one route (already declared by \(previous)) — manifest not written to \(path)"
+				)
+			}
+			owner[name] = "island \(name)"
+		}
+		var bundleNames: Set<String> = []
+		for entry in bundles {
+			guard let name = entry["name"] as? String, !name.isEmpty else { continue }
+			let bundleOwner = "bundle \(name)"
+			guard bundleNames.insert(name).inserted else {
+				throw WebUIIslandError.manifestFailed(
+					"bundle name '\(name)' repeats — every name owns one route — manifest not written to \(path)"
+				)
+			}
+			if let previous = owner[name], previous != bundleOwner {
+				throw WebUIIslandError.manifestFailed(
+					"bundle name '\(name)' repeats an island name — every name owns one route (already declared by \(previous)) — manifest not written to \(path)"
+				)
+			}
+			owner[name] = bundleOwner
+			for member in entry["members"] as? [String] ?? [] {
+				if let previous = owner[member], previous != bundleOwner {
+					throw WebUIIslandError.manifestFailed(
+						"bundle member '\(member)' in bundle \(name) repeats a name — every name owns one route (already declared by \(previous)) — manifest not written to \(path)"
+					)
+				}
+				owner[member] = bundleOwner
+			}
+		}
+	}
+
 	private static func packageRelative(_ path: String, packageDir: String) -> String {
 		let root = packageDir.hasSuffix("/") ? packageDir : packageDir + "/"
 		return path.hasPrefix(root) ? String(path.dropFirst(root.count)) : path
@@ -1017,6 +1081,16 @@ struct WebUIIslandPlugin: CommandPlugin {
 
 	private static func bundleName(for product: String) -> String {
 		derivedName(for: product, suffix: "Bundle")
+	}
+
+	/// a name the embedded table can address as one route segment — the reader's
+	/// `WebUIIslandAssetsBuilder.isRouteSegment` rule (`[a-z0-9-]+`, non-empty). the
+	/// writer refuses an override the reader would refuse at load (WA-HR3 L2).
+	private static func isRouteSegment(_ name: String) -> Bool {
+		guard !name.isEmpty else { return false }
+		return name.allSatisfy { character in
+			character.isLowercase || character.isNumber || character == "-"
+		}
 	}
 
 	// MARK: - gzip
@@ -2248,6 +2322,10 @@ struct WebUIIslandPlugin: CommandPlugin {
 		}
 
 		var byName: [String: [String]] = [:]
+		// how many members are region-bearing (Island/InteractiveIsland): a bundle with
+		// none is never fetched by the engine (ISLANDS.md §12.6) — warn, naming the
+		// bundle (WA-G3 N4).
+		var regionMembers = 0
 		let useDeclared = bundleConformers > 0 && !complexList
 		if useDeclared {
 			var byType: [String: [IslandConformer]] = [:]
@@ -2267,6 +2345,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 					)
 				}
 				let conformer = matches[0]
+				if conformer.isIslandDeclaration { regionMembers += 1 }
 				let name: String
 				if let literal = conformer.name, !literal.isEmpty {
 					name = literal
@@ -2283,6 +2362,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 		} else {
 			print("WebUIIsland: name audit: \(product) has no simple declared islands list (\(bundleConformers == 0 ? "no IslandBundle conformer in the product target" : "the islands body is not a flat type list")) — falling back to the closure scan")
 			for conformer in found {
+				if conformer.isIslandDeclaration { regionMembers += 1 }
 				let name: String
 				if let literal = conformer.name, !literal.isEmpty {
 					name = literal
@@ -2307,6 +2387,9 @@ struct WebUIIslandPlugin: CommandPlugin {
 			)
 		}
 		let members = byName.keys.sorted()
+		if !members.isEmpty, regionMembers == 0 {
+			print("WebUIIsland: WARNING \(product): all \(members.count) member(s) are ClientFeature — a feature-only bundle has no [data-webui-island] region to mount it, so the engine never fetches it (ISLANDS.md §12.6); give the bundle at least one Island/InteractiveIsland member")
+		}
 		if useDeclared {
 			print("WebUIIsland: name audit: \(members.count) member(s) [\(members.joined(separator: ", "))] (declared islands list: \(declaredSites.joined(separator: ", ")))")
 		} else {

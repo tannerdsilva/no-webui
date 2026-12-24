@@ -1132,26 +1132,28 @@ the capability got bigger" — it judged the chart engine and the width probe by
 number — so the model is now **floor + allowance** (§12.7 is the bundle-facing
 reference; `Sources/WebUIBuild/IslandBudgetModel.swift` is the arithmetic):
 
-- the **floor** is the smallest shipped island — `WebUIWidthProbeIsland` at 310,600 B
-  stripped at HEAD `d63cb23` — and the floor *is* the definition: its ceiling is that
-  measurement, **310,600**, so the width probe's computed ceiling equals the floor with
-  0 B of headroom by design (never padded).
+- the **floor** is the smallest shipped island — `WebUIWidthProbeIsland` at 310,602 B
+  stripped at the WA-HR2-fix rebuild — and the floor *is* the definition: its ceiling is
+  `headroomPin(310,602)` = **313,800** (the smallest hundred at or above
+  max(measured + 100, ceil(1% of measured))), so the width probe's computed ceiling
+  equals the floor.
 - each non-shared capability module carries a pinned **allowance**: its measured delta
-  over the floor, rounded to the smallest hundred strictly above (`WebUIChartSpec`
-  338,700, `WebUIWorkspaces` 304,100, `WebUICanvaWorkspace` 203,200, `WebUISignaturePad`
-  83,100, `WebUICounterIsland` 43,900, `WebUIValidateIsland` 42,600, `WebUIEditorIsland`
-  35,900, plus zero rows for `WebUIIslandFixtures`, `WebUISmokeFeatures` and the product
+  over the floor, pinned with the same headroom rule (`WebUIChartSpec` 342,100,
+  `WebUIWorkspaces` 307,200, `WebUICanvaWorkspace` 205,300, `WebUISignaturePad` 84,000,
+  `WebUICounterIsland` 44,400, `WebUIValidateIsland` 43,000, `WebUIEditorIsland` 36,300,
+  plus zero rows for `WebUIIslandFixtures`, `WebUISmokeFeatures` and the product
   modules so the table is fail-closed).
 - an artifact's **computed ceiling** is `floor ceiling + Σ allowances` of the deduped
   closure modules; a bundle's closure drops every product module and sums its member
   capability modules once. an unlisted closure module with no override is an `UNPINNED`
   breach naming the module.
 - the per-artifact **overrides** (`islandCeilings`, including `WebUISmokeBundle.wasm`)
-  are re-pinned at C6-B to the smallest hundred strictly above each measurement (five
-  island overrides equal their computed ceiling; the editor's 650,500 is 100 B tighter
-  than its computed 650,600 because its two allowances round up; the smoke bundle's
-  override, 472,200, is still what judges it) and win over the computed ceiling. the
-  pins are regression tripwires, not size targets.
+  are `headroomPin` of each measured artifact (WA-25, WA-HR3 L1): chart 655,800 ·
+  counter 358,100 · canva 519,000 · workspaces 620,900 · editor 657,100 · signature
+  397,700 · smoke bundle 478,800. each island override stays the tighter pin (one
+  hundred below its computed floor + allowance ceiling, which rounds each allowance up
+  independently) and wins over the computed ceiling. the pins are regression tripwires,
+  not size targets.
 
 **the `ViewNode` walk is the floor, not an accident.** 5.0's unified `Island.body ->
 ViewNode` replaced hand-built strings, and a rendered island now links the flat arena
@@ -1298,7 +1300,7 @@ byte spans.
 | `swift test --filter ClientFeatureTests` | `ClientFeature`/`FeatureEvent`/`FeatureOutcome`, channel routing before the island walk, the 11 v1 `dom_apply` opcodes through `HostSink.applyDOMOps`, feature frame hooks, and `renderHost` |
 | `swift test --filter "IslandBundleManifestTests|IslandBundlePluginPinsTests"` | manifest schema 1+2, one name → one route across `islands ∪ members`, the bundle key set, the plugin's bundle door (discovery, defines, r2′, symbol/export/import/name audits, shadow filter) |
 | `swift test --filter "IslandBudgetModelTests|IslandBudgetPluginPinsTests"` | the floor + allowance + override arithmetic and the plugin/model table parity, bundle closure dedupe, `UNPINNED` breaches |
-| `swift package plugin budget` | every shipped surface within its pinned ceiling (islands: floor 310,600 + deduped module allowances, or an `islandCeilings` override; bundles from manifest `bundles[]` — §12.7) |
+| `swift package plugin budget` | every shipped surface within its pinned ceiling (islands: floor 313,800 + deduped module allowances, or an `islandCeilings` override; bundles from manifest `bundles[]` — §12.7) |
 | `swift package --disable-sandbox plugin gate smoke` | the artifacts serve as `application/wasm` (the smoke bundle at its alias and manifest hashed route, the three bundle-backed regions resolved through the bundle url), the page pins its interactive count |
 | `swift package --disable-sandbox plugin gate fullstack-smoke` | live websocket round-trips beside the island regions |
 | `node designer/browser-smoke.mjs` | real-browser mount at measured width, resize re-render, a zero-WS interactive click, non-flagged isolation, patch re-mount |
@@ -1639,7 +1641,7 @@ owns binary event channels and answers `webui_event(channel, ptr, len)` and
 `render` is the empty string, `isFeature = true`, `resizes = false`, `isInteractive =
 false`. the protocol lives in `Sources/WebUIClientRuntime/ClientFeature.swift`:
 
-```swift,illustrative="the ClientFeature contract lives in WebUIClientRuntime; not host library-compilable"
+```swift,illustrative="compiles on the host as a consumer module (imports WebUIClientRuntime + WebUIWire); the doc-gate canary target does not depend on WebUIClientRuntime, so this fence stays illustrative rather than a compiled snippet"
 import WebUIClientRuntime
 import WebUIWire
 
@@ -1675,12 +1677,18 @@ struct TableSortFeature: ClientFeature {
   is rewritten into the shared input buffer and handed to `webui_event(16, ptr, len)`.
   `region` is the region element's DOM id (the engine stamps its minted `rN` onto an
   element with no id), so the feature can address the region with a `dom_apply` op.
+  the `action` string is the framework's own `ActionKey` wire id: decode it with
+  `ActionKey(wireID: request.action)` (`Sources/WebUIWire/Action.swift`) instead of
+  splitting on `~` by hand — `family` and the ordered `parts` come back typed, and nil
+  means a frame the client could not have minted.
   a link-sink event still reaches the module on its own channel (9/10/11/12); a
   channel the engine does not produce is driven only through the client ABI.
 - a feature rides a sibling island member's mount: the engine fetches a bundle by a
   region member's name (`[data-webui-island]`), so a bundle whose members are all
   features is never fetched on its own. give the bundle at least one island member
-  (the smoke bundle's `smoke-dom-action` rides `counter`/`validate`/`width-probe`).
+  (the smoke bundle's `smoke-dom-action` rides `counter`/`validate`/`width-probe`); the
+  `wasm-island` plugin prints a `WARNING <product>: all N member(s) are ClientFeature`
+  line for a feature-only bundle so the shape is never silent.
 - **routing by channel, not region.** the registry keeps an `Int32` feature channel
   table behind the typed `register(channel: FeatureChannel, member:)` /
   `member(forChannel: FeatureChannel)` doors (and the `Int32` and `String` seams),
@@ -1720,41 +1728,39 @@ allowance** (§8 is the author-facing summary; `Plugins/WebUIBudgetPlugin` is th
 `Sources/WebUIBuild/IslandBudgetModel.swift` the arithmetic and the pin test asserts
 the two tables match entry for entry):
 
-- `islandFloorMeasured = 310_600` (the smallest island, `WebUIWidthProbeIsland`, at
-  HEAD `d63cb23`), `islandFloorCeiling = 310_600` — the floor *is* the definition, so
-  the width probe's computed ceiling equals the floor (0 B of headroom by design, never
-  padded).
+- `islandFloorMeasured = 310_602` (the smallest island, `WebUIWidthProbeIsland`, at the
+  WA-HR2-fix rebuild), `islandFloorCeiling = 313_800` = `headroomPin(310_602)` — the
+  smallest hundred at or above max(measured + 100, ceil(1% of measured)), so the width
+  probe's computed ceiling equals the floor.
 - `islandModuleAllowances` — 14 rows, each a non-shared closure module's measured delta
-  over the floor pinned to the smallest hundred strictly above: `WebUIChartSpec`
-  338,700 · `WebUIWorkspaces` 304,100 · `WebUICanvaWorkspace` 203,200 ·
-  `WebUISignaturePad` 83,100 · `WebUICounterIsland` 43,900 · `WebUIValidateIsland`
-  42,600 · `WebUIEditorIsland` 35,900 · zero rows for `WebUIIslandFixtures`,
-  `WebUISmokeFeatures`, `WebUIWidthProbeIsland`, `WebUIChartIsland`,
-  `WebUICanvaWorkspaceIsland`, `WebUISignatureIsland`, `WebUIWorkspacesIsland`.
+  over the floor pinned with the same headroom rule: `WebUIChartSpec` 342,100 ·
+  `WebUIWorkspaces` 307,200 · `WebUICanvaWorkspace` 205,300 · `WebUISignaturePad` 84,000
+  · `WebUICounterIsland` 44,400 · `WebUIValidateIsland` 43,000 · `WebUIEditorIsland`
+  36,300 · zero rows for `WebUIIslandFixtures`, `WebUISmokeFeatures`,
+  `WebUIWidthProbeIsland`, `WebUIChartIsland`, `WebUICanvaWorkspaceIsland`,
+  `WebUISignatureIsland`, `WebUIWorkspacesIsland`.
   `WebUISmokeFeatures` is the C6-B row: a bundle's feature module cannot be measured
   apart from the one bundle artifact (a stripped bundle has no per-module attribution),
   so its row is 0 and the closure reports no `unknown` module. an unlisted closure
   module with no override is an **UNPINNED** breach naming the module (fail-closed).
 - `islandCeilings` — the per-artifact overrides (7 rows: the six heavy islands plus
-  `WebUISmokeBundle.wasm` 472,200), re-pinned at C6-B to the smallest hundred strictly
-  above each HEAD `d63cb23` measurement: chart 649,300 · counter 354,500 · canva 513,800
-  · workspaces 614,700 · editor 650,500 · signature 393,700 (five equal their computed
-  floor + allowance ceiling; the editor's computed is 650,600 because its two
-  allowances round up, so its override is 100 B tighter); `WebUISmokeBundle.wasm`
-  472,200 (measured 472,180) is still the effective pin. validate 353,200 and
-  width-probe 310,600 carry no override. an override wins over the computed ceiling.
+  `WebUISmokeBundle.wasm`), each `headroomPin` of its measured artifact (WA-25, WA-HR3
+  L1): chart 655,800 · counter 358,100 · canva 519,000 · workspaces 620,900 · editor
+  657,100 · signature 397,700 (each one hundred below its computed floor + allowance
+  ceiling, which rounds both allowances up) · `WebUISmokeBundle.wasm` 478,800 (measured
+  474,041). validate 356,800 and width-probe 313,800 carry no override. an override wins
+  over the computed ceiling.
 - **computed ceiling** = `islandCeilings[artifact] ?? islandFloorCeiling + Σ
   islandModuleAllowances[m]` over the deduped sorted closure modules. an island's
   closure keeps its own executable module and drops other products and shared modules;
   a bundle's closure drops **every** product module (bundle glue is not a capability
   module) and sums its member capability modules once. `WebUISmokeBundle.wasm`'s
   closure dedupes to `{WebUIIslandFixtures: 0, WebUISmokeFeatures: 0}` → computed
-  310,600 = floor 310,600 + WebUIIslandFixtures 0 + WebUISmokeFeatures 0 (no `unknown`
-  module, C6-B), so its override (472,200) is the effective pin.
+  313,800 = floor 313,800 + WebUIIslandFixtures 0 + WebUISmokeFeatures 0 (no `unknown`
+  module, C6-B), so its override (478,800) is the effective pin.
 - **client modules** — the eleven generated client fragments carry their own raw/gz/br
-  ceilings (`clientModuleCeilings`); `client:islands` is re-pinned at C6-B from the
-  measured 38,212 raw / 9,018 gz / 8,130 br to the smallest hundred strictly above
-  each: 38,300 / 9,100 / 8,200 (raw came down from the base-`1aade53` 43,300 pin).
+  ceilings (`clientModuleCeilings`); `client:islands` is re-pinned with the headroom
+  policy from the measured 41,361 raw / 9,440 gz / 8,496 br to 41,800 / 9,600 / 8,600.
 - the report's island row pins `per-file ≤ <pin> = floor <floor> + <module> <pin> …` or
   `per-file ≤ <override> override (computed <n> = floor …)`; a new **bundles** section
   lists each manifest `bundles[]` artifact with its verdict, the pinned components and

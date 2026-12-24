@@ -241,6 +241,43 @@ struct IslandBundlePluginPinsTests {
 		#expect(reader.contains("bundle member '\\(member)' in bundle \\(bundle.name) repeats a name"))
 	}
 
+	// MARK: - writer-side name validation (WA-HR3 L2) and the feature-only warning (WA-G3 N4)
+
+	@Test("the writer validates the effective name before the cross-build and refuses name collisions (WA-HR3 L2)")
+	func writerSideNameValidation() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		// the route-segment rule mirrors the reader's (`Islands.swift` isRouteSegment).
+		let reader = try Self.source("Sources/WebUIBuild/Islands.swift")
+		#expect(reader.contains("static func isRouteSegment(_ name: String) -> Bool"))
+		#expect(plugin.contains("private static func isRouteSegment(_ name: String) -> Bool"))
+		#expect(plugin.contains("which is not a route segment ([a-z0-9-]+) — every name owns one /__assets/webui-<name> route"))
+		// the check runs before the build loop and before buildOne: a bad override
+		// never burns the wasm cross-build.
+		let nameCheck = try #require(plugin.range(of: "guard Self.isRouteSegment(name) else {"))
+		let buildLoop = try #require(plugin.range(of: "for (index, product) in products.enumerated() {"))
+		let buildOne = try #require(plugin.range(of: "let entry = try buildOne("))
+		#expect(nameCheck.lowerBound < buildLoop.lowerBound)
+		#expect(nameCheck.lowerBound < buildOne.lowerBound)
+		// collisions are refused at write time, after the shadow filter and before the sort.
+		let shadow = try #require(plugin.range(of: "islands = Self.shadowedIslands(islands, bundles: bundles)"))
+		let collisions = try #require(plugin.range(of: "try Self.rejectNameCollisions(islands: islands, bundles: bundles, path: path)"))
+		let sort = try #require(plugin.range(of: "islands.sort { sortKey($0) < sortKey($1) }"))
+		#expect(shadow.lowerBound < collisions.lowerBound)
+		#expect(collisions.lowerBound < sort.lowerBound)
+		#expect(plugin.contains("private static func rejectNameCollisions("))
+		#expect(plugin.contains("island name '\\(name)' repeats — every name owns one route (already declared by \\(previous)) — manifest not written to \\(path)"))
+		#expect(plugin.contains("bundle name '\\(name)' repeats an island name — every name owns one route (already declared by \\(previous)) — manifest not written to \\(path)"))
+		#expect(plugin.contains("bundle member '\\(member)' in bundle \\(name) repeats a name — every name owns one route (already declared by \\(previous)) — manifest not written to \\(path)"))
+	}
+
+	@Test("a feature-only bundle warns, naming the bundle (WA-G3 N4)")
+	func featureOnlyBundleWarns() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		#expect(plugin.contains("if !members.isEmpty, regionMembers == 0 {"))
+		#expect(plugin.contains("WebUIIsland: WARNING \\(product): all \\(members.count) member(s) are ClientFeature — a feature-only bundle has no [data-webui-island] region"))
+		#expect(plugin.contains("if conformer.isIslandDeclaration { regionMembers += 1 }"))
+	}
+
 	// MARK: - source access
 
 	private static func source(_ path: String) throws -> String {

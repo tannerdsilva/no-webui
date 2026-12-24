@@ -17,11 +17,12 @@ struct IslandBudgetPluginPinsTests {
 	func floorPins() throws {
 		let plugin = try Self.source(Self.pluginPath)
 		#expect(plugin.contains("private static let islandFloorMeasured = 310_602"))
-		#expect(plugin.contains("private static let islandFloorCeiling = 310_700"))
+		#expect(plugin.contains("private static let islandFloorCeiling = 313_800"))
 		#expect(IslandBudgetModel.floorMeasured == 310_602)
-		#expect(IslandBudgetModel.floorCeiling == 310_700)
-		// the floor ceiling is the smallest hundred above the measured floor.
-		#expect(IslandBudgetModel.floorCeiling == (IslandBudgetModel.floorMeasured / 100 + 1) * 100)
+		#expect(IslandBudgetModel.floorCeiling == 313_800)
+		// the floor ceiling is headroomPin of the measured floor (WA-HR3 L1).
+		#expect(IslandBudgetModel.floorCeiling == Self.headroomPin(IslandBudgetModel.floorMeasured))
+		#expect(IslandBudgetModel.floorCeiling == 313_800)
 		// the flat 400,000 default is gone; overrides are the only per-artifact pins.
 		#expect(!plugin.contains("private static let islandCeiling = "))
 		#expect(!plugin.contains("islandCeiling(for:"))
@@ -35,26 +36,30 @@ struct IslandBudgetPluginPinsTests {
 		let entries = Self.dictionaryEntries(inBlock: block)
 		#expect(entries == IslandBudgetModel.allowancePins)
 		#expect(entries.count == 14)
-		#expect(entries["WebUIChartSpec"] == 338_700)
-		#expect(entries["WebUIWorkspaces"] == 304_100)
-		#expect(entries["WebUICanvaWorkspace"] == 203_300)
-		#expect(entries["WebUISignaturePad"] == 83_200)
-		#expect(entries["WebUICounterIsland"] == 44_000)
-		#expect(entries["WebUIValidateIsland"] == 42_600)
-		#expect(entries["WebUIEditorIsland"] == 35_900)
+		#expect(entries["WebUIChartSpec"] == 342_100)
+		#expect(entries["WebUIWorkspaces"] == 307_200)
+		#expect(entries["WebUICanvaWorkspace"] == 205_300)
+		#expect(entries["WebUISignaturePad"] == 84_000)
+		#expect(entries["WebUICounterIsland"] == 44_400)
+		#expect(entries["WebUIValidateIsland"] == 43_000)
+		#expect(entries["WebUIEditorIsland"] == 36_300)
 		#expect(entries["WebUIIslandFixtures"] == 0)
 		#expect(entries["WebUIWidthProbeIsland"] == 0)
 		// C6-B: the smoke bundle's feature module gets a 0 row (measured module
 		// bytes are not separable from the one bundle artifact).
 		#expect(entries["WebUISmokeFeatures"] == 0)
+		// every nonzero pin is headroomPin of its delta (WA-HR3 L1).
+		for allowance in IslandBudgetModel.allowances where allowance.measuredDelta > 0 {
+			#expect(entries[allowance.module] == Self.headroomPin(allowance.measuredDelta), "\(allowance.module)")
+		}
 		// the comments carry the measured deltas the pins derive from (re-derived
-		// at WA-HR2-fix from the rebuilt measurements).
-		#expect(plugin.contains("// chart 649,217 − floor 310,602 = 338,615 -> smallest hundred above"))
-		#expect(plugin.contains("// workspaces 614,690 − floor 310,602 = 304,088 -> smallest hundred above"))
-		#expect(plugin.contains("// canva 513,861 − floor 310,602 = 203,259 -> smallest hundred above"))
-		#expect(plugin.contains("// signature 393,728 − floor 310,602 = 83,126 -> smallest hundred above"))
-		#expect(plugin.contains("// counter 354,503 − floor 310,602 = 43,901 -> smallest hundred above"))
-		#expect(plugin.contains("// validate 353,174 − floor 310,602 = 42,572 -> smallest hundred above"))
+		// at WA-HR2-fix from the rebuilt measurements, re-pinned at WA-25).
+		#expect(plugin.contains("// chart 649,217 − floor 310,602 = 338,615 -> headroomPin"))
+		#expect(plugin.contains("// workspaces 614,690 − floor 310,602 = 304,088 -> headroomPin"))
+		#expect(plugin.contains("// canva 513,861 − floor 310,602 = 203,259 -> headroomPin"))
+		#expect(plugin.contains("// signature 393,728 − floor 310,602 = 83,126 -> headroomPin"))
+		#expect(plugin.contains("// counter 354,503 − floor 310,602 = 43,901 -> headroomPin"))
+		#expect(plugin.contains("// validate 353,174 − floor 310,602 = 42,572 -> headroomPin"))
 		#expect(plugin.contains("// editor 650,560 − workspaces 614,690 = 35,870"))
 		#expect(plugin.contains("// the smoke bundle's feature module (C6-B): not separable from the one"))
 	}
@@ -75,24 +80,24 @@ struct IslandBudgetPluginPinsTests {
 				continue
 			}
 			#expect(pin > measured, "\(artifact): override \(pin) below measured \(measured)")
-			// C6-B re-pin: every override is the smallest hundred strictly above the
-			// measured artifact.
-			#expect(pin == (measured / 100 + 1) * 100, "\(artifact): override \(pin) != next hundred above \(measured)")
+			// WA-25 (WA-HR3 L1): every override is headroomPin of the measured artifact.
+			#expect(pin == Self.headroomPin(measured), "\(artifact): override \(pin) != headroomPin \(Self.headroomPin(measured))")
+			#expect(pin - measured >= 100, "\(artifact): override \(pin) leaves under 100 B over \(measured)")
 		}
 		// the re-pinned island row comments name their measurements.
-		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-HR2-fix): measured 649,217 -> smallest hundred above."))
-		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-HR2-fix): measured 354,503 -> smallest hundred above."))
-		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-HR2-fix): measured 513,861 -> smallest hundred above."))
-		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-HR2-fix): measured 614,690 -> smallest hundred above."))
-		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-HR2-fix): measured 650,560 -> smallest hundred above"))
-		#expect(plugin.contains("// (650,600; the computed floor + allowance ceiling is 650,700 because the"))
-		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-HR2-fix): measured 393,728 -> smallest hundred above."))
-		// the smoke bundle override: smallest hundred strictly above the measured
-		// 473,961 B artifact; its row comment names the floor-only computed
-		// ceiling (the closure reports no unknown module).
-		#expect(entries["WebUISmokeBundle.wasm"] == 474_100)
+		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-25, WA-HR3 L1): measured 649,217 -> headroomPin 655,800 (+6,583)."))
+		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-25, WA-HR3 L1): measured 354,503 -> headroomPin 358,100 (+3,597)."))
+		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-25, WA-HR3 L1): measured 513,861 -> headroomPin 519,000 (+5,139)."))
+		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-25, WA-HR3 L1): measured 614,690 -> headroomPin 620,900 (+6,210)."))
+		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-25, WA-HR3 L1): measured 650,560 -> headroomPin"))
+		#expect(plugin.contains("// 657,100 (+6,540; the computed floor + allowance ceiling is 657,300 — floor"))
+		#expect(plugin.contains("// re-pinned 2026-12-23 (WA-25, WA-HR3 L1): measured 393,728 -> headroomPin 397,700 (+3,972)."))
+		// the smoke bundle override: headroomPin of the measured 474,041 B artifact;
+		// its row comment names the floor-only computed ceiling (the closure reports
+		// no unknown module).
+		#expect(entries["WebUISmokeBundle.wasm"] == 478_800)
 		#expect(IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"] == 474_041)
-		#expect(plugin.contains("\"WebUISmokeBundle.wasm\": 474_100,"))
+		#expect(plugin.contains("\"WebUISmokeBundle.wasm\": 478_800,"))
 		#expect(plugin.contains("measured 474,041 B stripped /"))
 		#expect(plugin.contains("195,254 B gz"))
 		#expect(plugin.contains("computed ceiling is floor-only"))
@@ -217,7 +222,11 @@ struct IslandBudgetPluginPinsTests {
 	func buildRootThreading() throws {
 		let plugin = try Self.source(Self.pluginPath)
 		// the CLI/env root, resolved against the package dir.
-		#expect(plugin.contains("case \"--build-root\", \"--scratch-path\":"))
+		#expect(plugin.contains("case \"--build-root\":"))
+		#expect(!plugin.contains("case \"--build-root\", \"--scratch-path\":"))
+		// WA-HR3 L10: `--scratch-path` belongs to swiftpm, not this plugin — it is
+		// refused as an unknown argument instead of grading `<pkg>/.build` silently.
+		#expect(plugin.contains("unknown budget argument '\\(argument)' — usage: plugin budget [--build-root <dir>] [--strict]"))
 		#expect(plugin.contains("ProcessInfo.processInfo.environment[\"WEBUI_BUDGET_BUILD_ROOT\"]"))
 		#expect(plugin.contains("ProcessInfo.processInfo.environment[\"WEBUI_BUDGET_STRICT\"] == \"1\""))
 		#expect(plugin.contains("case \"--strict\":"))
@@ -235,7 +244,23 @@ struct IslandBudgetPluginPinsTests {
 		// the release gate passes the scratch it built with (the freeze rung is WA-22's).
 		let gate = try Self.source("Plugins/WebUIGatePlugin/WebUIGatePlugin.swift")
 		#expect(gate.contains("\"plugin\", \"budget\", \"--build-root\", scratchPath, \"--strict\","))
-		#expect(gate.contains("WA-22 adds the freeze rung beside"))
+		#expect(gate.contains("label: \"kernel freeze\""))
+		#expect(!gate.contains("WA-22 adds the freeze rung beside"))
+	}
+
+	@Test("non-strict runs print a loud STALE/N-A note for every skipped check (WA-HR3 L11)")
+	func nonStrictNotes() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		#expect(plugin.contains("var nonStrictNotes: [String] = []"))
+		#expect(plugin.contains("STALE-NOT-CHECKED: staleness (a manifest input newer than AssetsManifest.json, a deleted source, a shard-set mismatch) is only checked in strict mode — pass --strict"))
+		#expect(plugin.contains("N-A: AssetsManifest.json carries no shardInstaller row — folding the pinned"))
+		#expect(plugin.contains("N-A: \\(fold.gzMissing) member(s) carry no gzip measurement — the aggregate gzip column reads n/a"))
+		#expect(plugin.contains("N-A: \\(fold.brMissing) member(s) carry no brotli measurement — the aggregate brotli column reads n/a"))
+		#expect(plugin.contains("for note in nonStrictNotes {"))
+		#expect(plugin.contains("print(\"  note: \" + note)"))
+		// strict still breaches on the same conditions.
+		#expect(plugin.contains("if fold.gzMissing > 0 && strict {"))
+		#expect(plugin.contains("if fold.brMissing > 0 && strict {"))
 	}
 
 	@Test("expected sets per section and strict staleness breach (WA-HR3 M2)")

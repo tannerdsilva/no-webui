@@ -549,9 +549,8 @@ struct WebUIGatePlugin: CommandPlugin {
 				// WA-HR3 HIGH 2: the budget plugin grades the scratch this ladder built
 				// with (`--build-root`), not the default `.build` — and `--strict` makes a
 				// nil served manifest, a missing compressed column, a missing island/bundle
-				// artifact or a stale manifest a breach. (WA-21's hook comment here read
-				// "WA-22 adds the freeze rung beside" this one; that rung is the
-				// "kernel freeze" step immediately below.)
+				// artifact or a stale manifest a breach. the freeze rung is the
+				// "kernel freeze" step immediately below.
 				arguments: [
 					"package", "--package-path", root.path, "--scratch-path", scratchPath,
 					"plugin", "budget", "--build-root", scratchPath, "--strict",
