@@ -72,7 +72,7 @@ the invariants that drive the architecture:
 the adaptive constrained tier (`data-perf-tier="constrained|full"`) is not a
 budget row but part of §0.2: at boot the engine inspects
 `navigator.deviceMemory <= 2` and `navigator.hardwareConcurrency <= 4` and
-stamps `data-perf-tier` on `<html>` (`engine/core/00-boot-config.js`); the
+stamps `data-perf-tier` on `<html>` (`designer/assets/webui-kernel.js`); the
 constrained tier drops `backdrop-filter: blur(...)` and the shadow tokens in the
 sheet and clamps DPR to 2 in the surface shim; the 16-tile `TilePool` and
 32-MiB `BitmapLRU` caps are unconditional. it is `enforced by D4`; no gate
@@ -396,22 +396,34 @@ the two tight rows are the canva workspace (98 B under its pin) and the
 signature island (551 B): neither has room for a new field without a budget
 decision.
 
-### the seven JS surfaces (the Hard JS Boundary)
+### the JS surfaces (the Hard JS Boundary)
+
+re-measured at HEAD `0556ce1` with `swift package plugin budget` (the pins are
+the plugin's; the flat `webui-engine.js` and `webui-engine-ext.js` are deleted —
+`/ui/webui-engine.js` is a zero-duplication alias of the kernel):
 
 | surface | raw | gzip | brotli | pinned |
 |---|---:|---:|---:|---|
-| `webui-engine.js` | 114,764 | 25,783 | 22,299 | raw ≤ 145,000 · gz ≤ 31,600 · br ≤ 27,100 |
-| `webui-engine-ext.js` | 113,654 | 25,363 | 21,831 | raw ≤ 113,700 · gz ≤ 25,400 · br ≤ 21,900 |
-| `webui-shell.js` | 4,434 | 1,331 | 1,151 | raw ≤ 4,500 · gz ≤ 1,400 · br ≤ 1,200 |
-| `webui-abi-surface.js` | 65,347 | 16,706 | 14,559 | raw ≤ 65,400 · gz ≤ 16,800 · br ≤ 14,600 |
-| `webui-abi-link.js` | 17,977 | 4,345 | 3,810 | raw ≤ 18,000 · gz ≤ 4,700 · br ≤ 4,400 |
-| `webui-worker.js` | 6,355 | 2,099 | 1,852 | raw ≤ 7,200 · gz ≤ 2,600 · br ≤ 2,100 |
-| `webui-dev-hud.js` | 11,306 | 3,517 | 3,065 | raw ≤ 11,500 · gz ≤ 3,600 · br ≤ 3,200 |
-| **7-file aggregate** | **333,837** | — | **68,567** | **7 files · raw ≤ 363,700 · br ≤ 73,300** |
+| `webui-kernel.js` | 112,520 | 29,037 | 25,207 | raw ≤ 113,700 · gz ≤ 29,400 · br ≤ 25,500 |
+| `webui-anchor-fallback.js` | 3,381 | 1,503 | 1,326 | raw ≤ 3,500 · gz ≤ 1,700 · br ≤ 1,500 |
+| `webui-shell.js` | 3,560 | 1,172 | 1,018 | raw ≤ 4,500 · gz ≤ 1,400 · br ≤ 1,200 |
+| `webui-abi-surface.js` | 54,642 | 15,275 | 13,592 | raw ≤ 65,400 · gz ≤ 16,800 · br ≤ 14,600 |
+| `webui-abi-link.js` | 16,054 | 4,429 | 3,974 | raw ≤ 18,000 · gz ≤ 4,700 · br ≤ 4,400 |
+| `webui-worker.js` | 7,758 | 2,422 | 2,165 | raw ≤ 7,900 · gz ≤ 2,600 · br ≤ 2,300 |
+| `webui-dev-hud.js` | 8,754 | 3,192 | 2,822 | raw ≤ 11,500 · gz ≤ 3,600 · br ≤ 3,200 |
+| **whole-js aggregate** | **298,802** | **83,414** | **73,329** | **15 members + installer 508/221/171 · raw ≤ 301,800 · br ≤ 74,100** |
 
-the sheet (`design-system.css`, 284,183 raw / 40,494 gz / 32,085 br as served —
-minified from a 318,126-byte working file — pinned raw ≤ 284,200 / gz ≤ 40,500 /
-br ≤ 32,100) is served alongside them but is not one of the seven: the boundary
+the aggregate is the **whole-js fold** (WA-21): the 7 surfaces + the 7
+non-retired client modules + passkeys (served == source, not minified) + the
+shard installer overhead (508 raw / 221 gz / 171 br) = **15 members**, folded to
+298,802 raw / 83,414 gz / 73,329 br; the ceilings are 301,800 raw / 74,100 br.
+the old 363,700 / 73,300 pair was the seven-surface-only arithmetic and is gone.
+every ceiling follows the headroom policy **smallest hundred at or above
+`max(measured + 100, ceil(1%))`**.
+
+the sheet (`design-system.css`, 285,121 raw / 40,771 gz / 32,271 br as served —
+minified from a 321,964-byte working file — pinned raw ≤ 285,300 / gz ≤ 40,900 /
+br ≤ 32,400) is served alongside them but is not one of the seven: the boundary
 counts JS files.
 
 the single-worker row is now literal: `webui-worker.js` carries both the chunked

@@ -36,7 +36,7 @@ no-webui/
 ### Your workflow
 
 ```
-1. EDIT   designer/assets/design-system.css   (or designer/assets/engine/core/*.js / designer/assets/engine/features/*.js)
+1. EDIT   designer/assets/design-system.css   (or designer/assets/webui-kernel.js / designer/assets/engine/features/*.js)
 2. SAVE   the file
 3. RELOAD designer/previews/designer-preview.html  in your browser
 ```
@@ -114,7 +114,7 @@ look. It's organized into sections:
 
 | Section | What it controls |
 |---|---|
-| Design tokens (174) | Colors, fonts, spacing, shadows, radii — the foundation |
+| Design tokens (176) | Colors, fonts, spacing, shadows, radii — the foundation |
 | Reset & base | Box-sizing, body defaults, focus styles |
 | Button | All button variants, sizes, states |
 | Input | All input states (default, error, success, disabled) |

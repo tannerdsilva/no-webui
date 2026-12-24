@@ -107,17 +107,19 @@ single engine source, also served at `/ui/webui-engine.js`), the frozen anchor
 fallback `webui-anchor-fallback.js`, `webui-abi-surface.js`,
 `webui-abi-link.js`, `webui-worker.js`, `webui-dev-hud.js`, `webui-shell.js` and
 `design-system.css` (served minified on the css routes); the flat
-`designer/assets/webui-engine.js` is the frozen legacy baseline and is not served.
+`webui-engine.js` and `webui-engine-ext.js` assets are deleted and their
+former `/ui/webui-engine-ext.js` route answers 404.
 `client-features.txt` (the `data-*` token → `ClientFeatures` map that generates
 `ClientFeatureTable.byAttribute` and the `ClientAttribute` vocabulary; a token the file
 omits answers `core`) and `page-scopes.txt` (the per-page class lists that drive the
 pruned css shards) are build inputs, never served. `designer/assets/engine/features/*.js`
-are the ten live client feature modules (`a11y-ext`, `dnd`, `extensions`,
-`filter`, `forms`, `islands`, `selection`, `split`, `table`, `upload`) that `ClientAssets`
-assembles into per-page shards; the retired `anchor` row keeps its bit and ships zero
-bytes (its shard was deleted in WA-12 — the frozen `webui-anchor-fallback.js` is the
-anchor asset, pinned by the budget `anchorFallback` ceiling); a shard with no module
-selected is empty and is never registered or linked.
+are the seven live client feature modules (`islands`, `extensions`, `upload` plus the
+four deferred live shards `a11y-ext`, `dnd`, `selection`, `split`) that `ClientAssets`
+assembles into per-page shards; the deleted rows — `anchor` (WA-12), `filter` and
+`table` (WA-15), `forms` (WA-16) — keep their bits and ship zero bytes (the frozen
+`webui-anchor-fallback.js` is the anchor asset, pinned by the budget
+`anchorFallback` ceiling; the filter/table/forms work is the server behaviour); a
+shard with no module selected is empty and is never registered or linked.
 
 host assets are matched after the request query is stripped, so `/ui/app.css?v=123`
 resolves a host asset registered at `/ui/app.css`; the same rule means registering a

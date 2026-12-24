@@ -1674,7 +1674,8 @@ WebUIDropdown(trigger: {
   always visible.
 - **`placement:` is a native anchored popover** — the panel carries `popover`,
   the id the trigger's `popovertarget` names (`<id>-panel`, or
-  `webui-dropdown-panel` for an id-less door), the declared `AnchorPlacement` as
+  `webui-dropdown-panel` for an id-less door — shared: two id-less placed
+  dropdowns on one page emit the same id, so give each an `id`), the declared `AnchorPlacement` as
   `data-anchor`, and — while `isOpen` — the bare `data-popover` server-open
   marker; the trigger is the panel's invoker (`popovertarget`,
   `aria-haspopup="menu"`, `aria-controls`, `aria-expanded`). the browser owns
@@ -1794,9 +1795,11 @@ sheet's class words (`panel`, `header`, `title`, `close`, `content`, `footer`,
   (`commandfor="<dialog-id>"` + `command="show-modal"`), paired with an
   always-rendered `Drawer`: the WA-10 bridge treats a dialog a `[commandfor]`
   control names as command-managed — it stays closed until the invoker is
-  clicked, a server-set `open` still promotes, and the browser returns focus to
-  the invoker on close (the bridge falls back to `showModal()` where invoker
-  commands are absent). with `onOpen:` (symmetric with `Drawer(onDismiss:)`) it
+  clicked, a server-set `open` still promotes; focus return on close is the
+  browser's and differs by engine (chromium returns focus to the `commandfor`
+  invoker on Escape/close, webkit 26.5 closes the dialog but leaves focus on
+  `body`, measured). the bridge falls back to `showModal()` where invoker
+  commands are absent. with `onOpen:` (symmetric with `Drawer(onDismiss:)`) it
   is the **server open door** — a wired click whose handler sets the page's open
   state and the page renders the `Drawer` presence-only. `DrawerScrim` ships no
   toggle marker — a modal drawer's backdrop is `::backdrop`. the `data-open`

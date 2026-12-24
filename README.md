@@ -99,8 +99,9 @@ swift package plugin showcase --allow-writing-to-package-directory  # refresh de
 **this is** a security-hardened, server-authoritative swift web framework:
 
 - the page is a swift `View` tree, rendered **on the server** into html; the
-  shipped client is one framework-owned js module — the engine
-  (`designer/assets/webui-engine.js`) — which delegates DOM events back over
+  shipped client is one framework-owned js kernel — the engine
+  (`designer/assets/webui-kernel.js`, served at `/ui/webui-engine.js`) plus its
+  client feature shards — which delegates DOM events back over
   a websocket and patches the fragments the server sends. live updates are a
   round trip to the server's `EventRouter`, never a client-side re-render;
 - real http on the wire: `HTTPMethod`/`HTTPStatus`, a typed `Router`
@@ -116,7 +117,7 @@ swift package plugin showcase --allow-writing-to-package-directory  # refresh de
 **this is not** a client-side SPA framework:
 
 - there is no browser `fetch()` API by design. the only `fetch(` in the
-  shipped engine (`designer/assets/webui-engine.js`) is the lazy
+  shipped kernel (`designer/assets/webui-kernel.js`) and its feature shards is the lazy
   capability-island loader — it fetches `webui-<name>.wasm` for a granted
   capability, and nothing else;
 - client state is server-owned. the page is a snapshot of server state; the
@@ -188,7 +189,7 @@ The `designer/` directory is a CSS/JS-only sandbox for UI design work:
 ```bash
 # Edit assets:
 designer/assets/design-system.css
-designer/assets/webui-engine.js
+designer/assets/webui-kernel.js
 
 # Preview in browser (instant, no build step):
 open designer/previews/designer-preview.html

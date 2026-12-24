@@ -10,10 +10,10 @@ old → new, with the reason each cut exists.
 | fact | 14.0 |
 |---|---|
 | library products | **15** (includes `WebUIChartSpec`) |
-| products | **22** — 15 library, 5 executable, 2 plugin |
-| targets | **44** — 17 regular, 13 executable, 6 test, 1 macro, 7 plugin |
-| client runtime | 9 core partials + 11 feature modules under `designer/assets/engine/`, composed from those two directories (`client-features.txt` maps attribute tokens to feature bits) |
-| flat engine files | the engine source is `designer/assets/engine/core/` (9 partials) + `features/` (11 modules); the flat `webui-engine.js` stays on disk as the frozen legacy baseline (census + smoke gate compare against it) and `webui-engine-ext.js` is still embedded and served at `/ui/webui-engine-ext.js` |
+| products | **23** — 15 library, 6 executable, 2 plugin |
+| targets | **46** — 18 regular, 14 executable, 6 test, 1 macro, 7 plugin |
+| client runtime | one kernel source (`designer/assets/webui-kernel.js`) + 7 feature modules under `designer/assets/engine/features/` (4 of them deferred live: `a11y-ext`, `dnd`, `selection`, `split`), selected by `client-features.txt` (attribute token → feature bit) |
+| flat engine files | deleted: the flat `webui-engine.js` and `webui-engine-ext.js` are gone, `/ui/webui-engine.js` is a zero-duplication alias of `/ui/webui-kernel.js` (same cached bytes), and `/ui/webui-engine-ext.js` answers 404; the client feature shards are served at `/__assets/client.<tag>.js` |
 | doc gate | every owned doc's `swift` fences compile outside the package; `MIGRATION_NEXT.md` is the one owned doc allowed to name retired doors |
 
 ## how to read this guide
@@ -490,12 +490,13 @@ flag.
 
 ## 6. client features & the partitioned engine
 
-the engine is assembled from `designer/assets/engine/core/` (9 partials) and
-served at the same `/ui/webui-engine.js` url; the flat `webui-engine.js` stays on
-disk as the frozen legacy baseline. `webui-engine-ext.js` is still the extension
-asset — required by the build plugin, embedded as `WebUIAssets.engineExt` /
-`CachedAssets.engineExt`, served at `/ui/webui-engine-ext.js` and budgeted. the
-feature modules live in `designer/assets/engine/features/` (11 modules, wrapped
+the engine is one kernel source (`designer/assets/webui-kernel.js`), served at
+`/ui/webui-kernel.js` and the `/ui/webui-engine.js` alias; the flat
+`webui-engine.js` and `webui-engine-ext.js` assets are deleted (the extension
+route answers 404). the feature modules live in
+`designer/assets/engine/features/` (7 live modules — `islands`, `extensions`,
+`upload` plus the four deferred live shards `a11y-ext`, `dnd`, `selection`,
+`split` — wrapped
 in one module envelope), and the runtime shards are served as content-addressed
 `GET /__assets/client.<tag>.js` from `ClientAssets.shard(tag:)`.
 
@@ -526,11 +527,11 @@ behaviour tokens that moved or vanished in the engine split:
   `upload` in `client-features.txt`.
 - the no-op `BEHAVIORS` stubs for `data-drop-target`, `data-focus-return` and
   `data-clear-on-submit` are deleted while the attributes remain live in their
-  owning modules (`features/dnd.js`, `core/70-a11y-core.js`/`80-core-behaviors.js`,
-  `features/forms.js`).
+  owning modules (`features/dnd.js`, the kernel `designer/assets/webui-kernel.js`
+  — `data-clear-on-submit` is server behaviour now, `FormSubmission`).
 - `form.composer` Enter-submit is deleted → `data-submit-on-enter`;
   `.tree--interactive [role=treeitem]` is deleted and has no engine replacement;
-  the duplicate `data-theme-choice` bridge is deleted (`core/10-theme.js` owns
+  the duplicate `data-theme-choice` bridge is deleted (`designer/assets/webui-kernel.js` owns
   it); `workerArmIdle()` → `workerIdle(true)`; the core loads the extension with
   `window.WebUIEngineExt.install()` (no argument — the shard reads
   `window.WebUIEngineHost`) instead of the flat engine's `loadExt`.
@@ -967,8 +968,9 @@ struct MigrationNextR2SeededPage: StatefulPage {
   stack click-through (`pointer-events: none`). `WebUIToast.milliseconds` is
   now package — the public door is the `Duration?` parameter.
 - **command palette.** palette rows carry `role="option"` +
-  `data-key-activate`, the results list `role="listbox" data-filter-panel`,
-  the input `aria-label` + `data-focus-on-appear`; Enter now selects the
+  `data-key-activate`, the results list `role="listbox" data-roving` (WA-15
+  retired the filter shard and its `data-filter-list`/`data-filter-panel`
+  markers), the input `aria-label` + `data-focus-on-appear`; Enter now selects the
   focused (or first visible) row in both engines.
 - **layout.** `VStack`'s `alignment` **defaults to `.stretch`**
   (`HorizontalAlignment.stretch` is new), so a grid placed in a `VStack` fills

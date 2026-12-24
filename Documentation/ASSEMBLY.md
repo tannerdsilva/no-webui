@@ -23,17 +23,17 @@ every developer action is a single command. there are no shell scripts.
 | regenerate showcase into designer/previews/ | `swift package plugin showcase --allow-writing-to-package-directory` | on (write permission) |
 | ad-hoc showcase to any path | `swift package plugin showcase --output <path> --allow-writing-to-package-directory` | on |
 | cross-build the capability islands | `swift package --disable-sandbox plugin wasm-island [--all] [--product X] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]…` | disabled |
-| shipped-surface budget | `swift package plugin budget` | on (read-only) |
+| shipped-surface budget | `swift package plugin budget [--build-root <dir>] [--scratch-path <dir>] [--strict]` | on (read-only) |
 | svg icon tooling (generate/lint/list/stats/render-preview) | `swift run WebUITool icons <verb> --manifest designer/icons/icon-manifest.json …` | on |
 
 ## stage 1 — asset embedding (build time, automatic)
 
 `WebUIBuildPlugin` (build tool plugin) runs `WebUITool assets` during every
 `swift build`. the canonical inputs live in `designer/assets/`:
-`design-system.css`, the modular engine (`engine/core/*.js` and
-`engine/features/*.js` selected by `client-features.txt`), `webui-shell.js`,
-`webui-engine-ext.js`, `webui-abi-surface.js`, `webui-abi-link.js`,
-`webui-worker.js`, the lazily fetched `webui-dev-hud.js`, and
+`design-system.css`, the single kernel source (`webui-kernel.js`), the feature
+shards (`engine/features/*.js` selected by `client-features.txt`),
+`webui-anchor-fallback.js`, `webui-shell.js`, `webui-abi-surface.js`,
+`webui-abi-link.js`, `webui-worker.js`, the lazily fetched `webui-dev-hud.js`, and
 `page-scopes.txt`. the outputs are target-sensitive: `WebUIDesignSystem` gets
 the generated catalogs (`DesignTokens+Generated.swift`,
 `SheetClass+Generated.swift`, `PageScope+Generated.swift`), while `WebUI` (and
@@ -46,6 +46,20 @@ stylesheet shards from `designer/assets/page-scopes.txt`.
 
 to update assets: edit the files in `designer/assets/`, then `swift build`
 (any plugin/gate invocation that builds `WebUI` also picks them up).
+
+the kernel freeze (`Sources/WebUIBuild/KernelFreeze.swift`, manifest
+`designer/assets/engine/kernel-freeze.json`) declares **15 roles** over the
+shipped js: `kernel` (`designer/assets/webui-kernel.js`), `anchor-fallback`,
+`surface`, `link`, `worker`, `shell`, `dev-hud`, the seven feature shards
+(`feature-islands`, `feature-extensions`, `feature-upload` and the four deferred
+live shards `feature-a11y-ext` → `engine/features/a11y-ext.js`,
+`feature-dnd` → `engine/features/dnd.js`, `feature-selection` →
+`engine/features/selection.js`, `feature-split` →
+`engine/features/split.js`), and `passkeys`. the five frozen surfaces are the
+kernel, anchor-fallback, surface, link and worker. at this tree the manifest is
+the placeholder (`state: "placeholder"`, `files: []`), so `verify` runs its
+structural checks only; a measured verify also runs the unknown-file scan over
+every role path.
 
 the tool also *composes* what ships. the served sheet is the layer order
 statement, then the layout primitives wrapped in `@layer webui.utilities`, then
@@ -79,7 +93,7 @@ then `swift build`. see `Documentation/ICONS.md`.
 
 ## stage 2 — unit verification
 
-`swift test` — 5,158 tests (six test targets: `WebUITests`,
+`swift test` — 5,435 executed tests (six test targets: `WebUITests`,
 `WebUIServerTests`, `WebUIAuthTests`, `WebUIWorkspaceTests`, `WebUIBuildTests`,
 `WebUIDesignSystemMacroTests`) covering views, modifiers, event
 routing, sanitization, the svg icon catalog + api, design-system components,
@@ -152,8 +166,9 @@ lock above), so hosting and checking happen inside one invocation.
 |---|---|
 | `gate smoke` | served asset bytes == `designer/assets/` source; page-structure signatures; self-containment; CSP |
 | `gate fullstack-smoke` | live WebSocket round-trips (ping/pong, click/echo, DOM patch via FragmentUpdate) driven through node |
-| `gate release` | the whole release ladder in one command: `wasm-island --all` → `swift build -c release` → `plugin budget` → `smoke` + `fullstack-smoke`, every rung on the separate `.build/release-gate` scratch (the invocation holds `.build`) |
+| `gate release` | the whole release ladder in one command: `wasm-island --all` → `swift build -c release` → `plugin budget` → `smoke` + `fullstack-smoke`, every rung on the separate `.build/release-gate` scratch (the invocation holds `.build`); the budget rung passes `--build-root <scratch> --strict` |
 | `browser-smoke` (node) | real-layout invariants in headless Chromium (playwright), screenshot to `.smoke/browser.png`; not a plugin verb because chromium cannot run inside the plugin sandbox |
+| the client-runtime probe suite (node) | `kernel-freeze-probe`, `morph-probe`, `fragment-restore-probe`, `overlay-positioning-probe`, `behaviour-probe`, `dialog-probe`, `keyboard-toast-probe`, `engine-contract-probe`, `sanitizer-probe`, `runtime-bounds-probe`, `dom-apply-scope-probe`, `opfs-trim-probe`, `bundle-probe`, `shell-offline-probe` (dual-engine where noted in `Documentation/ARCHITECTURE.md`), plus `engine-shard-smoke` and `engine-load-smoke` |
 | `phase1`–`phase5` (node) | the five desktop vertical proofs: shell/tier, Canva, 3-tab offline, sheets, editor/IME |
 | `media-pipeline-probe`, `extension-rpc-probe`, `a11y-desktop-audit`, `webgl2-probe` (node) | upload/range/CSP, sandboxed RPC, canvas a11y mirrors + dev watch, GLES3/fallback |
 

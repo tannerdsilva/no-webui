@@ -177,12 +177,18 @@ swift package plugin budget
 ```
 
 the first column (`raw`) is shipped bytes, then `gzip` and `brotli` variants,
-then the pinned ceiling. `engine`, `engineExt`, `sheet`, `shell`, `sync`,
-`syncOPFS`, `gfx`, `worker`, `editor` and `devHUD` are the served assets; the
+then the pinned ceiling. `kernel`, `anchorFallback`, `sheet`, `shell`,
+`surface`, `link`, `worker` and `devHUD` are the served assets; the `js total`
+row is the whole-js aggregate (7 surfaces + 7 client modules + passkeys +
+installer = 15 members), the client-module rows are the per-shard ceilings, and
+the
 island rows are stripped `.wasm` artifacts. the second table is the **per-page
 shard**: the design-system sheet pruned to the classes that page's markup
-declares, plus the shared engine and extension, i.e. what a first load
+declares, plus the shared kernel and feature shards, i.e. what a first load
 transfers before compression. a shard is pinned to its own measured ceiling.
+`--build-root <dir>` (or `WEBUI_BUDGET_BUILD_ROOT`) names the scratch the build
+used and `--strict` (or `WEBUI_BUDGET_STRICT=1`) breaches on a missing or stale
+manifest; `gate release` passes both for its scratch root.
 
 a PASS means every shipped surface is under its pin. it does **not** mean the
 numbers were measured on a Pi 5 — the pins were taken on the build host and are

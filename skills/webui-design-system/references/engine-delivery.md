@@ -1,17 +1,21 @@
 # Engine-first delivery — documents, routes, islands
 
 the default client runtime is the framework-owned **engine**: one kernel source
-file, `designer/assets/webui-kernel.js` (WA-20 joined the eight core sections
-`00-boot-config` … `80-core-behaviors` into this single file), served as
-`/ui/webui-engine.js` and `/ui/webui-kernel.js` (`WebUIAssets.kernel`; no
-consumer-facing JS). the interaction consequences are
-client feature modules in `designer/assets/engine/features/` —
-`a11y-ext`, `anchor`, `dnd`, `extensions`, `filter`, `forms`, `islands`,
-`selection`, `split`, `table`, `upload` — selected per page from the
+file, `designer/assets/webui-kernel.js` (the eight core blocks the engine was
+built from — boot-config, theme, ws transport, event delegator, fragment
+patcher, router/state, a11y core, core behaviors — now live in this single
+file), served as `/ui/webui-engine.js` and `/ui/webui-kernel.js`
+(`WebUIAssets.kernel`; no consumer-facing JS). the interaction consequences are
+client feature modules in `designer/assets/engine/features/` — seven live
+modules (`islands`, `extensions`, `upload`, plus the four deferred live shards
+`a11y-ext`, `dnd`, `selection`, `split`) — selected per page from the
 `ClientFeatures` bit set (`designer/assets/client-features.txt`, generated into
 `WebUIWire/ClientFeatures+Generated.swift`) and served as a content-addressed
-shard `/__assets/client.<tag>.js`. the former flat `/ui/webui-engine-ext.js`
-boot fetch is retired: the probes assert a page requests it zero times. run
+shard `/__assets/client.<tag>.js`. the `anchor`, `filter`, `forms` and `table`
+rows keep their bits and ship zero bytes (their shards were deleted; the work
+is the native anchor rules + frozen fallback and the server behaviour). the
+flat `webui-engine.js` and `webui-engine-ext.js` assets are deleted: there is
+no `/ui/webui-engine-ext.js` route, and the probes assert it answers 404. run
 `swift package plugin budget` for the current served sizes/ceilings.
 
 the retired wasm-only monolith client is gone; the wasm path is a set of

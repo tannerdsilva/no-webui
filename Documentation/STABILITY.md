@@ -529,17 +529,20 @@ A release freezes two contracts, and both are gated:
    documented in `Documentation/BEHAVIOUR.md` and enforced by
    `BehaviourVocabularyTests`, which fails when the engine reads an
    undocumented attribute. The vocabulary is ONE contract even though it ships
-   in two assets: `webui-engine.js` carries the patch-survival core and
-   `webui-engine-ext.js` the interaction consequences (fetched once at boot,
-   with a documented degrade when absent). The split is an implementation
+   in several assets: the kernel (`designer/assets/webui-kernel.js`) carries the
+   patch-survival core and the client feature shards carry the interaction
+   consequences (loaded as `/__assets/client.<tag>.js`, with a documented
+   zero-byte degrade for a retired row). The split is an implementation
    detail; a consumer names attributes, never assets.
 
    Every attribute a Swift value emits is an `AttributeRepresentable` with the
    attribute's exact `name`; that is what makes the vocabulary typed rather
-   than stringly. The engine-written state attributes (`data-open`,
-   `data-follow-state`, `data-editing`, the island and upload state markers)
-   are written by the client and have no Swift writer, and a few framework
-   markers a host writes by hand (`data-no-restore`, `data-prevent-enter`) are
+   than stringly. The engine-written state attributes (`data-follow-state`,
+   the island and upload state markers) are written by the client and have no
+   Swift writer; `data-open` is written only by the frozen
+   `webui-anchor-fallback.js` driver (fallback-only) and `data-editing` is
+   server-rendered since WA-16; a few framework markers a host writes by hand
+   (`data-no-restore`, `data-prevent-enter`) are
    documented without a type. Everything else — the dispatch keys and the
    parameter attributes read inside a binder — has a type in `WebUIWire`.
 

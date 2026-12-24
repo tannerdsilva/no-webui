@@ -25,10 +25,11 @@ web UI with live DOM updates:
 ```
 
 the **client runtimes** (next architecture, `NEXT_ARCHITECTURE.md`): the
-default is the framework-owned **engine** (served at `/ui/webui-engine.js`,
-the single kernel source `designer/assets/webui-kernel.js` plus lazily loaded
-feature modules under `engine/features/`; the kernel is ~112 KiB composed — the flat
-`designer/assets/webui-engine.js` is a legacy baseline) —
+default is the framework-owned **engine** (served at `/ui/webui-engine.js` and
+`/ui/webui-kernel.js`, the single kernel source `designer/assets/webui-kernel.js`
+plus lazily loaded feature modules under `engine/features/`; the kernel is
+~112 KiB served — the former flat `webui-engine.js` asset is deleted, and
+`/ui/webui-engine.js` is a zero-duplication alias of the kernel) —
 event capture on the `data-component-id` contract, `/ws` transport with
 reconnect + optimistic prediction, sanitized fragment patching with
 scroll/focus survival, keyboard/focus parity (incl. modal trap + return),
@@ -49,8 +50,9 @@ envelope in both directions).
 the honest boundary, in one place (the README restates it for newcomers):
 
 **is:** a server-authoritative swift web framework. the page is a swift
-`View` tree rendered on the server; the shipped client is one engine module
-(`webui-engine.js`) that delegates DOM events back over `/ws` and patches the
+`View` tree rendered on the server; the shipped client is one kernel
+(`webui-kernel.js`, served at `/ui/webui-engine.js`) plus its client feature
+shards, which delegate DOM events back over `/ws` and patch the
 fragments the server sends; real http on the wire (methods, a typed `Router`,
 forms, uploads, streaming, status/headers/cookies); a typed design system
 shipped as compiled-in css; and wasm capability islands for pure-swift
@@ -743,7 +745,7 @@ that socket's first token-bearing frame (`ping`) bound it.
 
 ### JS Runtime Modules
 
-The engine (`webui-engine.js`) is organized around a set of factory functions
+The engine (`webui-kernel.js`) is organized around a set of factory functions
 plus a `Router` helper and a `createMessageDispatcher` that routes incoming
 WebSocket messages to the patcher, state store, and router. the core factories:
 
@@ -872,8 +874,9 @@ the import-surface pin (a fixed `wasi_snapshot_preview1` + `env` function count,
 once asserted by a `WasmIntegrityTests` suite) went with the chamber: it described
 that module, not the islands. nothing in-tree asserts an island's import list today.
 
-historical detail — `Documentation/WASM_BOOTSTRAP.md` and
-`Documentation/WASM_IMPLEMENTATION_PLAN.md` — was deleted with the chamber; the
+historical detail — `WASM_BOOTSTRAP.md` and
+`WASM_IMPLEMENTATION_PLAN.md` under `Documentation/` were deleted with the
+chamber; the
 island machinery that remains is described in `NEXT_ARCHITECTURE.md` §2 layer c–d.
 
 ## Layer 5.5: desktop delivery surfaces (8.0)
@@ -886,7 +889,7 @@ a leaf or a server seam, not a second runtime:
 | GPU tier-2 | `WebUICanvas.WebGL2Encoder` + `designer/assets/webui-abi-surface.js` | encodes a GLES3-safe instanced stream against `GraphicsCapabilityProfile.videoCoreVII`; refuses a frame the profile cannot carry. Canvas 2D remains tier-1 and the text-capable path. the shim detects `WEBGL_debug_renderer_info` and falls back to Canvas 2D when it sees SwiftShader/llvmpipe, or when a `WEBGL_lose_context` handoff fires |
 | media + uploads | `WebUIServer.ChunkedUpload*`, `HTTPByteRange`, `ClientBoot.CSPCapability` | 64 KiB resumable `PATCH` uploads with a server-verified digest; `206`/`416` range responses against the selected compressed variant; per-page `media-src`/`worker-src`/`frame-src` grants instead of a loosened global policy |
 | delivery | `WebUIWire.CSSRulePruner`, `WebUIBuild.brotli`, `DesignSystemAssets.shards` | per-page pruned stylesheet shards with gzip + brotli twins; the server negotiates `br > gzip > identity` with a real `Accept-Encoding` parse and variant-specific ETags |
-| extensions | `WebUIServer.Extensions` + `designer/assets/webui-engine-ext.js` | a `<iframe sandbox="allow-scripts">` hosted at a validated origin; a `MessageChannel` port is minted only after an opaque-origin hello from that frame's own `contentWindow`, and only methods in `ExtensionCapability` are routed |
+| extensions | `WebUIServer.Extensions` (`ExtensionManifest`, `ExtensionFrame`) | a `<iframe sandbox="allow-scripts">` hosted at a validated origin; a `MessageChannel` port is minted only after an opaque-origin hello from that frame's own `contentWindow`, and only methods in `ExtensionCapability` are routed |
 | dev + a11y | `WebUIDevPlugin` `watch`/HUD, `WebUICanvas.CanvasA11yMirror`, `WebUIWorkspaces.*A11yMirror` | a lazily fetched HUD (only a page with `RuntimeConfig.devHUD == true` requests it); a non-visual mirror built from the same frame the renderer encoded, bounded to the visible window so a 1M-row sheet never materialises a 1M-node tree |
 
 the rule for all five is the same as the rest of the framework: the decision is a
@@ -1052,10 +1055,10 @@ runnable by one human:
 | gate | run as | passes expected |
 |---|---|---|
 | build | `swift build --build-tests` | clean, 0 warnings in `Sources/` and `Plugins/` |
-| test | `swift test` | 5,158 executed tests over 6 test targets (`WebUITests` · `WebUIServerTests` · `WebUIAuthTests` · `WebUIWorkspaceTests` · `WebUIBuildTests` · `WebUIDesignSystemMacroTests`) — includes the frozen-surface gate and the showcase byte pin. count with `grep -rc '@Test' Tests/` (sums to 5,160; 2 of those are comment-line mentions, so the declaration recipe discounts them → 5,158 declarations) |
-| smoke | `swift package --disable-sandbox plugin gate smoke` | 22/0 |
+| test | `swift test` | 5,435 executed tests over 6 test targets (`WebUITests` · `WebUIServerTests` · `WebUIAuthTests` · `WebUIWorkspaceTests` · `WebUIBuildTests` · `WebUIDesignSystemMacroTests`) — includes the frozen-surface gate and the showcase byte pin. count with `grep -rc '@Test' Tests/` (sums to 5,437; 2 of those are comment-line mentions, so the declaration recipe discounts them → 5,435 declarations) |
+| smoke | `swift package --disable-sandbox plugin gate smoke` | 23/0 |
 | fullstack smoke | `swift package --disable-sandbox plugin gate fullstack-smoke` | 24/0 |
-| browser layout | `node designer/browser-smoke.mjs` | 114/0 |
+| browser layout | `node designer/browser-smoke.mjs` | 113/2 — the 2 failures are the pre-existing clean-morph `scroll`/`details` checks (KNOWN-RED at the wave-A base) |
 | blocks sweep | `node designer/blocks-sweep.mjs` | 107/0 |
 | phase 1 desktop | `node designer/phase1-desktop-gate.mjs` | PASS (DOM/heap/pointer/keyboard/persistence) |
 | phase 2 Canva | `node designer/phase2-canva-gate.mjs` | 26/0 |
@@ -1066,7 +1069,7 @@ runnable by one human:
 | extension RPC | `node designer/extension-rpc-probe.mjs` | 68/0 |
 | desktop a11y | `node designer/a11y-desktop-audit.mjs` | 46/0 |
 | WebGL2 | `node designer/webgl2-probe.mjs` | 26/0 |
-| budget | `swift package plugin budget` | PASS — every surface and page shard under its pin |
+| budget | `swift package plugin budget [--build-root <dir>] [--scratch-path <dir>] [--strict]` | PASS — every surface, the whole-js aggregate (15 members + installer, pinned 301,800 raw / 74,100 br) and page shard under its pin; `gate release` passes `--build-root <scratch> --strict`, and `--strict` breaches on a missing or stale manifest |
 | journal | `python3 .hermes/tools/validate-journal.py` | PASS |
 | passkey smoke | `node designer/passkey-smoke.mjs` | 19/0 |
 | showcase ws dispatch | `node designer/showcase-ws-smoke.mjs` | 9/0 |
@@ -1078,6 +1081,22 @@ runnable by one human:
 | cascade probe | `node designer/cascade-probe.mjs` | 12/0 |
 | theme default probe | `node designer/theme-default-probe.mjs` | 40/0 |
 | engine theme default probe | `node designer/engine-theme-default-probe.mjs` | 5/0 |
+| kernel freeze probe | `node designer/kernel-freeze-probe.mjs` | 52 checks — the served `/ui/webui-kernel.js` equals the recomputed minified kernel (112,520 B, sha `2c07724d…`), the source is 152,995 B (sha `befde590…`), the retired partial route answers 404, boots at 375/1280 on both engines |
+| morph probe | `node designer/morph-probe.mjs` | 220 checks — the clean-morph matrix, controlKey ladder, focused live value + blur adopt, hostile sanitizer morph/replace |
+| fragment restore probe | `node designer/fragment-restore-probe.mjs` | 308 checks — scroll + tabindex focus, form values/checked/caret, clean sibling adopt, `data-no-restore`, `data-focus-return`, native dialog/popover Escape, forced fallbacks |
+| overlay positioning probe | `node designer/overlay-positioning-probe.mjs` | 243 checks — native anchor + forced fallback, 375/1280, both engines, the 3,381 B fallback loads once |
+| behaviour probe | `node designer/behaviour-probe.mjs` | 194/0 |
+| dialog probe | `node designer/dialog-probe.mjs` | 28/0 |
+| keyboard-toast probe | `node designer/keyboard-toast-probe.mjs` | 88/0 |
+| engine contract probe | `node designer/engine-contract-probe.mjs` | 95/1 — the one red is the pre-existing dark-mode area-4 assertion |
+| sanitizer probe | `node designer/sanitizer-probe.mjs` | 234/0 |
+| runtime bounds probe | `node designer/runtime-bounds-probe.mjs` | 53/0 |
+| dom apply scope probe | `node designer/dom-apply-scope-probe.mjs` | 66/0 |
+| opfs trim probe | `node designer/opfs-trim-probe.mjs` | 236 checks — trim oldest-first, keepId once, `used <= BUDGET`, `*.bin.tmp` cleanup, rejected access handle → `{t:'error'}`, IDB cap/prune |
+| bundle probe | `node designer/bundle-probe.mjs` | 66/0/0 (chromium + webkit) — one fetch/one instance, memory ceiling, local dispatch, missing-capability unmapped, trap recovery/quarantine |
+| shell offline probe | `node designer/shell-offline-probe.mjs` | 30/0 (chromium + webkit) |
+| engine shard smoke | `node designer/engine-shard-smoke.mjs` | PASS — core-only + 7 feature modules install from host |
+| engine load smoke | `node designer/engine-load-smoke.mjs` | PASS — kernel source evaluates / init / destroy |
 | **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | the pin is the in-process `WebUIDocument(title:body:includeRuntime:false)` render: exactly 172,827 bytes, asserted by `showcaseArtifactByteCountIsPinned` (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes). the `showcase` verb's committed `designer/previews/showcase.html` is a distinct artifact (it adds `rawStyles`/`styleSheets`/`stylesheetURL`; 183,540 bytes at HEAD) — re-measure it separately with `wc -c`, never conflate the two |
 
 `swift test` (the frozen surface + the byte pin) plus every gate above is run

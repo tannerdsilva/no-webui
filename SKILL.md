@@ -59,7 +59,7 @@ swift package describe --type json | python3 -c \
   `WebUIGatePlugin`, `WebUIShowcasePlugin`, `WebUIBudgetPlugin`,
   `WebUIIslandPlugin`.
 - **`designer/`** — the design system's working dir: `assets/design-system.css`
-  + `assets/engine/core/*.js` and `assets/engine/features/*.js` (the client
+  + `assets/webui-kernel.js` and `assets/engine/features/*.js` (the client
   runtime, read at build time), `assets/client-features.txt` (client feature
   bits → `ClientFeatures` / `ClientAttribute`), `assets/page-scopes.txt`
   (per-page css scope pruning), `icons/icon-manifest.json`, `previews/`
@@ -156,9 +156,9 @@ dispatch from their first argument.
 | `dev watch` | `swift package --disable-sandbox plugin dev watch [--port N] [--product P] [--scratch DIR] [--cycles N] [--interval-ms N] [--timeout S] [--islands none\|all\|Product,…] [--dry-run]` | rebuild-and-reload loop that keeps a server up across edits |
 | `gate smoke` | `swift package --disable-sandbox plugin gate smoke` | self-contained gate: spawns the server, checks served-asset byte integrity + page signatures + CSP + the pinned interactive-component count, tears down |
 | `gate fullstack-smoke` | `swift package --disable-sandbox plugin gate fullstack-smoke` | live WS round-trips (click/echo/redirect/optimistic) via a node driver |
-| `gate release` | `swift package --disable-sandbox plugin gate release [--scratch .build/release-gate] [--dry-run]` | the whole release rung list (wasm-island --all → release build → budget → smoke → fullstack-smoke) in its own scratch root |
+| `gate release` | `swift package --disable-sandbox plugin gate release [--scratch .build/release-gate] [--dry-run]` | the whole release rung list (wasm-island --all → release build → budget → smoke → fullstack-smoke) in its own scratch root; the budget rung passes `--build-root <scratch> --strict` |
 | `showcase` | `swift package plugin showcase --allow-writing-to-package-directory [--output <path>]` | regenerates `designer/previews/showcase.html` |
-| `budget` | `swift package plugin budget` | fails when any shipped surface (engine, design-system sheet, shell, island artifact) exceeds its pinned size ceiling. read-only, no sandbox flag |
+| `budget` | `swift package plugin budget [--build-root <dir>] [--scratch-path <dir>] [--strict]` | fails when any shipped surface (kernel, anchor fallback, design-system sheet, shell, worker, island/bundle artifact) or the whole-js aggregate (15 members + installer, pinned 301,800 raw / 74,100 br) exceeds its pinned size ceiling; `--build-root`/`--scratch-path`/`WEBUI_BUDGET_BUILD_ROOT` name the scratch the build used, `--strict`/`WEBUI_BUDGET_STRICT=1` breaches on a missing or stale manifest. read-only, no sandbox flag; ceilings follow the headroom policy `smallest hundred at or above max(measured+100, ceil(1%))` |
 | `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...` | cross-builds island products with the wasm SDK into `.build/wasm-island-scratch/<sdk>/<shape>`, pre-gzips each, audits the dependency graph / symbols / imports / exports, strips custom sections unless `--no-strip`, and writes `.build/out/Products/Release-webassembly-wasm32/<product>.wasm` (+ `.gz`) and `.build/wasm-islands/IslandsManifest.json` |
 
 - **`--disable-sandbox` is mandatory for anything that binds**
@@ -187,7 +187,7 @@ dispatch from their first argument.
 ## Asset embedding
 
 - edit `designer/assets/design-system.css`, the engine inputs
-  (`designer/assets/engine/core/*.js`, `engine/features/*.js`), the shell/link/
+  (`designer/assets/webui-kernel.js`, `engine/features/*.js`), the shell/link/
   worker/surface js, or `client-features.txt`, then `swift build` —
   `WebUIBuildPlugin` (a build tool plugin, runs automatically) regenerates the
   generated sources. into the `WebUI` target: `Assets+Generated.swift`,
@@ -352,9 +352,9 @@ build on prose in served payloads. the detailed table is in
 - **A rendered artifact showing something the source lacks = stale artifact** —
   regenerate the showcase, don't hand-edit; don't treat it as a framework bug.
 
-## Verification — the fourteen-gate ladder plus the byte pin
+## Verification — the gate ladder plus the byte pin
 
-every change ships on all fourteen rungs, run in order. each gate hosts its own
+every change ships on all the rungs, run in order. each gate hosts its own
 server and tears it down — never run one while `dev serve` or another gate is up
 (the `.build` lock forbids concurrency). **every rung prints its own count; this
 file deliberately quotes none of them except the two source pins below, because
@@ -391,6 +391,18 @@ a copied number is a number that rots.** read the count off the run.
     by origin with zero `!important`.
 14. `node designer/theme-default-probe.mjs` + `engine-theme-default-probe.mjs`
     — the typed-theme and engine theme-default contracts on computed style.
+15. the client-runtime probes — `kernel-freeze-probe` (the served kernel equals
+    the recomputed minified kernel, the retired partial route answers 404, boot at
+    375/1280 both engines), `morph-probe` (the clean-morph matrix),
+    `fragment-restore-probe` (scroll/focus/form state across a patch),
+    `overlay-positioning-probe` (native anchor + forced fallback),
+    `behaviour-probe`, `dialog-probe`, `keyboard-toast-probe`,
+    `engine-contract-probe`, `sanitizer-probe`, `runtime-bounds-probe`,
+    `dom-apply-scope-probe`, `opfs-trim-probe`, `bundle-probe`,
+    `shell-offline-probe`, and the `engine-shard-smoke` / `engine-load-smoke`
+    node smokes.
+16. `swift package --disable-sandbox plugin wasm-island --all` when a wasm
+    artifact can move (the smoke/browser probes read the artifacts).
 
 plus the **byte pin**: the showcase byte-pin suite
 (`Tests/WebUITests/ShowcaseWiringTests.swift`) asserts its in-process
