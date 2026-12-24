@@ -66,8 +66,48 @@ const check = (name, ok, detail) => {
 
 const BASE_HEAD = `<meta name="webui-config" content='{"wsUrl":"ws://127.0.0.1:45999/ws","logLevel":"critical"}'>`;
 
+// a deterministic socket so the boot connect against a dead wsUrl never adds
+// browser console noise (chromium/webkit log a failed WebSocket as an error).
+const FAKE_WS = `
+window.__webuiSent = [];
+(function () {
+  function FakeWebSocket(url) {
+    this.url = url;
+    this.readyState = 1;
+    this.binaryType = '';
+    this.onopen = null;
+    this.onmessage = null;
+    this.onclose = null;
+    this.onerror = null;
+    var self = this;
+    setTimeout(function () { if (typeof self.onopen === 'function') { self.onopen(); } }, 0);
+  }
+  FakeWebSocket.CONNECTING = 0;
+  FakeWebSocket.OPEN = 1;
+  FakeWebSocket.CLOSING = 2;
+  FakeWebSocket.CLOSED = 3;
+  FakeWebSocket.prototype.send = function (data) {
+    if (typeof data === 'string') {
+      try { window.__webuiSent.push(JSON.parse(data)); } catch (e) { }
+    }
+  };
+  FakeWebSocket.prototype.close = function () { this.readyState = 3; };
+  window.WebSocket = FakeWebSocket;
+})();
+`;
+
+const VIEWPORTS = [{ width: 375, height: 667 }, { width: 1280, height: 800 }];
+let ACTIVE_VIEWPORT = { width: 1280, height: 800 };
+let consoleErrorCount = 0;
+
 async function openPage(browser, body, opts = {}) {
-  const context = await browser.newContext({ colorScheme: opts.colorScheme || "light" });
+  const context = await browser.newContext({
+    colorScheme: opts.colorScheme || "light",
+    viewport: opts.viewport || ACTIVE_VIEWPORT,
+  });
+  if (opts.initScript) {
+    await context.addInitScript({ content: opts.initScript });
+  }
   if (opts.storage) {
     await context.addInitScript((entries) => {
       for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
@@ -75,20 +115,31 @@ async function openPage(browser, body, opts = {}) {
   }
   const page = await context.newPage();
   const pageErrors = [];
+  const consoleErrors = [];
   const warnings = [];
   page.on("pageerror", (e) => pageErrors.push(e.message));
-  page.on("console", (msg) => { if (msg.type() === "warning") warnings.push(msg.text()); });
+  page.on("console", (msg) => {
+    if (msg.type() === "warning") { warnings.push(msg.text()); }
+    if (msg.type() === "error") { consoleErrors.push(msg.text()); }
+  });
   const logLevel = opts.logLevel || "critical";
   await page.setContent(`<!doctype html><html><head>
 ${BASE_HEAD.replace('"logLevel":"critical"', `"logLevel":"${logLevel}"`)}
 </head><body>${body}</body></html>`);
+  if (opts.focus) {
+    await page.evaluate((id) => {
+      const el = document.getElementById(id);
+      if (el && typeof el.focus === "function") { el.focus(); }
+    }, opts.focus);
+  }
+  await page.addScriptTag({ content: FAKE_WS });
   await page.addScriptTag({ content: engine });
   await page.waitForFunction(
     "!!(window.WebUIEngine && window.WebUIEngine._getInstance && window.WebUIEngine._getInstance())",
     null,
     { timeout: 10000 }
   );
-  return { page, context, pageErrors, warnings };
+  return { page, context, pageErrors, warnings, consoleErrors };
 }
 
 const patch = (page, fragments, optimistic) =>
@@ -111,11 +162,12 @@ const getValue = (page, selector) => page.inputValue(selector);
 const region = (id, inner) =>
   `<div id="${id}" data-webui-transition="off">${inner}</div>`;
 
-async function runSuite(browserType, name) {
-  console.log(`\n=== ${name} (${browserType.name()}) ===`);
+async function runSuite(browserType, name, viewport) {
+  ACTIVE_VIEWPORT = viewport || ACTIVE_VIEWPORT;
+  console.log(`\n=== ${name} (${browserType.name()}) ${ACTIVE_VIEWPORT.width}x${ACTIVE_VIEWPORT.height} ===`);
   const browser = await browserType.launch();
   try {
-    const { page, pageErrors, context } = await openPage(browser, region("region", ""));
+    const { page, pageErrors, consoleErrors, context } = await openPage(browser, region("region", ""));
     const close = async () => { await context.close(); };
 
     // 1. cross-form swap keeps the incoming form's server value.
@@ -439,7 +491,111 @@ async function runSuite(browserType, name) {
       await page.evaluate(() => document.querySelector('tr[data-webui-key="row-1"] input').value === "server-r1-new")
     );
 
+    // 15. non-form focus survives a patch (tabindex + button).
+    await page.evaluate(() => {
+      document.getElementById("region").innerHTML = '<div id="tab-m" tabindex="0">focusable</div>';
+      document.getElementById("tab-m").focus();
+    });
+    await patch(page, [{ id: "region", op: "morph", html: region("region", '<div id="tab-m" tabindex="0">focusable</div>') }]);
+    check("non-form [tabindex] focus survives a morph", await page.evaluate(() => document.activeElement && document.activeElement.id === "tab-m"));
+    await page.evaluate(() => {
+      document.getElementById("region").innerHTML = '<div id="tab-r" tabindex="0">focusable</div>';
+      document.getElementById("tab-r").focus();
+    });
+    await patch(page, [{ id: "region", html: region("region", '<div id="tab-r" tabindex="0">focusable</div>') }]);
+    check("non-form [tabindex] focus survives a replace", await page.evaluate(() => document.activeElement && document.activeElement.id === "tab-r"));
+    await page.evaluate(() => {
+      document.getElementById("region").innerHTML = '<button id="btn-r" type="button">go</button>';
+      document.getElementById("btn-r").focus();
+    });
+    await patch(page, [{ id: "region", html: region("region", '<button id="btn-r" type="button">go</button>') }]);
+    check("a focused button's focus survives a replace by id", await page.evaluate(() => document.activeElement && document.activeElement.id === "btn-r"));
+
+    // 16. the region root's own scroll survives a patch.
+    const scrollRootHtml = '<div id="region" data-webui-transition="off" style="height:60px;overflow:auto"><div style="height:140px">tall</div></div>';
+    await page.evaluate(() => {
+      const r = document.getElementById("region");
+      r.setAttribute("style", "height:60px;overflow:auto");
+      r.innerHTML = '<div style="height:140px">tall</div>';
+      r.scrollTop = 25;
+    });
+    await patch(page, [{ id: "region", op: "morph", html: scrollRootHtml }]);
+    check("the region root's scroll position survives a morph", await page.evaluate(() => document.getElementById("region").scrollTop === 25), await page.evaluate(() => `top=${document.getElementById("region").scrollTop}`));
+    await page.evaluate(() => { document.getElementById("region").scrollTop = 25; });
+    await patch(page, [{ id: "region", html: scrollRootHtml }]);
+    check("the region root's scroll position survives an unchanged replace", await page.evaluate(() => document.getElementById("region").scrollTop === 25), await page.evaluate(() => `top=${document.getElementById("region").scrollTop}`));
+    await page.evaluate(() => { const r = document.getElementById("region"); r.removeAttribute("style"); r.innerHTML = ""; });
+
+    // 17. a focused field keeps its live value while a clean sibling adopts.
+    await page.evaluate(() => {
+      document.getElementById("region").innerHTML = '<form id="pair"><input id="p-a" name="a" value="server-a"><input id="p-b" name="b" value="server-b"><input id="p-c" type="checkbox" name="c"></form>';
+      const a = document.getElementById("p-a");
+      a.value = "typed-a";
+      a.focus();
+      a.setSelectionRange(1, 1);
+    });
+    await patch(page, [{ id: "region", op: "morph", html: region("region", '<form id="pair"><input id="p-a" name="a" value="server-a2"><input id="p-b" name="b" value="server-b2"><input id="p-c" type="checkbox" name="c" checked></form>') }]);
+    const pair = await page.evaluate(() => ({
+      a: document.getElementById("p-a").value,
+      b: document.getElementById("p-b").value,
+      c: document.getElementById("p-c").checked,
+      checkedAttr: document.getElementById("p-c").hasAttribute("checked"),
+      active: document.activeElement && document.activeElement.id,
+      caret: document.getElementById("p-a").selectionStart,
+    }));
+    check(
+      "focused field keeps its live value + caret while a clean sibling adopts the server value and checked state",
+      pair.a === "typed-a" && pair.b === "server-b2" && pair.c === true && pair.active === "p-a" && pair.caret === 1,
+      JSON.stringify(pair)
+    );
+
+    // 18. focused data-no-restore: the server value wins immediately.
+    await page.evaluate(() => {
+      document.getElementById("region").innerHTML = '<form id="nrf"><input id="nr-focus" name="nr-f" value="server" data-no-restore></form>';
+      const el = document.getElementById("nr-focus");
+      el.value = "typed";
+      el.focus();
+    });
+    await patch(page, [{ id: "region", op: "morph", html: region("region", '<form id="nrf"><input id="nr-focus" name="nr-f" value="server-focus" data-no-restore></form>') }]);
+    check("focused data-no-restore lets the server value win on morph", (await getValue(page, "#nr-focus")) === "server-focus", await getValue(page, "#nr-focus"));
+    await page.evaluate(() => {
+      const el = document.getElementById("nr-focus");
+      el.value = "typed";
+      el.focus();
+    });
+    await patch(page, [{ id: "region", html: region("region", '<form id="nrf"><input id="nr-focus" name="nr-f" value="server-focus2" data-no-restore></form>') }]);
+    check("data-no-restore lets the server value win on replace even while focused", (await getValue(page, "#nr-focus")) === "server-focus2", await getValue(page, "#nr-focus"));
+
+    // 19. data-focus-return: removing the focused holder returns focus to the id it names.
+    const focusReturnBody = '<button id="fr-opener" type="button">open</button><div id="fr-holder" data-focus-return="fr-opener"><button id="fr-inner" type="button">inner</button></div>';
+    for (const op of ["morph", "replace"]) {
+      await page.evaluate((html) => {
+        document.getElementById("region").innerHTML = html;
+        document.getElementById("fr-inner").focus();
+      }, focusReturnBody);
+      await patch(page, [{ id: "region", op, html: region("region", '<button id="fr-opener" type="button">open</button><p id="fr-done">done</p>') }]);
+      check(
+        `data-focus-return: removing the focused holder returns focus to its declared id (${op})`,
+        await page.evaluate(() => document.activeElement && document.activeElement.id === "fr-opener"),
+        await page.evaluate(() => `active=${document.activeElement && document.activeElement.id}`)
+      );
+    }
+
+    // 20. data-focus-return by opener id: click activation records the opener.
+    await page.evaluate(() => {
+      document.getElementById("region").innerHTML = '<button id="rt-target" type="button">target</button><div id="rt-holder" data-focus-return="rt-target"><button id="rt-btn" type="button">close</button></div>';
+    });
+    await page.click("#rt-btn");
+    await patch(page, [{ id: "region", html: region("region", '<button id="rt-target" type="button">target</button><p id="rt-gone">gone</p>') }]);
+    check(
+      "data-focus-return by opener id: click activation records the opener and its removal returns focus",
+      await page.evaluate(() => document.activeElement && document.activeElement.id === "rt-target"),
+      await page.evaluate(() => `active=${document.activeElement && document.activeElement.id}`)
+    );
+
     check("no page errors in main suite", pageErrors.length === 0, pageErrors.join("; "));
+    check("no console errors in main suite", consoleErrors.length === 0, consoleErrors.slice(0, 3).join(" | ") || "none");
+    consoleErrorCount += consoleErrors.length;
     await close();
 
     // 15. replaceElement id re-stamp + warn once.
@@ -454,12 +610,157 @@ async function runSuite(browserType, name) {
     const restampWarnings = warnRun.warnings.filter((w) => w.includes("lacked id=") && w.includes("#restamp"));
     check("replaceElement id re-stamp warns once", restampWarnings.length === 1, `got ${restampWarnings.length}: ${restampWarnings.join(" | ")}`);
     check("no page errors in restamp page", warnRun.pageErrors.length === 0, warnRun.pageErrors.join("; "));
+    check("no console errors in restamp page", warnRun.consoleErrors.length === 0, warnRun.consoleErrors.slice(0, 3).join(" | ") || "none");
+    consoleErrorCount += warnRun.consoleErrors.length;
     await warnRun.context.close();
 
-    // 16. theme hooks — resolved data-theme + data-theme-mode preference.
+    // 17. native dialog bridge: Escape / backdrop / opener restore.
+    {
+      const dlgBody = `<button id="dlg-opener" type="button">Open</button>
+<dialog id="dlg" data-dialog aria-label="Viewer"><button id="dlg-inner" type="button">inner</button></dialog>`;
+      const run = await openPage(browser, dlgBody, { focus: "dlg-opener" });
+      const opened = await run.page.evaluate(() => {
+        const d = document.getElementById("dlg");
+        let modal = false;
+        try { modal = d.matches(":modal"); } catch (e) { }
+        return { open: d.open, modal };
+      });
+      check("dialog bridge: data-dialog opens the modal on mount", opened.open && opened.modal, JSON.stringify(opened));
+      await run.page.keyboard.press("Escape");
+      await run.page.waitForFunction(() => !document.getElementById("dlg").open, null, { timeout: 5000 }).catch(() => { });
+      await run.page.waitForTimeout(60);
+      const escState = await run.page.evaluate(() => ({ open: document.getElementById("dlg").open, active: document.activeElement && document.activeElement.id }));
+      check("dialog bridge: Escape closes the modal and returns focus to the opener", !escState.open && escState.active === "dlg-opener", JSON.stringify(escState));
+      check("dialog bridge (Escape): zero console/page errors", run.consoleErrors.length === 0 && run.pageErrors.length === 0, JSON.stringify({ console: run.consoleErrors, page: run.pageErrors }));
+      consoleErrorCount += run.consoleErrors.length;
+      await run.context.close();
+
+      const back = await openPage(browser, dlgBody, { focus: "dlg-opener" });
+      const box = await back.page.evaluate(() => {
+        const r = document.getElementById("dlg").getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: window.innerWidth, h: window.innerHeight };
+      });
+      const pt = box.left > 4 && box.top > 4 ? { x: 2, y: 2 } : { x: Math.min(box.w - 2, box.right + 4), y: Math.min(box.h - 2, box.bottom + 4) };
+      await back.page.mouse.click(pt.x, pt.y);
+      await back.page.waitForFunction(() => !document.getElementById("dlg").open, null, { timeout: 5000 }).catch(() => { });
+      await back.page.waitForTimeout(60);
+      const backState = await back.page.evaluate(() => ({ open: document.getElementById("dlg").open, active: document.activeElement && document.activeElement.id }));
+      check("dialog bridge: a backdrop click closes the modal and returns focus to the opener", !backState.open && backState.active === "dlg-opener", JSON.stringify({ backState, box, pt }));
+      check("dialog bridge (backdrop): zero console/page errors", back.consoleErrors.length === 0 && back.pageErrors.length === 0, JSON.stringify({ console: back.consoleErrors, page: back.pageErrors }));
+      consoleErrorCount += back.consoleErrors.length;
+      await back.context.close();
+
+      // a dialog removed by a server patch: the bridge's opener record restores focus.
+      const rem = await openPage(browser, `<button id="drm-opener" type="button">Open</button><div id="drm-region" data-webui-transition="off"><dialog id="drm-dlg" data-dialog><button id="drm-inner" type="button">inner</button></dialog></div>`, { focus: "drm-opener" });
+      const beforeRem = await rem.page.evaluate(() => ({ open: document.getElementById("drm-dlg").open }));
+      await rem.page.evaluate(() => { document.getElementById("drm-inner").focus(); });
+      await patch(rem.page, [{ id: "drm-region", html: '<div id="drm-region" data-webui-transition="off"><p id="drm-done">closed</p></div>' }]);
+      await rem.page.waitForTimeout(100);
+      const remState = await rem.page.evaluate(() => ({ dlg: !!document.getElementById("drm-dlg"), active: document.activeElement && document.activeElement.id }));
+      check("dialog bridge: a dialog removed by a patch returns focus to its opener", beforeRem.open && !remState.dlg && remState.active === "drm-opener", JSON.stringify({ beforeRem, remState }));
+      check("dialog bridge (removed): zero console/page errors", rem.consoleErrors.length === 0 && rem.pageErrors.length === 0, JSON.stringify({ console: rem.consoleErrors, page: rem.pageErrors }));
+      consoleErrorCount += rem.consoleErrors.length;
+      await rem.context.close();
+    }
+
+    // 18. native popover bridge: Escape + opener restore, server-close hide.
+    {
+      const pop = await openPage(browser, `<button id="pop-trigger" popovertarget="pop-panel" type="button">Open</button><div id="pop-panel" popover><button id="pop-inner" type="button">inside</button></div>`);
+      await pop.page.click("#pop-trigger");
+      await pop.page.waitForFunction(() => document.getElementById("pop-panel").matches(":popover-open"), null, { timeout: 5000 }).catch(() => { });
+      const popOpen = await pop.page.evaluate(() => document.getElementById("pop-panel").matches(":popover-open"));
+      await pop.page.evaluate(() => { document.getElementById("pop-inner").focus(); });
+      await pop.page.keyboard.press("Escape");
+      await pop.page.waitForTimeout(140);
+      const popState = await pop.page.evaluate(() => {
+        const p = document.getElementById("pop-panel");
+        let open = false;
+        try { open = p.matches(":popover-open"); } catch (e) { }
+        return { open, active: document.activeElement && document.activeElement.id };
+      });
+      check("popover bridge: the native popover opens on its invoker and Escape closes it", popOpen && !popState.open, JSON.stringify({ popOpen, popState }));
+      if (browserType.name() === "chromium") {
+        check("popover bridge: Escape returns focus to the popover invoker (chromium native behavior)", popState.active === "pop-trigger", JSON.stringify(popState));
+      } else {
+        // webkit closes the popover on Escape but leaves focus on body rather
+        // than the invoker; the documented contract hands Escape/focus to the
+        // browser, so the suite asserts the closed panel no longer owns focus.
+        check("popover bridge: Escape leaves focus outside the closed popover (webkit does not restore the invoker)", popState.active !== "pop-inner" && popState.active !== "pop-panel", JSON.stringify(popState));
+      }
+      check("popover bridge (native): zero console/page errors", pop.consoleErrors.length === 0 && pop.pageErrors.length === 0, JSON.stringify({ console: pop.consoleErrors, page: pop.pageErrors }));
+      consoleErrorCount += pop.consoleErrors.length;
+      await pop.context.close();
+
+      // the server-open marker: boot sync opens; removing the marker hides it.
+      const srv = await openPage(browser, `<div id="sp-region" data-webui-transition="off"><div id="sp-panel" popover data-popover><button id="sp-inner" type="button">in</button></div></div>`);
+      const srvOpen = await srv.page.evaluate(() => document.getElementById("sp-panel").matches(":popover-open"));
+      await patch(srv.page, [{ id: "sp-panel", op: "removeAttr", name: "data-popover" }]);
+      await srv.page.waitForTimeout(120);
+      const srvClosed = await srv.page.evaluate(() => {
+        const p = document.getElementById("sp-panel");
+        let open = false;
+        try { open = p.matches(":popover-open"); } catch (e) { }
+        return { open, present: !!p };
+      });
+      check("popover bridge: boot sync opens a data-popover panel and removing the marker hides it", srvOpen && srvClosed.present && !srvClosed.open, JSON.stringify({ srvOpen, srvClosed }));
+      check("popover bridge (server marker): zero console/page errors", srv.consoleErrors.length === 0 && srv.pageErrors.length === 0, JSON.stringify({ console: srv.consoleErrors, page: srv.pageErrors }));
+      consoleErrorCount += srv.consoleErrors.length;
+      await srv.context.close();
+
+      // the popover's data-focus-return opener restore: a patch that removes the
+      // panel returns focus to the declared opener id.
+      const fpr = await openPage(browser, `<button id="pop-return" type="button">return</button><div id="fpr-region" data-webui-transition="off"><div id="fpr-panel" popover data-popover data-focus-return="pop-return"><button id="fpr-inner" type="button">inside</button></div></div>`);
+      const fprOpen = await fpr.page.evaluate(() => document.getElementById("fpr-panel").matches(":popover-open"));
+      await fpr.page.evaluate(() => { document.getElementById("fpr-inner").focus(); });
+      await patch(fpr.page, [{ id: "fpr-region", html: '<div id="fpr-region" data-webui-transition="off"><p id="fpr-done">closed</p></div>' }]);
+      await fpr.page.waitForTimeout(100);
+      const fprState = await fpr.page.evaluate(() => ({ panel: !!document.getElementById("fpr-panel"), active: document.activeElement && document.activeElement.id }));
+      check("popover close: a data-focus-return panel removed by a patch returns focus to its declared opener", fprOpen && !fprState.panel && fprState.active === "pop-return", JSON.stringify({ fprOpen, fprState }));
+      check("popover bridge (focus-return): zero console/page errors", fpr.consoleErrors.length === 0 && fpr.pageErrors.length === 0, JSON.stringify({ console: fpr.consoleErrors, page: fpr.pageErrors }));
+      consoleErrorCount += fpr.consoleErrors.length;
+      await fpr.context.close();
+    }
+
+    // 19. forced-fallback branch (native dialog/popover doors absent).
+    {
+      const init = `(function () {
+        try { HTMLDialogElement.prototype.showModal = undefined; } catch (e) { }
+        try { delete HTMLDialogElement.prototype.showModal; } catch (e) { }
+        try { delete HTMLElement.prototype.showPopover; } catch (e) { }
+        try { HTMLElement.prototype.showPopover = undefined; HTMLElement.prototype.hidePopover = undefined; } catch (e) { }
+      })();`;
+      const fb = await openPage(browser, `<button id="fb-opener" type="button">Open</button><dialog id="fb-dlg" data-dialog><p>fb</p></dialog><div id="fb-pop" popover data-popover>panel</div>`, { initScript: init });
+      const fbState = await fb.page.evaluate(() => {
+        const d = document.getElementById("fb-dlg");
+        const p = document.getElementById("fb-pop");
+        let modal = false;
+        try { modal = d.matches(":modal"); } catch (e) { }
+        let popOpen = false;
+        try { popOpen = p.matches(":popover-open"); } catch (e) { }
+        return {
+          open: d.open,
+          modal,
+          popOpen,
+          showModal: typeof HTMLDialogElement.prototype.showModal,
+          showPopover: typeof HTMLElement.prototype.showPopover,
+        };
+      });
+      check("forced fallback: with showModal absent the dialog opens through the open attribute (not :modal)", fbState.open === true && fbState.modal === false && fbState.showModal !== "function", JSON.stringify(fbState));
+      check("forced fallback: with showPopover absent the popover bridge degrades without throwing (panel stays closed)", fbState.popOpen === false && fbState.showPopover !== "function", JSON.stringify(fbState));
+      await fb.page.evaluate(() => { document.getElementById("fb-dlg").close(); });
+      await fb.page.waitForTimeout(60);
+      const fbClosed = await fb.page.evaluate(() => ({ open: document.getElementById("fb-dlg").open }));
+      check("forced fallback: the open-attribute dialog closes cleanly", fbClosed.open === false, JSON.stringify(fbClosed));
+      check("forced fallback (dialog/popover): zero console/page errors", fb.consoleErrors.length === 0 && fb.pageErrors.length === 0, JSON.stringify({ console: fb.consoleErrors, page: fb.pageErrors }));
+      consoleErrorCount += fb.consoleErrors.length;
+      await fb.context.close();
+    }
+
+    // 20. theme hooks — resolved data-theme + data-theme-mode preference.
     async function themePage(body, colorScheme, storage) {
       themeBody = body;
-      const context = await browser.newContext({ colorScheme });
+      const context = await browser.newContext({ colorScheme, viewport: ACTIVE_VIEWPORT });
+      await context.addInitScript({ content: FAKE_WS });
       if (storage) {
         await context.addInitScript((entries) => {
           for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
@@ -467,14 +768,16 @@ async function runSuite(browserType, name) {
       }
       const page = await context.newPage();
       const errors = [];
+      const consoleErrors = [];
       page.on("pageerror", (e) => errors.push(e.message));
+      page.on("console", (msg) => { if (msg.type() === "error") consoleErrors.push(msg.text()); });
       await page.goto(THEME_URL, { waitUntil: "load" });
       await page.waitForFunction(
         "!!(window.WebUIEngine && window.WebUIEngine._getInstance && window.WebUIEngine._getInstance())",
         null,
         { timeout: 10000 }
       );
-      return { page, context, errors };
+      return { page, context, errors, consoleErrors };
     }
     const darkRun = await themePage(
       '<button id="light-btn" data-theme-choice="light">light</button><button id="dark-btn" data-theme-choice="dark">dark</button>',
@@ -499,6 +802,8 @@ async function runSuite(browserType, name) {
       JSON.stringify(themeState)
     );
     check("no page errors in theme page", darkRun.errors.length === 0, darkRun.errors.join("; "));
+    check("no console errors in theme page", darkRun.consoleErrors.length === 0, darkRun.consoleErrors.slice(0, 3).join(" | ") || "none");
+    consoleErrorCount += darkRun.consoleErrors.length;
     await darkRun.context.close();
 
     const lightRun = await themePage("<p>x</p>", "light", { "webui-theme": "dark" });
@@ -507,6 +812,8 @@ async function runSuite(browserType, name) {
       mode: document.documentElement.getAttribute("data-theme-mode")
     }));
     check("stored preference wins: data-theme=dark, data-theme-mode=dark", themeState.theme === "dark" && themeState.mode === "dark", JSON.stringify(themeState));
+    check("no console errors in the stored-preference theme page", lightRun.consoleErrors.length === 0 && lightRun.errors.length === 0, JSON.stringify({ console: lightRun.consoleErrors, page: lightRun.errors }));
+    consoleErrorCount += lightRun.consoleErrors.length;
     await lightRun.context.close();
   } finally {
     await browser.close();
@@ -514,8 +821,10 @@ async function runSuite(browserType, name) {
 }
 
 try {
-  await runSuite(chromium, "chromium");
-  await runSuite(webkit, "webkit");
+  for (const viewport of VIEWPORTS) {
+    await runSuite(chromium, `chromium/${viewport.width}`, viewport);
+    await runSuite(webkit, `webkit/${viewport.width}`, viewport);
+  }
 } catch (error) {
   fail++;
   console.error("PROBE ERROR", error && error.stack ? error.stack : error);

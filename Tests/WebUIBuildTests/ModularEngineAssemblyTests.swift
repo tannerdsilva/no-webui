@@ -174,9 +174,12 @@ struct ModularEngineAssemblyTests {
 				files = [url]
 			}
 			for file in files {
+				let relative = file.path.replacingOccurrences(of: Self.packageRoot.path + "/", with: "")
+				// the kernel-freeze probe asserts the deleted partial route 404s, so it
+				// must name the path it expects to be gone
+				if relative == "designer/kernel-freeze-probe.mjs" { continue }
 				guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
 				scanned += 1
-				let relative = file.path.replacingOccurrences(of: Self.packageRoot.path + "/", with: "")
 				#expect(!text.contains(needle), "\(relative) still names the deleted partial layout")
 			}
 		}
