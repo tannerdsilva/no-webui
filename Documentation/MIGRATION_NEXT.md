@@ -1627,6 +1627,31 @@ sheet or called `minifyCSS`:
   document (`StyleSheet.writeCSS` keeps writing the readable form; the document
   minifies its part), and `WebUIInlineEdit` gains a defaulted `ariaLabel:` that
   lands on its editing `<input>`.
+- **literal family table: every framework literal-emitted class is reachable
+  (D-FIX-H3).** the census's 141 literal class tokens from
+  `Sources/WebUIDesignSystem/*.swift` are now classified in the runtime table
+  (canonical copy in the wire leaf: `CSSRulePruner.runtimeFlatClasses` /
+  `runtimeFamilies`, aliased by `DesignSystemAssets.runtimeStateClasses` /
+  `runtimeFamilyClasses`): 31 flat tokens (the H2 flat 17 plus the accordion
+  appearances and the whole `inline-edit` cycle) and 43 keyed witness families
+  (`button`, `badge`, `chart`, `stat`, `wizard`, `card`, `datePicker`, … and the
+  H2 `table`/`table__row` and `avatar-stack` entries) whose literal-emitted
+  variants/state classes join only when the page declares the resting witness.
+  the pull is not the old stem closure: a class the framework does not
+  literal-emit and the page does not declare (`.card__title`, `table__avatar`)
+  stays pruned. the build-time page shards use the same derivation
+  (`CSSRulePruner.runtimeUsedClasses(declaring:)`), so a shard carries the
+  families its scope's witnesses name. re-pinned to measured truth: the
+  representative blocks-dashboard `.automatic` shard is 39,263 raw (84.5%
+  pruned; pin 39,700, +4,616 over H2: flat +2,004, keyed families +1,749, table
+  family growth +863); build-time page shards 37,561 raw max
+  (`blocks-sidebar-*`; pin 38,000) / 7,383 gz / 6,489 br (`blocks-dashboard`;
+  pins 7,500 / 6,600) and showcase 97,720 / 16,054 / 13,779 (pins 98,700 /
+  16,300 / 14,000). tests: the census asserts reachability of every literal
+  token, `ShardGuardTests.runtimeFamiliesAreZeroMiss` covers the re-probe misses
+  (`button--success`, `stat__spark*`, `chart__area*`/`chart__line`,
+  `badge--*`/`badge__dot`, `chart--empty*`, `wizard__step--completed`,
+  `inline-edit*`), and a size guard keeps `.card__title` out of a `card` shard.
 
 ## provenance
 

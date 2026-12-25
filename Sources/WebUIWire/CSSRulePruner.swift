@@ -656,10 +656,12 @@ public enum CSSRulePruner {
 /// rules and nothing else. the BEM family closure this type used to carry
 /// (`button` → `button--danger`, `card` → `card__body`) over-kept whole
 /// component families on every shard — measured at 10–20 KB on the shipped
-/// sheet — so the closure is gone. a state or element token that a component
-/// applies after the first paint is carried by the framework's explicit
-/// runtime-state table instead (see `DesignSystemAssets.runtimeStateClasses`
-/// and its keyed families), which names every one of them.
+/// sheet — so the closure is gone. the framework's literal-emitted classes are
+/// carried by the explicit runtime table instead — `runtimeFlatClasses` for the
+/// families with no first-paint witness and `runtimeFamilies` for the keyed
+/// families whose witness the page declares (see `DesignSystemAssets`, which
+/// aliases both) — so every literal-emitted token is reachable while a class
+/// the framework never emits stays class-exact.
 ///
 /// ``stems`` and ``stem(of:)`` remain as the family-stem vocabulary (a BEM
 /// token's stem is everything before the first `__` or `--`) for source
@@ -863,5 +865,228 @@ extension Substring {
             end = index(before: end)
         }
         return self[start..<end]
+    }
+}
+
+// MARK: - runtime class families
+
+extension CSSRulePruner {
+
+    /// the framework-emitted classes no first-paint witness can declare: a
+    /// table row's selected/expanded state, the zero-row and pushed
+    /// `empty-state` family, its `fill-slot` icon slot, the `icon` element
+    /// class, the typing indicator, the validation message, the accordion's
+    /// conditional appearances and the whole `inline-edit` cycle (it renders in
+    /// a fragment branch after the first paint).
+    /// they are unioned into every declared-sheet prune and every build-time
+    /// page-shard prune, so a page that links a shard can style every state
+    /// the framework mounts later and the shard guard ships no full-sheet
+    /// fallback when the state appears.
+    ///
+    /// every name resolves in the full sheet's class vocabulary (pinned by
+    /// `StyleShardingTests`), and every literal-emitted class token of the
+    /// design system is either here or in ``runtimeFamilies``.
+    package static let runtimeFlatClasses: Set<String> = [
+        "accordion--card", "accordion--ghost", "empty-state", "empty-state__icon", "empty-state__message",
+        "empty-state__title", "fill-slot", "icon", "inline-edit", "inline-edit--editing",
+        "inline-edit--error", "inline-edit--idle", "inline-edit--saved", "inline-edit__actions", "inline-edit__check",
+        "inline-edit__editing", "inline-edit__input", "inline-edit__input--error", "inline-edit__pencil", "inline-edit__value",
+        "tr--expanded", "tr--selected", "typing",
+        "typing--inline", "typing__dot", "validation", "validation--error", "validation--success",
+        "validation--warning", "validation__icon", "validation__text",
+    ]
+
+    /// the keyed runtime families: each key is a resting witness class the
+    /// component emits on its first paint (its BEM stem's base or another
+    /// resting class), and the family is the literal-emitted (plus the known
+    /// SheetClass/control emitted) state or variant classes of that stem that
+    /// a later prop, state or fragment can apply. a page pays a family only
+    /// when its declaration carries the witness, so the pull never behaves like
+    /// the old stem closure: a class the framework never emits (`.card__title`)
+    /// stays class-exact.
+    ///
+    /// the table keeps the H2 keyed `table`/`table__row` (row state, detail and
+    /// empty-row classes plus the sibling tokens its compound selectors name)
+    /// and `avatar-stack` (an initially empty roster fills later) entries, and
+    /// folds every stem the census classifies as keyed into the same mechanism.
+    package static let runtimeFamilies: [String: Set<String>] = [
+        "align-center": [
+            "align-center",
+        ],
+        "aspect": [
+            "aspect--1-1", "aspect--16-9", "aspect--21-9", "aspect--3x4",
+            "aspect--4-3", "aspect--9x16",
+        ],
+        "attachment": [
+            "attachment--idle",
+        ],
+        "avatar-stack": [
+            "avatar", "avatar--md", "avatar--initials", "avatar--more",
+            "avatar__img", "avatar__img--letter", "avatar__img--sm", "avatar__initials",
+            "avatar__status",
+        ],
+        "badge": [
+            "badge", "badge--neutral", "badge--primary", "badge--secondary",
+            "badge--info", "badge--success", "badge--warning", "badge--danger",
+            "badge--sm", "badge--md", "badge--lg", "badge--dot",
+            "badge__dot",
+        ],
+        "banner": [
+            "banner--neutral", "banner--primary", "banner--secondary",
+        ],
+        "breadcrumb": [
+            "breadcrumb__item", "breadcrumb__item--current",
+        ],
+        "button": [
+            "button", "button--primary", "button--secondary", "button--outline",
+            "button--ghost", "button--danger", "button--success", "button--warning",
+            "button--sm", "button--lg",
+        ],
+        "card": [
+            "card", "card--compact", "card--disabled", "card--elevated",
+            "card--flat", "card--horizontal", "card--hover", "card--interactive",
+            "card--outlined",
+        ],
+        "card-input": [
+            "card-input__brand-icon--discover",
+        ],
+        "chart": [
+            "chart", "chart--empty", "chart__empty", "chart__empty-title",
+            "chart__empty-message", "chart__area", "chart__area--fade", "chart__line",
+        ],
+        "chat__bubble": [
+            "chat__bubble--received", "chat__bubble--sent",
+        ],
+        "color-picker": [
+            "color-picker",
+        ],
+        "date-picker": [
+            "date-picker__day", "date-picker__day--disabled", "date-picker__day--in-range", "date-picker__day--muted",
+            "date-picker__day--range-end", "date-picker__day--range-start", "date-picker__day--selected", "date-picker__day--today",
+        ],
+        "delta": [
+            "delta--flat",
+        ],
+        "fab": [
+            "fab--danger", "fab--lg", "fab--secondary", "fab--sm",
+        ],
+        "field": [
+            "field__hint", "field__hint--error", "field__hint--success",
+        ],
+        "grid": [
+            "grid", "grid--2", "grid--3", "grid--4",
+        ],
+        "input": [
+            "input",
+        ],
+        "kbd": [
+            "kbd--lg", "kbd--sm",
+        ],
+        "list": [
+            "list__icon",
+        ],
+        "mfa": [
+            "mfa__step--current",
+        ],
+        "multiselect": [
+            "multiselect__chevron", "multiselect__option--selected", "multiselect__placeholder",
+        ],
+        "num": [
+            "num",
+        ],
+        "otp": [
+            "otp--xl",
+        ],
+        "pagination": [
+            "pagination__btn", "pagination__btn--active",
+        ],
+        "rating": [
+            "rating--xl", "rating__star--filled",
+        ],
+        "ring": [
+            "ring", "ring--danger", "ring--indeterminate", "ring--info",
+            "ring--lg", "ring--neutral", "ring--secondary", "ring--sm",
+            "ring--success", "ring--warning", "ring--xl",
+        ],
+        "segmented": [
+            "segmented--lg", "segmented--md", "segmented--sm",
+        ],
+        "skeleton": [
+            "skeleton", "skeleton--rect",
+        ],
+        "slider": [
+            "slider--xl", "slider__input",
+        ],
+        "sort-cell": [
+            "sort-cell",
+        ],
+        "stat": [
+            "stat", "stat--sm", "stat--lg", "stat__spark",
+            "stat__spark-area", "stat__spark-line",
+        ],
+        "stepper": [
+            "stepper--xl",
+        ],
+        "table": [
+            "tr--selected", "tr--expanded", "table__row--selected", "table__row--expanded",
+            "table__detail", "table__detail-row", "table__detail-label", "table__empty",
+            "table__empty-icon", "table__empty-title", "table__empty-message", "fill-slot",
+            "icon", "table__expand-icon", "table__expand", "table__expand-btn",
+            "table__expand-col", "table__select", "table__select-col", "table",
+            "table--compact", "table--hoverable", "table--responsive", "table--striped",
+        ],
+        "table__row": [
+            "tr--selected", "tr--expanded", "table__row--selected", "table__row--expanded",
+            "table__detail", "table__detail-row", "table__detail-label", "table__empty",
+            "table__empty-icon", "table__empty-title", "table__empty-message", "fill-slot",
+            "icon", "table__expand-icon", "table__expand", "table__expand-btn",
+            "table__expand-col", "table__select", "table__select-col", "table",
+            "table--compact", "table--hoverable", "table--responsive", "table--striped",
+        ],
+        "tag": [
+            "tag--danger", "tag--ghost", "tag--info", "tag--outlined",
+            "tag--primary", "tag--solid", "tag--success", "tag--warning",
+            "tag__label",
+        ],
+        "timeline": [
+            "timeline", "timeline--horizontal",
+        ],
+        "toast": [
+            "toast__close",
+        ],
+        "toggle": [
+            "toggle--xl", "toggle__label",
+        ],
+        "tooltip": [
+            "tooltip--bottom", "tooltip--left", "tooltip--right", "tooltip--top",
+        ],
+        "tree": [
+            "tree", "tree--interactive", "tree__caret", "tree__caret--leaf",
+            "tree__icon", "tree__node", "tree__node--open", "tree__row",
+            "tree__row--selected",
+        ],
+        "wizard": [
+            "wizard", "wizard__step--completed", "wizard__step--current", "wizard__step--done",
+            "wizard__step--error",
+        ],
+    ]
+
+    /// the keyed runtime families whose witness class the declaration carries.
+    package static func runtimeFamilyClasses(for classes: Set<String>) -> Set<String> {
+        var union = Set<String>()
+        for witness in classes {
+            if let family = runtimeFamilies[witness] { union.formUnion(family) }
+        }
+        return union
+    }
+
+    /// the classes a declared-sheet prune treats as used: the declaration, the
+    /// flat runtime table and the keyed families whose witness is declared.
+    /// `DesignSystemAssets.usedClasses(declaring:)` adds the engine vocabulary on
+    /// top; the build-time page shards pass their scope's declared classes
+    /// through this same derivation so a page shard carries the same families a
+    /// render-time declaration would.
+    package static func runtimeUsedClasses(declaring classes: Set<String>) -> Set<String> {
+        classes.union(runtimeFlatClasses).union(runtimeFamilyClasses(for: classes))
     }
 }

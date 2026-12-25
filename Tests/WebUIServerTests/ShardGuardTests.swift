@@ -413,9 +413,9 @@ struct ShardGuardTests {
 		#expect(ShardGuard.missedClasses(in: "<div class=\"\(miss)\">x</div>", shard: shard) == [miss])
 	}
 
-	// MARK: the pure guard — the runtime families (D-FIX-H2)
+	// MARK: the pure guard — the runtime families (D-FIX-H2, D-FIX-H3)
 
-	@Test("the runtime families are 0-miss: typing, validation, avatar-stack, table rows and a pushed empty state")
+	@Test("the runtime families are 0-miss: typing, validation, avatar-stack, table rows, a pushed empty state and the literal family state classes")
 	func runtimeFamiliesAreZeroMiss() throws {
 		func shard(_ declaring: String) throws -> DesignSystemAssets.Sheet {
 			let html = WebUIDocument(
@@ -471,6 +471,55 @@ struct ShardGuardTests {
 		let emptyState = WebUIEmptyState(icon: .inbox, title: "Nothing", message: "Add a row").markup.html
 		#expect(ShardGuard.missedClasses(in: emptyState, shard: tableShard) == [])
 		#expect(ShardGuard.missedClasses(in: emptyState, shard: plain) == [])
+		// D-FIX-H3 re-probe misses: a page whose declared set carries the component's
+		// resting class gets 0 miss for the state class a later prop or fragment applies.
+		// button: a button page carries every ControlClass variant (slot 01 button--success).
+		let buttonShard = try shard("<button class=\"button button--primary\">go</button>")
+		let buttonFragment = "<button class=\"button button--success\">resolve</button>"
+		#expect(ShardGuard.missedClasses(in: buttonFragment, shard: buttonShard) == [])
+		// stat: a stat page carries the sparkline family (slot 02 stat__spark*).
+		let statRest = WebUIStat(label: "cpu", value: "0%").markup.html
+		let statShard = try shard(statRest)
+		let statSpark = WebUIStat(label: "cpu", value: "12%", spark: [1, 2, 3]).markup.html
+		#expect(statSpark.contains("stat__spark") && statSpark.contains("stat__spark-area") && statSpark.contains("stat__spark-line"))
+		#expect(ShardGuard.missedClasses(in: statSpark, shard: statShard) == [])
+		// chart: a chart page carries the area/line marks and the empty branch
+		// (slot 02 chart__area*/chart__line, slot 03 chart--empty*).
+		let chartShard = try shard("<svg class=\"chart\"></svg>")
+		let chartMarks = "<svg class=\"chart\"><polygon class=\"chart__area chart__area--fade\"></polygon><polyline class=\"chart__line\"></polyline></svg>"
+		#expect(ShardGuard.missedClasses(in: chartMarks, shard: chartShard) == [])
+		let chartEmpty = "<div class=\"chart chart--empty\"><figcaption class=\"chart__empty\"><span class=\"chart__empty-title\">No data</span><span class=\"chart__empty-message\">Add points</span></figcaption></div>"
+		#expect(ShardGuard.missedClasses(in: chartEmpty, shard: chartShard) == [])
+		// badge: a badge page carries every tone and the dot pair (slot 03).
+		let badgeShard = try shard("<span class=\"badge\">x</span>")
+		let badge = WebUIBadge("selected", tone: .primary, dot: true).markup.html
+		#expect(badge.contains("badge--primary") && badge.contains("badge--dot") && badge.contains("badge__dot"))
+		#expect(ShardGuard.missedClasses(in: badge, shard: badgeShard) == [])
+		#expect(ShardGuard.missedClasses(in: WebUIBadge("audit", tone: .info).markup.html, shard: badgeShard) == [])
+		// wizard: a wizard page carries every step status (slot 04 wizard__step--completed).
+		let wizardRest = WebUIWizard(steps: [.init("One", status: .current)]).markup.html
+		let wizardShard = try shard(wizardRest)
+		let wizardDone = WebUIWizard(steps: [.init("Done", status: .completed)]).markup.html
+		#expect(wizardDone.contains("wizard__step--completed"))
+		#expect(ShardGuard.missedClasses(in: wizardDone, shard: wizardShard) == [])
+		// inline-edit: flat — even the card-only shard carries the whole cycle (slot 04).
+		let inlineIdle = WebUIInlineEdit("Title").markup.html
+		let inlineEditing = WebUIInlineEdit("Title", state: .editing).markup.html
+		let inlineSaved = WebUIInlineEdit("Title", state: .saved).markup.html
+		for markup in [inlineIdle, inlineEditing, inlineSaved] {
+			#expect(markup.contains("inline-edit"))
+			#expect(ShardGuard.missedClasses(in: markup, shard: plain) == [])
+		}
+		let inlineFragment = "<div class=\"inline-edit inline-edit--saved\"><span class=\"inline-edit__value\"></span>"
+			+ "<div class=\"inline-edit__editing\"><input class=\"inline-edit__input\"><div class=\"inline-edit__actions\">"
+			+ "<button class=\"inline-edit__check\"></button><button class=\"inline-edit__pencil\"></button></div></div></div>"
+		#expect(ShardGuard.missedClasses(in: inlineFragment, shard: plain) == [])
+		// the new keyed families are not paid without their witness; the flat
+		// inline-edit cycle rides every shard.
+		for token in ["button--success", "stat__spark", "chart__area", "chart--empty", "badge--primary", "wizard__step--completed"] {
+			#expect(!plain.classes.contains(token), "a card-only declaration carried the keyed class \(token)")
+		}
+		#expect(plain.classes.contains("inline-edit"))
 		// negative control: a design-system class in a fragment that is neither
 		// declared nor in the runtime table still ships the fallback link.
 		let undeclared = FragmentUpdate(id: "panel", html: "<div id=\"panel\" class=\"carousel\">x</div>")

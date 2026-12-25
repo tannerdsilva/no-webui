@@ -102,9 +102,9 @@ page pays one prune for the process. `declaring:` names design-system classes a
 fragment branch renders without a first paint (a dialog pane, a drawer, a command
 palette, an accordion body). the representative
 page — the blocks dashboard body under `.styleSharding(.automatic)` — is
-**34,647 raw** bytes against the full sheet's 252,661 (**86.3% prune**). the
-build-time page shards prune through the same class-exact pass: showcase 93,107,
-the heaviest page shard `blocks-patterns` 28,879 raw.
+**39,263 raw** bytes against the full sheet's 252,661 (**84.5% prune**). the
+build-time page shards prune through the same class-exact pass and literal family
+table: showcase 97,720, the heaviest page shard `blocks-sidebar-*` 37,561 raw.
 
 the sheet record is `DesignSystemAssets.Sheet`: `tag` (the content address that
 rides the url), `name`, `css`, `gzip`, `brotli`, `url` (`/__assets/css.<tag>`),

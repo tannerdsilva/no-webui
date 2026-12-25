@@ -803,7 +803,7 @@ conformance decodes through the underlying decoder's own bounds (the shipped
 servers use the capped path) |
 | `WSOutgoing.jsonText` / `jsonBytes` | compact data-free emission of a server message |
 | `constantTimeEquals(_ lhs:, _ rhs:)` | constant-time equality over byte sequences (any `Sequence` of `UInt8`, e.g. `[UInt8]`) — no early exit on an equal-length input; used for MAC and token compares |
-| `DesignSystemAssets.minifiedCss` | `WebUIAssets.css` minified once by `minifyCSS` (comments gone, whitespace collapsed) — what the reference servers serve on `/__assets/css`; the raw working file with designer notes never ships. `DesignSystemAssets.prewarm()` eagerly initialises both hoisted sheets at startup. `DesignSystemAssets.Sheet` is the servable sheet record (`tag`, `name`, `css`, `gzip`, `brotli`, `url`, `classes: Set<String>`, `fallbackURL`); `stylesheetURL(declaring:)` / `stylesheetURL(declaringClassesIn:)` prune the full sheet to the declared classes plus `HTMLClassValidator.engineClasses` plus the internal runtime-state table — `runtimeStateClasses` (17 flat tokens: `tr--selected`, `tr--expanded`, the `empty-state` family `empty-state`/`__icon`/`__title`/`__message`, `fill-slot`, `icon`, the `typing` family `typing`/`typing--inline`/`typing__dot`, the `validation` family `validation`/`--success`/`--warning`/`--error`/`__icon`/`__text`) and the keyed `runtimeFamilyClasses` (`table`/`table__row` → the table's row state, detail, expand/select siblings and empty-row family; `avatar-stack` → the overlapping avatar roster `avatar`, `avatar--md`, `avatar--initials`, `avatar--more`, `avatar__img`, `avatar__img--letter`, `avatar__img__sm`, `avatar__initials`, `avatar__status`, paid only when the page declared `avatar-stack`) — the classes the framework's components apply only after the first render, so a declared shard styles a table's selection/expansion, the zero-row empty state, a pushed empty state, a typing indicator and a validation message with no full-sheet fallback; one internal derivation (`usedClasses(declaring:)`) feeds the memo key and the prune; an empty declaration still prunes (structural + engine + flat runtime-state classes) instead of linking the full sheet |
+| `DesignSystemAssets.minifiedCss` | `WebUIAssets.css` minified once by `minifyCSS` (comments gone, whitespace collapsed) — what the reference servers serve on `/__assets/css`; the raw working file with designer notes never ships. `DesignSystemAssets.prewarm()` eagerly initialises both hoisted sheets at startup. `DesignSystemAssets.Sheet` is the servable sheet record (`tag`, `name`, `css`, `gzip`, `brotli`, `url`, `classes: Set<String>`, `fallbackURL`); `stylesheetURL(declaring:)` / `stylesheetURL(declaringClassesIn:)` prune the full sheet to the declared classes plus `HTMLClassValidator.engineClasses` plus the internal runtime table — `runtimeStateClasses` (31 flat tokens: `tr--selected`, `tr--expanded`, the `empty-state` family `empty-state`/`__icon`/`__title`/`__message`, `fill-slot`, `icon`, the `typing` family `typing`/`typing--inline`/`typing__dot`, the `validation` family `validation`/`--success`/`--warning`/`--error`/`__icon`/`__text`, the accordion appearances `accordion--card`/`accordion--ghost`, and the whole `inline-edit` cycle `inline-edit`/`--idle`/`--editing`/`--saved`/`--error`/`__value`/`__editing`/`__actions`/`__input`/`__input--error`/`__check`/`__pencil`) and the keyed `runtimeFamilyClasses` (43 witness keys: `table`/`table__row` → the table's row state, detail, expand/select siblings, literal prop variants and empty-row family; `avatar-stack` → the overlapping avatar roster; `button`, `badge`, `chart`, `stat`, `wizard`, `card`, `ring`, `tree`, `date-picker`, `tag`, … → the literal-emitted variant/state classes of that resting stem, paid only when the page declared the witness) — the classes the framework's components apply only after the first render or for a later prop/state, so a declared shard styles a table's selection/expansion, the zero-row empty state, a pushed empty state, a typing indicator, a validation message, a button `--success`, a badge tone/dot, a chart empty/area/line, a stat sparkline and the inline-edit cycle with no full-sheet fallback; one internal derivation (`usedClasses(declaring:)`) feeds the memo key and the prune; an empty declaration still prunes (structural + engine + flat runtime-state classes) instead of linking the full sheet |
 | `ConnectionGate` | Mutex-backed admission counter for concurrent connections (`acquireConnectionSlot()` → `GatePass`/`activeCount`). the reference servers acquire it in the child channel initializer — before any request or upgrade negotiation — so bare connect-only sockets count toward `--max-connections` (default 256) and a connect-flood cannot sidestep the cap; the returned `GatePass` owns the slot, and dropping the last reference to it (on channel close) returns the slot |
 | `injectAttributes(into html: String, _ attributes: String) -> String` | inject attributes into the first HTML tag |
 | `sanitizeURL(_ url: String) -> String?` | nil for `javascript:`, `data:`, `vbscript:` — strips c0 controls and ascii whitespace first, matching the browser's URL parser, so padded/obfuscated schemes are caught too |
@@ -1282,22 +1282,26 @@ screen without them appearing in the first paint (a dialog pane — `modal`,
 `modal__header`, `modal__body` — a drawer, a command palette, an accordion
 body); they join the body's classes before the prune. the used-class set is the
 declared classes plus `HTMLClassValidator.engineClasses` plus the internal
-runtime-state table: the flat `DesignSystemAssets.runtimeStateClasses` (17
-tokens — `tr--selected`, `tr--expanded`, the `empty-state` family
+runtime table: the flat `DesignSystemAssets.runtimeStateClasses` (31 tokens —
+`tr--selected`, `tr--expanded`, the `empty-state` family
 `empty-state`/`__icon`/`__title`/`__message`, `fill-slot`, `icon`, the `typing`
-family `typing`/`typing--inline`/`typing__dot` and the `validation` family
-`validation`/`--success`/`--warning`/`--error`/`__icon`/`__text`) and the keyed
-`runtimeFamilyClasses` (`table` and `table__row` → the table's row state,
-detail, expand/select siblings and empty-row family; `avatar-stack` → `avatar`,
-`avatar--md`, `avatar--initials`, `avatar--more`, `avatar__img`,
-`avatar__img--letter`, `avatar__img--sm`, `avatar__initials`, `avatar__status`,
-paid only when the declaration carries the `avatar-stack` witness). the
-framework's own components apply those only after the first render (a
-selected/expanded table row, the zero-row and pushed empty state, an initially
-empty avatar stack, a typing indicator, a validation verdict), so every
-declared shard carries their rules and the guard ships no full-sheet fallback
-when the state appears. one internal derivation (`usedClasses(declaring:)`)
-feeds the memo key and the prune, so the two can never disagree. the pruned
+family `typing`/`typing--inline`/`typing__dot`, the `validation` family
+`validation`/`--success`/`--warning`/`--error`/`__icon`/`__text`, the accordion
+appearances `accordion--card`/`accordion--ghost` and the whole `inline-edit`
+cycle) and the keyed `runtimeFamilyClasses` (43 witness keys: `table` and
+`table__row` → the table's row state, detail, expand/select siblings, literal
+prop variants and empty-row family; `avatar-stack` → the overlapping avatar
+roster; `button`, `badge`, `chart`, `stat`, `wizard`, `card`, `ring`, `tree`,
+`date-picker`, `tag`, … → the literal-emitted variant/state classes of that
+resting stem, paid only when the declaration carries the witness). the
+framework's own components apply those only after the first render or for a
+later prop/state (a selected/expanded table row, the zero-row and pushed empty
+state, an initially empty avatar stack, a typing indicator, a validation verdict,
+a button `--success`, a badge tone/dot, a chart empty/area/line mark, a stat
+sparkline, the inline-edit cycle), so every declared shard carries their rules
+and the guard ships no full-sheet fallback when the state appears. one internal
+derivation (`usedClasses(declaring:)`) feeds the memo key and the prune, so the
+two can never disagree. the pruned
 shard is memoised per declared class set, so a steady page pays one prune for
 the process. the
 sheet record behind it is `DesignSystemAssets.Sheet` — `tag` (the content address
@@ -1312,21 +1316,27 @@ and `.shards` are the build-time records, and `stylesheetURL(declaring:)` /
 `stylesheetURL(declaringClassesIn:)` are the declare-and-get-url doors. an empty
 declaration still prunes (structural + engine + flat runtime-state classes) rather
 than linking the full sheet; the build-time page shards (`designer/assets/page-scopes.txt`)
-prune from their declared scope classes alone through the same pruner
-(`CSSRulePruner.pruning`), so they carry no runtime-state table and shrink with
-the class-exact reachability.
+prune through the same table: `CSSRulePruner.runtimeUsedClasses(declaring:)`
+unions the scope's declared classes with the flat set and the keyed families its
+witnesses name, so a build-time shard carries the same families a render-time
+declaration would.
 
-**class-exact reachability.** `CSSRulePruner` keeps a rule when every class its
-selector names is reachable and drops the rest; `Reachability` is class-exact —
-declaring `button` reaches the `button` rules and nothing else (no BEM stem
-closure over `__` or `--`). `card` used keeps the `.card` rules; `.card__title`
-is kept only when `card__title` is declared or named in the runtime-state table.
+**class-exact reachability and the literal family table.** `CSSRulePruner` keeps
+a rule when every class its selector names is reachable and drops the rest;
+`Reachability` is class-exact — declaring `button` reaches the `button` rules
+and nothing else (no BEM stem closure over `__` or `--`). `card` used keeps the
+`.card` rules and the card literal family (`card--elevated`, …); `.card__title`
+is kept only when `card__title` is declared (it is a resting SheetClass child
+the framework does not literal-emit, so no family pulls it).
 `Reachability.stems` / `stem(of:)` stay as the family-stem vocabulary for source
-compatibility but `contains(_:)` no longer consults them. the framework's
-post-paint classes are named explicitly in the runtime-state table above, and the
-literal-emitted class tokens in `Sources/WebUIDesignSystem/*.swift` are pinned by
-the census in `StyleShardingTests`. the representative blocks-dashboard
-`.automatic` shard prunes to 34,647 raw of the 252,661 full sheet (86.3%).
+compatibility but `contains(_:)` no longer consults them. every literal-emitted
+class token in `Sources/WebUIDesignSystem/*.swift` (141 tokens) is reachable
+through the flat set or a keyed family whose witness is declared; the canonical
+table lives in the wire leaf (`CSSRulePruner.runtimeFlatClasses` /
+`runtimeFamilies`) so the build-time page shards and the render-time door share
+one derivation, and the census in `StyleShardingTests` fails when a new literal
+token is unclassified. the representative blocks-dashboard
+`.automatic` shard prunes to 39,263 raw of the 252,661 full sheet (84.5%).
 
 the server-side guard (`WebUIServer`, internal) records the shard a session's
 document linked and, on the first fragment that names a class the shard cannot

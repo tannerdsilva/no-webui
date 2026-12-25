@@ -298,8 +298,13 @@ still contains the required css/js files.
   construction from the bytes) and `fallbackURL` (the full sheet's url) — and
   `DesignSystemAssets.sheet(tag:)` answers a `/__assets/css.<tag>` request (nil →
   the full sheet). `.automatic` suits a page whose declared-class shard stays at
-  or under 45,000 raw bytes: the representative dashboard page prunes to 34,647
-  raw of 252,661 (86.3%). an explicit `.stylesheetURL(nil)` still inlines the
+  or under 45,000 raw bytes: the representative dashboard page prunes to 39,263
+  raw of 252,661 (84.5%); the runtime table carries the flat set (31 tokens) and
+  the keyed literal families (43 resting witnesses — `button`, `badge`, `chart`,
+  `stat`, `wizard`, `table`, `avatar-stack`, …), so a conditional state/variant
+  class is reachable when its component's resting class is declared while an
+  unemitted child (`.card__title`) stays class-exact. an explicit
+  `.stylesheetURL(nil)` still inlines the
   full sheet. the server-side shard guard (`Sources/WebUIServer/ShardGuard.swift`)
   records the shard a session's served document linked and, on the first fragment
   whose classes the shard cannot style but the full sheet can, puts the

@@ -393,16 +393,21 @@ engine vocabulary ∪ the flat runtime-state classes ∪ the keyed runtime famil
 whose witness the page declared. the flat table is `tr--selected`,
 `tr--expanded`, the `empty-state` family (`empty-state`, `__icon`, `__title`,
 `__message`), `fill-slot`, `icon`, the `typing` family (`typing`,
-`typing--inline`, `typing__dot`) and the `validation` family (`validation`,
-`--success`, `--warning`, `--error`, `__icon`, `__text`); the keyed families are
-`table`/`table__row` → the table's row state, detail, expand/select siblings and
-empty-row classes, and `avatar-stack` → the overlapping avatar roster, paid only
+`typing--inline`, `typing__dot`), the `validation` family (`validation`,
+`--success`, `--warning`, `--error`, `__icon`, `__text`), the accordion
+appearances (`accordion--card`, `accordion--ghost`) and the whole `inline-edit`
+cycle; the keyed families are `table`/`table__row` → the table's row state,
+detail, expand/select siblings, literal prop variants and empty-row classes,
+`avatar-stack` → the overlapping avatar roster, and every other resting stem
+(`button`, `badge`, `chart`, `stat`, `wizard`, `card`, `ring`, `tree`,
+`date-picker`, `tag`, …) → its literal-emitted variant/state classes, paid only
 when that witness is declared. the prune is class-exact (no BEM stem closure), so
 a shard keeps exactly the rules those classes name — `.card` used keeps the
-`.card` rules, `.card__title` only when declared or in the table. a table's
-selection/expansion, the zero-row and pushed empty state, an initially empty
-avatar stack, a typing indicator and a validation verdict are styled by the shard
-itself and never reach the guard. the
+`.card` rules and the card literal family, `.card__title` only when declared. a
+table's selection/expansion, the zero-row and pushed empty state, an initially
+empty avatar stack, a typing indicator, a validation verdict, a button
+`--success`, a badge tone/dot, a chart empty/area/line mark, a stat sparkline and
+the inline-edit cycle are styled by the shard itself and never reach the guard. the
 first fragment that names a class the shard cannot style but the full sheet can
 carries the full-sheet fallback `<link rel="stylesheet" href="<full url>"
 data-webui-shard-fallback>` once per session — as the first child of the

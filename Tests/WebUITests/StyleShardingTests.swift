@@ -189,14 +189,15 @@ struct StyleShardingTests {
     func runtimeStateClassesAreFullSheetClasses() throws {
         let runtime = DesignSystemAssets.runtimeStateClasses
         #expect(runtime == [
-            "tr--selected", "tr--expanded",
-            "empty-state", "empty-state__icon", "empty-state__title", "empty-state__message",
-            "fill-slot", "icon",
-            "typing", "typing--inline", "typing__dot",
-            "validation", "validation--success", "validation--warning", "validation--error",
-            "validation__icon", "validation__text",
+            "accordion--card", "accordion--ghost", "empty-state", "empty-state__icon", "empty-state__message",
+            "empty-state__title", "fill-slot", "icon", "inline-edit", "inline-edit--editing",
+            "inline-edit--error", "inline-edit--idle", "inline-edit--saved", "inline-edit__actions", "inline-edit__check",
+            "inline-edit__editing", "inline-edit__input", "inline-edit__input--error", "inline-edit__pencil", "inline-edit__value",
+            "tr--expanded", "tr--selected", "typing",
+            "typing--inline", "typing__dot", "validation", "validation--error", "validation--success",
+            "validation--warning", "validation__icon", "validation__text",
         ])
-        #expect(runtime.count == 17)
+        #expect(runtime.count == 31)
         #expect(runtime.isSubset(of: DesignSystemAssets.fullSheet.classes))
         // the union is unconditional: a page that declares the table component
         // ships every flat runtime-state rule and the keyed table family, whatever
@@ -219,7 +220,15 @@ struct StyleShardingTests {
     @Test("runtimeFamilyClasses are full-sheet classes, keyed on their witness, and pay only when witnessed")
     func runtimeFamilyClassesAreFullSheetClasses() throws {
         let families = DesignSystemAssets.runtimeFamilyClasses
-        #expect(Set(families.keys) == ["table", "table__row", "avatar-stack"])
+        #expect(families.count == 43)
+        #expect(Set(families.keys) == [
+            "align-center", "aspect", "attachment", "avatar-stack", "badge", "banner", "breadcrumb",
+            "button", "card", "card-input", "chart", "chat__bubble", "color-picker", "date-picker",
+            "delta", "fab", "field", "grid", "input", "kbd", "list", "mfa", "multiselect", "num",
+            "otp", "pagination", "rating", "ring", "segmented", "skeleton", "slider", "sort-cell", "stat",
+            "stepper", "table", "table__row", "tag", "timeline", "toast", "toggle", "tooltip",
+            "tree", "wizard",
+        ])
         #expect(families["table"] == [
             "tr--selected", "tr--expanded", "table__row--selected", "table__row--expanded",
             "table__detail", "table__detail-row", "table__detail-label",
@@ -227,6 +236,7 @@ struct StyleShardingTests {
             "fill-slot", "icon",
             "table__expand-icon", "table__expand", "table__expand-btn", "table__expand-col",
             "table__select", "table__select-col",
+            "table", "table--compact", "table--hoverable", "table--responsive", "table--striped",
         ])
         #expect(families["table__row"] == families["table"])
         #expect(families["avatar-stack"] == [
@@ -234,12 +244,43 @@ struct StyleShardingTests {
             "avatar__img", "avatar__img--letter", "avatar__img--sm",
             "avatar__initials", "avatar__status",
         ])
+        #expect(families["button"] == [
+            "button", "button--primary", "button--secondary", "button--outline",
+            "button--ghost", "button--danger", "button--success", "button--warning",
+            "button--sm", "button--lg",
+        ])
+        #expect(families["badge"] == [
+            "badge", "badge--neutral", "badge--primary", "badge--secondary",
+            "badge--info", "badge--success", "badge--warning", "badge--danger",
+            "badge--sm", "badge--md", "badge--lg", "badge--dot", "badge__dot",
+        ])
+        #expect(families["chart"] == [
+            "chart", "chart--empty", "chart__empty", "chart__empty-title",
+            "chart__empty-message", "chart__area", "chart__area--fade", "chart__line",
+        ])
+        #expect(families["stat"] == ["stat", "stat--sm", "stat--lg", "stat__spark", "stat__spark-area", "stat__spark-line"])
+        #expect(families["wizard"] == [
+            "wizard", "wizard__step--completed", "wizard__step--current",
+            "wizard__step--done", "wizard__step--error",
+        ])
+        #expect(families["card"] == [
+            "card", "card--compact", "card--disabled", "card--elevated",
+            "card--flat", "card--horizontal", "card--hover", "card--interactive",
+            "card--outlined",
+        ])
+        #expect(families["slider"] == ["slider--xl", "slider__input"])
+        let distinctTokens = Set(families.values.flatMap { $0 })
+        #expect(distinctTokens.count == 182)
+        for witness in families.keys {
+            #expect(DesignSystemAssets.fullSheet.classes.contains(witness), "keyed witness not in the sheet: \(witness)")
+        }
         for family in families.values {
             for token in family {
                 #expect(DesignSystemAssets.fullSheet.classes.contains(token), "keyed runtime class not in the sheet: \(token)")
             }
         }
-        // the flat table and the keyed families are disjoint from the witnesses
+        // the flat table and the keyed witnesses are disjoint: a flat token is
+        // unioned unconditionally, a witness keys a family.
         for witness in families.keys {
             #expect(!DesignSystemAssets.runtimeStateClasses.contains(witness))
         }
@@ -257,9 +298,17 @@ struct StyleShardingTests {
         for token in ["avatar", "avatar--md", "avatar__status", "table__row--selected", "table__detail", "table__empty"] {
             #expect(!card.classes.contains(token), "a card-only declaration carried the keyed class \(token)")
         }
-        // `table` carries the table state/detail/empty family (its witness).
+        // the card family itself is keyed on `card`: its literal variants ride it.
+        #expect(card.classes.contains("card"))
+        #expect(card.classes.contains("card--elevated"))
+        // and the keyed families of other witnesses are not paid.
+        for token in ["badge--primary", "badge__dot", "chart--empty", "chart__area", "stat__spark", "button--success", "wizard__step--completed"] {
+            #expect(!card.classes.contains(token), "a card-only declaration carried the keyed class \(token)")
+        }
+        // `table` carries the table state/detail/empty family (its witness),
+        // including the literal prop variants the census classifies on the table stem.
         let table = try shard(["table"])
-        for token in ["tr--selected", "tr--expanded", "table__row--selected", "table__row--expanded", "table__detail", "table__empty"] {
+        for token in ["tr--selected", "tr--expanded", "table__row--selected", "table__row--expanded", "table__detail", "table__empty", "table--compact", "table--hoverable", "table--responsive", "table--striped"] {
             #expect(table.classes.contains(token), "a table declaration dropped the keyed class \(token)")
         }
         #expect(!table.classes.contains("avatar"))
@@ -272,6 +321,31 @@ struct StyleShardingTests {
         // the keyed family's rules are real bytes: the witnessed shard is heavier.
         #expect(avatar.css.utf8.count > card.css.utf8.count)
         #expect(table.css.utf8.count > card.css.utf8.count)
+    }
+
+    @Test("the literal family pull is not the BEM stem closure: an unemitted child class stays class-exact")
+    func literalFamiliesDoNotRestoreStemClosure() throws {
+        func shard(_ declaring: Set<String>) throws -> DesignSystemAssets.Sheet {
+            let url = DesignSystemAssets.stylesheetURL(declaring: declaring)
+            let tag = String(url.dropFirst("/__assets/css.".count))
+            return try #require(DesignSystemAssets.sheet(tag: tag))
+        }
+        // `.card` pulls the card literal family (`card--elevated` ...) but never
+        // `.card__title`, a SheetClass-emitted resting child the framework does not
+        // literal-emit and the page did not declare.
+        let card = try shard(["card"])
+        #expect(card.classes.contains("card--elevated"))
+        #expect(!card.classes.contains("card__title"))
+        #expect(!card.css.contains(".card__title"))
+        // same for the table family: it pulls the state/detail tokens, not the
+        // resting cell/avatar children the page would declare itself.
+        let table = try shard(["table"])
+        #expect(table.classes.contains("table__detail"))
+        #expect(!table.classes.contains("table__avatar"))
+        #expect(!table.classes.contains("table__cell-title"))
+        // a sheet class no component emits is not reachable from any witness.
+        #expect(!card.classes.contains("carousel"))
+        #expect(!table.classes.contains("carousel"))
     }
 
     @Test("an empty declaration still prunes: structural + engine + flat runtime-state classes, not the full sheet")
@@ -324,7 +398,7 @@ struct StyleShardingTests {
 
     // MARK: - the census
 
-    @Test("census: every literal-emitted class token is in the runtime/keyed table or on a resting render path")
+    @Test("census: every literal-emitted class token is reachable through the flat or keyed runtime table")
     func censusOfStringLiteralClassNames() throws {
         let full = DesignSystemAssets.fullSheet
         let dir = packageRoot().appendingPathComponent("Sources/WebUIDesignSystem")
@@ -351,23 +425,35 @@ struct StyleShardingTests {
                 }
             }
         }
-        let table = DesignSystemAssets.runtimeStateClasses
-            .union(DesignSystemAssets.runtimeFamilyClasses.values.flatMap { $0 })
-        let resting = Set(Self.restingLiteralClasses)
+        let flat = DesignSystemAssets.runtimeStateClasses
+        let families = DesignSystemAssets.runtimeFamilyClasses
+        let keyedTokens = Set(families.values.flatMap { $0 })
+        let reachable = flat.union(keyedTokens)
         #expect(emitted.count == 141, "census population moved: \(emitted.count)")
-        // the two sets are disjoint and every token is a sheet class
-        #expect(resting.isDisjoint(with: table))
-        #expect(resting.isSubset(of: full.classes))
-        // every literal token is either in the runtime/keyed table or pinned as
-        // a resting render-path class; a new literal fails here until classified.
-        #expect(emitted.subtracting(table) == resting, "literal class tokens drifted: \(emitted.subtracting(table).symmetricDifference(resting).sorted())")
-        // the post-paint state literals are covered by the table, never the resting pin
+        // every literal-emitted token is reachable: unconditionally (flat) or
+        // through a keyed family whose witness class the page declares. a new
+        // literal class name fails here until it is classified.
+        let unreachable = emitted.subtracting(reachable)
+        #expect(unreachable.isEmpty, "literal class tokens with no family: \(unreachable.sorted())")
+        // every keyed family is anchored on a witness class the sheet declares and
+        // its tokens resolve in the full sheet (no family carries dead vocabulary).
+        for witness in families.keys {
+            #expect(full.classes.contains(witness), "keyed witness not in the sheet: \(witness)")
+        }
+        #expect(reachable.isSubset(of: full.classes))
+        // the post-paint state literals ride the table, never a resting pin
         for postPaint in ["tr--selected", "tr--expanded", "fill-slot", "validation__text"] {
             #expect(emitted.contains(postPaint))
-            #expect(table.contains(postPaint), "post-paint literal \(postPaint) must be in the runtime table")
+            #expect(reachable.contains(postPaint), "post-paint literal \(postPaint) must be in the runtime table")
         }
-        // the table holds no token the sheet cannot style
-        #expect(table.isSubset(of: full.classes))
+        // the keyed families are literal-emitted-only: a resting child class the
+        // framework emits through SheetClass and the page declares itself stays out
+        // of the table (the pull is not the BEM stem closure).
+        #expect(!reachable.contains("card__title"))
+        #expect(!reachable.contains("table__avatar"))
+        // negative control: a sheet class no component emits is not reachable.
+        #expect(full.classes.contains("carousel"))
+        #expect(!reachable.contains("carousel"))
     }
 
     /// literal contexts that are not class emissions: element types, ids, form
@@ -403,54 +489,6 @@ struct StyleShardingTests {
         return out
     }
 
-    /// the literal-emitted class tokens the design-system sources render on a
-    /// component's own render path (a component's base class and the variant /
-    /// placement / size / state modifiers its markup selects for the props it was
-    /// constructed with). the page that renders the component declares them at
-    /// first paint, so they are not the runtime table's business; the table holds
-    /// the post-paint state families (the `tr--*` rows, `typing*`, `validation*`,
-    /// `empty-state`, `fill-slot`, `icon`, and the keyed `table`/`avatar-stack`
-    /// families). the census pins this list exactly: a new literal class name
-    /// fails the test until it is classified.
-    private static let restingLiteralClasses: [String] = [
-        "accordion--card", "accordion--ghost", "align-center",
-        "aspect--1-1", "aspect--16-9", "aspect--21-9", "aspect--3x4", "aspect--4-3", "aspect--9x16",
-        "attachment--idle",
-        "badge", "badge--danger", "badge--dot", "badge--info", "badge--lg", "badge--md",
-        "badge--neutral", "badge--primary", "badge--secondary", "badge--sm", "badge--success", "badge--warning",
-        "banner--neutral", "banner--primary", "banner--secondary",
-        "breadcrumb__item", "breadcrumb__item--current",
-        "card", "card--compact", "card--disabled", "card--elevated", "card--flat",
-        "card--horizontal", "card--hover", "card--interactive", "card--outlined",
-        "card-input__brand-icon--discover",
-        "chat__bubble--received", "chat__bubble--sent", "color-picker",
-        "date-picker__day", "date-picker__day--disabled", "date-picker__day--in-range",
-        "date-picker__day--muted", "date-picker__day--range-end", "date-picker__day--range-start",
-        "date-picker__day--selected", "date-picker__day--today", "delta--flat",
-        "fab--danger", "fab--lg", "fab--secondary", "fab--sm",
-        "field__hint", "field__hint--error", "field__hint--success",
-        "grid", "grid--2", "grid--3", "grid--4",
-        "inline-edit__input--error", "input", "kbd--lg", "kbd--sm", "list__icon",
-        "mfa__step--current", "multiselect__chevron", "multiselect__option--selected",
-        "multiselect__placeholder", "num", "otp--xl",
-        "pagination__btn", "pagination__btn--active",
-        "rating--xl", "rating__star--filled",
-        "ring", "ring--danger", "ring--indeterminate", "ring--info", "ring--lg", "ring--neutral",
-        "ring--secondary", "ring--sm", "ring--success", "ring--warning", "ring--xl",
-        "segmented--lg", "segmented--md", "segmented--sm",
-        "skeleton", "skeleton--rect", "slider--xl", "slider__input", "sort-cell",
-        "stat", "stat--lg", "stat--sm", "stepper--xl",
-        "table", "table--compact", "table--hoverable", "table--responsive", "table--striped",
-        "tag--danger", "tag--ghost", "tag--info", "tag--outlined", "tag--primary",
-        "tag--solid", "tag--success", "tag--warning", "tag__label",
-        "timeline", "timeline--horizontal", "toast__close",
-        "toggle--xl", "toggle__label",
-        "tooltip--bottom", "tooltip--left", "tooltip--right", "tooltip--top",
-        "tree", "tree--interactive", "tree__caret", "tree__caret--leaf", "tree__icon",
-        "tree__node", "tree__node--open", "tree__row", "tree__row--selected",
-        "wizard__step--completed", "wizard__step--current", "wizard__step--done", "wizard__step--error",
-    ]
-
     @Test("a declaration that adds a runtime-state class shares the memo key of the bare declaration")
     func runtimeStateClassInDeclarationSharesMemoKey() {
         let base: Set<String> = ["card", "style-sharding-runtime-memo-probe"]
@@ -463,7 +501,7 @@ struct StyleShardingTests {
         #expect(DesignSystemAssets.declaredPruneCount(for: withRuntime) == 1)
     }
 
-    @Test("the consumer-shard budget row pins this measurement: 34,647 raw -> headroomPin 35,000")
+    @Test("the consumer-shard budget row pins this measurement: 39,263 raw -> headroomPin 39,700")
     func consumerShardBudgetRow() throws {
         let page = dashboardPage()
         let html = page.markup.html
@@ -478,39 +516,39 @@ struct StyleShardingTests {
         #expect(sheet.gzip == nil)
         #expect(sheet.brotli == nil)
         // the measurement the WebUIBudgetPlugin consumer-shard row carries
-        // (43,338 before the class-exact pruner + the flat runtime-state table +
-        // the keyed table/avatar-stack families: the BEM stem closure is gone,
-        // so the dashboard shard keeps only the classes it declares and the
-        // explicit runtime-state table; the dashboard declares `table`, so it
-        // carries the keyed table family too).
-        #expect(raw == 34_647, "automatic shard raw moved: \(raw)")
+        // (34,647 at H2; at H3 the literal family table adds the flat inline-edit
+        // cycle and accordion appearances (+2,004), the dashboard's keyed families
+        // card/chart/grid/stat (+1,749) and the table family's literal variants
+        // (+863); the dashboard declares `table`, so it carries the keyed table
+        // family too).
+        #expect(raw == 39_263, "automatic shard raw moved: \(raw)")
         let fullRaw = DesignSystemAssets.minifiedCss.utf8.count
         #expect(fullRaw == 252_661)
         let prunePct = 100.0 * (1.0 - Double(raw) / Double(fullRaw))
-        #expect(String(format: "%.1f", prunePct) == "86.3", "prune pct: \(prunePct)")
+        #expect(String(format: "%.1f", prunePct) == "84.5", "prune pct: \(prunePct)")
         #expect(prunePct >= 82.0)
-        // headroomPin(34,647) = 35,000: the smallest hundred at or above
-        // max(raw + 100, ceil(1% of raw)) — 34,994 -> 35,000, +353 B (the 1% term,
-        // 347 B, dominates the +100 floor).
+        // headroomPin(39,263) = 39,700: the smallest hundred at or above
+        // max(raw + 100, ceil(1% of raw)) — 39,656 -> 39,700, +437 B (the 1% term,
+        // 393 B, dominates the +100 floor).
         let floor = max(raw + 100, (raw * 101 + 99) / 100)
         let pin = ((floor + 99) / 100) * 100
-        #expect(pin == 35_000)
-        #expect(35_000 - raw == 353)
-        #expect(raw <= 35_000)
+        #expect(pin == 39_700)
+        #expect(39_700 - raw == 437)
+        #expect(raw <= 39_700)
         // the budget plugin carries the same measured constant and ceiling, the
-        // headroom policy check and the breach rule that trips past 35,000.
+        // headroom policy check and the breach rule that trips past 39,700.
         let pluginPath = packageRoot().appendingPathComponent("Plugins/WebUIBudgetPlugin/WebUIBudgetPlugin.swift")
         let plugin = try String(contentsOf: pluginPath, encoding: .utf8)
         #expect(plugin.contains("private static let consumerShardName = \"consumer-shard\""))
-        #expect(plugin.contains("private static let consumerShardMeasured = 34_647"))
-        #expect(plugin.contains("private static let consumerShardCeiling = 35_000"))
+        #expect(plugin.contains("private static let consumerShardMeasured = 39_263"))
+        #expect(plugin.contains("private static let consumerShardCeiling = 39_700"))
         #expect(plugin.contains("breaches.append(\"consumer shard \\(consumerShardName): \\(raw) raw bytes > \\(ceiling) pinned\")"))
         #expect(plugin.contains("if ceiling != headroomPin(raw) {"))
-        // the build-time page-shard rows are re-measured for the class-exact
-        // pruner too: the heaviest page shard is blocks-patterns raw (28,879) and
-        // blocks-sidebar-* gz/br (5,965 / 5,245); showcase 93,107 / 15,422 / 13,235.
-        #expect(plugin.contains("private static let pageShardCeiling = (raw: 29_200, gz: 6_100, br: 5_400)"))
-        #expect(plugin.contains("private static let showcaseShardCeiling = (raw: 94_100, gz: 15_600, br: 13_400)"))
+        // the build-time page-shard rows are re-measured for the literal family
+        // table too: the heaviest page shard by raw is blocks-sidebar-* (37,561)
+        // and by gz/br blocks-dashboard (7,383 / 6,489); showcase 97,720 / 16,054 / 13,779.
+        #expect(plugin.contains("private static let pageShardCeiling = (raw: 38_000, gz: 7_500, br: 6_600)"))
+        #expect(plugin.contains("private static let showcaseShardCeiling = (raw: 98_700, gz: 16_300, br: 14_000)"))
     }
 
     @Test("the pruner's class extractor reads selector classes only")

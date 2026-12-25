@@ -399,7 +399,13 @@ enum WebUIAssetTool {
                 do {
                     let scopes = try CSSScopeFile.load(from: cssScopesPath)
                     for scope in scopes {
-                        let outcome = CSSRulePruner.pruning(cssMinified, usedClasses: Set(scope.classes))
+                        // the page shards carry the same runtime family table a
+                        // render-time declaration does (the wire leaf's flat set
+                        // plus the keyed families whose witness the scope declares),
+                        // so a page that links its build-time shard styles the
+                        // states and variants a fragment applies later.
+                        let used = CSSRulePruner.runtimeUsedClasses(declaring: Set(scope.classes))
+                        let outcome = CSSRulePruner.pruning(cssMinified, usedClasses: used)
                         let shard = CSSShard(
                             name: scope.name,
                             classes: scope.classes,

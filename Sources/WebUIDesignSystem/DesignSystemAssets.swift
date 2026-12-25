@@ -91,31 +91,26 @@ public enum DesignSystemAssets {
 	/// public door.
 	private static let prunes = Mutex<[String: Int]>([:])
 
-	/// the classes the framework's own components apply only after the first
-	/// render and with no first-paint witness: a table row's selected/expanded
-	/// state (`tr--selected`, `tr--expanded`), the zero-row and pushed
+	/// the framework's literal-emitted classes with no first-paint witness: a
+	/// table row's selected/expanded state, the zero-row and pushed
 	/// `empty-state` family (its icon slot, title and message children), its
-	/// `fill-slot` icon slot, the `icon` element class, the typing indicator's
-	/// `typing` family and the validation message's `validation` family. a first
-	/// paint cannot declare them, so the declared-sheet prune unions this set
-	/// into every used set — a page that links a shard can style every state the
-	/// framework mounts later and the shard guard ships no full-sheet fallback
-	/// when the state appears.
+	/// `fill-slot` icon slot, the `icon` element class, the typing indicator,
+	/// the validation message, the accordion's conditional appearances and the
+	/// whole `inline-edit` cycle (it mounts in a fragment branch). a first paint
+	/// cannot declare them, so the
+	/// declared-sheet prune unions this set into every used set — a page that
+	/// links a shard can style every state the framework mounts later and the
+	/// shard guard ships no full-sheet fallback when the state appears.
 	///
-	/// internal, not a public door. every name must resolve in
-	/// ``fullSheet``'s class vocabulary (pinned by `StyleShardingTests`), or the
-	/// union would carry a class no shard can ever style.
+	/// internal, not a public door; the canonical table lives in the wire leaf
+	/// (``CSSRulePruner/runtimeFlatClasses``) so the build-time page shards use
+	/// the same derivation. every name resolves in ``fullSheet``'s class
+	/// vocabulary (pinned by `StyleShardingTests`), or the union would carry a
+	/// class no shard can ever style.
 	///
 	/// the families that DO have a first-paint witness are keyed instead:
 	/// ``runtimeFamilyClasses`` pays only when the page declared the component.
-	static let runtimeStateClasses: Set<String> = [
-		"tr--selected", "tr--expanded",
-		"empty-state", "empty-state__icon", "empty-state__title", "empty-state__message",
-		"fill-slot", "icon",
-		"typing", "typing--inline", "typing__dot",
-		"validation", "validation--success", "validation--warning", "validation--error",
-		"validation__icon", "validation__text",
-	]
+	static let runtimeStateClasses: Set<String> = CSSRulePruner.runtimeFlatClasses
 
 	/// runtime-state families keyed on the component class the page declares: a
 	/// page pays only for the component it renders.
@@ -136,40 +131,22 @@ public enum DesignSystemAssets {
 	///   a fragment would miss.
 	/// - `avatar-stack`: the overlapping avatar roster `WebUIAvatarStack` renders
 	///   (an initially empty stack fills later), including the presence dots.
+	/// - every other resting stem (`button`, `badge`, `chart`, `stat`, `wizard`,
+	///   `card`, `ring`, `tree`, …): the literal-emitted variant/state classes
+	///   of that stem a later prop or fragment can apply, so a page declaring the
+	///   component's resting class gets 0 miss for the state class. a class the
+	///   framework never emits (`.card__title`) is never pulled, so the family
+	///   pull is not the old BEM stem closure.
 	///
-	/// every token must resolve in ``fullSheet``'s class vocabulary (pinned by
+	/// the canonical table lives in the wire leaf
+	/// (``CSSRulePruner/runtimeFamilies``); every token resolves in ``fullSheet``'s
+	/// class vocabulary (pinned by
 	/// `StyleShardingTests.runtimeFamilyClassesAreFullSheetClasses`).
-	static let runtimeFamilyClasses: [String: Set<String>] = [
-		"table": [
-			"tr--selected", "tr--expanded", "table__row--selected", "table__row--expanded",
-			"table__detail", "table__detail-row", "table__detail-label",
-			"table__empty", "table__empty-icon", "table__empty-title", "table__empty-message",
-			"fill-slot", "icon",
-			"table__expand-icon", "table__expand", "table__expand-btn", "table__expand-col",
-			"table__select", "table__select-col",
-		],
-		"table__row": [
-			"tr--selected", "tr--expanded", "table__row--selected", "table__row--expanded",
-			"table__detail", "table__detail-row", "table__detail-label",
-			"table__empty", "table__empty-icon", "table__empty-title", "table__empty-message",
-			"fill-slot", "icon",
-			"table__expand-icon", "table__expand", "table__expand-btn", "table__expand-col",
-			"table__select", "table__select-col",
-		],
-		"avatar-stack": [
-			"avatar", "avatar--md", "avatar--initials", "avatar--more",
-			"avatar__img", "avatar__img--letter", "avatar__img--sm",
-			"avatar__initials", "avatar__status",
-		],
-	]
+	static let runtimeFamilyClasses: [String: Set<String>] = CSSRulePruner.runtimeFamilies
 
 	/// the keyed runtime families whose witness class the declaration carries.
 	static func runtimeFamilyClasses(for classes: Set<String>) -> Set<String> {
-		var union = Set<String>()
-		for witness in classes {
-			if let family = runtimeFamilyClasses[witness] { union.formUnion(family) }
-		}
-		return union
+		CSSRulePruner.runtimeFamilyClasses(for: classes)
 	}
 
 	/// the one derivation every declared-sheet path uses: the declared classes,
@@ -181,10 +158,8 @@ public enum DesignSystemAssets {
 	/// through this function, so the memo key and the pruned bytes can never
 	/// disagree about what a declaration means.
 	static func usedClasses(declaring classes: Set<String>) -> Set<String> {
-		classes
+		CSSRulePruner.runtimeUsedClasses(declaring: classes)
 			.union(HTMLClassValidator.engineClasses)
-			.union(runtimeStateClasses)
-			.union(runtimeFamilyClasses(for: classes))
 	}
 
 	/// the memo key for a declared class set: the used classes (the engine's
@@ -254,8 +229,9 @@ public enum DesignSystemAssets {
 	/// keeps the structural rules (layers, tokens, element selectors), the
 	/// engine's own classes and the framework's runtime-state classes — the
 	/// honest answer for a page with no classes of its own, not a reason to
-	/// ship the whole sheet. a declaration that names a keyed witness (`table`,
-	/// `avatar-stack`) also carries that family's state classes.
+	/// ship the whole sheet. a declaration that names a resting witness (`table`,
+	/// `avatar-stack`, `button`, `badge`, `chart`, …) also carries that family's
+	/// state and variant classes.
 	public static func stylesheetURL(declaring classes: Set<String>) -> String {
 		// the engine's own DOM is styled by the same sheet, so its class
 		// vocabulary is part of every declaration — a pruned sheet that dropped

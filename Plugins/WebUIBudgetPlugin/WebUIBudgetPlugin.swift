@@ -1735,10 +1735,19 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// carried measurement is the per-column maximum (28,879 raw / 5,965 gz /
     /// 5,245 br) -> headroomPin 29,200 / 6,100 / 5,400, and every page row stays
     /// under each column ceiling (blocks-dashboard 27,281 / 5,842 / 5,143).
-    private static let showcaseShardMeasured = (raw: 93_107, gz: 15_422, br: 13_235)
-    private static let pageShardMeasured = (raw: 28_879, gz: 5_965, br: 5_245)
-    private static let showcaseShardCeiling = (raw: 94_100, gz: 15_600, br: 13_400)
-    private static let pageShardCeiling = (raw: 29_200, gz: 6_100, br: 5_400)
+    /// re-measured 2026-12-25 (round 2, D-FIX-H3 — the literal family table on
+    /// the build-time page shards too): every page shard now carries the flat
+    /// runtime classes and the keyed families whose witness its scope declares,
+    /// so the page shards grow 4–10 KB. showcase 97,720 raw / 16,054 gz / 13,779
+    /// br -> headroomPin 98,700 / 16,300 / 14,000. the heaviest non-showcase
+    /// shard by raw is `blocks-sidebar-*` (37,561) and by gz/br `blocks-dashboard`
+    /// (7,383 / 6,489): the carried measurement is the per-column maximum
+    /// (37,561 raw / 7,383 gz / 6,489 br) -> headroomPin 38,000 / 7,500 / 6,600,
+    /// and every page row stays under each column ceiling.
+    private static let showcaseShardMeasured = (raw: 97_720, gz: 16_054, br: 13_779)
+    private static let pageShardMeasured = (raw: 37_561, gz: 7_383, br: 6_489)
+    private static let showcaseShardCeiling = (raw: 98_700, gz: 16_300, br: 14_000)
+    private static let pageShardCeiling = (raw: 38_000, gz: 7_500, br: 6_600)
 
     /// the ceiling that applies to one page shard, by scope name.
     private static func shardCeiling(for scope: String) -> (raw: Int, gz: Int, br: Int) {
@@ -1783,9 +1792,17 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// `table`, so it carries the keyed table family too).
     /// measured = 34,647 raw of the 252,661 full sheet (86.3% pruned) ->
     /// headroomPin 35,000 (+353; the 1% term, 347 B, dominates the +100 floor).
+    /// re-measured 2026-12-25 (round 2, D-FIX-H3 — the literal family table):
+    /// the flat set grows to 31 tokens (the inline-edit cycle and the accordion's
+    /// appearances) and the dashboard's resting witnesses (card, chart, grid,
+    /// num, stat, table) carry their keyed families, while the table family adds
+    /// its literal prop variants. measured = 39,263 raw of the 252,661 full sheet
+    /// (84.5% pruned) -> headroomPin 39,700 (+437; the 1% term, 393 B, dominates
+    /// the +100 floor). the +4,616 delta over H2 is flat +2,004, keyed families
+    /// +1,749 and table family growth +863.
     private static let consumerShardName = "consumer-shard"
-    private static let consumerShardMeasured = 34_647
-    private static let consumerShardCeiling = 35_000
+    private static let consumerShardMeasured = 39_263
+    private static let consumerShardCeiling = 39_700
 
     // MARK: - the row-policy check (D-B5-5)
 

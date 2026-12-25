@@ -189,8 +189,8 @@ shard**: the design-system sheet pruned to the classes that page's markup
 declares, plus the shared kernel and feature shards, i.e. what a first load
 transfers before compression. a shard is pinned to its own measured ceiling. a document can also prune at render time with `.styleSharding(.automatic)` or
 `.styleSharding(.automatic, declaring:)`
-(representative blocks dashboard: 34,647 raw against the 252,661 full sheet,
-86.3% pruned), and a sharded session is guarded server-side: a fragment naming a
+(representative blocks dashboard: 39,263 raw against the 252,661 full sheet,
+84.5% pruned), and a sharded session is guarded server-side: a fragment naming a
 class the shard cannot style that the full sheet can carries one
 `<link rel="stylesheet" href="<Sheet.fallbackURL>" data-webui-shard-fallback>`
 inside its root, once per session.
