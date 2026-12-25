@@ -682,6 +682,11 @@ public struct WebUILightbox: View {
                 root.append(.behavior(name: "data-dialog-close", value: identity.childID("close")))
             }
         } else {
+            // the non-modal frame keeps the legacy `role="dialog"` +
+            // `aria-modal="true"` bytes for compatibility with the pre-native
+            // rendering; it is not a browser-managed modal (no focus trap, no
+            // inert background), so a real modal uses `modal: true` and a native
+            // `<dialog data-dialog>`. API.md documents these exact bytes.
             root.append(.role(.dialog))
             root.append(.aria([.modal(.yes)]))
         }

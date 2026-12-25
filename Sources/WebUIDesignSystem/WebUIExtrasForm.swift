@@ -546,8 +546,8 @@ public struct WebUISignature: View {
 }
 
 // MARK: WebUI Inline Edit
-/// the outcome a save answers with; the value is the inline-edit input's text
-/// at the moment the save control was clicked (`event.value ?? ""`).
+/// the outcome a save answers with; the editing form's named input text
+/// (`event.string(<input name>)`, else `event.value ?? ""`) on form submit.
 public typealias InlineEditSaveHandler = @Sendable (String) async throws -> HandlerOutcome
 
 /// an editable inline value with idle/editing/saved states.
@@ -556,12 +556,12 @@ public struct WebUIInlineEdit: View {
     public let value: String
     public let state: EditState
     public let error: Bool
-    /// stable id; when set with `onSave` the root div self-wires
-    /// (`targetId == "<id>"`, event `.click`); the save button gets
-    /// `id == "<id>-save"` and cancel `<id>-cancel`.
+    /// stable id; when set with `onSave` the root carries `data-editing` while
+    /// editing and the editing `<form>`'s `submit` is wired to `onSave` (no click
+    /// wiring); save is the submit (`<id>-save`), cancel a reset (`<id>-cancel`).
     public let id: String?
-    /// the save handler answers with the edited value the engine read before it
-    /// dispatched the click.
+    /// the save handler answers with the edited value read from the editing
+    /// form's named input on submit (WA-16: submit carries named fields).
     public let onSave: InlineEditSaveHandler?
     /// the identity a typed door named; see ``ExtrasIdentity``.
     private let identity: ExtrasIdentity?

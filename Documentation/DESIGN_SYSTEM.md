@@ -1116,7 +1116,7 @@ Dialog(id: "confirm", titleID: "confirm-title") {
 derived `Title`), `overlayClass`, `cardClass`, `initialFocusID`, `content`.
 
 CSS classes: `modal-overlay`, `modal`, `modal__header`, `modal__title`,
-`modal__body`, `modal__footer`, `modal__close` (carries `data-dismiss`);
+`modal__body`, `modal__footer`, `modal__close` (markup-only; `data-dismiss` is inert outside a toast);
 `role="dialog"` + `aria-modal="true"` + `aria-labelledby`. the retired
 `WebUIModal` twin's footer slot is the caller's `modal__footer` div now.
 

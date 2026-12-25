@@ -44,7 +44,8 @@ left-hand side of a mapping or in a **before** block.
   lightbox, upload policy, seeded pages + `@Environment(\.principal)`,
   `PasswordLoginCeremony`, sheet-table regions — and the **breaking** changes:
   `WebUIGantt` percent units, `VStack` `.stretch` default, `WebUIToast.milliseconds`
-  now package, `PasswordLoginCeremony.csrfSecret` private.
+  now package. (`PasswordLoginCeremony` is new in this round, so its private
+  `csrfSecret` breaks no baseline call site.)
 - hardening round 2 (Wave A engine cuts): see §6.1 — the kernel is one file, the
   `anchor.js`/`table.js`/`filter.js`/`forms.js` shards are deleted (4 shards
   deferred, not retired), and the retired `data-open`/`data-dismiss`/`data-table-*`/
@@ -639,7 +640,14 @@ and `currentStrings` reads that binding first. `WebUIStrings` adds the four
 the bottom-sheet `.sheet`/`.sheet-stage` family and the old `SheetClass`
 members (`sheetStage`, `sheetPeek`, `sheetHalf`, `sheetFull`, `sheetHandle`,
 `sheetTitle`, `sheetContent`, `sheetClose`) are removed; the data-sheet `.sheet`
-is the only `.sheet`. legacy `.kanban__col`/`.kanban__head`/`.kanban__card--active`
+is the only `.sheet`. the dead legacy `SheetClass` selectors — `avatarBadge`,
+`inputClear`, `lightboxCount`, `lightboxImage`, `lightboxNav`, `lightboxNavNext`,
+`lightboxNavPrev`, `scrollAreaRow`, `sidebarBadge`, `swatchCheck`,
+`swatchSelected`, `timelineContent`, `timelineItem`, `timelineItemCurrent`,
+`timelineItemInfo`, `timelineItemSuccess`, `timelineMarker`, `timelineText`,
+`toastTimer`, `treeBranch`, `treeChevron`, `treeChevronClosed`, `treeRowDir`,
+`treeRowFile`, `treeRowOpen`, `treeSpacer`, `typingDots` — are removed from the
+frozen surface (all 0 hits in `designer/assets/design-system.css`). legacy `.kanban__col`/`.kanban__head`/`.kanban__card--active`
 duplicates are gone; lightbox `.lightbox__prev`/`__next` are deleted and
 `.lightbox__close` is a standalone toolbar tool. the shipped sheet carries a
 single authored dark pass (`[data-theme="dark"]` rules) plus a derived
@@ -837,8 +845,8 @@ delta.
 
 ### 13.1 typed style vocabulary
 
-`StyleDecl` stays a closed sum with no `String` in it (106 cases, 141 public
-`static func` factories over 86 names; `MemoryLayout` stride pinned at 24 bytes)
+`StyleDecl` stays a closed sum with no `String` in it (106 cases, 109 public
+`static func` factories over 85 names; `MemoryLayout` stride pinned at 24 bytes)
 and `CSSProperty` grew from 40 to 60 cases (`cssProperty` stays total).
 
 | door | replaces |
@@ -1037,8 +1045,11 @@ struct MigrationNextR2SeededPage: StatefulPage {
   emits `data-toast-expire="<ms>"` on the root; `WebUIToastStack(placement: ToastPlacement = .topTrailing)`
   pins the stack to a corner above the page (`.topLeading` / `.topTrailing` /
   `.bottomLeading` / `.bottomTrailing` / `.inline`) and the sheet makes the
-  stack click-through (`pointer-events: none`). `WebUIToast.milliseconds` is
-  now package — the public door is the `Duration?` parameter.
+  stack click-through (`pointer-events: none`). **breaking:** the default
+  placement is `.topTrailing`, so a pre-existing `WebUIToastStack { }` call site
+  now renders fixed to the top-right corner instead of in flow; pass
+  `placement: .inline` to keep the in-flow layout. `WebUIToast.milliseconds` is
+  now package (it was never public) — the public door is the `Duration?` parameter.
 - **command palette.** palette rows carry `role="option"` +
   `data-key-activate`, the results list `role="listbox" data-roving` (WA-15
   retired the filter shard and its `data-filter-list`/`data-filter-panel`
@@ -1060,7 +1071,8 @@ struct MigrationNextR2SeededPage: StatefulPage {
   `upload-complete` under it; `onComplete: OutcomeHandler?` and
   `inputAttributes:` are new doors. `Route.dropZone(_:into:policy:)` is the
   streaming intake behind it: `UploadPolicy` (`maxBytes`,
-  `allowedContentTypes`, `requireSameOrigin`, `pathRule: .relativeFilename` /
+  `allowedContentTypes` / typed `allowedMIMETypes`, `requireSameOrigin`,
+  `pathRule: .relativeFilename` /
   `.under(prefix:)`) validates origin and path, streams the body while hashing
   SHA-256, and answers an `UploadReceipt { ok, path, name, bytes, sha256 }`
   JSON (or a refusal JSON with `400`/`403`/`413`/`415`/`500`).
@@ -1199,7 +1211,7 @@ import Foundation
 enum MigrationNextR2Upload {
     static let policy = UploadPolicy(
         maxBytes: 8 << 20,
-        allowedContentTypes: ["application/pdf", "image/png"],
+        allowedMIMETypes: [.pdf, .png],
         requireSameOrigin: true,
         pathRule: .under(prefix: "compliance/")
     )
@@ -1503,9 +1515,10 @@ struct SpecAppBundle: IslandBundle {
   every island product. the reader stays strict — a hand-written manifest carrying both
   is refused.
 - **the proof in this repo.** `WebUISmokeBundle` (one file, no `main.swift`) hosts
-  `CounterIsland`, `WidthProbeIsland` and `ValidateIsland`: its members shadow those
-  three standalone names, leaving 5 islands + 1 bundle (`smoke`) in the shipped
-  manifest while all 8 island products still build as the per-island regression surface.
+  `CounterIsland`, `WidthProbeIsland`, `ValidateIsland` and `SmokeDomActionFeature`:
+  its island members shadow those three standalone names, leaving 5 islands + 1
+  bundle (`smoke`) in the shipped manifest while all 8 island products still build
+  as the per-island regression surface.
 
 ### 14.3 client features (new) — `ClientFeature` and `dom_apply`
 

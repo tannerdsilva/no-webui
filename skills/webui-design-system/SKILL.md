@@ -657,7 +657,8 @@ re-renders the dispatch session's page and ships the diff.
   `data-no-restore`, the form-restore opt-out. `WebUIDropZone(id:)` now always
   reaches the zone root (id honored, `onComplete:` routes `upload-complete`
   under it); `Route.dropZone(_:into:policy:)` streams an upload under an
-  `UploadPolicy` (origin, path rule, content types, `maxBytes`) and answers an
+  `UploadPolicy` (origin, path rule, content types — typed `allowedMIMETypes:` or
+  raw `allowedContentTypes:` — `maxBytes`) and answers an
   `UploadReceipt` JSON. `WebUILightbox(..., modal: true)` renders a native
   `<dialog>` (`.lightbox--modal` + `data-dialog`: the core driver calls
   `showModal()`, closes on a backdrop click and dispatches the declared close
@@ -1013,7 +1014,9 @@ struct SkillApp: WebApp {
   view reads `@Environment(\.principal)` (`PagePrincipal`, anonymous outside a
   pass). the loop wraps every stateful body in
   `Div(id: WebUIServer.pageRegion)` unless the page already renders the region,
-  so `.refresh` is a page-region patch.
+  so `.refresh` is a page-region patch. a pre-rendered body that already carries
+  the region is collapsed by `WebUIServer.strippingDuplicatePageRegion(in:)`, so
+  a delivered page ships exactly one page region.
 - **per-session fan-out.** `SessionPages.refreshAll() async -> [(SessionKey, [FragmentUpdate])]`
   re-renders every live loop against its own store/router/baseline;
   `AuthenticatedHostService.refreshAllSessions()` pushes each session's diff
@@ -1128,12 +1131,14 @@ the full old → new inventory is `Documentation/MIGRATION_NEXT.md` §13 in the
 package checkout. the short list:
 
 - **breaking:** `WebUIGantt.Bar(start:span:)` is percent of the track
-  (`0...100`); `VStack`'s `alignment` defaults to `.stretch`;
-  `WebUIToast.milliseconds` is no longer public (use `expiresAfter: Duration?`);
-  `PasswordLoginCeremony.csrfSecret` is `private`; `FormValues` moved to
+  (`0...100`, out-of-range clamps); `VStack`'s `alignment` defaults to `.stretch`;
+  `WebUIToast.milliseconds` is package (never public — use `expiresAfter: Duration?`);
+  `WebUIToastStack`'s default `placement` is `.topTrailing` (pass `.inline` to
+  keep the in-flow layout); `FormValues` moved to
   `WebUIWire` (`import WebUI`); the theme attribute split (`data-theme` is the
   resolved `light`/`dark`, `data-theme-mode` is the `light`/`dark`/`system`
-  preference).
+  preference). `PasswordLoginCeremony` is new in this round (its `csrfSecret`
+  is private by design, not a breaking change).
 - **additive:** the typed `StyleDecl` vocabulary (colors, adaptive grid —
   `GridTrack`/`GridTemplate.adaptive(minimum:)`, `CSSColor`/`HexColor`,
   text-flow/geometry/borders/effects, `.monospacedDigit()`, the `CSSProperty`

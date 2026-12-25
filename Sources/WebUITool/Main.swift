@@ -53,9 +53,16 @@ enum WebUITool {
 		           prebuilt island table, or a consumer's asset manifest (the
 		           framework build plugins' path)
 		           --css-input <path> --js-input <path> --engine-input <path>
-		           --shell-input <path> --ext-input <path> --output <path>
-		           [--tokens-output <path>] [--manifest-output <path>]
-		           [--used-tokens <path>] [--guard-css <path>]…
+		           --anchor-fallback-input <path> --shell-input <path>
+		           --surface-input <path> --link-input <path> --worker-input <path>
+		           --devhud-input <path> --output <path>
+		           [--engine-features-dir <dir> --features-input <path>]
+		           [--tokens-output <path>] [--sheet-class-output <path>]
+		           [--page-scope-output <path>] [--features-output <path>]
+		           [--client-attributes-output <path>] [--feature-names-output <path>]
+		           [--client-assets-output <path>] [--manifest-output <path>]
+		           [--write-kernel-manifest <path>] [--used-tokens <path>]
+		           [--css-scopes <path>] [--guard-css <path>]…
 		           | --embed-manifest <json> --output <path>
 		           | --islands-manifest <json> --islands-output <path>
 		  icons    generate / lint / list / stats / render-preview the svg icon

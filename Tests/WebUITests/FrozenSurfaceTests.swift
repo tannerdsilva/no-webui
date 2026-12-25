@@ -67,11 +67,14 @@ enum FrozenSurface {
 		// `ClientFeature`/`FeatureEvent`, `FeatureChannel`, `DOMApply`. a
 		// `.library` product a bundle target depends on, so its public surface is
 		// pinned like every other product's. it builds and links on the host
-		// (`IslandEntry.run` installs nothing there) and the declarations are not
-		// behind `#if os(WASI)` — only the wasm body is — so a host extraction
-		// sees the whole surface. it used to be omitted on the stale belief that
-		// a host build extracted zero symbols; wave C's bundle/feature API moved
-		// it in (C6-C nit N1).
+		// (`IslandEntry.run` installs nothing there); the host extraction sees
+		// every unconditionally-declared symbol, while the `#if os(WASI)` public
+		// statics (`IslandEntry.render`/`dispatch`/`bundleRender`/`framePointer`/
+		// `inputPointer`/`frameLength`/`decode`/`writeFrame` and all of
+		// `TypedIslandEntry`) are compiled out of a host build and are therefore
+		// outside the host pin — see the header note. it used to be omitted on
+		// the stale belief that a host build extracted zero symbols; wave C's
+		// bundle/feature API moved it in (C6-C nit N1).
 		"WebUIClientRuntime",
 	]
 
@@ -308,6 +311,13 @@ enum FrozenSurface {
 		lines.append("# rewrites this file in place) and commit alongside the api change that")
 		lines.append("# forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this")
 		lines.append("# file and a fresh extraction diverge, naming every added and removed symbol.")
+		lines.append("#")
+		lines.append("# note: the host extraction omits `#if os(WASI)` public statics — the")
+		lines.append("# `IslandEntry` wasm seams (`render`, `dispatch`, `bundleRender`,")
+		lines.append("# `framePointer`, `inputPointer`, `frameLength`, `decode`, `writeFrame`) and")
+		lines.append("# all of `TypedIslandEntry` (4 statics). a host build compiles their bodies")
+		lines.append("# out, so those WASI-only seams are outside the host pin; they are")
+		lines.append("# runtime-installed, never consumer-assigned.")
 		lines.append("#")
 		lines.append("# re-measured \(remeasuredOn()): \(surface.total) symbols across \(FrozenSurface.modules.count) modules.")
 		lines.append("")

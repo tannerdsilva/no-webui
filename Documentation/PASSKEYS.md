@@ -369,7 +369,9 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 		ceremony: C,
 		endpoint: String,
 		placeholder: String = "username",
-		csrfToken: String? = nil
+		csrfToken: String? = nil,
+		class className: ClassName? = nil,
+		testHook: (any TestHook)? = nil
 	)
 
 	public init(
@@ -377,7 +379,9 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 		endpoint: String,
 		placeholder: String = "username",
 		label: String,
-		csrf: PasskeyCSRF? = nil
+		csrf: PasskeyCSRF? = nil,
+		class className: ClassName? = nil,
+		testHook: (any TestHook)? = nil
 	)
 }
 
@@ -418,11 +422,14 @@ string `csrfToken:` door remains the bare-token door. `PasskeyCSRF.mint(for:secr
 mints the token and pairs it with its scope in one step, and `validate(secret:now:)`
 checks the pair with `CSRFProtection`'s constant-time compare.
 
-`PasskeyAutofill` has two doors. the bare door is the original input-only control: no
-wrapping root, no label, no `name`, a bare `csrfToken:` string. the labelled door pairs
-a visible `<label for>` and the input through one declaration-site `ElementID`, posts the
-typed `PasskeyField.username` wire name (`username`), and takes a csrf token only as a
-scope-paired `PasskeyCSRF?`. the labelled error paragraph's token is
+`PasskeyAutofill` has two doors, both **single-root**: one wrapping `<div class="passkey-autofill">`
+root (styled `display: contents`, so the wrapper is layout-neutral) holds the inert options
+script, the control, the error paragraph, and the bridge's script tag, in that order. the caller
+`class:` merges after `passkey-autofill`, and `testHook:` lands on the root as `data-testid`.
+the bare door is the input-only control: no label, no `name`, a bare `csrfToken:` string. the
+labelled door pairs a visible `<label for>` and the input through one declaration-site
+`ElementID`, posts the typed `PasskeyField.username` wire name (`username`), and takes a csrf
+token only as a scope-paired `PasskeyCSRF?`. the labelled error paragraph's token is
 `fieldID.token.child("error")`; the bare door mints its error token from the options id.
 
 the options block id is `webui-passkey-` + the first eight hex digits of
@@ -435,7 +442,7 @@ written as `\u003c`, so a display name containing a closing script tag cannot te
 it. the error paragraph is `<p id="<error token>" class="webui-passkey-error" role="alert" hidden>`
 and both controls point at it with `aria-describedby`. the bridge's script tag is emitted
 per control (the bridge no-ops on a second include); for the button it sits inside the
-root, for the autofill it is the last sibling.
+root, and for the autofill it is the root's last child (inside the same wrapper).
 
 both controls share the same data attributes, in the pinned order: `data-endpoint`,
 `data-options`, `data-csrf` (only when given), then the button's `class` and

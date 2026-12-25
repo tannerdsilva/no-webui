@@ -284,6 +284,11 @@ public enum DrawerToggleInvoker {
 	public static let closeCommand = "close"
 
 	/// the attribute pairs a toggle for `drawerID` emits, in emit order.
+	///
+	/// the pairs are raw `(name, value)` strings — the `commandfor`/`command`
+	/// invoker attributes have no typed `NativePrimitiveAttributes` case — so a
+	/// caller maps them into an attribute bag with `.custom(name:value:)` (the
+	/// same spelling `DrawerToggleButton` uses).
 	public static func attributes(drawerID: String) -> [(name: String, value: String)] {
 		[(commandAttribute, drawerID), (commandName, openCommand)]
 	}

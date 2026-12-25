@@ -1001,22 +1001,27 @@ sockets, then the handler table, then the store record.
 named here because the example still pays for them, and a doc that omitted them
 would be the rot this file is supposed to avoid:
 
-- **no auth flow.** `WebUIHost` resolves an existing session and revokes one; it
-  does not sign anyone in. login/signup ceremony (csrf, throttle, password
-  verification, session minting, cookie issuance) stays the application's — it
-  is the `ceremony` section of `Sources/WebUIExample/AuthDemo.swift`
-  (`// MARK: - ceremony`, :473) and the only reason that file is not a page
-  plus a `Service`.
+- **the login ceremony ships; the route composition is still the app's.** `WebUIHost`
+  resolves an existing session, revokes one, and ships the composed password
+  ceremony as `PasswordLoginCeremony` (`routes(login:)` returns the
+  `GET login` / `POST login` / `POST logout` routes, with csrf, throttle,
+  password verification, session minting and cookie issuance). because
+  `AuthenticatedHostService` still has no extra-route door (next bullet), the
+  auth demo assembles the host and the ceremony routes itself; its `ceremony`
+  section in `Sources/WebUIExample/AuthDemo.swift` (`// MARK: - ceremony`, :473)
+  remains the worked composition example.
 - **no extra-route door on `AuthenticatedHostService`.** its primary init builds
   the server's route table from the declared `Page`s, so an app that also serves
   a login form assembles the host and the server itself and hosts them through
   `init(host:server:config:)`. that door also puts the `EventRouter` choice on
   the caller: the server must be handed `SessionPages.events`, or a rendered
   page's controls are unreachable from its socket.
-- **no principal-aware initial state.** `SessionPages.render` seeds a session's
-  store from `StatefulPage.initialState()`, which sees no request. a page whose
-  first state derives from the identity seeds its own store first
-  (`SessionPages.store(for:initial:)`) and then renders.
+- **principal-aware initial state is opt-in per page.** `SessionPages.render`
+  seeds a session's store from `StatefulPage.initialState(for: PageSeed(from:
+  request.principal))` when a page overrides that witness (`PageSeed` carries
+  `sessionKey`, `identityID` and `roles`); a page that keeps the zero-argument
+  `initialState()` inherits the request-blind default, and an explicit
+  `SessionPages.store(for:initial:)` seed still stands in for either.
 - **no transport peer on `HTTPRequest`.** there is no remote-address field and
   the server does not stamp one, so an app-level per-IP throttle is impossible
   without the client choosing its own key. the auth demo therefore keys its

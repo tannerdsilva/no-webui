@@ -566,6 +566,79 @@ struct UploadPolicyTests {
 		#expect(router.uploadRoute(method: .post, path: "/upload")?.limit == 123)
 	}
 
+	// MARK: the typed media-type door
+
+	@Test("the typed door stores MIMEType raw values and accepts its media types")
+	func typedMIMETypesAccepted() async throws {
+		let root = makeRoot()
+		defer { removeRoot(root) }
+		let policy = UploadPolicy(allowedMIMETypes: [.pdf, .png])
+		#expect(policy.allowedContentTypes == ["application/pdf", "image/png"])
+		let route = Route.dropZone("/upload", into: root, policy: policy)
+		for (name, contentType) in [("pack.pdf", "application/pdf"), ("shot.png", "image/png")] {
+			let response = try await drive(
+				route,
+				head: UploadHead(
+					path: "/upload",
+					headers: headers(path: name, contentType: contentType),
+					contentLength: 3
+				),
+				chunks: [Array("abc".utf8)]
+			)
+			#expect(response.status == .ok, "\(name) got \(response.status.code)")
+		}
+		let refused = try await drive(
+			route,
+			head: UploadHead(
+				path: "/upload",
+				headers: headers(path: "note.txt", contentType: "text/plain"),
+				contentLength: 3
+			),
+			chunks: [Array("abc".utf8)]
+		)
+		#expect(refused.status == HTTPStatus(415))
+	}
+
+	@Test("the typed door defaults match the string door and match media types case-insensitively")
+	func typedMIMETypeDefaultsAndMatching() async throws {
+		let root = makeRoot()
+		defer { removeRoot(root) }
+		#expect(UploadPolicy(allowedMIMETypes: []).allowedContentTypes.isEmpty)
+		let policy = UploadPolicy(allowedMIMETypes: [.pdf])
+		#expect(policy.maxBytes == 8 << 20)
+		#expect(policy.allowedContentTypes == ["application/pdf"])
+		#expect(policy.requireSameOrigin)
+		let route = Route.dropZone("/upload", into: root, policy: policy)
+		let response = try await drive(
+			route,
+			head: UploadHead(
+				path: "/upload",
+				headers: headers(path: "PACK.PDF", contentType: "Application/PDF; charset=binary"),
+				contentLength: 4
+			),
+			chunks: [Array("%PDF".utf8)]
+		)
+		#expect(response.status == .ok)
+	}
+
+	@Test("the string door still accepts a custom media type outside MIMEType")
+	func stringDoorCustomType() async throws {
+		let root = makeRoot()
+		defer { removeRoot(root) }
+		let policy = UploadPolicy(allowedContentTypes: ["application/x-webui-test"])
+		let route = Route.dropZone("/upload", into: root, policy: policy)
+		let response = try await drive(
+			route,
+			head: UploadHead(
+				path: "/upload",
+				headers: headers(path: "custom.bin", contentType: "application/x-webui-test"),
+				contentLength: 3
+			),
+			chunks: [Array("abc".utf8)]
+		)
+		#expect(response.status == .ok)
+	}
+
 	// MARK: the policy defaults
 
 	@Test("the default policy is 8 MiB, any media type, same-origin, bare filename")

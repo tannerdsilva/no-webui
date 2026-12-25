@@ -36,4 +36,15 @@ struct GanttPercentTests {
 		let html = WebUIGantt(rows: [.init("Track", bars: [.init("W", start: 10, span: 20, state: .warn)])]).markup.html
 		#expect(html.contains("class=\"gantt__bar gantt__bar--warn\" style=\"margin-left:10%;width:20%\""), "\(html)")
 	}
+
+	@Test("out-of-range start and span clamp to 0...100 at emission")
+	func outOfRangeClamps() {
+		let html = WebUIGantt(rows: [.init("Track", bars: [
+			.init("Low", start: -20, span: -5),
+			.init("High", start: 500, span: 250),
+		])]).markup.html
+		#expect(html.contains("style=\"margin-left:0%;width:0%\""), "\(html)")
+		#expect(html.contains("style=\"margin-left:100%;width:100%\""), "\(html)")
+		#expect(!html.contains("margin-left:500%"), "\(html)")
+	}
 }

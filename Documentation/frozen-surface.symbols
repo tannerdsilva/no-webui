@@ -10,7 +10,14 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-25: 12452 symbols across 13 modules.
+# note: the host extraction omits `#if os(WASI)` public statics — the
+# `IslandEntry` wasm seams (`render`, `dispatch`, `bundleRender`,
+# `framePointer`, `inputPointer`, `frameLength`, `decode`, `writeFrame`) and
+# all of `TypedIslandEntry` (4 statics). a host build compiles their bodies
+# out, so those WASI-only seams are outside the host pin; they are
+# runtime-installed, never consumer-assigned.
+#
+# re-measured 2026-12-25: 12453 symbols across 13 modules.
 
 ## WebUIWire
 
@@ -11690,6 +11697,7 @@ UploadPathRule.under(prefix:)
 UploadPolicy
 UploadPolicy.allowedContentTypes
 UploadPolicy.init(maxBytes:allowedContentTypes:requireSameOrigin:pathRule:)
+UploadPolicy.init(maxBytes:allowedMIMETypes:requireSameOrigin:pathRule:)
 UploadPolicy.maxBytes
 UploadPolicy.pathRule
 UploadPolicy.requireSameOrigin

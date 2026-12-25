@@ -970,17 +970,18 @@ bundle (schema 1 — islands only — is still read so a checkout that has not r
       "name": "smoke",
       "product": "WebUISmokeBundle",
       "artifact": ".build/out/Products/Release-webassembly-wasm32/WebUISmokeBundle.wasm",
-      "bytes": 430026,
+      "bytes": 474041,
       "sha256": "<64 lowercase hex>",
       "gzip": ".build/out/Products/Release-webassembly-wasm32/WebUISmokeBundle.wasm.gz",
-      "gzipBytes": 177403,
+      "gzipBytes": 195254,
       "gzipSha256": "<64 lowercase hex>",
-      "exports": ["_start", "memory", "webui_bundle_info", "webui_dispatch_event",
-                  "webui_frame_len", "webui_frame_ptr", "webui_input_ptr",
-                  "webui_render_region"],
+      "exports": ["_start", "memory", "webui_alloc", "webui_alloc_table", "webui_boot",
+                  "webui_bundle_info", "webui_dispatch_event", "webui_event",
+                  "webui_frame", "webui_frame_len", "webui_frame_ptr", "webui_free",
+                  "webui_input_ptr", "webui_pump", "webui_render_region"],
       "sdk": "swift-6.4.4-RELEASE_wasm-embedded",
       "stripped": true,
-      "members": ["counter", "validate", "width-probe"]
+      "members": ["counter", "smoke-dom-action", "validate", "width-probe"]
     }
   ]
 }
@@ -1716,7 +1717,7 @@ struct TableSortFeature: ClientFeature {
 - **`dom_apply` codec** (`Sources/WebUIWire/DOMApply.swift`): `DOMApplyOp` has 14 cases
   — v1 opcodes 1–11 (`replace`, `append`, `text`, `morph`, `setAttr`, `removeAttr`,
   `setStyle`, `toggleClass`, `setProp`, `reorder`, `remove`) and v2 opcodes 12–14
-  (`focus`, `scroll`, `dispatch`). `DOMApply.encode(_:version:)` (default `.v2`) and
+  (`focus`, `scroll`, `dispatch`). `DOMApply.encode(_:version:)` (default `.v1`) and
   `DOMApply.decode(_:)`; a version-1 frame refuses a version-2 opcode. the feature
   runtime always encodes `.ops` as v1 — the engine's binary decoder reads version 1
   only — and the layout matches the js `decodeBinaryOps` reader. **`.ops` is v1-only**:

@@ -199,7 +199,7 @@ public struct WebUICountryPicker: View {
 ///
 /// `Bar.start` and `Bar.span` are percent-of-track: both are `Int` in `0…100`,
 /// emitted as `margin-left:<start>%;width:<span>%`, so a bar scales with the
-/// track width at every viewport.
+/// track width at every viewport; out-of-range values clamp at emission.
 public struct WebUIGantt: View {
     public struct Bar: Sendable { public let label: String; public let start: Int; public let span: Int; public let state: GanttBarState?
         public init(_ label: String, start: Int, span: Int, state: GanttBarState? = nil) { self.label = label; self.start = start; self.span = span; self.state = state } }
@@ -234,7 +234,7 @@ public struct WebUIGantt: View {
                             let stateClass = bar.state.map { Self.classFor($0).css } ?? ""
                             return Element(.div, [
                                 .class(ClassName(SheetClass.ganttBar.css + " " + stateClass)),
-                                .custom(name: "style", value: "margin-left:\(bar.start)%;width:\(bar.span)%"),
+                                .custom(name: "style", value: "margin-left:\(min(100, max(0, bar.start)))%;width:\(min(100, max(0, bar.span)))%"),
                             ]) {
                                 Element(.span, [.sheetClass(SheetClass.ganttBarLabel)]) { Text(bar.label) }
                             }

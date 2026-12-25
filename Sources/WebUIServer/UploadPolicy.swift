@@ -41,6 +41,12 @@ public struct UploadPolicy: Sendable {
 	/// read and a body that crosses it is cut at the boundary.
 	public var maxBytes: Int
 	/// the media types a request may declare. empty means any content type.
+	///
+	/// the raw-value storage for the allowlist: set it directly through
+	/// ``init(maxBytes:allowedContentTypes:requireSameOrigin:pathRule:)`` for a
+	/// custom media type outside the closed ``MIMEType`` vocabulary, or through
+	/// ``init(maxBytes:allowedMIMETypes:requireSameOrigin:pathRule:)`` when the
+	/// set is built from typed ``MIMEType`` cases.
 	public var allowedContentTypes: Set<String>
 	/// whether `Origin` (or `Referer`) must name the same host as `Host`.
 	public var requireSameOrigin: Bool
@@ -57,6 +63,29 @@ public struct UploadPolicy: Sendable {
 		self.allowedContentTypes = allowedContentTypes
 		self.requireSameOrigin = requireSameOrigin
 		self.pathRule = pathRule
+	}
+
+	/// the typed twin of the string allowlist: `allowedMIMETypes` is the
+	/// framework's closed ``MIMEType`` vocabulary, so a misspelt media type
+	/// fails to compile instead of being refused with `415` on every upload at
+	/// run time. the raw values are stored in ``allowedContentTypes``; use the
+	/// string door for a media type outside that closed set.
+	///
+	/// the `allowedMIMETypes` label is required on purpose: an all-defaulted
+	/// typed init would make a bare `UploadPolicy()` ambiguous with the string
+	/// door, so the typed door is chosen by naming its label.
+	public init(
+		maxBytes: Int = 8 << 20,
+		allowedMIMETypes: Set<MIMEType>,
+		requireSameOrigin: Bool = true,
+		pathRule: UploadPathRule = .relativeFilename
+	) {
+		self.init(
+			maxBytes: maxBytes,
+			allowedContentTypes: Set(allowedMIMETypes.map(\.rawValue)),
+			requireSameOrigin: requireSameOrigin,
+			pathRule: pathRule
+		)
 	}
 }
 
@@ -92,7 +121,7 @@ extension Route {
 	///
 	/// ```swift
 	/// let policy = UploadPolicy(maxBytes: 8 << 20,
-	///                           allowedContentTypes: ["application/pdf", "image/png"],
+	///                           allowedMIMETypes: [.pdf, .png],
 	///                           pathRule: .under(prefix: "compliance/"))
 	/// Route.dropZone(UploadPath.pattern, into: uploadsRoot, policy: policy)
 	/// ```
