@@ -516,21 +516,26 @@ struct ClientABITests {
 	}
 
 	/// Charter rule 5 + the plan's §0.3: the whole-js aggregate ceiling (WA-21, WA-HR3
-	/// M1). the fold is the seven surfaces (served minified) + the seven live client
-	/// module fragments + passkeys (served == source, M4) + the 508 B shard installer:
-	/// measured 300,654 raw / 73,772 br against ceilings 303,700 / 74,600
-	/// (`WebUIBudgetPlugin.jsAggregateRaw` / `jsAggregateBrotli`, `headroomPin`).
-	@Test("the whole-js aggregate stays inside its raw and brotli ceilings")
+	/// M1; D-B5-6 added the gzip column). the fold is the seven surfaces (served
+	/// minified) + the seven live client module fragments + passkeys (served == source,
+	/// M4) + the 508 B shard installer: measured 300,654 raw / 83,863 gz / 73,772 br
+	/// against ceilings 303,700 / 84,800 / 74,600 (`WebUIBudgetPlugin.jsAggregateRaw` /
+	/// `jsAggregateGzip` / `jsAggregateBrotli`, `headroomPin`).
+	@Test("the whole-js aggregate stays inside its raw, gzip and brotli ceilings")
 	func jsAggregateStaysInsideItsCeiling() async throws {
 		let rawCeiling = 303_700
+		let gzipCeiling = 84_800
 		let brotliCeiling = 74_600
 		var rawBytes = 0
+		var gzipBytes = 0
 		var brotliBytes = 0
 		var members = 0
+		var missingGzip = 0
 		var missingBrotli = 0
 		func add(_ text: String) {
 			rawBytes += text.utf8.count
 			members += 1
+			if let size = WebUIBuild.gzip(text)?.count { gzipBytes += size } else { missingGzip += 1 }
 			if let size = WebUIBuild.brotli(text)?.count { brotliBytes += size } else { missingBrotli += 1 }
 		}
 		for surface in [WebUIAssets.kernel, WebUIAssets.anchorFallback, WebUIAssets.shell,
@@ -547,9 +552,17 @@ struct ClientABITests {
 		add(passkeys)
 		#expect(members == 15, "fold members: 7 surfaces + 7 client modules + passkeys = 15")
 		rawBytes += KernelFreeze.installerOverheadBytes
+		gzipBytes += KernelFreeze.installerOverheadGzipBytes
 		brotliBytes += KernelFreeze.installerOverheadBrotliBytes
 		#expect(rawBytes == 300_654, "the whole-js fold measured \(rawBytes) raw bytes")
 		#expect(rawBytes <= rawCeiling, "the whole-js fold totals \(rawBytes) raw bytes > \(rawCeiling)")
+		if missingGzip > 0 {
+			// no compressor on this host: the raw ceiling still enforced.
+			#expect(missingGzip == 15, "gzip measured \(15 - missingGzip) of 15 members")
+		} else {
+			#expect(gzipBytes == 83_863, "the whole-js fold measured \(gzipBytes) gzip bytes")
+			#expect(gzipBytes <= gzipCeiling, "the whole-js fold totals \(gzipBytes) gzip bytes > \(gzipCeiling)")
+		}
 		if missingBrotli > 0 {
 			// no compressor on this host: the raw ceiling still enforced.
 			#expect(missingBrotli == 15, "brotli measured \(15 - missingBrotli) of 15 members")

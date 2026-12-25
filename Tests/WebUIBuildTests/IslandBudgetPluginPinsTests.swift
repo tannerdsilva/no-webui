@@ -36,6 +36,26 @@ struct IslandBudgetPluginPinsTests {
 		let entries = Self.dictionaryEntries(inBlock: block)
 		#expect(entries == IslandBudgetModel.allowancePins)
 		#expect(entries.count == 14)
+		#expect(IslandBudgetModel.allowances.count == 14)
+		// the plugin carries the measured deltas/overrides beside the pins for its
+		// rows-policy check (D-B5-5); they mirror the model entry for entry.
+		let measuredDeltas = Self.dictionaryEntries(
+			inBlock: Self.block(after: "private static let islandModuleMeasuredDeltas: [String: Int] = [", in: plugin)
+		)
+		#expect(measuredDeltas.count == 7)
+		for allowance in IslandBudgetModel.allowances where allowance.measuredDelta > 0 {
+			#expect(measuredDeltas[allowance.module] == allowance.measuredDelta, "measured delta \(allowance.module)")
+		}
+		let measuredOverrides = Self.dictionaryEntries(
+			inBlock: Self.block(after: "private static let islandMeasuredOverrides: [String: Int] = [", in: plugin)
+		)
+		#expect(measuredOverrides.count == 7)
+		let modelMeasured = measuredOverrides.keys.reduce(into: [String: Int]()) { result, artifact in
+			result[artifact] = IslandBudgetModel.measuredIslandsAtHead[artifact]
+				?? IslandBudgetModel.measuredBundlesAtHead[artifact]
+		}
+		#expect(measuredOverrides.keys.allSatisfy { $0 == "WebUISmokeBundle.wasm" || IslandBudgetModel.artifactOverrides[$0] != nil })
+		#expect(measuredOverrides == modelMeasured)
 		#expect(entries["WebUIChartSpec"] == 342_100)
 		#expect(entries["WebUIWorkspaces"] == 307_200)
 		#expect(entries["WebUICanvaWorkspace"] == 205_300)
@@ -108,7 +128,7 @@ struct IslandBudgetPluginPinsTests {
 	@Test("the client:islands ceilings are headroomPin of the measured fragment (WA-HR3 L1)")
 	func clientIslandsCeilingsRePinned() throws {
 		let plugin = try Self.source(Self.pluginPath)
-		#expect(plugin.contains("ClientModuleCeiling(name: \"islands\", raw: 41_800, gz: 9_600, br: 8_600),"))
+		#expect(plugin.contains("ClientModuleCeiling(name: \"islands\", raw: 41_800, gz: 9_600, br: 8_600, measuredRaw: 41_361, measuredGz: 9_440, measuredBr: 8_496),"))
 		#expect(plugin.contains("re-pinned 2026-12-23 (WA-HR2-r-fix): `islandLinkSink` caps channel 9 at"))
 		#expect(plugin.contains("re-pinned 2026-12-23 (WA-21, WA-HR3 L1 headroom policy): 41,400 left 39 B raw"))
 		// measured 41,361 raw / 9,440 gz / 8,496 br -> headroomPin = the smallest hundred at
@@ -438,10 +458,20 @@ struct IslandBudgetPluginPinsTests {
 		#expect(plugin.contains("shardInstaller \\(recorded[\"raw\"] ?? 0)/\\(recorded[\"gz\"] ?? 0)/\\(recorded[\"br\"] ?? 0) != pinned"))
 		// the whole-js fold: 7 surfaces + 7 live modules + passkeys + installer, 15 members.
 		#expect(plugin.contains("private static let jsAggregateRaw = 303_700"))
+		#expect(plugin.contains("private static let jsAggregateGzip = 84_800"))
 		#expect(plugin.contains("private static let jsAggregateBrotli = 74_600"))
 		#expect(plugin.contains("private static let jsAggregateMembers = 15"))
 		#expect(plugin.contains("if fold.members != Self.jsAggregateMembers {"))
 		#expect(plugin.contains("private static func headroomPin(_ measured: Int) -> Int {"))
+		// D-B5-7: the receipt rows are fail-closed on a missing ceiling, and the
+		// passkeys manifest pins its gzip ceiling (2,000 = headroomPin(1,862)).
+		#expect(plugin.contains("embed receipt carries no ceilingBytes — every embedded asset must pin a raw ceiling (D-B5-7)"))
+		#expect(plugin.contains("embed receipt carries no ceilingGzipBytes — a compressed asset must pin a gzip ceiling (D-B5-7)"))
+		let authManifest = try Self.source("Sources/WebUIAuth/Assets/webui-assets.json")
+		#expect(authManifest.contains("\"ceilingGzipBytes\": 2000"))
+		let smokeManifest = try Self.source("Sources/WebUISmokeTest/Assets/webui-assets.json")
+		#expect(smokeManifest.contains("\"ceilingBytes\": 200"))
+		#expect(smokeManifest.contains("\"ceilingGzipBytes\": 200"))
 	}
 
 	// MARK: - source access

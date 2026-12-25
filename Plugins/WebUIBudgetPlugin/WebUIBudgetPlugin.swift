@@ -22,6 +22,11 @@ private struct Ceiling {
     /// brotli bytes as served (D19). this is the number a `br`-capable client
     /// actually transfers, so it is the tightest column of the three.
     let br: Int?
+    /// the served measurement the ceiling is `headroomPin` of (D-B5-5: the
+    /// row-policy check compares every pinned column against it).
+    let measuredRaw: Int
+    let measuredGz: Int
+    let measuredBr: Int
 }
 
 /// one pinned ceiling for a generated client module fragment: the eleven
@@ -34,6 +39,11 @@ private struct ClientModuleCeiling {
     let raw: Int
     let gz: Int?
     let br: Int?
+    /// the served measurement the ceiling is `headroomPin` of (D-B5-5). a retired
+    /// zero row carries no measurement and is skipped by the row-policy check.
+    let measuredRaw: Int
+    let measuredGz: Int
+    let measuredBr: Int
 }
 
 @main
@@ -671,7 +681,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // replaceElement / appendChildFragment / morphElement / islandMorphInto) so
         // a later region patch cannot strip it; measured 113,885 raw / 29,361 gz /
         // 25,534 br -> headroomPin 115,100 (+1,215) / 29,700 (+339) / 25,800 (+266).
-        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 115_100, gz: 29_700, br: 25_800),
+        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 115_100, gz: 29_700, br: 25_800, measuredRaw: 113_885, measuredGz: 29_361, measuredBr: 25_534),
         // WA-05: the retired flat `webui-engine-ext.js` row is renamed to the
         // anchor fallback row (its replacement) with the OLD numbers kept as a
         // loose stopgap — the 127 B placeholder passes trivially. WA-21 owns the
@@ -683,7 +693,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // 3,400 / 1,600 / 1,400 (the old engine-ext numbers are gone).
         // re-pinned 2026-12-23 (WA-21, WA-HR3 L1 headroom policy): measured 3,381 raw /
         // 1,503 gz / 1,326 br -> headroomPin 3,500 (+119) / 1,700 (+197) / 1,500 (+174).
-        Ceiling(surface: "anchorFallback", label: "webui-anchor-fallback.js", raw: 3_500, gz: 1_700, br: 1_500),
+        Ceiling(surface: "anchorFallback", label: "webui-anchor-fallback.js", raw: 3_500, gz: 1_700, br: 1_500, measuredRaw: 3_381, measuredGz: 1_503, measuredBr: 1_326),
         // re-pinned 2026-12-10 (debt sweep B): the sheet gained 40 rules for the
         // 33 selectors the Swift components emit and no rule declared
         // (`stepper--xl`, `progress--{neutral,secondary,xl}`, `ring--{neutral,
@@ -751,8 +761,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // the working file gains only the stub note (working
         // 313,480 -> 313,678), served 258,795 -> 252,661: measured 252,661 raw /
         // 37,741 gz / 30,254 br -> headroomPin 255,200 / 38,200 / 30,600.
-        Ceiling(surface: "sheet", label: "design-system.css", raw: 255_200, gz: 38_200, br: 30_600),
-        Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),
+        Ceiling(surface: "sheet", label: "design-system.css", raw: 255_200, gz: 38_200, br: 30_600, measuredRaw: 252_661, measuredGz: 37_741, measuredBr: 30_254),
+        // re-pinned 2026-12-24 (round 2, D-B5-2): the served measurement is
+        // 3,560 raw / 1,172 gz / 1,018 br (the old pin was taken from the 4,434 B
+        // source file) -> headroomPin 3,700 / 1,300 / 1,200.
+        Ceiling(surface: "shell", label: "webui-shell.js", raw: 3_700, gz: 1_300, br: 1_200, measuredRaw: 3_560, measuredGz: 1_172, measuredBr: 1_018),
         // d8's canvas interpreter: measured 31,785 raw / 7,006 gz on this tree.
         // the smallest hundred strictly above the measurement — a lazy-loaded
         // asset whose whole point is that a non-graphics page never fetches it.
@@ -788,12 +801,18 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // paints the gl path's 1x1 white fallback for a textured batch whose
         // image was never registered (+116 B); measured 65,347 raw / 16,706 gz /
         // 14,559 br — raw and gz to the smallest hundred above, br unchanged.
-        Ceiling(surface: "surface", label: "webui-abi-surface.js", raw: 65_400, gz: 16_800, br: 14_600),
+        // re-pinned 2026-12-24 (round 2, D-B5-2): the served measurement on this
+        // tree is 54,642 raw / 15,275 gz / 13,592 br (the old pin tracked the
+        // 65,347 B source file) -> headroomPin 55,200 / 15,500 / 13,800.
+        Ceiling(surface: "surface", label: "webui-abi-surface.js", raw: 55_200, gz: 15_500, br: 13_800, measuredRaw: 54_642, measuredGz: 15_275, measuredBr: 13_592),
         // the leader-elected opaque transport (N2b-1): `navigator.locks` leader
         // election, WUI2 `/ws` framing and the `BroadcastChannel` relay. domain
         // agnostic by construction — no crdt, no hlc, no undo, no dom, no app
         // nouns. the plan's §0.3 post-n2b ceiling; measured below the pin.
-        Ceiling(surface: "link", label: "webui-abi-link.js", raw: 18_000, gz: 4_700, br: 4_400),
+        // re-pinned 2026-12-24 (round 2, D-B5-2): served 16,054 raw / 4,429 gz /
+        // 3,974 br (the old pin was the plan §0.3 figure 18,000/4,700/4,400) ->
+        // headroomPin 16,300 / 4,600 / 4,100.
+        Ceiling(surface: "link", label: "webui-abi-link.js", raw: 16_300, gz: 4_600, br: 4_100, measuredRaw: 16_054, measuredGz: 4_429, measuredBr: 3_974),
         // the one lazy compute worker (d14): a static same-origin script so the
         // worker-src CSP stays 'self'. measured 3,325 raw / 1,113 gz.
         // re-pinned 2026-12-08 (N2a-1): it is now the ONE unified isolate — the
@@ -819,7 +838,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // two-argument `move(directory, name)` form; one-arg throws TypeError). measured
         // 8,245 raw / 2,547 gz / 2,281 br -> headroomPin 8,400 (+155) / 2,700 (+153) /
         // 2,400 (+119).
-        Ceiling(surface: "worker", label: "webui-worker.js", raw: 8_400, gz: 2_700, br: 2_400),
+        Ceiling(surface: "worker", label: "webui-worker.js", raw: 8_400, gz: 2_700, br: 2_400, measuredRaw: 8_245, measuredGz: 2_547, measuredBr: 2_281),
         // d21's development hud: fetched only by an engine whose runtime config
         // sets `devHUD`, so it is never part of a production page's bytes or
         // requests. measured on this tree: 11,226 raw / 3,478 gz / 3,042 br —
@@ -835,7 +854,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // held). the aggregate moves 360,255 → 360,307, keeping 593 B of the
         // 645 B of raw headroom the boundary had. `0 B` of the hud still
         // reaches a production page.
-        Ceiling(surface: "devHUD", label: "webui-dev-hud.js", raw: 11_500, gz: 3_600, br: 3_200),
+        // re-pinned 2026-12-24 (round 2, D-B5-2): the served measurement is
+        // 8,754 raw / 3,192 gz / 2,822 br (the old pin tracked the 11,306 B
+        // source file) -> headroomPin 8,900 / 3,300 / 3,000.
+        Ceiling(surface: "devHUD", label: "webui-dev-hud.js", raw: 8_900, gz: 3_300, br: 3_000, measuredRaw: 8_754, measuredGz: 3_192, measuredBr: 2_822),
     ]
 
     /// the Hard JS Boundary's aggregate ratchet (Charter rule 4): the WHOLE shipped js
@@ -858,9 +880,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// 74,400 (+815).
     /// re-measured 2026-12-24 (round 2, D-C9-fix, the kernel's fallback-link hoist
     /// to document.head): fold 300,654 raw / 83,863 gz / 73,772 br -> headroomPin
-    /// 303,700 (+3,046) / 74,600 (+828).
+    /// 303,700 (+3,046) / 84,800 (+937 gz) / 74,600 (+828).
     private static let jsAggregateRaw = 303_700
+    private static let jsAggregateGzip = 84_800
     private static let jsAggregateBrotli = 74_600
+    /// the measured whole-js fold the three aggregate ceilings are `headroomPin` of
+    /// (D-B5-5: the row-policy check compares the pinned columns against it; D-B5-6
+    /// added the gzip column's ceiling and breach path).
+    private static let jsAggregateMeasured = (raw: 300_654, gz: 83_863, br: 73_772)
     /// the fold's member count: 7 surfaces + 7 non-retired client modules + passkeys.
     private static let jsAggregateMembers = 15
     /// the shard installer's overhead (`KernelFreeze.installerOverhead*`), held here so
@@ -903,19 +930,22 @@ struct WebUIBudgetPlugin: CommandPlugin {
 
     /// per-client-module ceilings (C2 G7): the eleven generated client
     /// fragments `WebUIClientModules.fragments` carries, served as content-
-    /// addressed shards (`/__assets/client.<tag>.js`). measured 2026-12-18 at
-    /// base `1aade53` from the asset manifest's `served.clientModules`
-    /// (raw / gz / br):
-    ///   a11y-ext   7,716 / 2,220 / 1,933    anchor     24,710 / 5,709 / 5,034
-    ///   dnd       11,736 / 2,895 / 2,492    extensions 16,729 / 4,295 / 3,766
-    ///   filter     8,230 / 2,063 / 1,758    forms       6,811 / 1,936 / 1,612
-    ///   islands   43,279 / 9,015 / 7,987    selection   6,323 / 1,787 / 1,496
-    ///   split      5,586 / 1,527 / 1,309    table       2,540 /   990 /   798
-    ///   upload    21,447 / 5,860 / 5,035
-    /// each ceiling is the smallest hundred strictly above its measurement, per
-    /// this gate's convention. the aggregate ratchet keeps its seven-surface
-    /// shape through W2 (engineExt still counted); W3-C2-SERVE drops the
-    /// engineExt row and folds the modules into the aggregate.
+    /// addressed shards (`/__assets/client.<tag>.js`). measured on this tree
+    /// 2026-12-24 (round 2, D-B5-1) from `served.clientModules` (raw / gz / br):
+    ///   a11y-ext   5,583 / 1,964 / 1,733    islands   41,361 / 9,440 / 8,496
+    ///   dnd        1,755 /   724 /   600    selection  5,068 / 1,642 / 1,377
+    ///   extensions 12,774 / 3,932 / 3,487   split      4,160 / 1,361 / 1,178
+    ///   upload    15,341 / 5,238 / 4,589
+    /// (the four retired rows — anchor, filter, forms, table — ship zero bytes
+    /// and keep an explicit zero ceiling so the fragment cannot reappear.)
+    /// every live ceiling is `headroomPin` of its measurement (WA-HR3 L1: the
+    /// smallest hundred at or above max(measured + 100, ceil(1% of measured)));
+    /// D-B5-5's row-policy check enforces the equality for every row.
+    /// the six rows below were re-pinned 2026-12-24 (round 2, D-B5-1) from the
+    /// stale base-1aade53 pins to the served measurements -> headroomPin:
+    ///   a11y-ext 5,700 / 2,100 / 1,900; dnd 1,900 / 900 / 700;
+    ///   extensions 13,000 / 4,100 / 3,600; selection 5,200 / 1,800 / 1,500;
+    ///   split 4,300 / 1,500 / 1,300; upload 15,500 / 5,400 / 4,700.
     /// re-pinned 2026-12-22 (C4-K-fix): the islands driver gained the feature
     /// channel read (`webui_bundle_info` member `channels` → `mod.featureChannels`),
     /// the channel-16 action delivery (`islandDeliverFeatureAction`) and the boot
@@ -942,32 +972,32 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// and 8,500 left 4 B br; measured 41,361 raw / 9,440 gz / 8,496 br ->
     /// headroomPin 41,800 (+439) / 9,600 (+160) / 8,600 (+104).
     private static let clientModuleCeilings: [ClientModuleCeiling] = [
-        ClientModuleCeiling(name: "a11y-ext", raw: 7_800, gz: 2_300, br: 2_000),
+        ClientModuleCeiling(name: "a11y-ext", raw: 5_700, gz: 2_100, br: 1_900, measuredRaw: 5_583, measuredGz: 1_964, measuredBr: 1_733),
         // retired 2026-12-23 (WA-12): the anchor shard is deleted; the row stays
         // as an explicit zero so the fragment cannot reappear silently (the
         // frozen `webui-anchor-fallback.js` is the anchorFallback surface row).
-        ClientModuleCeiling(name: "anchor", raw: 0, gz: 0, br: 0),
-        ClientModuleCeiling(name: "dnd", raw: 11_800, gz: 2_900, br: 2_500),
-        ClientModuleCeiling(name: "extensions", raw: 17_000, gz: 4_400, br: 3_900),
+        ClientModuleCeiling(name: "anchor", raw: 0, gz: 0, br: 0, measuredRaw: 0, measuredGz: 0, measuredBr: 0),
+        ClientModuleCeiling(name: "dnd", raw: 1_900, gz: 900, br: 700, measuredRaw: 1_755, measuredGz: 724, measuredBr: 600),
+        ClientModuleCeiling(name: "extensions", raw: 13_000, gz: 4_100, br: 3_600, measuredRaw: 12_774, measuredGz: 3_932, measuredBr: 3_487),
         // retired 2026-12-23 (WA-15): the filter shard is deleted; the row stays
         // as an explicit zero so the fragment cannot reappear silently (the
         // server behaviour in Sources/WebUIServer/TableFilterBehaviour.swift owns
         // the filtering, the write-back and the panel open state).
-        ClientModuleCeiling(name: "filter", raw: 0, gz: 0, br: 0),
+        ClientModuleCeiling(name: "filter", raw: 0, gz: 0, br: 0, measuredRaw: 0, measuredGz: 0, measuredBr: 0),
         // retired 2026-12-23 (WA-16): the forms shard is deleted; the row stays
         // as an explicit zero so the fragment cannot reappear silently (the
         // server behaviour in Sources/WebUIServer/FormsBehaviour.swift owns
         // clear-on-submit, the inline-edit phases, the autogrow rows fallback
         // and the native drawer invoker).
-        ClientModuleCeiling(name: "forms", raw: 0, gz: 0, br: 0),
-        ClientModuleCeiling(name: "islands", raw: 41_800, gz: 9_600, br: 8_600),
-        ClientModuleCeiling(name: "selection", raw: 6_400, gz: 1_800, br: 1_500),
-        ClientModuleCeiling(name: "split", raw: 5_600, gz: 1_600, br: 1_400),
+        ClientModuleCeiling(name: "forms", raw: 0, gz: 0, br: 0, measuredRaw: 0, measuredGz: 0, measuredBr: 0),
+        ClientModuleCeiling(name: "islands", raw: 41_800, gz: 9_600, br: 8_600, measuredRaw: 41_361, measuredGz: 9_440, measuredBr: 8_496),
+        ClientModuleCeiling(name: "selection", raw: 5_200, gz: 1_800, br: 1_500, measuredRaw: 5_068, measuredGz: 1_642, measuredBr: 1_377),
+        ClientModuleCeiling(name: "split", raw: 4_300, gz: 1_500, br: 1_300, measuredRaw: 4_160, measuredGz: 1_361, measuredBr: 1_178),
         // retired 2026-12-23 (WA-15): the table shard is deleted; the row stays
         // as an explicit zero so the fragment cannot reappear silently (the
         // server behaviour owns the sort and the row filter).
-        ClientModuleCeiling(name: "table", raw: 0, gz: 0, br: 0),
-        ClientModuleCeiling(name: "upload", raw: 21_500, gz: 5_900, br: 5_100),
+        ClientModuleCeiling(name: "table", raw: 0, gz: 0, br: 0, measuredRaw: 0, measuredGz: 0, measuredBr: 0),
+        ClientModuleCeiling(name: "upload", raw: 15_500, gz: 5_400, br: 4_700, measuredRaw: 15_341, measuredGz: 5_238, measuredBr: 4_589),
     ]
 
     /// a capability island is a per-capability artifact; the ceiling is per file, and a
@@ -1693,7 +1723,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// shrinks: showcase 113,866 raw / 18,362 gz / 15,534 br; the heaviest
     /// non-showcase shard (`blocks-dashboard`, 48 classes) 39,543 raw / 7,787 gz /
     /// 6,726 br -> headroomPin (showcase) 115,100 / 18,600 / 15,700, headroomPin
-    /// (page) 40,000 / 7,900 / 6,900.
+    /// (page) 40,000 / 7,900 / 6,900. the measurements are carried beside the pins
+    /// (D-B5-5) for the row-policy check and re-derived by
+    /// `BudgetAggregateTests.servedSheetAndPageShardsReproduceThePins`.
+    private static let showcaseShardMeasured = (raw: 113_866, gz: 18_362, br: 15_534)
+    private static let pageShardMeasured = (raw: 39_543, gz: 7_787, br: 6_726)
     private static let showcaseShardCeiling = (raw: 115_100, gz: 18_600, br: 15_700)
     private static let pageShardCeiling = (raw: 40_000, gz: 7_900, br: 6_900)
 
@@ -1728,6 +1762,99 @@ struct WebUIBudgetPlugin: CommandPlugin {
     private static let consumerShardName = "consumer-shard"
     private static let consumerShardMeasured = 41_771
     private static let consumerShardCeiling = 42_200
+
+    // MARK: - the row-policy check (D-B5-5)
+
+    /// every row that carries a measured constant pins its ceiling to
+    /// `headroomPin(measured)` — the equality is enforced here, not assumed, so a
+    /// hand-edited or future row that is looser or tighter than the headroom policy
+    /// breaches naming the row.
+    ///
+    /// rows that legitimately deviate carry a named waiver instead of a silent skip:
+    /// the single-bundle ceiling is a wave-c ratified union ceiling (1,346,331 B,
+    /// held at or below the 1,350,000 B round bound), not a headroomPin of the
+    /// slot-09 818,277 B reproof. the retired zero client-module rows carry no
+    /// measured constant (`ceiling 0` means the fragment must emit zero bytes) and
+    /// are skipped; every other measured row (eight surfaces incl. sheet raw/gz/br,
+    /// seven live client modules, the page and showcase shard ceilings, the
+    /// consumer-shard row, the whole-js aggregate raw/gz/br, the island floor,
+    /// seven allowance deltas and seven artifact overrides) is checked.
+    private static let policyWaivers: [String: String] = [
+        "single-bundle": "wave-c ratified union ceiling (1,346,331 ≤ 1,350,000 round bound), not headroomPin(818,277 reproof)",
+    ]
+
+    /// the measured deltas the allowance pins are `headroomPin` of (mirrors
+    /// `IslandBudgetModel.allowances`; pinned by IslandBudgetPluginPinsTests).
+    private static let islandModuleMeasuredDeltas: [String: Int] = [
+        "WebUIChartSpec": 338_615,
+        "WebUIWorkspaces": 304_088,
+        "WebUICanvaWorkspace": 203_259,
+        "WebUISignaturePad": 83_126,
+        "WebUICounterIsland": 43_901,
+        "WebUIValidateIsland": 42_572,
+        "WebUIEditorIsland": 35_870,
+    ]
+
+    /// the artifact measurements the override pins are `headroomPin` of (mirrors
+    /// `IslandBudgetModel.measuredIslandsAtHead` + `measuredBundlesAtHead`).
+    private static let islandMeasuredOverrides: [String: Int] = [
+        "WebUIChartIsland.wasm": 649_217,
+        "WebUICounterIsland.wasm": 354_503,
+        "WebUICanvaWorkspaceIsland.wasm": 513_861,
+        "WebUIWorkspacesIsland.wasm": 614_690,
+        "WebUIEditorIsland.wasm": 650_560,
+        "WebUISignatureIsland.wasm": 393_728,
+        "WebUISmokeBundle.wasm": 474_041,
+    ]
+
+    /// the row-policy breaches: every measured row's pinned ceiling must equal
+    /// `headroomPin(measured)`. called on every run; a drift is a breach naming the row.
+    private static func rowPolicyBreaches() -> [String] {
+        var breaches: [String] = []
+        func check(_ row: String, measured: Int, pinned: Int, column: String = "") {
+            guard policyWaivers[row] == nil else { return }
+            let expected = headroomPin(measured)
+            guard pinned == expected else {
+                let suffix = column.isEmpty ? "" : " \(column)"
+                breaches.append(
+                    "row policy \(row)\(suffix): ceiling \(pinned) is not headroomPin(\(measured)) = \(expected) — re-pin to the headroom policy"
+                )
+                return
+            }
+        }
+        for ceiling in ceilings {
+            check(ceiling.surface, measured: ceiling.measuredRaw, pinned: ceiling.raw, column: "raw")
+            if let pinned = ceiling.gz { check(ceiling.surface, measured: ceiling.measuredGz, pinned: pinned, column: "gz") }
+            if let pinned = ceiling.br { check(ceiling.surface, measured: ceiling.measuredBr, pinned: pinned, column: "br") }
+        }
+        for module in clientModuleCeilings where module.raw > 0 {
+            check("client:\(module.name)", measured: module.measuredRaw, pinned: module.raw, column: "raw")
+            if let pinned = module.gz { check("client:\(module.name)", measured: module.measuredGz, pinned: pinned, column: "gz") }
+            if let pinned = module.br { check("client:\(module.name)", measured: module.measuredBr, pinned: pinned, column: "br") }
+        }
+        check("pageShard", measured: pageShardMeasured.raw, pinned: pageShardCeiling.raw, column: "raw")
+        check("pageShard", measured: pageShardMeasured.gz, pinned: pageShardCeiling.gz, column: "gz")
+        check("pageShard", measured: pageShardMeasured.br, pinned: pageShardCeiling.br, column: "br")
+        check("showcaseShard", measured: showcaseShardMeasured.raw, pinned: showcaseShardCeiling.raw, column: "raw")
+        check("showcaseShard", measured: showcaseShardMeasured.gz, pinned: showcaseShardCeiling.gz, column: "gz")
+        check("showcaseShard", measured: showcaseShardMeasured.br, pinned: showcaseShardCeiling.br, column: "br")
+        check("jsAggregate", measured: jsAggregateMeasured.raw, pinned: jsAggregateRaw, column: "raw")
+        check("jsAggregate", measured: jsAggregateMeasured.gz, pinned: jsAggregateGzip, column: "gz")
+        check("jsAggregate", measured: jsAggregateMeasured.br, pinned: jsAggregateBrotli, column: "br")
+        check("islandFloor", measured: islandFloorMeasured, pinned: islandFloorCeiling)
+        for (module, delta) in islandModuleMeasuredDeltas.sorted(by: { $0.key < $1.key }) {
+            if let pinned = islandModuleAllowances[module] {
+                check("allowance:\(module)", measured: delta, pinned: pinned)
+            }
+        }
+        for (artifact, measured) in islandMeasuredOverrides.sorted(by: { $0.key < $1.key }) {
+            if let pinned = islandCeilings[artifact] {
+                check("override:\(artifact)", measured: measured, pinned: pinned)
+            }
+        }
+        check("single-bundle", measured: singleBundleReproofMeasured, pinned: singleBundleCeiling)
+        return breaches
+    }
 
     /// the consumer-shard breaches for its pinned measurement: a raw shard heavier
     /// than its ceiling, or a ceiling that is not the `headroomPin` of its
@@ -1790,6 +1917,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
 
         let manifest = Self.servedManifest(roots: roots)
         var breaches: [String] = []
+        breaches.append(contentsOf: Self.rowPolicyBreaches())
         if manifest == nil && strict {
             breaches.append("strict: no AssetsManifest.json under \(roots.outputs.path) — refusing to grade a build with no served manifest (check the build root: --build-root / WEBUI_BUDGET_BUILD_ROOT)")
         }
@@ -2030,6 +2158,17 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 "js aggregate: \(fold.members) members + installer, \(aggregateRaw) raw bytes > \(Self.jsAggregateRaw) pinned"
             )
         }
+        let aggregateGzipVerdict: String
+        if fold.gzMissing > 0 {
+            aggregateGzipVerdict = "n/a"
+        } else if aggregateGzip <= Self.jsAggregateGzip {
+            aggregateGzipVerdict = "ok"
+        } else {
+            aggregateGzipVerdict = "OVER"
+            breaches.append(
+                "js aggregate: \(fold.members) members + installer, \(aggregateGzip) gzip bytes > \(Self.jsAggregateGzip) pinned"
+            )
+        }
         let aggregateBrotliVerdict: String
         if fold.brMissing > 0 {
             aggregateBrotliVerdict = "n/a"
@@ -2043,12 +2182,12 @@ struct WebUIBudgetPlugin: CommandPlugin {
         }
         rows.append((
             "js total",
-            "\(aggregateRawVerdict)/\(aggregateBrotliVerdict)",
+            "\(aggregateRawVerdict)/\(aggregateGzipVerdict)/\(aggregateBrotliVerdict)",
             aggregateRaw,
             fold.gzMissing == 0 ? String(aggregateGzip) : "n/a",
             fold.brMissing == 0 ? String(aggregateBrotli) : "n/a",
             "whole-js",
-            "\(fold.members) members + installer \(installer.raw) · raw≤\(Self.jsAggregateRaw) br≤\(Self.jsAggregateBrotli)"
+            "\(fold.members) members + installer \(installer.raw) · raw≤\(Self.jsAggregateRaw) gz≤\(Self.jsAggregateGzip) br≤\(Self.jsAggregateBrotli)"
         ))
 
         // consumer manifests: one row per entry the embed plugin declared, with the manifest's
@@ -2071,8 +2210,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 breaches.append("\(receiptFile.path): unreadable or malformed EmbedReceipt.json")
                 continue
             }
-            let label = (root["manifest"] as? String)
-                .map { URL(fileURLWithPath: $0).lastPathComponent } ?? "webui-assets.json"
+            let manifestPath = root["manifest"] as? String ?? ""
+            let label = manifestPath.isEmpty
+                ? "webui-assets.json"
+                : URL(fileURLWithPath: manifestPath).lastPathComponent
             for entry in embedded {
                 guard let type = entry["type"] as? String, let raw = entry["raw"] as? Int else {
                     breaches.append("\(receiptFile.path): an embedded entry carries no type/raw")
@@ -2081,17 +2222,32 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 let gz = entry["gz"] as? Int ?? 0
                 if type == Self.passkeysType { passkeysReceipt = (raw: raw, gz: gz) }
                 var verdict = "ok"
-                if let ceiling = entry["ceilingBytes"] as? Int, raw > ceiling {
+                let rawCeiling = entry["ceilingBytes"] as? Int
+                let gzipCeiling = entry["ceilingGzipBytes"] as? Int
+                // D-B5-7: a receipt entry with no ceiling is fail-closed — every
+                // embedded (receipt-emitting) asset must carry its raw pin; an
+                // entry with a measured compressed twin must carry its gzip pin too.
+                if let ceiling = rawCeiling {
+                    if raw > ceiling {
+                        verdict = "OVER"
+                        breaches.append("\(label)/\(type): \(raw) raw bytes > \(ceiling) pinned")
+                    }
+                } else {
                     verdict = "OVER"
-                    breaches.append("\(label)/\(type): \(raw) raw bytes > \(ceiling) pinned")
+                    breaches.append("\(label)/\(type): embed receipt carries no ceilingBytes — every embedded asset must pin a raw ceiling (D-B5-7)")
                 }
-                if let ceiling = entry["ceilingGzipBytes"] as? Int, gz > ceiling {
+                if let ceiling = gzipCeiling {
+                    if gz > ceiling {
+                        verdict = "OVER"
+                        breaches.append("\(label)/\(type): \(gz) gzip bytes > \(ceiling) pinned")
+                    }
+                } else if gz > 0 {
                     verdict = "OVER"
-                    breaches.append("\(label)/\(type): \(gz) gzip bytes > \(ceiling) pinned")
+                    breaches.append("\(label)/\(type): embed receipt carries no ceilingGzipBytes — a compressed asset must pin a gzip ceiling (D-B5-7)")
                 }
                 let pinned = [
-                    (entry["ceilingBytes"] as? Int).map { "raw≤\($0)" },
-                    (entry["ceilingGzipBytes"] as? Int).map { "gz≤\($0)" },
+                    rawCeiling.map { "raw≤\($0)" },
+                    gzipCeiling.map { "gz≤\($0)" },
                 ].compactMap { $0 }.joined(separator: " ")
                 consumerRows.append((
                     "\(label)/\(type)",

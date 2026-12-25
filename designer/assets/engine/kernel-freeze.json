@@ -1,9 +1,9 @@
 {
   "aggregate": {
     "brotliBytes": 73530,
-    "ceilingBrotliBytes": 74000,
-    "ceilingBytes": 301500,
-    "ceilingGzipBytes": 84200,
+    "ceilingBrotliBytes": 74300,
+    "ceilingBytes": 302900,
+    "ceilingGzipBytes": 84500,
     "gzipBytes": 83597,
     "servedBytes": 299822
   },

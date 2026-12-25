@@ -47,6 +47,13 @@ struct KernelFreezeTests {
 		return digest.map { String(format: "%02x", $0) }.joined()
 	}
 
+	/// the mirror of `KernelFreeze`'s WA-HR3 L1 headroom policy (internal there):
+	/// the smallest hundred at or above `max(measured + 100, ceil(1% of measured))`.
+	static func headroomPin(_ measured: Int) -> Int {
+		let floor = max(measured + 100, (measured * 101 + 99) / 100)
+		return ((floor + 99) / 100) * 100
+	}
+
 	/// one distinct tiny script per role: a comment the minifier strips, a statement and a
 	/// role-named marker, so source != served and every role hashes differently.
 	static func script(for role: KernelFreeze.Role) -> String {
@@ -201,16 +208,27 @@ struct KernelFreezeTests {
 		#expect(manifest.routes["/ui/webui-dev-hud.js"] == "webui-dev-hud.js")
 		#expect(manifest.routes["/ui/passkeys.js"] == "passkeys.js")
 
-		// the aggregate fold and the re-pinned ceilings (WA-HR3 L1 headroom policy).
+		// the aggregate fold and the re-pinned ceilings (WA-HR3 L1 headroom policy;
+		// round-2 growth is D-C5-fix (+419 raw / +124 gz / +140 br) then D-C9-fix
+		// (+946 raw / +200 gz / +187 br), folded to 299,822 / 83,597 / 73,530 ->
+		// headroomPin 302,900 / 84,500 / 74,300; D-B5-3/D-B5-4).
 		#expect(manifest.aggregate.servedBytes == 299_822)
 		#expect(manifest.aggregate.gzipBytes == 83_597)
 		#expect(manifest.aggregate.brotliBytes == 73_530)
 		#expect(manifest.aggregate.ceilingBytes == KernelFreeze.ceilingBytes)
 		#expect(manifest.aggregate.ceilingGzipBytes == KernelFreeze.ceilingGzipBytes)
 		#expect(manifest.aggregate.ceilingBrotliBytes == KernelFreeze.ceilingBrotliBytes)
-		#expect(manifest.aggregate.ceilingBytes <= manifest.aggregate.servedBytes + 3_100)
-		#expect(manifest.aggregate.ceilingGzipBytes <= manifest.aggregate.gzipBytes + 1_000)
-		#expect(manifest.aggregate.ceilingBrotliBytes <= manifest.aggregate.brotliBytes + 1_000)
+		#expect(KernelFreeze.ceilingBytes == 302_900)
+		#expect(KernelFreeze.ceilingGzipBytes == 84_500)
+		#expect(KernelFreeze.ceilingBrotliBytes == 74_300)
+		// D-B5-4: the ceiling is the headroomPin of the measured fold — equality,
+		// not an additive window.
+		#expect(manifest.aggregate.ceilingBytes == Self.headroomPin(manifest.aggregate.servedBytes))
+		#expect(manifest.aggregate.ceilingGzipBytes == Self.headroomPin(manifest.aggregate.gzipBytes))
+		#expect(manifest.aggregate.ceilingBrotliBytes == Self.headroomPin(manifest.aggregate.brotliBytes))
+		#expect(Self.headroomPin(299_822) == 302_900)
+		#expect(Self.headroomPin(83_597) == 84_500)
+		#expect(Self.headroomPin(73_530) == 74_300)
 
 		// the checked-in bytes verify against the real tree — every disk hash, the
 		// unknown-file scan, the route table, the aggregate and the minifier hash.
@@ -219,7 +237,7 @@ struct KernelFreezeTests {
 		#expect(verification.rowCount == 15)
 		#expect(verification.notes.count == 1)
 		#expect(verification.notes[0].contains("kernel freeze verified: 15 rows"))
-		#expect(verification.notes[0].contains("299822/301500"))
+		#expect(verification.notes[0].contains("299822/302900"))
 
 		// a fresh measure of the repo tree is byte-identical: a re-emit is a no-op diff.
 		let measured = try KernelFreeze.measure(root: Self.repoRoot)
@@ -304,9 +322,9 @@ struct KernelFreezeTests {
 		#expect(manifest.aggregate.servedBytes == rows.reduce(0) { $0 + $1.servedBytes } + KernelFreeze.installerOverheadBytes)
 		#expect(manifest.aggregate.gzipBytes == rows.reduce(0) { $0 + $1.gzipBytes } + KernelFreeze.installerOverheadGzipBytes)
 		#expect(manifest.aggregate.brotliBytes == rows.reduce(0) { $0 + $1.brotliBytes } + KernelFreeze.installerOverheadBrotliBytes)
-		#expect(manifest.aggregate.ceilingBytes == KernelFreeze.ceilingBytes)
-		#expect(manifest.aggregate.ceilingGzipBytes == KernelFreeze.ceilingGzipBytes)
-		#expect(manifest.aggregate.ceilingBrotliBytes == KernelFreeze.ceilingBrotliBytes)
+		#expect(manifest.aggregate.ceilingBytes == Self.headroomPin(manifest.aggregate.servedBytes))
+		#expect(manifest.aggregate.ceilingGzipBytes == Self.headroomPin(manifest.aggregate.gzipBytes))
+		#expect(manifest.aggregate.ceilingBrotliBytes == Self.headroomPin(manifest.aggregate.brotliBytes))
 	}
 
 	@Test("installer overhead is the 3-module shard installer plus its newline separators")
@@ -845,20 +863,25 @@ struct KernelFreezeTests {
 			== .unknownFile(KernelFreeze.Role.devHud.path))
 	}
 
-	@Test("ceilings are pinned in code: a re-pinned manifest ceiling is refused")
+	@Test("ceilings are pinned to the headroom policy and capped in code: a re-pinned or off-policy ceiling is refused")
 	func ceilingRepinned() throws {
 		let (root, manifest, _) = try Self.emitted()
 		defer { try? FileManager.default.removeItem(at: root) }
 		let aggregate = manifest.aggregate
 		let repinned = Self.copy(manifest, aggregate: Self.copy(aggregate, ceilingBytes: 999_999))
 		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: repinned), root: root)
-			== .ceilingMismatch(field: "ceilingBytes", expected: KernelFreeze.ceilingBytes, found: 999_999))
+			== .ceilingMismatch(field: "ceilingBytes", expected: Self.headroomPin(aggregate.servedBytes), found: 999_999))
 		let repinnedGzip = Self.copy(manifest, aggregate: Self.copy(aggregate, ceilingGzipBytes: 1))
 		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: repinnedGzip), root: root)
-			== .ceilingMismatch(field: "ceilingGzipBytes", expected: KernelFreeze.ceilingGzipBytes, found: 1))
+			== .ceilingMismatch(field: "ceilingGzipBytes", expected: Self.headroomPin(aggregate.gzipBytes), found: 1))
 		let repinnedBrotli = Self.copy(manifest, aggregate: Self.copy(aggregate, ceilingBrotliBytes: 1))
 		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: repinnedBrotli), root: root)
-			== .ceilingMismatch(field: "ceilingBrotliBytes", expected: KernelFreeze.ceilingBrotliBytes, found: 1))
+			== .ceilingMismatch(field: "ceilingBrotliBytes", expected: Self.headroomPin(aggregate.brotliBytes), found: 1))
+		// D-B5-4: a ceiling held TIGHTER than headroomPin is also off-policy and refused
+		// (the old WA-22 301,500 held ceiling is no longer accepted).
+		let held = Self.copy(manifest, aggregate: Self.copy(aggregate, ceilingBytes: Self.headroomPin(aggregate.servedBytes) - 100))
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: held), root: root)
+			== .ceilingMismatch(field: "ceilingBytes", expected: Self.headroomPin(aggregate.servedBytes), found: Self.headroomPin(aggregate.servedBytes) - 100))
 	}
 
 	@Test("an aggregate over its ceiling fails even with correct arithmetic")

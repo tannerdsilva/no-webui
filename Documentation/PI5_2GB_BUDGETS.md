@@ -398,7 +398,7 @@ decision.
 
 ### the JS surfaces (the Hard JS Boundary)
 
-re-measured at the D-C5-fix re-pin, 2026-12-24 (HEAD `1d3ab034`; WA-25's cd10bfc was the pre-fix snapshot) with `swift package plugin budget` (the pins
+re-measured at the D-C9-fix re-freeze and current re-pin, 2026-12-24 (HEAD `68517415`; WA-25's cd10bfc was the pre-fix snapshot) with `swift package plugin budget` (the pins
 are the plugin's; the flat `webui-engine.js` and `webui-engine-ext.js` are deleted —
 `/ui/webui-engine.js` is a zero-duplication alias of the kernel):
 
@@ -406,21 +406,22 @@ are the plugin's; the flat `webui-engine.js` and `webui-engine-ext.js` are delet
 |---|---:|---:|---:|---|
 | `webui-kernel.js` | 113,885 | 29,361 | 25,534 | raw ≤ 115,100 · gz ≤ 29,700 · br ≤ 25,800 |
 | `webui-anchor-fallback.js` | 3,381 | 1,503 | 1,326 | raw ≤ 3,500 · gz ≤ 1,700 · br ≤ 1,500 |
-| `webui-shell.js` | 3,560 | 1,172 | 1,018 | raw ≤ 4,500 · gz ≤ 1,400 · br ≤ 1,200 |
-| `webui-abi-surface.js` | 54,642 | 15,275 | 13,592 | raw ≤ 65,400 · gz ≤ 16,800 · br ≤ 14,600 |
-| `webui-abi-link.js` | 16,054 | 4,429 | 3,974 | raw ≤ 18,000 · gz ≤ 4,700 · br ≤ 4,400 |
+| `webui-shell.js` | 3,560 | 1,172 | 1,018 | raw ≤ 3,700 · gz ≤ 1,300 · br ≤ 1,200 |
+| `webui-abi-surface.js` | 54,642 | 15,275 | 13,592 | raw ≤ 55,200 · gz ≤ 15,500 · br ≤ 13,800 |
+| `webui-abi-link.js` | 16,054 | 4,429 | 3,974 | raw ≤ 16,300 · gz ≤ 4,600 · br ≤ 4,100 |
 | `webui-worker.js` | 8,245 | 2,547 | 2,281 | raw ≤ 8,400 · gz ≤ 2,700 · br ≤ 2,400 |
-| `webui-dev-hud.js` | 8,754 | 3,192 | 2,822 | raw ≤ 11,500 · gz ≤ 3,600 · br ≤ 3,200 |
-| **whole-js aggregate** | **300,654** | **83,863** | **73,772** | **15 members + installer 508/221/171 · raw ≤ 303,700 · br ≤ 74,600** |
+| `webui-dev-hud.js` | 8,754 | 3,192 | 2,822 | raw ≤ 8,900 · gz ≤ 3,300 · br ≤ 3,000 |
+| **whole-js aggregate** | **300,654** | **83,863** | **73,772** | **15 members + installer 508/221/171 · raw ≤ 303,700 · gz ≤ 84,800 · br ≤ 74,600** |
 
 the aggregate is the **whole-js fold** (WA-21): the 7 surfaces + the 7
 non-retired client modules + passkeys (served == source, not minified) + the
 shard installer overhead (508 raw / 221 gz / 171 br) = **15 members**, folded to
-300,654 raw / 83,863 gz / 73,772 br; the ceilings are 303,700 raw / 74,600 br.
-the old 363,700 / 73,300 pair was the seven-surface-only arithmetic and is gone.
-every ceiling follows the headroom policy **smallest hundred at or above
-`max(measured + 100, ceil(1%))`** (WA-25 re-pinned the sheet and the island rows
-to it).
+300,654 raw / 83,863 gz / 73,772 br; the ceilings are 303,700 raw / 84,800 gz /
+74,600 br. the old 363,700 / 73,300 pair was the seven-surface-only arithmetic and
+is gone. every pinned row follows the headroom policy **smallest hundred at or
+above `max(measured + 100, ceil(1%))`** and the plugin enforces that equality on
+every measured row (D-B5-1/D-B5-2/D-B5-4/D-B5-5); the one waived row is the
+single-bundle union ceiling (1,346,331 B, bounded by the 1,350,000 B round bound).
 
 the sheet (`design-system.css`, 252,661 raw / 37,741 gz / 30,254 br as served —
 minified from a 313,678-byte working file by the whitespace-collapsing minifier,
@@ -428,9 +429,17 @@ with the dark media token rule derived from the authored `[data-theme="dark"]`
 rules — pinned raw ≤ 255,200 / gz ≤ 38,200 / br ≤ 30,600) is served alongside them but
 is not one of the seven: the boundary counts JS files. a document that opts into
 `.styleSharding(.automatic)` links a render-time pruned shard instead (the
-representative blocks dashboard: 41,771 raw, 83.5% pruned; the session's fragments
-are guarded server-side with a `data-webui-shard-fallback` full-sheet link once per
-session).
+representative blocks dashboard: 41,771 raw, 83.5% pruned; the consumer-shard row
+is pinned 41,771 ≤ 42,200, gz/br n/a — a declared sheet serves identity; the
+session's fragments are guarded server-side with a `data-webui-shard-fallback`
+full-sheet link once per session).
+
+the build-time page shards (`designer/assets/page-scopes.txt`, one pruned sheet per
+scope) are pinned raw/gz/br: the shared page ceiling is 40,000 / 7,900 / 6,900
+(heaviest `blocks-dashboard`: 39,543 / 7,787 / 6,726) and the showcase shard ceiling
+is 115,100 / 18,600 / 15,700 (showcase: 113,866 / 18,362 / 15,534). a test
+recomposes the served sheet from the working file and prunes every scope to re-derive
+these numbers (`BudgetAggregateTests.servedSheetAndPageShardsReproduceThePins`).
 
 the single-worker row is now literal: `webui-worker.js` carries both the chunked
 compute and the coalesced OPFS access in **one** lazy isolate. the

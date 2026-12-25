@@ -65,9 +65,9 @@ modules with):
 
 | column | measured fold | ceiling | headroom |
 |---|---:|---:|---:|
-| served (raw) | 299,822 | 301,500 | +1,678 |
-| gzip | 83,597 | 84,200 | +603 |
-| brotli | 73,530 | 74,000 | +470 |
+| served (raw) | 299,822 | 302,900 | +1,678 |
+| gzip | 83,597 | 84,500 | +603 |
+| brotli | 73,530 | 74,300 | +470 |
 
 the ceilings are pinned in code (`KernelFreeze.ceilingBytes/GzipBytes/BrotliBytes`) and
 mirrored into the manifest, which `verify` refuses if it disagrees with the code. they
@@ -75,6 +75,16 @@ were re-pinned at WA-22 from the placeholder values 231,000 / 67,200 / 59,200 (a
 below the role fold) to the measured fold with the WA-HR3 L1 headroom policy: the
 smallest hundred at or above `max(measured + 100, ceil(1% of measured))`. the previous
 "smallest hundred strictly above" rule left ~1..99 B of headroom on every row.
+
+round 2 grew the fold twice — **D-C5-fix** (the kernel's shard-guard fallback stylesheet
+link) added +419 raw / +124 gz / +140 br (298,457 → 298,876 raw), and **D-C9-fix** (the
+kernel's fallback-link hoist into `document.head`) added +946 raw / +200 gz / +187 br
+(298,876 → 299,822 raw) — and the ceilings were re-pinned with the same policy:
+`headroomPin(299,822 / 83,597 / 73,530)` = 302,900 / 84,500 / 74,300. `verify` enforces
+`ceiling == headroomPin(measured fold)` for all three columns (an equality, not an
+additive window) and refuses a ceiling held tighter or looser than the policy or past
+the code pin. the checked-in manifest is canonical data; its slice attribution lives in
+the `KernelFreeze.swift` source comment, not in the json.
 
 ## the minifier
 
@@ -194,8 +204,8 @@ and both stay green:
 
 | fold | members | raw | gzip | brotli | ceiling |
 |---|---|---:|---:|---:|---|
-| budget whole-js (`WebUIBudgetPlugin`) | 7 surfaces + 7 live client modules + passkeys + installer | 300,654 | 83,863 | 73,772 | 303,700 raw / 74,600 brotli |
-| freeze aggregate (`KernelFreeze`) | 15 rows + installer (508/221/171) | 299,822 | 83,597 | 73,530 | 301,500 / 84,200 / 74,000 |
+| budget whole-js (`WebUIBudgetPlugin`) | 7 surfaces + 7 live client modules + passkeys + installer | 300,654 | 83,863 | 73,772 | 303,700 raw / 84,800 gzip / 74,600 brotli |
+| freeze aggregate (`KernelFreeze`) | 15 rows + installer (508/221/171) | 299,822 | 83,597 | 73,530 | 302,900 / 84,500 / 74,300 |
 
 the 832 B difference is the seven feature-shard envelopes: the budget measures the
 wrapped `window.WebUIEngineExtModules["<name>"]=function(host){…}` fragment `ClientAssets`

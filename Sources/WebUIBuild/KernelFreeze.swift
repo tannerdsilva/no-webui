@@ -79,9 +79,29 @@ public enum KernelFreeze {
 	/// 74,000 (+797). the budget's whole-js fold (299,289 B) is 832 B higher because it
 	/// measures the seven feature modules inside their `ClientAssets` envelope; the
 	/// freeze measures the bare shard files. `Documentation/KERNEL.md` records both.
-	public static let ceilingBytes = 301_500
-	public static let ceilingGzipBytes = 84_200
-	public static let ceilingBrotliBytes = 74_000
+	///
+	/// re-measured 2026-12-24 (round 2): D-C5-fix (the kernel's shard-guard fallback
+	/// stylesheet link) moved the fold +419 raw / +124 gz / +140 br to
+	/// 298,876 / 83,397 / 73,343; D-C9-fix (the kernel's fallback-link hoist into
+	/// document.head) moved it +946 raw / +200 gz / +187 br to the current fold
+	/// 299,822 B / gzip 83,597 B / brotli 73,530 B. re-pinned with the same WA-HR3 L1
+	/// policy: `headroomPin(299,822 / 83,597 / 73,530)` = 302,900 (+1,678) / 84,500
+	/// (+603) / 74,300 (+470). `verify` refuses any aggregate ceiling that is not
+	/// `headroomPin` of its measured fold (D-B5-4: equality, not an additive window)
+	/// or that exceeds these code-pinned constants. the checked-in manifest is
+	/// canonical data; this source comment is where its round-2 attribution lives.
+	public static let ceilingBytes = 302_900
+	public static let ceilingGzipBytes = 84_500
+	public static let ceilingBrotliBytes = 74_300
+
+	/// the WA-HR3 L1 headroom policy: the smallest hundred at or above
+	/// `max(measured + 100, ceil(1% of measured))`. internal — the policy the
+	/// aggregate ceilings are pinned to (D-B5-4); the public ceilings stay the
+	/// constants above.
+	static func headroomPin(_ measured: Int) -> Int {
+		let floor = max(measured + 100, (measured * 101 + 99) / 100)
+		return ((floor + 99) / 100) * 100
+	}
 
 	/// the shard installer's share of the js aggregate (§4.2), measured from
 	/// `ClientAssets.assemble` for the three active modules (islands, extensions, upload):
@@ -665,23 +685,39 @@ public enum KernelFreeze {
 			throw Failure.aggregateMismatch(field: "brotliBytes", expected: expectedBrotli, found: manifest.aggregate.brotliBytes)
 		}
 		let aggregate = manifest.aggregate
-		guard aggregate.ceilingBytes == ceilingBytes else {
-			throw Failure.ceilingMismatch(field: "ceilingBytes", expected: ceilingBytes, found: aggregate.ceilingBytes)
+		// WA-HR3 L1 / D-B5-4: the aggregate ceiling is `headroomPin` of the measured
+		// fold — an equality, not an additive window. the code-pinned constants above
+		// stay the absolute cap: a manifest may neither hold a ceiling off-policy
+		// (looser or tighter) nor raise one past the code pin.
+		let expectedCeiling = headroomPin(aggregate.servedBytes)
+		let expectedCeilingGzip = headroomPin(aggregate.gzipBytes)
+		let expectedCeilingBrotli = headroomPin(aggregate.brotliBytes)
+		guard aggregate.ceilingBytes == expectedCeiling else {
+			throw Failure.ceilingMismatch(field: "ceilingBytes", expected: expectedCeiling, found: aggregate.ceilingBytes)
 		}
-		guard aggregate.ceilingGzipBytes == ceilingGzipBytes else {
-			throw Failure.ceilingMismatch(field: "ceilingGzipBytes", expected: ceilingGzipBytes, found: aggregate.ceilingGzipBytes)
+		guard aggregate.ceilingGzipBytes == expectedCeilingGzip else {
+			throw Failure.ceilingMismatch(field: "ceilingGzipBytes", expected: expectedCeilingGzip, found: aggregate.ceilingGzipBytes)
 		}
-		guard aggregate.ceilingBrotliBytes == ceilingBrotliBytes else {
-			throw Failure.ceilingMismatch(field: "ceilingBrotliBytes", expected: ceilingBrotliBytes, found: aggregate.ceilingBrotliBytes)
+		guard aggregate.ceilingBrotliBytes == expectedCeilingBrotli else {
+			throw Failure.ceilingMismatch(field: "ceilingBrotliBytes", expected: expectedCeilingBrotli, found: aggregate.ceilingBrotliBytes)
 		}
-		guard aggregate.servedBytes <= aggregate.ceilingBytes else {
-			throw Failure.ceilingExceeded(field: "servedBytes", measured: aggregate.servedBytes, ceiling: aggregate.ceilingBytes)
+		guard aggregate.servedBytes <= ceilingBytes else {
+			throw Failure.ceilingExceeded(field: "servedBytes", measured: aggregate.servedBytes, ceiling: ceilingBytes)
 		}
-		guard aggregate.gzipBytes <= aggregate.ceilingGzipBytes else {
-			throw Failure.ceilingExceeded(field: "gzipBytes", measured: aggregate.gzipBytes, ceiling: aggregate.ceilingGzipBytes)
+		guard aggregate.gzipBytes <= ceilingGzipBytes else {
+			throw Failure.ceilingExceeded(field: "gzipBytes", measured: aggregate.gzipBytes, ceiling: ceilingGzipBytes)
 		}
-		guard aggregate.brotliBytes <= aggregate.ceilingBrotliBytes else {
-			throw Failure.ceilingExceeded(field: "brotliBytes", measured: aggregate.brotliBytes, ceiling: aggregate.ceilingBrotliBytes)
+		guard aggregate.brotliBytes <= ceilingBrotliBytes else {
+			throw Failure.ceilingExceeded(field: "brotliBytes", measured: aggregate.brotliBytes, ceiling: ceilingBrotliBytes)
+		}
+		guard aggregate.ceilingBytes <= ceilingBytes else {
+			throw Failure.ceilingExceeded(field: "ceilingBytes", measured: aggregate.ceilingBytes, ceiling: ceilingBytes)
+		}
+		guard aggregate.ceilingGzipBytes <= ceilingGzipBytes else {
+			throw Failure.ceilingExceeded(field: "ceilingGzipBytes", measured: aggregate.ceilingGzipBytes, ceiling: ceilingGzipBytes)
+		}
+		guard aggregate.ceilingBrotliBytes <= ceilingBrotliBytes else {
+			throw Failure.ceilingExceeded(field: "ceilingBrotliBytes", measured: aggregate.ceilingBrotliBytes, ceiling: ceilingBrotliBytes)
 		}
 
 		return Verification(state: .measured, rowCount: manifest.files.count, notes: [
@@ -751,7 +787,14 @@ public enum KernelFreeze {
 			minifierSha256: try minifierSourceHash(root: root),
 			files: rows,
 			routes: routes,
-			aggregate: Aggregate(servedBytes: served, gzipBytes: gz, brotliBytes: br)
+			aggregate: Aggregate(
+				servedBytes: served,
+				gzipBytes: gz,
+				brotliBytes: br,
+				ceilingBytes: headroomPin(served),
+				ceilingGzipBytes: headroomPin(gz),
+				ceilingBrotliBytes: headroomPin(br)
+			)
 		)
 	}
 
