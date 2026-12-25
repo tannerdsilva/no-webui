@@ -171,7 +171,7 @@ dispatch from their first argument.
 | `gate fullstack-smoke` | `swift package --disable-sandbox plugin gate fullstack-smoke` | live WS round-trips (click/echo/redirect/optimistic) via a node driver |
 | `gate release` | `swift package --disable-sandbox plugin gate release [--scratch .build/release-gate] [--dry-run]` | the whole release rung list (wasm-island --all → release build → budget → kernel freeze → probes → smoke → fullstack-smoke) in its own scratch root; the budget rung passes `--build-root <scratch> --strict` |
 | `showcase` | `swift package plugin showcase --allow-writing-to-package-directory [--output <path>]` | regenerates `designer/previews/showcase.html` |
-| `budget` | `swift package plugin budget [--build-root <dir>] [--strict]` | fails when any shipped surface (kernel, anchor fallback, design-system sheet, shell, worker, island/bundle artifact) or the whole-js aggregate (15 members + installer, pinned 302,800 raw / 74,400 br) exceeds its pinned size ceiling; `--build-root`/`WEBUI_BUDGET_BUILD_ROOT` name the scratch the build used, `--strict`/`WEBUI_BUDGET_STRICT=1` breaches on a missing or stale manifest. read-only, no sandbox flag; ceilings follow the headroom policy `smallest hundred at or above max(measured+100, ceil(1%))` |
+| `budget` | `swift package plugin budget [--build-root <dir>] [--strict]` | fails when any shipped surface (kernel, anchor fallback, design-system sheet, shell, worker, island/bundle artifact) or the whole-js aggregate (15 members + installer, pinned 303,700 raw / 74,600 br) exceeds its pinned size ceiling; `--build-root`/`WEBUI_BUDGET_BUILD_ROOT` name the scratch the build used, `--strict`/`WEBUI_BUDGET_STRICT=1` breaches on a missing or stale manifest. read-only, no sandbox flag; ceilings follow the headroom policy `smallest hundred at or above max(measured+100, ceil(1%))` |
 | `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...` | cross-builds island products with the wasm SDK into `.build/wasm-island-scratch/<sdk>/<shape>`, pre-gzips each, audits the dependency graph / symbols / imports / exports, strips custom sections unless `--no-strip`, and writes `.build/out/Products/Release-webassembly-wasm32/<product>.wasm` (+ `.gz`) and `.build/wasm-islands/IslandsManifest.json` |
 
 - **`--disable-sandbox` is mandatory for anything that binds**
@@ -266,8 +266,8 @@ still contains the required css/js files.
   `webui-anchor-fallback.js` and the server behaviour own them).
 - **the kernel freeze** is the second size gate and the hard CI guard on every
   shipped js surface. `designer/assets/engine/kernel-freeze.json` is a *measured*
-  manifest (state `measured`, schema 2, **15 roles**, aggregate 298,876 served /
-  83,397 gzip / 73,343 brotli against ceilings 301,500 / 84,200 / 74,000,
+  manifest (state `measured`, schema 2, **15 roles**, aggregate 299,822 served /
+  83,597 gzip / 73,530 brotli against ceilings 301,500 / 84,200 / 74,000,
   minifier `jsmin/1` + `minifierSha256`, and the complete **9**-route `/ui/*.js`
   table). the five frozen drivers (`kernel`, `anchor-fallback`, `surface`,
   `link`, `worker`) must verify against disk; the four deferred feature shards
