@@ -240,4 +240,25 @@ struct InlineEditNameTests {
 		#expect(html.contains("name=\"\(inputID)\""), "got: \(html)")
 		#expect(inputID != id.domID)
 	}
+
+	@Test("ariaLabel names the editing input (both inits) and the default emits no label")
+	func ariaLabelOnEditingInput() {
+		// the editable-row case from slot 04 step 3 (E6): the editing input had no
+		// accessible name. `ariaLabel:` lands on the input as aria-label.
+		let labelled = markup(WebUIInlineEdit("v", state: .editing, id: "row-a", ariaLabel: "Row name"))
+		#expect(labelled.contains("aria-label=\"Row name\""), "got: \(labelled)")
+		#expect(labelled.contains("<input class=\"inline-edit__input\" id=\"row-a-input\" name=\"row-a-input\" value=\"v\" aria-label=\"Row name\" data-focus-on-appear>"), "got: \(labelled)")
+		// the typed ElementID twin carries the label too
+		let id = ElementID()
+		let typed = markup(WebUIInlineEdit("v", state: .editing, id: id, ariaLabel: "Row name"))
+		#expect(typed.contains("aria-label=\"Row name\""), "got: \(typed)")
+		#expect(typed.contains("name=\"\(id.token.child("input").domID)\""), "got: \(typed)")
+		// the defaulted call site compiles and emits no label (bytes unchanged)
+		let plain = markup(WebUIInlineEdit("v", state: .editing, id: "row-a"))
+		#expect(!plain.contains("aria-label=\"Row name\""))
+		#expect(plain.contains("<input class=\"inline-edit__input\" id=\"row-a-input\" name=\"row-a-input\" value=\"v\" data-focus-on-appear>"), "got: \(plain)")
+		// the root's aria label is a different door: the input is the labelled node
+		let labelledWithRoot = markup(WebUIInlineEdit("v", state: .editing, id: "row-a", ariaLabel: "Row name").ariaLabel("Edit row"))
+		#expect(labelledWithRoot.contains("aria-label=\"Row name\""), "got: \(labelledWithRoot)")
+	}
 }

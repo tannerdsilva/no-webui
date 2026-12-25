@@ -587,6 +587,8 @@ struct StyleScopeDeclarationFoldTests {
 			("Style([.padding(.left, 1)])", [.padding(.left, 1)]),
 			("Style([.margin(2)])", [.margin(2)]),
 			("Style([.margin(.px(4))])", [.margin(.px(4))]),
+			("Style([.margin(vertical: .px(4), horizontal: .px(8))])", [.margin(vertical: .px(4), horizontal: .px(8))]),
+			("Style([.margin(vertical: .zero, horizontal: .auto)])", [.margin(vertical: .zero, horizontal: .auto)]),
 			("Style([.margin(.top, 1)])", [.margin(.top, 1)]),
 			("Style([.marginInlineStart(2)])", [.marginInlineStart(2)]),
 			("Style([.marginInlineEnd(1)])", [.marginInlineEnd(1)]),

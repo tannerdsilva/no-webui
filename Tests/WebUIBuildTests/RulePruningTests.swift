@@ -46,23 +46,25 @@ struct RulePruningTests {
 		#expect(out.droppedSelectors == 1)
 	}
 
-	@Test("a compound selector needs every class it names — inside a declared family")
+	@Test("a compound selector needs every class it names — no family closure")
 	func compoundNeedsAllClasses() {
-		// `.card--raised` is the `card` family's modifier, so declaring `card`
-		// reaches it (the component renders the modifier without the page's
-		// markup naming it). a class from an unrelated family is still required.
+		// reachability is class-exact: `.card.card--raised` needs `card--raised`
+		// named, not inferred from the `card` stem; `.badge--info` needs its own
+		// token too. a class from an unrelated family is still required.
 		let family = ".card.card--raised{shadow:0 1px 2px #000}"
-		#expect(CSSRulePruner.pruning(family, usedClasses: ["card"]).keptRules == 1)
+		#expect(CSSRulePruner.pruning(family, usedClasses: ["card"]).droppedRules == 1)
+		#expect(CSSRulePruner.pruning(family, usedClasses: ["card", "card--raised"]).keptRules == 1)
 		let crossFamily = ".card.badge--info{shadow:0 1px 2px #000}"
 		#expect(CSSRulePruner.pruning(crossFamily, usedClasses: ["card"]).droppedRules == 1)
-		#expect(CSSRulePruner.pruning(crossFamily, usedClasses: ["card", "badge"]).keptRules == 1)
+		#expect(CSSRulePruner.pruning(crossFamily, usedClasses: ["card", "badge--info"]).keptRules == 1)
 	}
 
-	@Test("declaring a class declares its BEM family")
+	@Test("declaring a class reaches only that class — no BEM stem closure")
 	func familyClosure() {
-		// the state token a mounted island adds (`island--error`) and the element
-		// tokens a component renders (`card__body`) never appear in the page's own
-		// markup; the family stem is what makes them reachable.
+		// the stem closure is gone: a declared class reaches no `--` modifier and
+		// no `__` element member. the state and element tokens a component emits
+		// are carried explicitly by `DesignSystemAssets.runtimeStateClasses` /
+		// its keyed families (never inferred from a stem).
 		let css = """
 		.island{border:1px solid}
 		.island--error{color:red}
@@ -71,9 +73,19 @@ struct RulePruningTests {
 		"""
 		let out = CSSRulePruner.pruning(css, usedClasses: ["island"])
 		#expect(out.css.contains(".island{"))
-		#expect(out.css.contains(".island--error{"))
-		#expect(out.css.contains(".island__dot{"))
+		#expect(!out.css.contains(".island--error{"))
+		#expect(!out.css.contains(".island__dot{"))
 		#expect(!out.css.contains(".unrelated"))
+		#expect(out.keptRules == 1)
+		// a token reaches only when it is named
+		let named = CSSRulePruner.pruning(css, usedClasses: ["island", "island--error", "island__dot"])
+		#expect(named.css.contains(".island--error{"))
+		#expect(named.css.contains(".island__dot{"))
+		#expect(!named.css.contains(".unrelated"))
+		#expect(named.keptRules == 3)
+		#expect(!Reachability(classes: ["card"]).contains("card__title"))
+		#expect(!Reachability(classes: ["card"]).contains("card--flat"))
+		#expect(Reachability(classes: ["card", "card__title"]).contains("card__title"))
 	}
 
 	@Test("a descendant selector needs the ancestor's class too")
@@ -252,6 +264,28 @@ struct RulePruningTests {
 		#expect(first.css == second.css)
 		#expect(second.droppedRules == 0)
 		#expect(CSSRulePruner.pruning(css, usedClasses: ["button", "card"]).css == first.css)
+	}
+
+	@Test("the pruned rule set is class-exact: .card kept, .card__title only when declared")
+	func classExactRuleSet() throws {
+		let css = try #require(Self.sheet.isEmpty ? nil : Self.sheet)
+		// `card` alone: the `.card` rules survive, the `.card__title` element rule
+		// does not (the stem closure is gone).
+		let card = CSSRulePruner.pruning(css, usedClasses: ["card"])
+		#expect(card.css.contains(".card{"))
+		#expect(!card.css.contains(".card__title"))
+		// naming the element token keeps its rule and only its rule family
+		let withTitle = CSSRulePruner.pruning(css, usedClasses: ["card", "card__title"])
+		#expect(withTitle.css.contains(".card{"))
+		#expect(withTitle.css.contains(".card__title{"))
+		#expect(!withTitle.css.contains(".card__desc"))
+		#expect(withTitle.css.utf8.count > card.css.utf8.count)
+		#expect(withTitle.keptRules > card.keptRules)
+		// `button` alone keeps no `.button--danger` rule: the modifier needs its
+		// own token (a declared page names the variant it renders).
+		let button = CSSRulePruner.pruning(css, usedClasses: ["button"])
+		#expect(button.css.contains(".button{"))
+		#expect(!button.css.contains(".button--danger"))
 	}
 
 	@Test("a pruned sheet keeps only rules the full sheet had, in the same order")

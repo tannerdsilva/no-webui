@@ -814,12 +814,15 @@ public struct HTMLDocument: Sendable, BufferRendering {
         // host sheets come last: their order statement re-states the framework
         // layers (a no-op) and appends `host`, so the host block — first
         // mentioned here, after the framework's own statement — wins the cascade
-        // by origin.
+        // by origin. a host `StyleSheet` is written formatted for reading
+        // (`StyleSheet.writeCSS` indents lines and separates rules), so its part
+        // is minified here even when the document pre-minified its framework
+        // sheet: the layout whitespace is never bytes a client needs.
         for sheet in styleSheets {
             var sheetBytes: [UInt8] = []
             sheetBytes.reserveCapacity(512)
             sheet.writeCSS(into: &sheetBytes)
-            parts.append(sheetBytes)
+            parts.appendMinified(sheetBytes)
         }
         return parts.bytes
     }
@@ -1007,6 +1010,28 @@ private struct StyleByteParts {
         }
         let minified = minifiedCSSBytes(part)
         guard !minified.isEmpty else { return }
+        partCount += 1
+        bytes.append(contentsOf: minified)
+    }
+
+    /// append one part with its layout whitespace minified, even when the block
+    /// is in verbatim mode.
+    ///
+    /// a host `StyleSheet` is written formatted for reading (indented lines,
+    /// blank lines between rules) by `StyleSheet.writeCSS`; a document that
+    /// pre-minified its framework sheet still has no reason to send that layout
+    /// to a client. the part is minified by the same wire-leaf pass the inline
+    /// block uses, and the verbatim separator is kept so the part's placement in
+    /// the block is unchanged. in non-verbatim mode every part is minified
+    /// already, so this is ``append(_:)``.
+    mutating func appendMinified(_ part: [UInt8]) {
+        guard verbatim else { append(part); return }
+        let minified = minifiedCSSBytes(part)
+        guard !minified.isEmpty else { return }
+        if partCount > 0 {
+            bytes.append(UInt8(ascii: "\n"))
+            bytes.append(UInt8(ascii: "\n"))
+        }
         partCount += 1
         bytes.append(contentsOf: minified)
     }

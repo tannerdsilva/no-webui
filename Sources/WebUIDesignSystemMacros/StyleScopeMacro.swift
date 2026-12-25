@@ -492,6 +492,14 @@ enum StyleDeclFold {
 				if let space = positional(0, .space) { return ("margin", space) }
 				return pair("margin", positional(0, .length))
 			}
+			// the labelled pair (`margin(vertical:horizontal:)`) folds to the two
+			// values `StyleDecl.margin(vertical:horizontal:)` emits, exactly as
+			// the `padding` pair above; the positional edge form stays reachable
+			// because a two-argument call without labels has no `vertical` label.
+			if arguments.count == 2, let vertical = labelled("vertical", .space),
+				let horizontal = labelled("horizontal", .space) {
+				return ("margin", vertical + " " + horizontal)
+			}
 			guard arguments.count == 2, arguments[0].label == nil, arguments[1].label == nil else { return nil }
 			guard let edge = positional(0, .edge) else { return nil }
 			return pair("margin-" + edge, positional(1, .space))

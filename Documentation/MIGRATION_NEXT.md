@@ -1579,16 +1579,18 @@ sheet or called `minifyCSS`:
   absent. a rule added inside the stub media block is not derived and ships as
   written.
 - **sheet sharding (`StyleSharding`, D-C4) and the server-side guard (D-C5).**
-  `WebUIDocument.styleSharding(_:)`
+  `WebUIDocument.styleSharding(_:declaring:)`
   takes `.full` (the default on every init) or `.automatic`; `.automatic` prunes
-  the sheet to the classes the rendered body declares, the engine vocabulary and
-  the framework's runtime-state classes (`DesignSystemAssets.runtimeStateClasses`:
-  `tr--selected`, `tr--expanded`, `empty-state`, `fill-slot`, `icon` — table
-  selection/expansion and the zero-row empty state, applied after the first
-  render) and links that
-  content-addressed shard alone (`DesignSystemAssets.stylesheetURL(declaringClassesIn:)`,
-  memoised per declared class set; an empty declaration still prunes to the
-  structural + engine + runtime-state rules rather than the full sheet).
+  the sheet to the classes the rendered body declares, the engine vocabulary, the
+  flat runtime-state classes and the keyed runtime families whose witness the body
+  declared, and links that content-addressed shard alone
+  (`DesignSystemAssets.stylesheetURL(declaring:)`, memoised per declared class
+  set; an empty declaration still prunes to the structural + engine + flat
+  runtime-state rules rather than the full sheet). `declaring:` (defaulted `[]`)
+  names design-system classes a fragment branch can put on screen without them
+  appearing in the first paint — a dialog pane (`modal`, `modal__header`,
+  `modal__body`), a drawer, a command palette, an accordion body; existing
+  `.styleSharding(.automatic)` call sites compile unchanged.
   `DesignSystemAssets.Sheet` carries the shard
   record (`tag`, `name`, `css`, `gzip`, `brotli`, `url`, `classes: Set<String>`,
   `fallbackURL`), and `DesignSystemAssets.sheet(tag:)` answers the registry for a
@@ -1603,6 +1605,28 @@ sheet or called `minifyCSS`:
   every other `<link>` stays refused. the hosted-page default builder
   `SessionPages.plainDocument(title:styleSharding:)` takes `styleSharding: StyleSharding = .full`,
   so a hosted page can opt into `.automatic` without an app-written builder.
+- **class-exact reachability and the explicit runtime-state table (D-FIX-H2).**
+  `CSSRulePruner`'s `Reachability` stops closing over the BEM family stem: a
+  declared class reaches the rules that name it and nothing else (no `__` or `--`
+  closure), so a shard is class-exact — `.card` used keeps the `.card` rules,
+  `.card__title` only when declared or in the runtime-state table. the classes
+  the framework applies after the first paint are now listed explicitly:
+  `DesignSystemAssets.runtimeStateClasses` (17 flat tokens — `tr--selected`,
+  `tr--expanded`, the `empty-state` family `empty-state`/`__icon`/`__title`/
+  `__message`, `fill-slot`, `icon`, the `typing` family `typing`/`typing--inline`/
+  `typing__dot`, the `validation` family `validation`/`--success`/`--warning`/
+  `--error`/`__icon`/`__text`) and `runtimeFamilyClasses` (keyed on the declared
+  witness: `table`/`table__row` → the table's row state, detail, expand/select
+  siblings and empty-row family; `avatar-stack` → the overlapping avatar roster).
+  one internal derivation (`usedClasses(declaring:)`) feeds the memo key and the
+  prune. the representative blocks-dashboard `.automatic` shard drops from 43,338
+  to 34,647 raw (86.3% pruned, pin 35,000) and the build-time page shards shrink
+  too: showcase 93,107 (pin 94,100), the heaviest page shard `blocks-patterns`
+  28,879 raw (pin 29,200; gz/br ceilings 6,100 / 5,400). a host `StyleSheet`
+  part of an inline `<style>` block ships minified even on a pre-minified
+  document (`StyleSheet.writeCSS` keeps writing the readable form; the document
+  minifies its part), and `WebUIInlineEdit` gains a defaulted `ariaLabel:` that
+  lands on its editing `<input>`.
 
 ## provenance
 

@@ -1726,10 +1726,19 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// (page) 40,000 / 7,900 / 6,900. the measurements are carried beside the pins
     /// (D-B5-5) for the row-policy check and re-derived by
     /// `BudgetAggregateTests.servedSheetAndPageShardsReproduceThePins`.
-    private static let showcaseShardMeasured = (raw: 113_866, gz: 18_362, br: 15_534)
-    private static let pageShardMeasured = (raw: 39_543, gz: 7_787, br: 6_726)
-    private static let showcaseShardCeiling = (raw: 115_100, gz: 18_600, br: 15_700)
-    private static let pageShardCeiling = (raw: 40_000, gz: 7_900, br: 6_900)
+    /// re-measured 2026-12-25 (round 2, D-FIX-H2 — the pruner's class-exact
+    /// reachability, no BEM stem closure): every build-time page shard shrinks
+    /// 17–25% because the prune keeps only the rules the scope's own classes
+    /// name. showcase 93,107 raw / 15,422 gz / 13,235 br -> headroomPin 94,100 /
+    /// 15,600 / 13,400. the heaviest non-showcase shard is now `blocks-patterns`
+    /// by raw (28,879) and `blocks-sidebar-*` by gz/br (5,965 / 5,245): the
+    /// carried measurement is the per-column maximum (28,879 raw / 5,965 gz /
+    /// 5,245 br) -> headroomPin 29,200 / 6,100 / 5,400, and every page row stays
+    /// under each column ceiling (blocks-dashboard 27,281 / 5,842 / 5,143).
+    private static let showcaseShardMeasured = (raw: 93_107, gz: 15_422, br: 13_235)
+    private static let pageShardMeasured = (raw: 28_879, gz: 5_965, br: 5_245)
+    private static let showcaseShardCeiling = (raw: 94_100, gz: 15_600, br: 13_400)
+    private static let pageShardCeiling = (raw: 29_200, gz: 6_100, br: 5_400)
 
     /// the ceiling that applies to one page shard, by scope name.
     private static func shardCeiling(for scope: String) -> (raw: Int, gz: Int, br: Int) {
@@ -1766,9 +1775,17 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// first select / expand / zero-row search). measured = 43,338 raw of the
     /// 252,661 full sheet (82.8% pruned, +1,567) -> headroomPin 43,800 (+462;
     /// the 1% term, 434 B, dominates the +100 B floor).
+    /// re-measured 2026-12-25 (round 2, D-FIX-H2 — the class-exact pruner, the
+    /// flat runtime-state table and the keyed `table`/`avatar-stack` families):
+    /// the stem closure is gone, so the representative dashboard shard drops the
+    /// whole BEM families its declaration cannot name and keeps only the classes
+    /// it declares plus the explicit runtime-state table (the dashboard declares
+    /// `table`, so it carries the keyed table family too).
+    /// measured = 34,647 raw of the 252,661 full sheet (86.3% pruned) ->
+    /// headroomPin 35,000 (+353; the 1% term, 347 B, dominates the +100 floor).
     private static let consumerShardName = "consumer-shard"
-    private static let consumerShardMeasured = 43_338
-    private static let consumerShardCeiling = 43_800
+    private static let consumerShardMeasured = 34_647
+    private static let consumerShardCeiling = 35_000
 
     // MARK: - the row-policy check (D-B5-5)
 

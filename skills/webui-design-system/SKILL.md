@@ -244,7 +244,7 @@ let html = doc.markup.html
   `.contentSecurityPolicy(_:)` (typed) / `.contentSecurityPolicy(raw:)`,
   `.bodyAttributes(_:)`, `.checkClasses(_:)`, `.scheme(_:)`,
   `.themeStylesheet(_:)`, `.devMode(_:)`, `.rawStyles(_:)`, `.lang(_:)`,
-  `.dir(_:)`, `.stylesheetURL(_:)`, `.styleSharding(_:)`, `.clientMode(_:)`,
+  `.dir(_:)`, `.stylesheetURL(_:)`, `.styleSharding(_:declaring:)`, `.clientMode(_:)`,
   `.contentSecurityPolicyExtras(_:)`, `.contentSecurityPolicyCapabilities(_:)`).
   a pre-rendered page takes a `RenderedBody` through
   `WebUIDocument(title:runtimeConfig:includeRuntime:rendered:)` — the bytes a
@@ -277,22 +277,28 @@ and the theme.
 
 ### Stylesheet sharding (`StyleSharding`)
 
-`WebUIDocument.styleSharding(_:)` chooses how the page links the design-system
-sheet:
+`WebUIDocument.styleSharding(_:declaring:)` chooses how the page links the
+design-system sheet:
 
 - **`.full` (the default on every init)** — the page links the full
   content-addressed sheet (`DesignSystemAssets.stylesheetURL`); byte-identical
   to what an unmodified document emits.
 - **`.automatic`** — prune the sheet to the classes the rendered body declares
-  plus the engine vocabulary and the framework's runtime-state classes (table
-  selection/expansion, the empty state and its icon slot apply after the first
-  render, so they are always in the shard)
-  (`DesignSystemAssets.stylesheetURL(declaringClassesIn:)`), register that shard
+  plus the engine vocabulary, the flat runtime-state classes and the keyed
+  runtime families whose witness the body declared (table selection/expansion,
+  the empty state and its icon slot, the typing indicator, the validation verdict
+  and an initially empty avatar stack apply after the first render, so they are
+  always in the shard)
+  (`DesignSystemAssets.stylesheetURL(declaring:)`), register that shard
   under its content address and link it alone: one
   `<link rel="stylesheet" href="/__assets/css.<tag>">`, memoised so a steady page
-  pays one prune for the life of the process. use it when the page's declared
+  pays one prune for the life of the process. the prune is class-exact (no BEM
+  stem closure: `.card` keeps the `.card` rules, `.card__title` only when
+  declared or in the runtime table). use it when the page's declared
   shard fits the budget (≤ 45,000 raw bytes) — a representative dashboard page
-  prunes to 43,338 raw of the full 252,661 (82.8%). an explicit
+  prunes to 34,647 raw of the full 252,661 (86.3%). pass
+  `declaring: ["modal", "modal__header", …]` for design-system classes a fragment
+  branch renders without a first paint. an explicit
   `.stylesheetURL(nil)` still inlines the full sheet (the documented opt-out).
 
 ```swift,body

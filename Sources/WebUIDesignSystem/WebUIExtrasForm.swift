@@ -560,6 +560,10 @@ public struct WebUIInlineEdit: View {
     /// editing and the editing `<form>`'s `submit` is wired to `onSave` (no click
     /// wiring); save is the submit (`<id>-save`), cancel a reset (`<id>-cancel`).
     public let id: String?
+    /// the editing `<input>`'s accessible name (`aria-label`). nil emits no
+    /// label; pass the edited field's name so the input is not unlabelled
+    /// (E6: every input carries an accessible name).
+    public let ariaLabel: String?
     /// the save handler answers with the edited value read from the editing
     /// form's named input on submit (WA-16: submit carries named fields).
     public let onSave: InlineEditSaveHandler?
@@ -577,17 +581,17 @@ public struct WebUIInlineEdit: View {
     }
 
     public init(_ value: String, state: EditState = .idle, error: Bool = false,
-                id: String? = nil, onSave: InlineEditSaveHandler? = nil) {
+                id: String? = nil, ariaLabel: String? = nil, onSave: InlineEditSaveHandler? = nil) {
         self.value = value; self.state = state; self.error = error
-        self.id = id; self.onSave = onSave
+        self.id = id; self.ariaLabel = ariaLabel; self.onSave = onSave
         self.identity = nil
     }
 
     /// the typed door: a declaration site names the root, the save and the cancel.
     public init(_ value: String, state: EditState = .idle, error: Bool = false,
-                id: ElementID, onSave: InlineEditSaveHandler? = nil) {
+                id: ElementID, ariaLabel: String? = nil, onSave: InlineEditSaveHandler? = nil) {
         self.value = value; self.state = state; self.error = error
-        self.id = id.domID; self.onSave = onSave
+        self.id = id.domID; self.ariaLabel = ariaLabel; self.onSave = onSave
         self.identity = .token(id.token)
     }
 
@@ -643,6 +647,7 @@ public struct WebUIInlineEdit: View {
         if let inputIdentity { inputAttributes.append(inputIdentity.idAttribute) }
         inputAttributes.append(.name(inputName))
         inputAttributes.append(.value(value))
+        if let ariaLabel { inputAttributes.append(.aria([.label(ariaLabel)])) }
         inputAttributes.append(.behavior(FocusOnAppear()))
 
         var formAttributes: [ElementAttribute] = []

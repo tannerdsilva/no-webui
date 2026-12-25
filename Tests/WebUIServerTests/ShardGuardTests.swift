@@ -413,6 +413,75 @@ struct ShardGuardTests {
 		#expect(ShardGuard.missedClasses(in: "<div class=\"\(miss)\">x</div>", shard: shard) == [miss])
 	}
 
+	// MARK: the pure guard — the runtime families (D-FIX-H2)
+
+	@Test("the runtime families are 0-miss: typing, validation, avatar-stack, table rows and a pushed empty state")
+	func runtimeFamiliesAreZeroMiss() throws {
+		func shard(_ declaring: String) throws -> DesignSystemAssets.Sheet {
+			let html = WebUIDocument(
+				title: "families",
+				body: { Raw(.trusted(declaring)) },
+				includeRuntime: false
+			).styleSharding(.automatic).markup.html
+			return try #require(ShardGuard.linkedShard(in: html))
+		}
+		// a page that declares no runtime class at all still ships the flat table.
+		let plain = try shard("<div class=\"card\">x</div>")
+		let typingInline = WebUITypingIndicator(inline: true).markup.html
+		#expect(typingInline.contains("typing--inline"))
+		#expect(typingInline.contains("typing__dot"))
+		#expect(ShardGuard.missedClasses(in: typingInline, shard: plain) == [])
+		#expect(ShardGuard.missedClasses(in: WebUITypingIndicator().markup.html, shard: plain) == [])
+		for state: ValidationState in [.none, .success, .warning, .error] {
+			let validation = WebUIValidation("must be a number", state: state).markup.html
+			#expect(validation.contains("validation"))
+			#expect(ShardGuard.missedClasses(in: validation, shard: plain) == [], "validation \(state) missed the shard")
+		}
+		// the avatar stack's family is keyed on `avatar-stack`: a page that renders
+		// it (even empty at the first paint) carries the whole roster family.
+		let avatar = WebUIAvatarStack(initials: ["AB", "CD"], more: 2).markup.html
+		#expect(avatar.contains("avatar--initials") && avatar.contains("avatar--more"))
+		let avatarShard = try shard(avatar)
+		#expect(ShardGuard.missedClasses(in: avatar, shard: avatarShard) == [])
+		#expect(ShardGuard.missedClasses(in: "<span class=\"avatar__img avatar__img--letter avatar__img--sm avatar__status avatar__initials\">x</span>", shard: avatarShard) == [])
+		// a table page carries the keyed table family: row select/expand, the
+		// detail row and the empty state are 0-miss.
+		let table = WebUITable<String>(
+			headers: ["Name"],
+			rows: [[Text("a")]],
+			id: "t",
+			selectable: true,
+			rowIds: ["r1"],
+			selectedRows: ["r1"],
+			expandedRows: ["r1"],
+			rowDetails: ["r1": Text("detail")]
+		).markup.html
+		#expect(table.contains("tr--selected"))
+		let tableShard = try shard(table)
+		let tableMisses = ShardGuard.missedClasses(in: table, shard: tableShard)
+		#expect(tableMisses.isEmpty, "table markup missed: \(tableMisses.sorted())")
+		// the row state a later fragment applies is in the keyed family, not just
+		// the first paint's markup.
+		let rowFragment = FragmentUpdate(
+			id: "rows",
+			html: "<tr class=\"tr--expanded\"><td class=\"table__detail\">d</td></tr>"
+		)
+		#expect(ShardGuard.missedClasses(in: rowFragment, shard: tableShard) == [])
+		// a pushed empty state carries no miss either (its whole family is flat).
+		let emptyState = WebUIEmptyState(icon: .inbox, title: "Nothing", message: "Add a row").markup.html
+		#expect(ShardGuard.missedClasses(in: emptyState, shard: tableShard) == [])
+		#expect(ShardGuard.missedClasses(in: emptyState, shard: plain) == [])
+		// negative control: a design-system class in a fragment that is neither
+		// declared nor in the runtime table still ships the fallback link.
+		let undeclared = FragmentUpdate(id: "panel", html: "<div id=\"panel\" class=\"carousel\">x</div>")
+		let outcome = ShardGuard.guardFragments([undeclared], shard: plain, fallbackSent: false)
+		#expect(outcome.sendsFallback)
+		#expect(fallbackLinkCount(in: outcome.fragments.first?.html ?? "") == 1)
+		// and the keyed families are not paid without their witness: plain has no avatar.
+		#expect(!plain.classes.contains("avatar"))
+		#expect(!plain.classes.contains("table__detail"))
+	}
+
 	// MARK: the pure guard — the head scanner (D-C9-L1, L2)
 
 	@Test("the stylesheet link is read the way the browser reads it: attribute case, rel tokens, unquoted values")

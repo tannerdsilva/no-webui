@@ -17,7 +17,7 @@
 # out, so those WASI-only seams are outside the host pin; they are
 # runtime-installed, never consumer-assigned.
 #
-# re-measured 2026-12-25: 12453 symbols across 13 modules.
+# re-measured 2026-12-25: 12454 symbols across 13 modules.
 
 ## WebUIWire
 
@@ -9802,7 +9802,7 @@ WebUIDocument.scripts
 WebUIDocument.scripts(_:)
 WebUIDocument.strings
 WebUIDocument.styleSharding
-WebUIDocument.styleSharding(_:)
+WebUIDocument.styleSharding(_:declaring:)
 WebUIDocument.styleSheets
 WebUIDocument.stylesheetURL
 WebUIDocument.stylesheetURL(_:)
@@ -9884,10 +9884,11 @@ WebUIHoverCard.init(name:handle:bio:meta:domain:content:)
 WebUIHoverCard.meta
 WebUIHoverCard.name
 WebUIInlineEdit
+WebUIInlineEdit.ariaLabel
 WebUIInlineEdit.body
 WebUIInlineEdit.error
 WebUIInlineEdit.id
-WebUIInlineEdit.init(_:state:error:id:onSave:)
+WebUIInlineEdit.init(_:state:error:id:ariaLabel:onSave:)
 WebUIInlineEdit.onSave
 WebUIInlineEdit.state
 WebUIInlineEdit.value

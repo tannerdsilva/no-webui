@@ -671,7 +671,7 @@ the structural audit: six flat rules over rendered markup (`button-no-name`, `im
 | Type | Parameters | Description |
 |---|---|---|
 | `HTMLDocument` | title, body, styles, rawStyles, styleSheets, scripts, contentSecurityPolicy, contentSecurityPolicyExtras, contentSecurityPolicyCapabilities, typedContentSecurityPolicy, includeRuntime, runtimeConfig, devMode, head, headContent, bodyAttributes, htmlAttributes, lang, dir, direction, clientMode, icon, themePrelude, preMinifiedStyles, stylesheetURL, themeStylesheetURL, inlinedComponentStyles, crossOriginIsolation, clientFeatures, scheme, themeMode, linksFrameworkSheet | complete HTML document with auto-generated CSP and nonce. `crossOriginIsolation: true` emits the COOP/COEP pair for a page that renders its own response. shipped css is minified by `minifyCSS` (comments stripped, whitespace collapsed — see the CSS section) unless `preMinifiedStyles: true` embeds the caller-provided combined sheet verbatim (used by `WebUIDocument`'s hoisted sheet) |
-| `WebUIDocument` | the `HTMLDocument` parameters plus `theme: WebUITheme = .standard`, `pageScope: PageScope?`, `checkClasses: Bool = false`, `locale: String?`, `strings: WebUIStrings?`; `styleSharding: StyleSharding` is a stored field (`.full` on every init; the `.styleSharding(_:)` modifier sets `.automatic` — see **sheet sharding** below); `stylesheetURL` defaults to `DesignSystemAssets.stylesheetURL` | HTML document with the full design system css — the record sheet (layout rules + embedded css) is minified once into `WebUIDocument.minifiedDesignStyles` and embedded verbatim on every render (`preMinifiedStyles: true`), removing the old per-render minify of ~350 kb css (~11 ms in release → <0.01 ms) |
+| `WebUIDocument` | the `HTMLDocument` parameters plus `theme: WebUITheme = .standard`, `pageScope: PageScope?`, `checkClasses: Bool = false`, `locale: String?`, `strings: WebUIStrings?`; `styleSharding: StyleSharding` is a stored field (`.full` on every init; the `.styleSharding(_:declaring:)` modifier sets `.automatic` and optional declared shard classes — see **sheet sharding** below); `stylesheetURL` defaults to `DesignSystemAssets.stylesheetURL` | HTML document with the full design system css — the record sheet (layout rules + embedded css) is minified once into `WebUIDocument.minifiedDesignStyles` and embedded verbatim on every render (`preMinifiedStyles: true`), removing the old per-render minify of ~350 kb css (~11 ms in release → <0.01 ms). a host `StyleSheet` part of the inline `<style>` block is minified even on this pre-minified path (the readable `StyleSheet.writeCSS` form is never shipped) |
 
 `contentSecurityPolicyExtras` is the seam for a host that needs one more directive than
 the policy it would otherwise get: its directives are **merged per name** into the
@@ -803,7 +803,7 @@ conformance decodes through the underlying decoder's own bounds (the shipped
 servers use the capped path) |
 | `WSOutgoing.jsonText` / `jsonBytes` | compact data-free emission of a server message |
 | `constantTimeEquals(_ lhs:, _ rhs:)` | constant-time equality over byte sequences (any `Sequence` of `UInt8`, e.g. `[UInt8]`) — no early exit on an equal-length input; used for MAC and token compares |
-| `DesignSystemAssets.minifiedCss` | `WebUIAssets.css` minified once by `minifyCSS` (comments gone, whitespace collapsed) — what the reference servers serve on `/__assets/css`; the raw working file with designer notes never ships. `DesignSystemAssets.prewarm()` eagerly initialises both hoisted sheets at startup. `DesignSystemAssets.Sheet` is the servable sheet record (`tag`, `name`, `css`, `gzip`, `brotli`, `url`, `classes: Set<String>`, `fallbackURL`); `stylesheetURL(declaring:)` / `stylesheetURL(declaringClassesIn:)` prune the full sheet to the declared classes plus `HTMLClassValidator.engineClasses` plus the internal `runtimeStateClasses` (`tr--selected`, `tr--expanded`, `empty-state`, `fill-slot`, `icon` — the classes the framework's components apply only after the first render), so a declared shard styles a table's selection/expansion and the zero-row empty state with no full-sheet fallback; an empty declaration still prunes (structural + engine + runtime-state classes) instead of linking the full sheet |
+| `DesignSystemAssets.minifiedCss` | `WebUIAssets.css` minified once by `minifyCSS` (comments gone, whitespace collapsed) — what the reference servers serve on `/__assets/css`; the raw working file with designer notes never ships. `DesignSystemAssets.prewarm()` eagerly initialises both hoisted sheets at startup. `DesignSystemAssets.Sheet` is the servable sheet record (`tag`, `name`, `css`, `gzip`, `brotli`, `url`, `classes: Set<String>`, `fallbackURL`); `stylesheetURL(declaring:)` / `stylesheetURL(declaringClassesIn:)` prune the full sheet to the declared classes plus `HTMLClassValidator.engineClasses` plus the internal runtime-state table — `runtimeStateClasses` (17 flat tokens: `tr--selected`, `tr--expanded`, the `empty-state` family `empty-state`/`__icon`/`__title`/`__message`, `fill-slot`, `icon`, the `typing` family `typing`/`typing--inline`/`typing__dot`, the `validation` family `validation`/`--success`/`--warning`/`--error`/`__icon`/`__text`) and the keyed `runtimeFamilyClasses` (`table`/`table__row` → the table's row state, detail, expand/select siblings and empty-row family; `avatar-stack` → the overlapping avatar roster `avatar`, `avatar--md`, `avatar--initials`, `avatar--more`, `avatar__img`, `avatar__img--letter`, `avatar__img__sm`, `avatar__initials`, `avatar__status`, paid only when the page declared `avatar-stack`) — the classes the framework's components apply only after the first render, so a declared shard styles a table's selection/expansion, the zero-row empty state, a pushed empty state, a typing indicator and a validation message with no full-sheet fallback; one internal derivation (`usedClasses(declaring:)`) feeds the memo key and the prune; an empty declaration still prunes (structural + engine + flat runtime-state classes) instead of linking the full sheet |
 | `ConnectionGate` | Mutex-backed admission counter for concurrent connections (`acquireConnectionSlot()` → `GatePass`/`activeCount`). the reference servers acquire it in the child channel initializer — before any request or upgrade negotiation — so bare connect-only sockets count toward `--max-connections` (default 256) and a connect-flood cannot sidestep the cap; the returned `GatePass` owns the slot, and dropping the last reference to it (on channel close) returns the slot |
 | `injectAttributes(into html: String, _ attributes: String) -> String` | inject attributes into the first HTML tag |
 | `sanitizeURL(_ url: String) -> String?` | nil for `javascript:`, `data:`, `vbscript:` — strips c0 controls and ascii whitespace first, matching the browser's URL parser, so padded/obfuscated schemes are caught too |
@@ -1254,7 +1254,7 @@ mirrors the typed `direction` into `dir`.
 | `.lang(_:)` | `lang` | `<html lang>` (the catalog locale wins when set) |
 | `.dir(_:)` | `dir` | raw `<html dir>` (`ltr` / `rtl`); the typed direction wins |
 | `.stylesheetURL(_:)` | `stylesheetURL` | clears a typed page scope; `nil` inlines the sheet |
-| `.styleSharding(_:)` | `styleSharding` | how the page links the design-system sheet: `.full` (the default) links the content-addressed full sheet, unchanged; `.automatic` prunes the sheet to the classes the rendered body declares plus the engine vocabulary and the framework's runtime-state classes, registers the shard under its content address and links that shard alone (an explicit `.stylesheetURL(nil)` still inlines) |
+| `.styleSharding(_:declaring:)` | `styleSharding` | how the page links the design-system sheet: `.full` (the default) links the content-addressed full sheet, unchanged; `.automatic` prunes the sheet to the classes the rendered body declares plus the engine vocabulary, the flat runtime-state classes and the keyed runtime-state families whose witness the body declared, registers the shard under its content address and links that shard alone (an explicit `.stylesheetURL(nil)` still inlines). `declaring:` (defaulted `[]`) names the design-system classes a fragment branch can put on screen without them appearing in the first paint — a dialog pane (`modal`, `modal__header`, `modal__body`), a drawer, a command palette, an accordion body — unioned into the body's declared classes before the prune; existing `.styleSharding(.automatic)` call sites compile unchanged |
 | `.clientMode(_:)` | `clientMode` | the `ClientBoot` the engine boots with |
 | `.contentSecurityPolicyExtras(_:)` | `contentSecurityPolicyExtras` | raw directives merged per name into the effective policy |
 | `.contentSecurityPolicyCapabilities(_:)` | `contentSecurityPolicyCapabilities` | capabilities contributing their own directives |
@@ -1275,16 +1275,31 @@ the config meta. a nil `clientFeatures` keeps the harvest-only behaviour.
 the sheet's reachability door: every document init stores `.full`, so a document
 that names nothing is byte-identical to before; `.styleSharding(.automatic)` —
 the one door — prunes the sheet to the classes the rendered body declares
-through `DesignSystemAssets.stylesheetURL(declaringClassesIn:)`, registers that
-shard under its content address and links it alone. the used-class set is the
+through `DesignSystemAssets.stylesheetURL(declaring:)`, registers that
+shard under its content address and links it alone. `styleSharding(_:declaring:)`
+takes an optional set of design-system classes that a fragment branch can put on
+screen without them appearing in the first paint (a dialog pane — `modal`,
+`modal__header`, `modal__body` — a drawer, a command palette, an accordion
+body); they join the body's classes before the prune. the used-class set is the
 declared classes plus `HTMLClassValidator.engineClasses` plus the internal
-`DesignSystemAssets.runtimeStateClasses` (`tr--selected`, `tr--expanded`,
-`empty-state`, `fill-slot`, `icon`): the framework's own components apply those
-only after the first render (a selected/expanded table row, the zero-row and
-pushed empty state, its icon slot), so every declared shard carries their rules
-and the guard ships no full-sheet fallback when the state appears. the pruned
-shard is memoised
-per declared class set, so a steady page pays one prune for the process. the
+runtime-state table: the flat `DesignSystemAssets.runtimeStateClasses` (17
+tokens — `tr--selected`, `tr--expanded`, the `empty-state` family
+`empty-state`/`__icon`/`__title`/`__message`, `fill-slot`, `icon`, the `typing`
+family `typing`/`typing--inline`/`typing__dot` and the `validation` family
+`validation`/`--success`/`--warning`/`--error`/`__icon`/`__text`) and the keyed
+`runtimeFamilyClasses` (`table` and `table__row` → the table's row state,
+detail, expand/select siblings and empty-row family; `avatar-stack` → `avatar`,
+`avatar--md`, `avatar--initials`, `avatar--more`, `avatar__img`,
+`avatar__img--letter`, `avatar__img--sm`, `avatar__initials`, `avatar__status`,
+paid only when the declaration carries the `avatar-stack` witness). the
+framework's own components apply those only after the first render (a
+selected/expanded table row, the zero-row and pushed empty state, an initially
+empty avatar stack, a typing indicator, a validation verdict), so every
+declared shard carries their rules and the guard ships no full-sheet fallback
+when the state appears. one internal derivation (`usedClasses(declaring:)`)
+feeds the memo key and the prune, so the two can never disagree. the pruned
+shard is memoised per declared class set, so a steady page pays one prune for
+the process. the
 sheet record behind it is `DesignSystemAssets.Sheet` — `tag` (the content address
 that rides the url), `name`, `css`, `gzip`, `brotli`, `url`
 (`/__assets/css.<tag>`), `classes: Set<String>` (the class vocabulary the sheet's
@@ -1295,10 +1310,23 @@ answers the registered sheet for a `/__assets/css.<tag>` request (`nil` for an
 unknown tag; the server falls back to the full sheet), `DesignSystemAssets.fullSheet`
 and `.shards` are the build-time records, and `stylesheetURL(declaring:)` /
 `stylesheetURL(declaringClassesIn:)` are the declare-and-get-url doors. an empty
-declaration still prunes (structural + engine + runtime-state classes) rather
+declaration still prunes (structural + engine + flat runtime-state classes) rather
 than linking the full sheet; the build-time page shards (`designer/assets/page-scopes.txt`)
-prune from their declared scope classes alone and are unaffected by the
-runtime-state union.
+prune from their declared scope classes alone through the same pruner
+(`CSSRulePruner.pruning`), so they carry no runtime-state table and shrink with
+the class-exact reachability.
+
+**class-exact reachability.** `CSSRulePruner` keeps a rule when every class its
+selector names is reachable and drops the rest; `Reachability` is class-exact —
+declaring `button` reaches the `button` rules and nothing else (no BEM stem
+closure over `__` or `--`). `card` used keeps the `.card` rules; `.card__title`
+is kept only when `card__title` is declared or named in the runtime-state table.
+`Reachability.stems` / `stem(of:)` stay as the family-stem vocabulary for source
+compatibility but `contains(_:)` no longer consults them. the framework's
+post-paint classes are named explicitly in the runtime-state table above, and the
+literal-emitted class tokens in `Sources/WebUIDesignSystem/*.swift` are pinned by
+the census in `StyleShardingTests`. the representative blocks-dashboard
+`.automatic` shard prunes to 34,647 raw of the 252,661 full sheet (86.3%).
 
 the server-side guard (`WebUIServer`, internal) records the shard a session's
 document linked and, on the first fragment that names a class the shard cannot
@@ -1498,7 +1526,7 @@ the design-system components that remain:
 | `WebUIGantt` | `rows: [Row(label: String, bars: [Bar])]`; `Bar(_ label: String, start: Int, span: Int, state: GanttBarState? = nil)`. `start` and `span` are **percent-of-track** (`Int`, `0…100`; out-of-range values clamp into `0…100` at emission), emitted as `margin-left:<start>%;width:<span>%` so a bar scales with its track |
 | `WebUILightbox` | `image`, `caption`, `count`, `label`, `modal`, `id`/`target: some DOMTarget`/`target: ElementID`, `onNavigate`. `modal: false` (the default) renders the `<div role="dialog" aria-modal="true">` frame (the legacy bytes are kept for compatibility; it is not a browser-managed modal trap — use `modal: true` for a real modal); `modal: true` renders a native `<dialog class="lightbox lightbox--modal" data-dialog aria-label="…">` — the browser supplies the dialog role, aria-modal, Escape, focus containment, inert background, scroll lock and `::backdrop`, and the kernel's `data-dialog` driver calls `showModal()`, closes on a backdrop click, dispatches the declared event with `targetId = "<id>-close"` (from `data-dialog-close`) on `close` and restores focus to the opener. `aria-label` resolves `label` → `caption` → `WebUIStrings.imageViewer` (localized). with no `onNavigate` the close control is `<form method="dialog"><button class="lightbox__close" …>×</button></form>` (zero-js close); with `onNavigate` it is the wired close button and prev/next stay wired |
 | `WebUIDropZone` | `_ title`, `hint: String = ""`, `hover: Bool = false`, `destination: UploadDestination = .attachments`, `route: String = "/upload"`, `id: String? = nil`, `nameTemplate: UploadNameTemplate? = nil`, `inputAttributes: [ElementAttribute] = [.custom(name: "style", value: "display:none")]`, `onComplete: OutcomeHandler? = nil`. composes over `UploadZone`. `id:` always reaches the zone — the root renders `id="<id>"` and the component id is seeded from it — with `onComplete` the outcome binding routes `upload-complete` under that id (no declared routing pair) and without one the zone declares `data-component-id`/`data-event="upload-complete"` under it. pair it with `UploadZone(onComplete:)`/`Route.dropZone` for the typed receipt |
-| `WebUIInlineEdit` | `_ value`, `state: EditState = .idle`, `error: Bool = false`, `id: String?` / `id: ElementID`, `onSave: InlineEditSaveHandler? = nil`. when `state == .editing` the input carries a stable identity: `id="<root>-input"` and `name="<root>-input"` (the root identity's `input` child: `<id>-input` for a readable id, the folded token's dom id for a typed door), or `name="inline-edit"` when the component is unnamed — so the engine's control-key pass restores each row's value by identity, not by position |
+| `WebUIInlineEdit` | `_ value`, `state: EditState = .idle`, `error: Bool = false`, `id: String?` / `id: ElementID`, `ariaLabel: String? = nil`, `onSave: InlineEditSaveHandler? = nil`. when `state == .editing` the input carries a stable identity: `id="<root>-input"` and `name="<root>-input"` (the root identity's `input` child: `<id>-input` for a readable id, the folded token's dom id for a typed door), or `name="inline-edit"` when the component is unnamed — so the engine's control-key pass restores each row's value by identity, not by position. `ariaLabel:` lands on the editing `<input>` as `aria-label` (the accessible name slot 04's editable rows need); nil emits no label and leaves the bytes unchanged |
 
 dismiss/remove/close buttons are wired click controls: `.onDismiss { me, _ in ... }`
 wires the close button directly — `me` is an `ElementRef` to the component's own

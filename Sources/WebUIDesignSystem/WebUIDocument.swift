@@ -8,10 +8,16 @@ import WebUI
 /// `.full` (the default) links the full content-addressed sheet — today's
 /// bytes, unchanged. `.automatic` prunes the sheet to the classes the rendered
 /// body declares (the `DesignSystemAssets.stylesheetURL(declaring:)` path —
-/// the engine's vocabulary and the framework's runtime-state classes ride
-/// along, so a class applied after the first render is styled by the shard),
-/// registers the shard under its content address, and links that shard and
-/// nothing else on the clean path: zero ceremony at the call site.
+/// the engine's vocabulary, the framework's flat runtime-state classes and the
+/// keyed runtime-state families whose witness the body declared ride along, so
+/// a class applied after the first render is styled by the shard), registers
+/// the shard under its content address, and links that shard and nothing else
+/// on the clean path: zero ceremony at the call site.
+///
+/// a fragment branch that carries design-system classes the first paint cannot
+/// witness (a dialog pane, a drawer, a command palette, an accordion body) is
+/// declared through `.styleSharding(_:declaring:)` — the declared classes join
+/// the body's own before the prune.
 public enum StyleSharding: Sendable, Hashable {
 	/// link the full sheet (the default).
 	case full
@@ -102,8 +108,17 @@ public struct WebUIDocument: View {
 	/// how the page links the design-system sheet: `.full` (the default) links
 	/// the full sheet unchanged; `.automatic` links a content-addressed pruned
 	/// shard for the classes the rendered body declares. set it with the
-	/// `.styleSharding(_:)` modifier.
+	/// `.styleSharding(_:declaring:)` modifier.
 	private(set) public var styleSharding: StyleSharding
+	/// the classes a page declares beyond its rendered body for the
+	/// `.automatic` shard: the design-system classes a fragment branch can
+	/// carry without appearing in the first paint (a dialog pane, a drawer, a
+	/// command palette, an accordion body). unioned into the body's declared
+	/// classes before the prune (see ``DesignSystemAssets/usedClasses(declaring:)``).
+	/// set it with `.styleSharding(_:declaring:)`. internal: the modifier is the
+	/// public door, and the stored declaration is an implementation detail of
+	/// the render pass (no public symbol).
+	private(set) var declaredShardClasses: Set<String>
 
 	/// the designated storage initializer: one body, either pre-rendered markup
 	/// or a typed node materialized at render time. every public door forwards
@@ -173,6 +188,7 @@ public struct WebUIDocument: View {
 		self.checkClasses = checkClasses
 		self.scheme = scheme
 		self.styleSharding = .full
+		self.declaredShardClasses = []
 	}
 
 	/// the lean door: a title, an optional runtime config, whether to ship the
@@ -465,9 +481,16 @@ public struct WebUIDocument: View {
 		case .full:
 			linkedStylesheetURL = stylesheetURL
 		case .automatic:
+			// the body's declared classes plus the classes the page declared for
+			// its fragment branches: a branch that only renders after an event
+			// cannot witness its classes at the first paint, so the door names
+			// them. `stylesheetURL(declaring:)` unions the engine vocabulary and
+			// the runtime-state table on top.
 			linkedStylesheetURL = stylesheetURL == nil
 				? nil
-				: DesignSystemAssets.stylesheetURL(declaringClassesIn: body.html)
+				: DesignSystemAssets.stylesheetURL(
+					declaring: HTMLClassValidator.classes(in: body.html).union(declaredShardClasses)
+				)
 		}
 		// the theme block lands after the base sheet, so its `:root`
 		// overrides win the cascade. `.standard` contributes nothing and the
@@ -848,9 +871,24 @@ extension WebUIDocument {
 	/// under its content address (so `/__assets/css.<tag>` serves it), and
 	/// links that shard and nothing else on the clean path. an explicit
 	/// `.stylesheetURL(nil)` still inlines.
-	public func styleSharding(_ sharding: StyleSharding) -> WebUIDocument {
+	///
+	/// `declaring:` names design-system classes the page can put on screen
+	/// without them appearing in the first paint — a fragment branch such as a
+	/// dialog pane (`modal`, `modal__header`, `modal__body`), a drawer, a
+	/// command palette or an accordion body. the classes join the body's own
+	/// declared classes before the prune (the engine vocabulary and the
+	/// framework's runtime-state table union on top), so the linked shard styles
+	/// the branch and the server-side shard guard ships no full-sheet fallback.
+	/// the default (`[]`) leaves the declaration equal to the body's classes;
+	/// existing `.styleSharding(.automatic)` call sites compile unchanged.
+	///
+	/// ```swift
+	/// document.styleSharding(.automatic, declaring: ["modal", "modal__header", "modal__body"])
+	/// ```
+	public func styleSharding(_ sharding: StyleSharding, declaring classes: Set<String> = []) -> WebUIDocument {
 		var copy = self
 		copy.styleSharding = sharding
+		copy.declaredShardClasses = classes
 		return copy
 	}
 

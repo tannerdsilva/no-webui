@@ -429,15 +429,16 @@ with the dark media token rule derived from the authored `[data-theme="dark"]`
 rules — pinned raw ≤ 255,200 / gz ≤ 38,200 / br ≤ 30,600) is served alongside them but
 is not one of the seven: the boundary counts JS files. a document that opts into
 `.styleSharding(.automatic)` links a render-time pruned shard instead (the
-representative blocks dashboard: 43,338 raw, 82.8% pruned; the consumer-shard row
-is pinned 43,338 ≤ 43,800, gz/br n/a — a declared sheet serves identity; the
+representative blocks dashboard: 34,647 raw, 86.3% pruned; the consumer-shard row
+is pinned 34,647 ≤ 35,000, gz/br n/a — a declared sheet serves identity; the
 session's fragments are guarded server-side with a `data-webui-shard-fallback`
 full-sheet link once per session).
 
 the build-time page shards (`designer/assets/page-scopes.txt`, one pruned sheet per
-scope) are pinned raw/gz/br: the shared page ceiling is 40,000 / 7,900 / 6,900
-(heaviest `blocks-dashboard`: 39,543 / 7,787 / 6,726) and the showcase shard ceiling
-is 115,100 / 18,600 / 15,700 (showcase: 113,866 / 18,362 / 15,534). a test
+scope) are pinned raw/gz/br: the shared page ceiling is 29,200 / 6,100 / 5,400
+(heaviest by raw `blocks-patterns`: 28,879 / 5,951 / 5,179; gz/br maxima
+`blocks-sidebar-*`: 5,965 / 5,245) and the showcase shard ceiling
+is 94,100 / 15,600 / 13,400 (showcase: 93,107 / 15,422 / 13,235). a test
 recomposes the served sheet from the working file and prunes every scope to re-derive
 these numbers (`BudgetAggregateTests.servedSheetAndPageShardsReproduceThePins`).
 

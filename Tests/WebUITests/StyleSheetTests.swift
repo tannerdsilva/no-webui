@@ -91,13 +91,16 @@ struct StyleSheetTests {
 		// this test asserts *rendered output*: the collision pair — the
 		// framework's own `.button--primary` rule and the host's — both reach
 		// the page, and the host block lands after the framework's order
-		// statement, so the layer order makes the host rule win.
+		// statement, so the layer order makes the host rule win. the host part is
+		// minified even in a pre-minified document (D-FIX-H2): the layout
+		// whitespace `StyleSheet.writeCSS` writes is not shipped bytes.
 		let framework = try #require(doc.range(of: "@layer webui, webui.utilities;"))
 		let hostStatement = try #require(doc.range(of: "@layer webui, webui.utilities, host;"))
-		let hostBlock = try #require(doc.range(of: "@layer host {"))
-		// the indented declaration shape is unique to the host-emitted block
-		// (the framework rule writes `  background: var(--btn-bg);`).
-		let hostRule = try #require(doc.range(of: ".button--primary {\n    background: rgb(240, 20, 20);\n  }"))
+		let hostBlock = try #require(doc.range(of: "@layer host{"))
+		// the minified host rule shape is unique to the host-emitted block
+		// (the framework rule writes `background:var(--btn-bg)`).
+		let hostRule = try #require(doc.range(of: ".button--primary{background:rgb(240,20,20)}"))
+		#expect(!doc.contains(".button--primary {\n"), "the host sheet must ship minified")
 
 		#expect(framework.lowerBound < hostStatement.lowerBound, "the host order statement must land after the framework's")
 		#expect(hostStatement.lowerBound < hostBlock.lowerBound, "the host statement must precede the host layer block")
@@ -119,7 +122,34 @@ struct StyleSheetTests {
 		let link = try #require(doc.range(of: "<link rel=\"stylesheet\" href=\"/__assets/css.abc\">"))
 		let hostStatement = try #require(doc.range(of: "@layer webui, webui.utilities, host;"))
 		#expect(link.upperBound < hostStatement.lowerBound, "the host layer must come after the framework link, so it is declared later")
-		#expect(doc.contains("@layer host {\n  .x {\n    color: red;\n  }"))
+		#expect(doc.contains("@layer host{.x{color:red}}"))
+	}
+
+	@Test("a pre-minified document still minifies its host StyleSheet part")
+	func preMinifiedDocumentMinifiesHostSheets() throws {
+		// the pre-minified path joins the framework sheet verbatim (it is already
+		// minified), but a host `StyleSheet` writes indented lines and blank
+		// lines — 1,056 B pretty vs 852 B minified for a six-rule sheet at slot
+		// 06. the host part is the one part minified on that path.
+		let sheet = StyleSheet(name: "probe") {
+			CSSRule(".host-a", [.custom(.custom("color"), .authored("red"))])
+			CSSRule(".host-b", [.custom(.custom("padding"), .authored("1rem"))])
+		}
+		let pretty = sheet.css
+		#expect(pretty.contains("  .host-a {\n    color: red;\n  }"))
+		#expect(minifyCSS(pretty).utf8.count < pretty.utf8.count)
+		let doc = HTMLDocument(
+			title: "host",
+			body: { Raw(.trusted("<p>x</p>")) },
+			styleSheets: [sheet],
+			includeRuntime: false,
+			themePrelude: false,
+			icon: "",
+			preMinifiedStyles: true,
+			stylesheetURL: nil
+		).markup.html
+		#expect(doc.contains("@layer host{.host-a{color:red}.host-b{padding:1rem}}"))
+		#expect(!doc.contains("  .host-a {\n"))
 	}
 
 	@Test("a page without host sheets emits byte-identically")

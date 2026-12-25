@@ -18,11 +18,15 @@
 //     document, not shrink it.
 //   - a rule is kept when at least one complex selector in its list can still
 //     match: every class that selector names (outside `:not()`) must be
-//     *reachable* — declared, or a member of a declared BEM family (see
-//     `Reachability`) — and every `:is()`/`:where()` branch must have one
-//     alternative that is reachable. an element matches a complex selector only
-//     when it carries all of that selector's classes, so requiring all of them
-//     is the exact test, not an approximation.
+//     *reachable* — named in the used set (see `Reachability`) — and every
+//     `:is()`/`:where()` branch must have one alternative that is reachable. an
+//     element matches a complex selector only when it carries all of that
+//     selector's classes, so requiring all of them is the exact test, not an
+//     approximation. the test is class-exact: `card` reaches the `card` rules
+//     and nothing else — a `card__title` or `card--flat` rule survives only when
+//     that token is named (a page declares what it renders; the framework's
+//     explicit runtime-state table names the classes it applies after the first
+//     paint — see `DesignSystemAssets.runtimeStateClasses`).
 //   - a class inside `:not()` never disqualifies a selector: `.card:not(.flat)`
 //     still matches a plain `.card`, so ignoring the negation is the safe
 //     direction (it can only keep too much, never drop a live rule).
@@ -94,13 +98,14 @@ public enum CSSRulePruner {
         var items = Parser(clean).parse()
         // phase 1 — selector reachability
         //
-        // a declaration names classes, and this sheet names them in BEM families:
-        // `button`, `button__icon`, `button--danger`. declaring `button` declares
-        // the family, because the *state* tokens (`island--error`, added by a
-        // mounted island) and the *element* tokens (`card__body`, emitted by the
-        // card's own renderer) never appear in the page's own markup but are
-        // reached by the component the page did declare. keeping a family whole
-        // can only over-keep, never drop a live rule.
+        // reachability is class-exact: a rule survives only when every class its
+        // selector names is in `usedClasses`. the page's declaration names the
+        // classes its first paint renders, and the framework's explicit
+        // runtime-state table (`DesignSystemAssets.runtimeStateClasses` / the
+        // keyed families) names the classes it applies after that paint — so the
+        // used set carries every token the sheet must style, and the prune keeps
+        // exactly the rules that set can reach. `.card` keeps the `.card` rules;
+        // `.card__title` survives only when it is named.
         let reach = Reachability(classes: usedClasses)
         for index in items.indices {
             guard case .rule(let prelude, _) = items[index].kind else { continue }
@@ -644,8 +649,21 @@ public enum CSSRulePruner {
 
 // MARK: - selectors
 
-/// what a page declared, in the form the selector test consumes: the classes
-/// themselves plus their BEM stems, so `button` also reaches `button--danger`.
+/// what a page declared, in the form the selector test consumes: the class
+/// names themselves.
+///
+/// reachability is **class-exact**: declaring `button` reaches the `button`
+/// rules and nothing else. the BEM family closure this type used to carry
+/// (`button` → `button--danger`, `card` → `card__body`) over-kept whole
+/// component families on every shard — measured at 10–20 KB on the shipped
+/// sheet — so the closure is gone. a state or element token that a component
+/// applies after the first paint is carried by the framework's explicit
+/// runtime-state table instead (see `DesignSystemAssets.runtimeStateClasses`
+/// and its keyed families), which names every one of them.
+///
+/// ``stems`` and ``stem(of:)`` remain as the family-stem vocabulary (a BEM
+/// token's stem is everything before the first `__` or `--`) for source
+/// compatibility; ``contains(_:)`` no longer consults them.
 public struct Reachability: Sendable, Equatable {
     public let classes: Set<String>
     public let stems: Set<String>
@@ -655,9 +673,10 @@ public struct Reachability: Sendable, Equatable {
         self.stems = Set(classes.map(Self.stem(of:)))
     }
 
-    /// whether a selector's class is reachable.
+    /// whether a selector's class is reachable: exactly when the class is in
+    /// ``classes`` (no family closure).
     public func contains(_ name: String) -> Bool {
-        classes.contains(name) || stems.contains(Self.stem(of: name))
+        classes.contains(name)
     }
 
     /// the family stem of a BEM token: everything before the first `__` or `--`.

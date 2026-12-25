@@ -91,14 +91,20 @@ qualify the one it means.
 ### render-time sharding — `StyleSharding.automatic` (D-C4)
 
 a page that knows no build-time `PageScope` can still link a pruned shard:
-`WebUIDocument.styleSharding(_:)` takes `.full` (the default on every init — the
-document is byte-identical to before) or `.automatic`. `.automatic` prunes the
-sheet to the classes the rendered body declares through
-`DesignSystemAssets.stylesheetURL(declaringClassesIn:)`, registers that shard
-under its content address and links it alone; the prune is memoised per declared
-class set, so a steady page pays one prune for the process. the representative
+`WebUIDocument.styleSharding(_:declaring:)` takes `.full` (the default on every
+init — the document is byte-identical to before) or `.automatic`. `.automatic`
+prunes the sheet to the classes the rendered body declares (plus the engine
+vocabulary, the flat runtime-state classes and the keyed runtime families whose
+witness the body declared) through `DesignSystemAssets.stylesheetURL(declaring:)`,
+registers that shard under its content address and links it alone; the prune is
+class-exact (no BEM stem closure) and memoised per declared class set, so a steady
+page pays one prune for the process. `declaring:` names design-system classes a
+fragment branch renders without a first paint (a dialog pane, a drawer, a command
+palette, an accordion body). the representative
 page — the blocks dashboard body under `.styleSharding(.automatic)` — is
-**43,338 raw** bytes against the full sheet's 252,661 (**82.8% prune**).
+**34,647 raw** bytes against the full sheet's 252,661 (**86.3% prune**). the
+build-time page shards prune through the same class-exact pass: showcase 93,107,
+the heaviest page shard `blocks-patterns` 28,879 raw.
 
 the sheet record is `DesignSystemAssets.Sheet`: `tag` (the content address that
 rides the url), `name`, `css`, `gzip`, `brotli`, `url` (`/__assets/css.<tag>`),
