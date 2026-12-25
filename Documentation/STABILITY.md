@@ -344,7 +344,7 @@ internal target layout.
 ## the showcase byte pin
 
 the showcase artifact — the page `swift run WebUIShowcase --generate` writes —
-is **183,540 bytes** at this epoch (measured at the hardening round-2 epoch;
+is **183,687 bytes** at this epoch (measured at the hardening round-2 epoch;
 `renderShowcase()` adds `rawStyles`, `styleSheets` and `stylesheetURL` on top of
 the document). the in-process render the suite pins is **172,736 bytes**:
 `Tests/WebUITests/ShowcaseWiringTests.swift` renders
