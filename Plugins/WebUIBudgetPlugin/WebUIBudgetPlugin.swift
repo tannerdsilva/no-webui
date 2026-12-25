@@ -666,7 +666,12 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // tagRefused: rel=stylesheet + href /^\/__assets\/css\.[0-9a-f]{64}$/, every
         // other <link> still refused); measured 112,939 raw / 29,161 gz / 25,347 br
         // -> headroomPin 114,100 (+1,161) / 29,500 (+339) / 25,700 (+353).
-        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 114_100, gz: 29_500, br: 25_700),
+        // re-pinned 2026-12-24 (round 2, D-C9-fix): the fragment apply paths hoist
+        // the guard's fallback link into document.head (`hoistShardFallback` in
+        // replaceElement / appendChildFragment / morphElement / islandMorphInto) so
+        // a later region patch cannot strip it; measured 113,885 raw / 29,361 gz /
+        // 25,534 br -> headroomPin 115,100 (+1,215) / 29,700 (+339) / 25,800 (+266).
+        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 115_100, gz: 29_700, br: 25_800),
         // WA-05: the retired flat `webui-engine-ext.js` row is renamed to the
         // anchor fallback row (its replacement) with the OLD numbers kept as a
         // loose stopgap — the 127 B placeholder passes trivially. WA-21 owns the
@@ -851,8 +856,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// re-measured 2026-12-24 (round 2, D-C5-fix, the kernel's shard fallback link):
     /// fold 299,708 raw / 83,663 gz / 73,585 br -> headroomPin 302,800 (+3,092) /
     /// 74,400 (+815).
-    private static let jsAggregateRaw = 302_800
-    private static let jsAggregateBrotli = 74_400
+    /// re-measured 2026-12-24 (round 2, D-C9-fix, the kernel's fallback-link hoist
+    /// to document.head): fold 300,654 raw / 83,863 gz / 73,772 br -> headroomPin
+    /// 303,700 (+3,046) / 74,600 (+828).
+    private static let jsAggregateRaw = 303_700
+    private static let jsAggregateBrotli = 74_600
     /// the fold's member count: 7 surfaces + 7 non-retired client modules + passkeys.
     private static let jsAggregateMembers = 15
     /// the shard installer's overhead (`KernelFreeze.installerOverhead*`), held here so

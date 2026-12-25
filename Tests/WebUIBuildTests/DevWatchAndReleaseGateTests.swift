@@ -501,8 +501,8 @@ enum DevxPins {
 	static let engine = 145_000
 	/// the whole-js aggregate ratchet (`WebUIBudgetPlugin.jsAggregateRaw`): seven
 	/// surfaces + seven live client modules + passkeys + the 508 B installer (WA-21),
-	/// headroomPin 302,800 (WA-25 mirrors the plugin's constant).
-	static let jsAggregate = 302_800
+	/// headroomPin 303,700 (WA-25 mirrors the plugin's constant).
+	static let jsAggregate = 303_700
 }
 
 /// a `designer/assets` file, resolved from the package root the test runner

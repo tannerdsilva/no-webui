@@ -743,8 +743,11 @@ struct JSMinifyTests {
 		// same-origin href; every other <link> refused); source 152,995 -> 153,497 B,
 		// minified 112,520 -> 112,939 B. payloads 15, raw 387,136 -> 387,638,
 		// minified 297,940 -> 298,359, shipped 298,781 -> 299,200.
-		#expect(rawTotal == 387_638, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 298_359, "assembled minified payload bytes: \(minifiedTotal)")
-		#expect(shippedTotal == 299_200, "shipped payload bytes (passkeys served == source): \(shippedTotal)")
+		// re-measured 2026-12-24 (round 2, D-C9-fix, the kernel's fallback-link hoist
+		// to document.head): source 153,497 -> 154,726 B, minified 112,939 -> 113,885 B;
+		// raw 387,638 -> 388,867, minified 298,359 -> 299,305, shipped 299,200 -> 300,146.
+		#expect(rawTotal == 388_867, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 299_305, "assembled minified payload bytes: \(minifiedTotal)")
+		#expect(shippedTotal == 300_146, "shipped payload bytes (passkeys served == source): \(shippedTotal)")
 	}
 }

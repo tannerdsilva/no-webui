@@ -9,7 +9,14 @@
 // three jobs in one scan over the bytes:
 //
 //   1. drop `/* … */` comments — prose never reaches a client (the first law).
-//      a comment is only a comment outside a string and outside `url(…)`.
+//      a comment is only a comment outside a string and outside `url(…)`. css
+//      tokenization treats a comment as a token separator, so when the dropped
+//      comment sits between two bytes that could re-tokenize as one unit
+//      (`red/**/blue`, `10/**/px`, `u/**/rl(`, `#ff/**/0000`, `@media
+//      screen/**/and`) the scan leaves a single space in its place; two sides
+//      that cannot fuse (`a/**/.b`) get nothing. the one exception is a `+`
+//      combinator in a selector: the whitespace after `+` is dropped as
+//      insignificant anyway and a space there would not change the tokens.
 //   2. collapse every run of whitespace to at most one space, and to nothing
 //      where the grammar makes a space insignificant: around `{ } ; , > + ~`,
 //      before `)` / after `(`, after a declaration's `:` (and before it), and
@@ -77,10 +84,19 @@ package func minifyCSSBytes(_ css: [UInt8]) -> [UInt8] {
 	var index = 0
 	while index < css.count {
 		let byte = css[index]
-		// a comment is prose: dropped wherever a token can start
+		// a comment is prose: dropped wherever a token can start. css treats a
+		// comment as a token separator, so a comment dropped between two bytes
+		// that could re-tokenize as one unit leaves one space behind.
 		if byte == CSSByteMinifier.Byte.slash, index + 1 < css.count,
 		   css[index + 1] == CSSByteMinifier.Byte.star {
-			index = CSSByteMinifier.commentEnd(css, from: index + 2)
+			let end = CSSByteMinifier.commentEnd(css, from: index + 2)
+			if !minifier.pendingSpace, let left = minifier.out.last,
+			   let right = CSSByteMinifier.nextSignificantByte(css, from: end),
+			   CSSByteMinifier.commentNeedsSeparator(left: left, right: right)
+			{
+				minifier.pendingSpace = true
+			}
+			index = end
 			continue
 		}
 		// a whitespace run becomes one pending space; the next significant
@@ -133,6 +149,7 @@ private struct CSSByteMinifier {
 		static let space: UInt8 = 0x20
 		static let bang: UInt8 = 0x21
 		static let doubleQuote: UInt8 = 0x22
+		static let hash: UInt8 = 0x23
 		static let singleQuote: UInt8 = 0x27
 		static let openParen: UInt8 = 0x28
 		static let closeParen: UInt8 = 0x29
@@ -140,6 +157,7 @@ private struct CSSByteMinifier {
 		static let plus: UInt8 = 0x2B
 		static let comma: UInt8 = 0x2C
 		static let minus: UInt8 = 0x2D
+		static let dot: UInt8 = 0x2E
 		static let slash: UInt8 = 0x2F
 		static let colon: UInt8 = 0x3A
 		static let semicolon: UInt8 = 0x3B
@@ -442,6 +460,46 @@ private struct CSSByteMinifier {
 			|| byte >= 0x80
 	}
 
+	static func isDigit(_ byte: UInt8) -> Bool {
+		byte >= 0x30 && byte <= 0x39
+	}
+
+	/// whether a comment dropped between `left` and `right` must leave a
+	/// single space so the two sides do not re-tokenize as one unit: both
+	/// sides ident/number continuation (`red/**/blue`, `10/**/px`,
+	/// `#ff/**/0000`, `div/**/p`), left `@`/`#`/`.`/`+`/`-`/digit and right
+	/// ident or digit (`@/**/media`, `.5`-style prefixes), or left ident byte
+	/// and right `(` (`u/**/rl(` would become a `url(` token). a
+	/// delimiter+delimiter pair (`.a/**/.b`) cannot fuse and gets nothing.
+	/// the caller sets one pending space, which the normal whitespace rules
+	/// keep for every right byte above except a `+` combinator in a selector
+	/// (where the space is insignificant and does not change the tokens).
+	static func commentNeedsSeparator(left: UInt8, right: UInt8) -> Bool {
+		if isIdentByte(left), isIdentByte(right) { return true }
+		if left == Byte.at || left == Byte.hash || left == Byte.dot
+			|| left == Byte.plus || left == Byte.minus
+		{
+			return isIdentByte(right) || isDigit(right)
+		}
+		return isIdentByte(left) && right == Byte.openParen
+	}
+
+	/// the first byte at or after `start` that is neither whitespace nor a
+	/// comment; nil when only those remain.
+	static func nextSignificantByte(_ css: [UInt8], from start: Int) -> UInt8? {
+		var index = start
+		while index < css.count {
+			let byte = css[index]
+			if isWhitespace(byte) { index += 1; continue }
+			if byte == Byte.slash, index + 1 < css.count, css[index + 1] == Byte.star {
+				index = commentEnd(css, from: index + 2)
+				continue
+			}
+			return byte
+		}
+		return nil
+	}
+
 	static func lowercased(_ byte: UInt8) -> UInt8 {
 		(byte >= 0x41 && byte <= 0x5A) ? byte + 32 : byte
 	}
@@ -538,11 +596,13 @@ private struct CSSByteMinifier {
 // component whose dark tweak is a non-token value.
 //
 // the working file authors the explicit form plus a STUB media block: its only child is
-// the `:root:not([data-theme="light"])` rule and that rule declares no custom property.
-// that keeps the derivation total on the one authored file and a no-op everywhere else
-// — the served sheet (whose media block already declares tokens), a host theme sheet
-// (which carries its own palette pass), a page-scoped stylesheet. calling it twice
-// returns the same bytes.
+// the `:root:not([data-theme="light"])` rule and that rule declares nothing but
+// `color-scheme: dark` (preludes are compared after removing comments and whitespace;
+// the media prelude ascii-case-insensitively). a stub body carrying any other
+// declaration refuses the derivation — the body is never partly overwritten — so the
+// pass is total on the one authored file and a no-op everywhere else: the served sheet
+// (whose media block already declares tokens), a host theme sheet (which carries its
+// own palette pass), a page-scoped stylesheet. calling it twice returns the same bytes.
 //
 // `CSSRulePruner` sees the media token rule as structural — its selector names no class
 // — so it is kept by every prune. the output is a pure function of the input bytes.
@@ -569,13 +629,17 @@ package func expandDarkThemeRules(_ css: String) -> String {
 	DarkPass.gather(chars, nodes, insideDarkMedia: false, into: &sources)
 	guard sources.mediaBlocks.count == 1 else { return css }
 	let media = sources.mediaBlocks[0]
-	// the stub test: one child, the system token rule, no custom property
+	// the stub test: one child, the system token rule (compared after
+	// removing comments and whitespace), whose body carries nothing but its
+	// `color-scheme: dark` declaration. any other declaration in the body
+	// refuses the expansion rather than being dropped, and any custom property
+	// in it means the block is already a pass.
 	guard media.children.count == 1,
 	      case .rule(let stubPrelude, let stubBodyStart, let stubBodyEnd) = media.children[0].kind,
-	      DarkPass.compact(stubPrelude) == DarkPass.mediaPrefix
+	      DarkPass.compact(DarkPass.removingComments(stubPrelude)) == DarkPass.mediaPrefix
 	else { return css }
 	let stubBody = String(chars[stubBodyStart..<stubBodyEnd])
-	guard !stubBody.contains("--") else { return css }
+	guard DarkPass.stubBodyIsClean(stubBody) else { return css }
 	// a stub with no explicit token rule has nothing to derive
 	guard let tokenBody = sources.tokenBody else { return css }
 	let line = DarkPass.mediaPrefix + "{" + DarkPass.tokenDeclarations(from: tokenBody) + "}"
@@ -649,6 +713,32 @@ private enum DarkPass {
 	/// the text without its whitespace — the form a prelude is compared in.
 	static func compact(_ text: String) -> String {
 		String(text.filter { !$0.isWhitespace })
+	}
+
+	/// the text without comments or whitespace, ascii-lowercased: the form the
+	/// dark media prelude is compared in, so `@MEDIA
+	/// (PREFERS-COLOR-SCHEME: DARK)` or a note between the tokens still names
+	/// the one dark media block.
+	static func compactLowercased(_ text: String) -> String {
+		String(removingComments(text).filter { !$0.isWhitespace }).lowercased()
+	}
+
+	/// whether a stub body carries nothing besides its `color-scheme: dark`
+	/// declaration (comments removed first, so a designer note does not
+	/// disarm the pass). the derivation replaces the whole body, so any other
+	/// declaration — a custom property or an authored non-token rule — must
+	/// leave the sheet unchanged rather than be dropped.
+	static func stubBodyIsClean(_ body: String) -> Bool {
+		let cleaned = removingComments(body)
+		for part in splitTopLevel(cleaned, separator: ";") {
+			let declaration = trimmed(part)
+			if declaration.isEmpty { continue }
+			guard let colon = declaration.firstIndex(of: ":") else { return false }
+			let name = trimmed(String(declaration[declaration.startIndex..<colon])).lowercased()
+			let value = compact(String(declaration[declaration.index(after: colon)...])).lowercased()
+			guard name == "color-scheme", value == "dark" else { return false }
+		}
+		return true
 	}
 
 	/// the text without `/* … */` comments, quoted strings left whole.
@@ -894,8 +984,11 @@ private enum DarkPass {
 	) {
 		for node in nodes {
 			switch node.kind {
+			// a grouping at-rule's prelude is compared after removing its
+			// comments, its whitespace and (for the at-rule name and media
+			// query, both ascii case-insensitive) its case
 			case .group(let prelude, let bodyStart, let bodyEnd, let children):
-				let isDarkMedia = compact(removingComments(prelude)) == mediaPrelude
+				let isDarkMedia = compactLowercased(prelude) == mediaPrelude
 				if isDarkMedia {
 					sources.mediaBlocks.append((bodyStart, bodyEnd, children))
 				}

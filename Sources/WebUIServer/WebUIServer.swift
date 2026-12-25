@@ -2840,12 +2840,12 @@ final class Runner: Sendable {
 		// the shard guard's record: the stylesheet this document linked, so
 		// every later fragment for the session is checked against it (D-C5).
 		// a tokenless page's events route in the shared default session, so
-		// its guard state lives there; a token-bearing page keeps its own.
-		if case .html(let markup) = response.body {
-			recordShardLink(
-				inDocument: markup.html,
-				for: token.value.isEmpty ? RenderSessionID.default : session
-			)
+		// two tokenless clients would share one guard entry — the record is
+		// skipped for a tokenless document (the guard does not run for it;
+		// D-C9-L6) rather than let one client's shard or fallback flag stand
+		// for another's.
+		if case .html(let markup) = response.body, !token.value.isEmpty {
+			recordShardLink(inDocument: markup.html, for: session)
 		}
 		// and the page this session is on, so `HandlerOutcome.refresh` knows
 		// what to re-render. a GET is a page; a POST's response is not a page a

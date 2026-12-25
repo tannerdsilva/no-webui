@@ -358,7 +358,11 @@ by `minifyCSS`: a single-pass byte scanner that strips `/* */` comments,
 collapses every whitespace run to one space, drops the whitespace the grammar
 makes insignificant (around `{ } ; , > + ~`, before `)` / after `(`, after a
 declaration's `:` inside a declaration block only, and around `!` of
-`!important`), and strips a block-final `;`. quoted strings, unquoted `url(…)`, a
+`!important`), and strips a block-final `;`. a dropped comment is a token
+separator in css: when the bytes either side could re-tokenize as one unit
+(`red/**/blue`, `10/**/px`, `screen/**/and`, `1/**/2`, `u/**/rl(`, `#ff/**/0000`,
+`div/**/p`) the scan leaves a single space in its place; two sides that cannot
+fuse (`.a/**/.b`) get nothing. quoted strings, unquoted `url(…)`, a
 custom property's value token spacing (`--foo: 1px 2px`), the spaces `calc()` /
 `min()` / `max()` / `clamp()` require around `+` / `-`, `var(--x)`, attribute
 selectors, `@supports` and `@keyframes` preludes, escapes and the `@layer` comma
@@ -381,20 +385,36 @@ is not derived and ships as written.
 
 The server guards a page that linked a pruned shard (`.styleSharding(.automatic)`):
 every server-side fragment destined for that session is checked against the
-linked shard's class set (class attributes via `HTMLClassValidator`), and the
+linked shard's class set (class attributes via `HTMLClassValidator`, plus the
+classes a class op applies without markup — `setAttr(name: "class", value:)` and
+`toggleClass(name:)`), and the
 first fragment that names a class the shard cannot style but the full sheet can
 carries the full-sheet fallback `<link rel="stylesheet" href="<full url>"
 data-webui-shard-fallback>` once per session — as the first child of the
 fragment's root, so the region root an in-place patch addresses keeps its id — while
 a covered fragment, an unknown class, and a full-sheet page add nothing, and a
-fresh document render (a reload) arms the guard again. The kernel's fragment
-sanitizer admits exactly that `<link>` shape — a `link` element whose `rel`
-(lowercased, trimmed, single token) is `stylesheet` and whose `href` is the
-content-addressed same-origin `/__assets/css.<64 lowercase hex>` — so the browser
-fetches the full sheet from the guard's link; every other `<link>` (any other
-`rel`, an external / protocol-relative / `data:` / `javascript:` url, another
-path, a query or fragment suffix, or a missing `rel`/`href`) is still stripped
-from fragment html.
+fresh document render (a reload) arms the guard again. A miss that arrives on a
+class op (which carries no html) adds a link-only `.append` companion fragment to
+the same frame instead. The kernel's fragment apply path — `replaceElement`,
+`appendChildFragment`, `morphElement` and `islandMorphInto`, which cover every
+`patch` and `dom_apply` op — hoists any `link[data-webui-shard-fallback]` out of
+the sanitized fragment into `document.head` (once: a same-href head link is not
+duplicated), so the link lives in the head rather than in the patched region:
+a later patch to that region cannot strip it, the full sheet stays loaded for
+the session, and the guard's one link is never lost to the next frame. A
+tokenless render (no render token minted) records no guard state at all: its
+events route in the shared default session, so it is not guarded. The kernel's
+fragment sanitizer admits exactly that `<link>` shape — a `link` element whose
+`rel` is `stylesheet` and whose `href` is the content-addressed same-origin
+`/__assets/css.<64 lowercase hex>` — so the browser fetches the full sheet from
+the guard's link; every other `<link>` (any other `rel`, an external /
+protocol-relative / `data:` / `javascript:` url, another path, a query or
+fragment suffix, or a missing `rel`/`href`) is still stripped from fragment html.
+The guard's `<head>` scan reads the document the way the browser does: `rel` is a
+whitespace-separated token list containing `stylesheet`, attribute names match
+ascii case-insensitively, values may be quoted or unquoted, and the scan stops
+at `</head>`, `<body>` or `</html>` — comments, raw-text elements (`script`,
+`style`, `textarea`, `title`) and `<template>` content carry no link.
 
 ## attributes the engine reads today
 
@@ -422,7 +442,7 @@ from fragment html.
 | `data-scheme-choice` | a scheme picker's mode; the engine reads it beside the theme choice and reconciles `aria-pressed` | generated `ClientAttribute.schemeChoice`; engine read |
 | `data-webui-key` | keyed reconciliation: the engine remembers a node's state by this key across patches (ids match first in a morph, `data-webui-key` next) | `.webuiKey(_:)` |
 | `data-webui-transition` | `"off"` on the region or an ancestor applies a patch synchronously, bypassing the view-transition wrapper | fragment patches / host policy; generated `ClientAttribute.webuiTransition` |
-| `data-webui-shard-fallback` | marks the server's full-sheet fallback `<link>`: the kernel's sanitizer admits a `<link>` element only when `rel` (lowercased, trimmed, single token) is `stylesheet` and `href` matches `/^\/__assets\/css\.[0-9a-f]{64}$/` (the content-addressed same-origin sheet url), keeping this attribute with it; every other `<link>` (any other `rel`, an external / protocol-relative / `data:` / `javascript:` url, another path, a query or fragment suffix, or a missing `rel`/`href`) is refused | `WebUIServer` (`ShardGuard`, once per session on a fragment class miss; first child of the fragment root) |
+| `data-webui-shard-fallback` | marks the server's full-sheet fallback `<link>`: the kernel's sanitizer admits a `<link>` element only when `rel` is `stylesheet` and `href` matches `/^\/__assets\/css\.[0-9a-f]{64}$/` (the content-addressed same-origin sheet url), keeping this attribute with it; every other `<link>` (any other `rel`, an external / protocol-relative / `data:` / `javascript:` url, another path, a query or fragment suffix, or a missing `rel`/`href`) is refused. the kernel's apply path hoists the marked link out of the fragment into `document.head` (once per href) so a later region patch cannot strip it | `WebUIServer` (`ShardGuard`, once per session on a fragment class miss; first child of the fragment root, or a link-only `.append` companion for a class op) |
 | `data-webui-island` | mounts a wasm capability island by name | `IslandView<I>` for an `Island` or `InteractiveIsland` |
 | `data-webui-island-resize` | `"true"` marks a resizable island (the engine re-renders at the measured container width) | `IslandView<I>` for a conformer whose `resizes` is `true` |
 | `data-webui-island-state` | the mount state the engine writes back (`mounted`, `unmapped`, …) | engine (written) |

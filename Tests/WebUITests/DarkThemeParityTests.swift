@@ -599,6 +599,52 @@ struct DarkThemeParityTests {
 		#expect(expandDarkThemeRules(noToken) == noToken)
 	}
 
+	@Test("the dark expander refuses a stub body with any other declaration and normalises the preludes")
+	func stubShapeAndPreludeNormalisation() {
+		// D-C9-L5: the expansion replaces the stub body, so a body carrying any
+		// declaration besides `color-scheme: dark` leaves the sheet unchanged
+		// (never a silent drop); preludes compare after removing comments and
+		// whitespace, and the media prelude is ascii case-insensitive.
+		let base = ":root[data-theme=\"dark\"] { --color-bg: #060910; }\n"
+		let extraDecl = base + """
+			@media (prefers-color-scheme: dark) {
+			:root:not([data-theme="light"]) { color-scheme: dark; display: block; }
+			}
+			"""
+		#expect(expandDarkThemeRules(extraDecl) == extraDecl, "a non-color-scheme declaration must not be dropped")
+
+		let customProperty = base + """
+			@media (prefers-color-scheme: dark) {
+			:root:not([data-theme="light"]) { color-scheme: dark; --other: 1; }
+			}
+			"""
+		#expect(expandDarkThemeRules(customProperty) == customProperty, "a stub body with a custom property is a pass")
+
+		// a comment carrying `--` in the stub body does not disarm the pass
+		let commentedBody = base + """
+			@media (prefers-color-scheme: dark) {
+			:root:not([data-theme="light"]) { color-scheme: dark; /* --not-a-token */ }
+			}
+			"""
+		let derived = expandDarkThemeRules(commentedBody)
+		let media = Parity.mediaRules(Parity.rules(in: derived))
+		#expect(media.count == 1, "derived media rules: \(media.count)")
+		#expect(media.first?.declarations == ["color-scheme:dark", "--color-bg:#060910"])
+
+		// an uppercase @MEDIA prelude and a commented stub prelude still name the stub
+		let upper = base + """
+			@MEDIA (PREFERS-COLOR-SCHEME: DARK) {
+			:root:not(/* keep */[data-theme="light"]) { color-scheme: dark; }
+			}
+			"""
+		let upperDerived = expandDarkThemeRules(upper)
+		#expect(upperDerived != upper)
+		#expect(upperDerived.contains(":root:not([data-theme=\"light\"]){color-scheme: dark;--color-bg: #060910;}"),
+			"the uppercase/commented stub did not expand: \(upperDerived)")
+		#expect(upperDerived.contains("@MEDIA (PREFERS-COLOR-SCHEME: DARK) {"),
+			"the authored media prelude stays as written: \(upperDerived)")
+	}
+
 	@Test("a stub expands to the token rule only, with the token body derived")
 	func stubExpandsToTheTokenRuleOnly() {
 		let small = """

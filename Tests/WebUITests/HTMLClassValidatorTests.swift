@@ -29,6 +29,34 @@ struct HTMLClassValidatorTests {
 		#expect(!defined.contains("25"))
 	}
 
+	@Test("class attributes are read like the browser reads them: case, quoting, boundaries, inert text")
+	func classAttributeForms() {
+		// D-C9-L4: the name matches ascii case-insensitively at an attribute-name
+		// boundary, unquoted values count, and comments / raw-text / template
+		// content carry no element.
+		#expect(HTMLClassValidator.classes(in: #"<div CLASS="card alert">x</div>"#) == ["card", "alert"])
+		#expect(HTMLClassValidator.classes(in: "<div class=card>x</div>") == ["card"])
+		#expect(HTMLClassValidator.classes(in: "<div class='card\talert'>x</div>") == ["card", "alert"])
+		#expect(HTMLClassValidator.classes(in: "<div\nclass=\"card\"\tdata-x=\"1\">x</div>") == ["card"])
+		// boundaries: a longer attribute name is not `class`
+		#expect(HTMLClassValidator.classes(in: #"<div data-class="alert">x</div>"#).isEmpty)
+		#expect(HTMLClassValidator.classes(in: #"<div class-name="alert">x</div>"#).isEmpty)
+		#expect(HTMLClassValidator.classes(in: #"<div xclass="alert">x</div>"#).isEmpty)
+		// a class in a text node, a comment, or inert element content is not a token
+		#expect(HTMLClassValidator.classes(in: #"<p>class="alert"</p>"#).isEmpty)
+		#expect(HTMLClassValidator.classes(in: #"<!-- <div class="alert"> -->"#).isEmpty)
+		#expect(HTMLClassValidator.classes(in: #"<div class="card"><!-- <span class="alert"> --></div>"#) == ["card"])
+		#expect(HTMLClassValidator.classes(in: #"<script>var s = '<div class="alert">';</script>"#).isEmpty)
+		#expect(HTMLClassValidator.classes(in: #"<style>.x{content:"class=\"alert\""}</style>"#).isEmpty)
+		#expect(HTMLClassValidator.classes(in: #"<template><div class="alert">t</div></template>"#).isEmpty)
+		#expect(HTMLClassValidator.classes(in: #"<textarea class="card"><div class="alert"></textarea>"#) == ["card"])
+		// the tag scanner still finds the tags around them
+		#expect(HTMLClassValidator.classes(in: #"<template><div class="alert"></div></template><div class="card">x</div>"#) == ["card"])
+		#expect(HTMLClassValidator.classes(in: #"<script>var h = "<div class='alert'>";</script><div class="card">x</div>"#) == ["card"])
+		// an escaped quote inside a value is not a quote end: the value runs to its own quote
+		#expect(HTMLClassValidator.classes(in: #"<div class="card" title="a > b">x</div>"#) == ["card"])
+	}
+
 	@Test("undefinedClasses flags a bogus class but accepts real ones")
 	func flagsBogusOnly() {
 		let html = #"<div class="card card--elevated bogus-undefined-xyz"><button class="button button--primary">go</button></div>"#

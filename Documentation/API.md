@@ -767,7 +767,7 @@ client-mode pages flip with one argument:
 | `CSSMediaQuery`, `CSSKeyframes`, `CSSFontFace` | at-rule renderers (`CSSKeyframes` takes `[(String, [StyleDecl])]`, `CSSFontFace` takes `[StyleDecl]`) |
 | `CSSWritable` | the byte sink: `writeCSS(into buffer: inout [UInt8])`. `StyleDecl`, `Space`, `CSSLength`, every value vocabulary, `Style`, `CSSRule`, `CSSStylesheet`, `CSSMediaQuery` and `CSSKeyframes` (not `CSSFontFace`) and `RawCSSValue` conform; `foldCSSHash(into:)` is the default token fold over exactly those bytes |
 | `LayoutStyles` | layout sheet: `.vstack/.hstack/.zstack/.zstack > */.spacer/.scrollview/.grid` + spacing/alignment classes via `.complete` |
-| `minifyCSS(_ css: String) -> String` | the sheet's one minifier: strips `/* */` comments, collapses every whitespace run to one space, drops the whitespace the grammar makes insignificant (around `{ } ; , > + ~`, before `)` / after `(`, after a declaration's `:` inside a declaration block only — a descendant-combinator space before a pseudo-class survives — and around `!` of `!important`), and strips a block-final `;`. kept (token boundaries intact — a prelude's internal spacing collapses like any other whitespace): quoted strings, unquoted `url(…)`, a custom property's value token spacing (`--foo: 1px 2px`), `calc()`/`min()`/`max()`/`clamp()` spaces around `+`/`-`, `var(--x)`, attribute selectors, `@supports`/`@keyframes` preludes, escapes and the `@layer` comma list. pure, deterministic, idempotent; applied to shipped page css and shared with the inline `<style>` writer through the package `minifyCSSBytes(_:)`. host-only (`#if !hasFeature(Embedded)`) and host **build tooling** (`WebUITool`, `WebUIBuild`, the asset emitter), not island-authoring API; an island artifact never links it |
+| `minifyCSS(_ css: String) -> String` | the sheet's one minifier: strips `/* */` comments (a dropped comment between two bytes that could re-tokenize as one unit — `red/**/blue`, `10/**/px`, `u/**/rl(`, `#ff/**/0000` — leaves one space; two sides that cannot fuse, `.a/**/.b`, get nothing), collapses every whitespace run to one space, drops the whitespace the grammar makes insignificant (around `{ } ; , > + ~`, before `)` / after `(`, after a declaration's `:` inside a declaration block only — a descendant-combinator space before a pseudo-class survives — and around `!` of `!important`), and strips a block-final `;`. kept (token boundaries intact — a prelude's internal spacing collapses like any other whitespace): quoted strings, unquoted `url(…)`, a custom property's value token spacing (`--foo: 1px 2px`), `calc()`/`min()`/`max()`/`clamp()` spaces around `+`/`-`, `var(--x)`, attribute selectors, `@supports`/`@keyframes` preludes, escapes and the `@layer` comma list. pure, deterministic, idempotent; applied to shipped page css and shared with the inline `<style>` writer through the package `minifyCSSBytes(_:)`. host-only (`#if !hasFeature(Embedded)`) and host **build tooling** (`WebUITool`, `WebUIBuild`, the asset emitter), not island-authoring API; an island artifact never links it |
 
 the shipped sheet's dark pass is authored once: the explicit `[data-theme="dark"]`
 rules carry the `:root[data-theme="dark"]` token block and every component
@@ -778,8 +778,14 @@ dark token declarations plus `color-scheme: dark`. the 56 media component mirror
 do not ship: a page with the runtime resolves dark through `data-theme` and gets
 the whole pass, while an `includeRuntime: false` page under OS dark gets the dark
 tokens alone (token-driven colours resolve dark-correct; the non-token component
-tweaks are absent). there is no public door here — `expandDarkThemeRules` and
-`minifyCSSBytes` are package (`Documentation/BEHAVIOUR.md`).
+tweaks are absent). the derivation is a no-op unless the block is a clean stub:
+one `:root:not([data-theme="light"])` rule whose body carries nothing but
+`color-scheme: dark` (comments removed before the check; a body with any other
+declaration or a custom property leaves the sheet unchanged rather than being
+dropped), and the preludes compare after removing comments and whitespace with
+the media prelude ascii case-insensitive. there is no public door here —
+`expandDarkThemeRules` and `minifyCSSBytes` are package
+(`Documentation/BEHAVIOUR.md`).
 
 ### Utilities
 
@@ -1283,12 +1289,20 @@ and `.shards` are the build-time records, and `stylesheetURL(declaring:)` /
 
 the server-side guard (`WebUIServer`, internal) records the shard a session's
 document linked and, on the first fragment that names a class the shard cannot
-style that the full sheet can, inserts one `<link rel="stylesheet"
+style that the full sheet can (a `class` attribute or a `setAttr(name: "class")`
+/ `toggleClass(name:)` op), inserts one `<link rel="stylesheet"
 href="<Sheet.fallbackURL>" data-webui-shard-fallback>` as the first child of the
-fragment's root — once per session; a full-sheet page is never guarded. the
-kernel's fragment sanitizer admits that link (a `<link>` is allowed only with
-`rel="stylesheet"` and a content-addressed `/__assets/css.<sha256>` href; every
-other `<link>` stays refused).
+fragment's root — once per session (a class-op miss adds a link-only `.append`
+companion fragment instead); a full-sheet page is never guarded and a tokenless
+render records no guard state. the kernel's fragment sanitizer admits that link
+(a `<link>` is allowed only with `rel="stylesheet"` and a content-addressed
+`/__assets/css.<sha256>` href; every other `<link>` stays refused) and the kernel's
+apply path (`replaceElement`, `appendChildFragment`, `morphElement`,
+`islandMorphInto`) hoists it into `document.head` (once per href), so the link
+lives in the head and no later patch to the region can strip it. `Sheet.classes`
+decodes css escapes in selector class tokens (`sm\:flex` → `sm:flex`) and reads
+`:is()`/`:where()` argument classes; a class inside `:not()`/`:has()` stays out of
+the vocabulary.
 
 the legacy 26-parameter builder init (`init(title:body:scripts:…scheme:)`) and
 the `body: ViewNode` init (`init(body:title:…scheme:)`) are kept as documented

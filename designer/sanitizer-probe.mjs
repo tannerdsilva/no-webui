@@ -823,8 +823,13 @@ async function runSuite(browserType, name) {
       const fallbackMarkup =
         '<div id="reg">' + fallbackLink +
         '<span id="shard-fallback-target" class="shard-fallback-target">t</span></div>';
+      // the kernel hoists the guard's link out of the region into document.head
+      // (D-C9-H1): the region keeps no link and head holds exactly one, so a
+      // later region patch cannot strip it.
       const readFallback = (href) => ({
-        links: document.querySelectorAll("#reg link[data-webui-shard-fallback]").length,
+        regionLinks: document.querySelectorAll("#reg link[data-webui-shard-fallback]").length,
+        headLinks: document.head.querySelectorAll("link[data-webui-shard-fallback]").length,
+        allLinks: document.querySelectorAll("link[data-webui-shard-fallback]").length,
         sheets: Array.from(document.styleSheets).filter((s) => (s.href || "").indexOf(href) !== -1).length,
         color: getComputedStyle(document.getElementById("shard-fallback-target")).color,
       });
@@ -841,8 +846,9 @@ async function runSuite(browserType, name) {
       await fPage.waitForTimeout(80);
       const morphFallback = await fPage.evaluate(readFallback, shardHref);
       check(
-        "fallback link: morph path keeps it, the browser fetches the sheet and the class resolves",
-        morphFallback.links === 1 && morphFallback.sheets >= 1 && morphFallback.color === "rgb(1, 2, 3)",
+        "fallback link: morph path hoists it to head, the browser fetches the sheet and the class resolves",
+        morphFallback.regionLinks === 0 && morphFallback.headLinks === 1
+          && morphFallback.sheets >= 1 && morphFallback.color === "rgb(1, 2, 3)",
         JSON.stringify(morphFallback)
       );
 
@@ -854,8 +860,9 @@ async function runSuite(browserType, name) {
       await fPage.waitForTimeout(200);
       const applyFallback = await fPage.evaluate(readFallback, shardHref);
       check(
-        "fallback link: dom_apply op 1 keeps it and the stylesheet stays applied",
-        applyFallback.links === 1 && applyFallback.sheets >= 1 && applyFallback.color === "rgb(1, 2, 3)",
+        "fallback link: dom_apply op 1 keeps one hoisted head link (no duplicate) and the sheet stays applied",
+        applyFallback.regionLinks === 0 && applyFallback.headLinks === 1
+          && applyFallback.sheets >= 1 && applyFallback.color === "rgb(1, 2, 3)",
         JSON.stringify(applyFallback)
       );
 
@@ -866,9 +873,56 @@ async function runSuite(browserType, name) {
       await fPage.waitForTimeout(200);
       const patchFallback = await fPage.evaluate(readFallback, shardHref);
       check(
-        "fallback link: patch replace keeps it and the stylesheet stays applied",
-        patchFallback.links === 1 && patchFallback.sheets >= 1 && patchFallback.color === "rgb(1, 2, 3)",
+        "fallback link: patch replace keeps one hoisted head link (no duplicate) and the sheet stays applied",
+        patchFallback.regionLinks === 0 && patchFallback.headLinks === 1
+          && patchFallback.sheets >= 1 && patchFallback.color === "rgb(1, 2, 3)",
         JSON.stringify(patchFallback)
+      );
+
+      // the next patch to the same region carries no link (the guard sends it
+      // once per session): the hoisted head link must survive and keep styling.
+      const followUpMarkup =
+        '<div id="reg"><span id="shard-fallback-target" class="shard-fallback-target">t</span></div>';
+      await fPage.evaluate(([markup]) => {
+        window.WebUIEngine._getInstance().fragmentPatcher.patch([{ id: "reg", html: markup }], null, true);
+      }, [followUpMarkup]);
+      await fPage.waitForTimeout(200);
+      const persistFallback = await fPage.evaluate(readFallback, shardHref);
+      check(
+        "fallback link: a later region patch without the link leaves the hoisted head link and the sheet applied",
+        persistFallback.regionLinks === 0 && persistFallback.headLinks === 1
+          && persistFallback.sheets >= 1 && persistFallback.color === "rgb(1, 2, 3)",
+        JSON.stringify(persistFallback)
+      );
+
+      // a class-op miss rides as a setAttr class op plus a link-only append
+      // companion (D-C9-L3): the append hoists the link (deduped) and the op
+      // applies the class.
+      const followUpMorph =
+        '<div id="reg"><span id="shard-fallback-target" class="shard-fallback-target">t</span></div>';
+      await fPage.evaluate(([markup]) => {
+        window.WebUIEngine._getInstance().fragmentPatcher.morphInto(document.getElementById("reg"), markup);
+      }, [followUpMorph]);
+      await fPage.waitForTimeout(120);
+      const classOp = await fPage.evaluate(([href]) => {
+        const link = '<link rel="stylesheet" href="' + href + '" data-webui-shard-fallback>';
+        window.WebUIEngine._getInstance().fragmentPatcher.patch([
+          { id: "reg", html: "", op: "setAttr", name: "class", value: "shard-fallback-target" },
+          { id: "reg", html: link, op: "append" },
+        ]);
+        return {
+          regionLinks: document.querySelectorAll("#reg link[data-webui-shard-fallback]").length,
+          headLinks: document.head.querySelectorAll("link[data-webui-shard-fallback]").length,
+          className: document.getElementById("reg").className,
+          sheets: Array.from(document.styleSheets).filter((s) => (s.href || "").indexOf(href) !== -1).length,
+        };
+      }, [shardHref]);
+      await fPage.waitForTimeout(120);
+      check(
+        "fallback link: a setAttr class op plus a link-only append companion hoists once and applies the class",
+        classOp.regionLinks === 0 && classOp.headLinks === 1
+          && classOp.className.indexOf("shard-fallback-target") !== -1 && classOp.sheets >= 1,
+        JSON.stringify(classOp)
       );
 
       // hostile link shapes through the morph path are stripped, 0 <link>, no new request

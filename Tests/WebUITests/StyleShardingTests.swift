@@ -231,6 +231,39 @@ struct StyleShardingTests {
     @Test("the pruner's class extractor reads selector classes only")
     func classExtractorReadsSelectorsOnly() {
         let css = #".card{color:red}.nav>.item:not(.hidden):is(.alt,.other){margin:0}[data-x=".fake"]{color:blue}#hero.lead:hover{display:block}@media (min-width:10px){.grid{gap:1px}}"#
-        #expect(CSSRulePruner.classNames(in: css) == ["card", "nav", "item", "lead", "grid"])
+        // `:not()`/`:has()` arguments are conditions, not styled subjects; a
+        // `:is()`/`:where()` argument names the element the rule styles, so its
+        // classes join the vocabulary.
+        #expect(CSSRulePruner.classNames(in: css) == ["alt", "card", "grid", "item", "lead", "nav", "other"])
+        #expect(!CSSRulePruner.classNames(in: css).contains("hidden"))
+        #expect(!CSSRulePruner.classNames(in: css).contains("fake"))
+    }
+
+    @Test("escaped selector classes decode to the markup token, agree with the validator and prune with it")
+    func escapedClassesAgreeWithMarkup() throws {
+        // D-C9-M1: the selector scanner decodes css escapes (`\:` `\/` `\.` `\[` `\31 `)
+        // so a pruned rule's class is the token the markup scanner reads.
+        let css = #".sm\:flex{display:flex}.w-1\/2{width:50%}.a\.b{color:red}.grid-cols-\[1fr_2fr\]{display:grid}.\31 0{height:10px}.card{color:red}"#
+        let markup = #"<div class="sm:flex w-1/2 a.b grid-cols-[1fr_2fr] 10 card">x</div>"#
+        let fromCSS = CSSRulePruner.classNames(in: css)
+        let fromMarkup = HTMLClassValidator.classes(in: markup)
+        #expect(fromCSS == fromMarkup, "pruner and validator disagree: \(fromCSS.sorted()) vs \(fromMarkup.sorted())")
+        #expect(fromCSS == ["sm:flex", "w-1/2", "a.b", "grid-cols-[1fr_2fr]", "10", "card"])
+        let pruned = CSSRulePruner.pruning(css, usedClasses: ["sm:flex"])
+        #expect(pruned.css.contains(#".sm\:flex{display:flex}"#), "used {'sm:flex'} dropped the escaped rule: \(pruned.css)")
+        #expect(!pruned.css.contains(".card"), "an unused rule survived the prune: \(pruned.css)")
+        #expect(pruned.css.contains(#".\31 0{height:10px}"#) == false)
+        // the reachability test decodes the same escapes: declaring `10` keeps `.\31 0`
+        let ten = CSSRulePruner.pruning(#".\31 0{height:10px}"#, usedClasses: ["10"])
+        #expect(ten.css.contains(#".\31 0{height:10px}"#), "used {'10'} dropped .\\31 0: \(ten.css)")
+    }
+
+    @Test("the sheet's :is() classes are in the vocabulary without growing the shipped class set")
+    func isFunctionClassesAreInVocabulary() {
+        let css = ".plain{color:red}:is(.only-in-is, .plain){color:blue}:where(.in-where){margin:0}:not(.negated){padding:0}"
+        let classes = CSSRulePruner.classNames(in: css)
+        #expect(classes == ["plain", "only-in-is", "in-where"])
+        #expect(!classes.contains("negated"), ":not() is a condition, not a styled subject")
+        #expect(DesignSystemAssets.fullSheet.classes.count == 1_512)
     }
 }

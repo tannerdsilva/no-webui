@@ -157,15 +157,20 @@ public enum CSSRulePruner {
 
     /// the class vocabulary a stylesheet's rules style: every class token in a
     /// qualified-rule selector outside attribute selectors, quoted strings and
-    /// functional pseudo-classes (`:not()`, `:has()`, `:is()`).
+    /// the negating/relational functional pseudo-classes (`:not()`, `:has()`).
+    ///
+    /// a class token decodes its css escapes (`\:`, `\/`, `\31 `…) so an
+    /// escaped selector class is the same string a markup `class="…"` token
+    /// is, and the arguments of `:is()`/`:where()` (and their `:matches()`/
+    /// `:any()` aliases) are read in: those selectors style the element the
+    /// argument names, so a class reachable only through them belongs to the
+    /// vocabulary. a class inside `:not()` or `:has()` is still excluded — it
+    /// is a condition, not a subject the rule styles.
     ///
     /// this is the selector-side door onto the same parser the pruner uses, so
     /// the set a `Sheet` carries and the bytes it ships come from one pass over
-    /// one grammar. a class that only appears inside a functional pseudo-class
-    /// is not included: the rule styles its subject element, not the negated or
-    /// alternative class, and the reachability contract only holds for the
-    /// top-level selector positions. deterministic: the parse is a single
-    /// authored-order pass and the result is a set.
+    /// one grammar. deterministic: the parse is a single authored-order pass
+    /// and the result is a set.
     package static func classNames(in css: String) -> Set<String> {
         let clean = strippingComments(css)
         let items = Parser(clean).parse()
@@ -199,38 +204,114 @@ public enum CSSRulePruner {
                     i = selector.index(after: j)
                     continue
                 }
-                while j < selector.endIndex, selector[j].isLetter || selector[j] == "-" {
-                    j = selector.index(after: j)
+                var pseudo = ""
+                var k = j
+                while k < selector.endIndex, selector[k].isLetter || selector[k] == "-" {
+                    pseudo.append(selector[k])
+                    k = selector.index(after: k)
                 }
-                if j < selector.endIndex, selector[j] == "(" {
-                    guard let close = SelectorList.matching(selector, from: j, open: "(", close: ")") else { return }
+                if k < selector.endIndex, selector[k] == "(" {
+                    guard let close = SelectorList.matching(selector, from: k, open: "(", close: ")") else { return }
+                    let inner = selector[selector.index(after: k)..<close]
+                    switch pseudo.lowercased() {
+                    case "is", "where", "matches", "any":
+                        selectorClasses(inner, into: &classes)
+                    default:
+                        break
+                    }
                     i = selector.index(after: close)
                     continue
                 }
-                i = j
+                i = k
                 continue
             }
             if c == "." {
-                var j = selector.index(after: i)
-                guard j < selector.endIndex, selector[j].isLetter || selector[j] == "_" else {
-                    i = j < selector.endIndex ? j : selector.endIndex
-                    continue
-                }
-                var name = ""
-                while j < selector.endIndex, isClassByte(selector[j]) {
-                    name.append(selector[j])
-                    j = selector.index(after: j)
-                }
-                classes.insert(name)
-                i = j
+                let start = selector.index(after: i)
+                guard start < selector.endIndex, isClassNameStart(selector[start]) else { i = start; continue }
+                let parsed = className(selector, from: start)
+                if !parsed.name.isEmpty { classes.insert(parsed.name) }
+                i = parsed.end
                 continue
             }
             i = selector.index(after: i)
         }
     }
 
+    /// read one class name at `start` (just past the `.`), decoding css escapes
+    /// so `sm\:flex` is `sm:flex`, `grid-cols-\[1fr_2fr\]` is
+    /// `grid-cols-[1fr_2fr]` and `\31 0` is `10` — the string the markup
+    /// scanner reads off `class="…"`. returns the name and the index just past
+    /// it (the name is empty when no name byte or escape starts there).
+    static func className(
+        _ selector: Substring, from start: Substring.Index
+    ) -> (name: String, end: Substring.Index) {
+        var index = start
+        var name = ""
+        while index < selector.endIndex {
+            let character = selector[index]
+            if character == "\\" {
+                guard let escaped = escape(selector, at: index) else { break }
+                name.append(escaped.character)
+                index = escaped.end
+                continue
+            }
+            guard isClassByte(character) else { break }
+            name.append(character)
+            index = selector.index(after: index)
+        }
+        return (name, index)
+    }
+
+    /// one css escape at the `\` at `start`: `\` + a 1–6 hex-digit run + one
+    /// optional whitespace is that code point (a zero, surrogate or
+    /// out-of-range value is the replacement character); `\` + any other
+    /// character is that character. nil when nothing follows the backslash.
+    static func escape(
+        _ text: Substring, at start: Substring.Index
+    ) -> (character: Character, end: Substring.Index)? {
+        var index = text.index(after: start)
+        guard index < text.endIndex else { return nil }
+        var hex = ""
+        var cursor = index
+        while cursor < text.endIndex, hex.count < 6, isHexDigit(text[cursor]) {
+            hex.append(text[cursor])
+            cursor = text.index(after: cursor)
+        }
+        if !hex.isEmpty {
+            // one whitespace byte after the hex run terminates the escape
+            if cursor < text.endIndex,
+                text[cursor] == " " || text[cursor] == "\t" || text[cursor] == "\n"
+                    || text[cursor] == "\r" || text[cursor] == "\u{0C}"
+            {
+                cursor = text.index(after: cursor)
+            }
+            let value = UInt32(hex, radix: 16) ?? 0xFFFD
+            let scalar: UnicodeScalar
+            if value == 0 || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF) {
+                scalar = UnicodeScalar(0xFFFD)!
+            } else {
+                scalar = UnicodeScalar(value)!
+            }
+            return (Character(scalar), cursor)
+        }
+        let character = text[index]
+        return (character, text.index(after: index))
+    }
+
+    private static func isHexDigit(_ c: Character) -> Bool {
+        guard c.isASCII else { return false }
+        return c.isNumber || (c >= "a" && c <= "f") || (c >= "A" && c <= "F")
+    }
+
+    /// a class name opens on a letter, `_`, a non-ascii byte or an escape
+    /// (`.\31 0` is the class `10`).
+    private static func isClassNameStart(_ c: Character) -> Bool {
+        c == "\\" || c == "_" || c.isLetter || (c.unicodeScalars.first.map { $0.value >= 0x80 } ?? false)
+    }
+
     private static func isClassByte(_ c: Character) -> Bool {
         c.isLetter || c.isNumber || c == "-" || c == "_"
+            || (c.unicodeScalars.first.map { $0.value >= 0x80 } ?? false)
     }
 
     // MARK: - token closure
@@ -668,14 +749,11 @@ enum SelectorList {
                 continue
             }
             if c == "." {
-                var j = selector.index(after: i)
-                var name = ""
-                while j < selector.endIndex, isClassByte(selector[j]) {
-                    name.append(selector[j])
-                    j = selector.index(after: j)
-                }
-                if !name.isEmpty, !used.contains(name) { return false }
-                i = j
+                let start = selector.index(after: i)
+                guard start < selector.endIndex, isClassNameStart(selector[start]) else { i = start; continue }
+                let parsed = CSSRulePruner.className(selector, from: start)
+                if !parsed.name.isEmpty, !used.contains(parsed.name) { return false }
+                i = parsed.end
                 continue
             }
             i = selector.index(after: i)
@@ -689,8 +767,8 @@ enum SelectorList {
         return true
     }
 
-    private static func isClassByte(_ c: Character) -> Bool {
-        c.isLetter || c.isNumber || c == "-" || c == "_"
+    private static func isClassNameStart(_ c: Character) -> Bool {
+        c == "\\" || c == "_" || c.isLetter || (c.unicodeScalars.first.map { $0.value >= 0x80 } ?? false)
     }
 
     static func matching(

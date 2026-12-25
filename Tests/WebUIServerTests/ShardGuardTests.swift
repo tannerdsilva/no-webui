@@ -378,6 +378,125 @@ struct ShardGuardTests {
 		#expect(fallbackLinkCount(in: rewritten.html) == 1)
 	}
 
+	// MARK: the pure guard — the head scanner (D-C9-L1, L2)
+
+	@Test("the stylesheet link is read the way the browser reads it: attribute case, rel tokens, unquoted values")
+	func stylesheetLinkAttributeForms() throws {
+		let shard = try #require(DesignSystemAssets.shards.first)
+		let forms = [
+			"<html><head><link REL=\"stylesheet\" href=\"\(shard.url)\"></head></html>",
+			"<html><head><link rel=\" stylesheet \" href=\"\(shard.url)\"></head></html>",
+			"<html><head><link rel=\"stylesheet preload\" href=\"\(shard.url)\"></head></html>",
+			"<html><head><link rel = \"stylesheet\" href = \"\(shard.url)\"></head></html>",
+			"<html><head><link rel=stylesheet href=\(shard.url)></head></html>",
+			"<html><head><link rel=\"STYLESHEET\" href=\"\(shard.url)\"></head></html>",
+			"<html><head><link href='\(shard.url)' rel='stylesheet'></head></html>",
+		]
+		for html in forms {
+			#expect(ShardGuard.linkedShard(in: html)?.tag == shard.tag, "attribute form not read: \(html)")
+		}
+		// a non-stylesheet token list is not a sheet link
+		let preload = "<html><head><link rel=\"preload stylesheet-x\" href=\"\(shard.url)\"></head></html>"
+		#expect(ShardGuard.linkedShard(in: preload) == nil)
+		// the head ends at </head>, at <body>, or at </html>; an unclosed head
+		// must not read a body link.
+		let unclosed = "<html><head><link rel=\"stylesheet\" href=\"\(shard.url)\"><body><p>x</p>"
+		#expect(ShardGuard.linkedShard(in: unclosed)?.tag == shard.tag)
+		let bodyOnly = "<html><head><meta charset=\"utf-8\"><body><link rel=\"stylesheet\" href=\"\(shard.url)\"><p>x</p></html>"
+		#expect(ShardGuard.linkedShard(in: bodyOnly) == nil, "a body link past an unclosed head is not a head link")
+		let noHead = "<html><body><div><link rel=\"stylesheet\" href=\"\(shard.url)\"></div></body></html>"
+		#expect(ShardGuard.linkedShard(in: noHead) == nil, "a body link is not a head link")
+		let afterHtml = "<html><head></head></html><link rel=\"stylesheet\" href=\"\(shard.url)\">"
+		#expect(ShardGuard.linkedShard(in: afterHtml) == nil)
+	}
+
+	@Test("a literal shard link in script, style, textarea, title or template text is not a sheet link")
+	func rawTextAndTemplateLinksAreNotRead() throws {
+		let shard = try #require(DesignSystemAssets.shards.first)
+		let link = "<link rel=\"stylesheet\" href=\"\(shard.url)\">"
+		let shapes = [
+			"<html><head><script>var s = '\(link)';</script></head><body></body></html>",
+			"<html><head><style>/* \(link) */</style></head><body></body></html>",
+			"<html><head><textarea>\(link)</textarea></head><body></body></html>",
+			"<html><head><title>\(link)</title></head><body></body></html>",
+			"<html><head><template>\(link)</template></head><body></body></html>",
+			"<html><head><template><template>\(link)</template></template></head><body></body></html>",
+		]
+		for html in shapes {
+			#expect(ShardGuard.linkedShard(in: html) == nil, "link text inside an inert element selected a shard: \(html)")
+		}
+		// a real link after the raw-text element is still read
+		let afterScript = "<html><head><script>var s = '\(link)';</script><link rel=\"stylesheet\" href=\"\(shard.url)\"></head></html>"
+		#expect(ShardGuard.linkedShard(in: afterScript)?.tag == shard.tag)
+		let afterTemplate = "<html><head><template>\(link)</template><link rel=\"stylesheet\" href=\"\(shard.url)\"></head></html>"
+		#expect(ShardGuard.linkedShard(in: afterTemplate)?.tag == shard.tag)
+		// a class attribute in template/style/script/comment text is not a class (L4)
+		let inert = #"<template><div class="alert">t</div></template><style>.x{content:"class=\"alert\""}</style><script>var h='<div class="alert">';</script><!-- <div class="alert"> --><div class="card">x</div>"#
+		#expect(HTMLClassValidator.classes(in: inert) == ["card"])
+	}
+
+	// MARK: the pure guard — class-carrying ops (D-C9-L3)
+
+	@Test("a class applied by setAttr or toggleClass is a miss and rides a link companion fragment")
+	func classOpMisses() throws {
+		let miss = try #require(missClasses(of: Self.probeShard).first)
+		let setAttr = FragmentUpdate.setAttr(id: "a", name: "class", value: "card \(miss)")
+		#expect(ShardGuard.classes(in: setAttr) == ["card", miss])
+		#expect(ShardGuard.missedClasses(in: setAttr, shard: Self.probeShard) == [miss])
+		let outcome = ShardGuard.guardFragments([setAttr], shard: Self.probeShard, fallbackSent: false)
+		#expect(outcome.sendsFallback)
+		#expect(outcome.fragments.count == 2)
+		#expect(outcome.fragments[0] == setAttr, "the class op stays byte-identical")
+		#expect(outcome.fragments[1].id == "a")
+		#expect(outcome.fragments[1].op == .append)
+		#expect(outcome.fragments[1].html == expectedFallbackLink)
+
+		let toggle = FragmentUpdate.toggleClass(id: "b", name: miss, force: true)
+		#expect(ShardGuard.missedClasses(in: toggle, shard: Self.probeShard) == [miss])
+		let toggleOutcome = ShardGuard.guardFragments([toggle], shard: Self.probeShard, fallbackSent: false)
+		#expect(toggleOutcome.sendsFallback)
+		#expect(toggleOutcome.fragments.count == 2)
+		#expect(toggleOutcome.fragments[0] == toggle)
+		#expect(toggleOutcome.fragments[1].html == expectedFallbackLink)
+
+		// removing a class is not a miss; a non-class attribute carries no class
+		let removing = FragmentUpdate.toggleClass(id: "c", name: miss, force: false)
+		#expect(ShardGuard.missedClasses(in: removing, shard: Self.probeShard).isEmpty)
+		let titled = FragmentUpdate.setAttr(id: "d", name: "title", value: miss)
+		#expect(ShardGuard.missedClasses(in: titled, shard: Self.probeShard).isEmpty)
+		// a covered class op stays byte-identical and adds no companion
+		let covered = FragmentUpdate.setAttr(id: "e", name: "class", value: "card")
+		let hitOutcome = ShardGuard.guardFragments([covered], shard: Self.probeShard, fallbackSent: false)
+		#expect(hitOutcome.sendsFallback == false)
+		#expect(hitOutcome.fragments == [covered])
+	}
+
+	@Test("the kernel hoists a fallback link to document.head at every fragment apply path")
+	func kernelHoistsFallbackLink() throws {
+		let kernel = WebUIAssets.kernel
+		#expect(kernel.contains("webuiShardFallback") && kernel.contains("function hoistShardFallback(fragment)"))
+		for name in ["replaceElement", "appendChildFragment", "morphElement", "islandMorphInto"] {
+			let body = try functionBody(named: name, in: kernel)
+			#expect(body.contains("hoistShardFallback(fragment)"), "\(name) must hoist the fallback link: \(body.prefix(200))")
+		}
+		#expect(!functionBodyContains(named: "sanitizeFragment", "hoistShardFallback", in: kernel),
+			"the hoist is the apply path's, not the sanitizer's")
+	}
+
+	@Test("the guard records shard state only for a token-bearing render, never the shared default session")
+	func tokenlessRenderIsNotGuarded() throws {
+		// D-C9-L6: a tokenless page routes in the shared `.default` session, so the
+		// guard state must not be recorded for it (refusing to guard tokenless
+		// renders is the lower-risk fix — a tokenless HTTP render has no connection
+		// to key on).
+		let server = try String(
+			contentsOf: packageRoot().appendingPathComponent("Sources/WebUIServer/WebUIServer.swift"),
+			encoding: .utf8
+		)
+		#expect(server.contains("if case .html(let markup) = response.body, !token.value.isEmpty {"))
+		#expect(!server.contains("for: token.value.isEmpty ? RenderSessionID.default : session"))
+	}
+
 	// MARK: the server — the dispatch path
 
 	@Test("a miss on the dispatch path sends one fallback link, and a second miss sends none")
@@ -620,6 +739,57 @@ struct ShardGuardTests {
 			#expect(fallbackLinkCount(in: fullHTML) == 0)
 		}
 	}
+}
+
+/// the package root, from this file's location — the test runner's working
+/// directory is not the package root.
+private func packageRoot() -> URL {
+	URL(fileURLWithPath: #filePath)
+		.deletingLastPathComponent()   // ShardGuardTests.swift
+		.deletingLastPathComponent()   // WebUIServerTests
+		.deletingLastPathComponent()   // Tests
+}
+
+/// the source of a `function name(…) { … }` declaration in `source`, braces
+/// balanced with quoted strings respected (the served kernel is minified).
+private func functionBody(named name: String, in source: String) throws -> String {
+	struct Missing: Error, CustomStringConvertible {
+		let what: String
+		var description: String { "the source is missing \(what)" }
+	}
+	guard let declaration = source.range(of: "function \(name)(") else {
+		throw Missing(what: "`function \(name)`")
+	}
+	guard let open = source[declaration.upperBound...].firstIndex(of: "{") else {
+		throw Missing(what: "the body of `\(name)`")
+	}
+	var depth = 0
+	var quote: Character?
+	var index = open
+	while index < source.endIndex {
+		let character = source[index]
+		if let active = quote {
+			if character == "\\" {
+				index = source.index(after: index)
+				if index < source.endIndex { index = source.index(after: index) }
+				continue
+			}
+			if character == active { quote = nil }
+		} else if character == "\"" || character == "'" || character == "`" {
+			quote = character
+		} else if character == "{" {
+			depth += 1
+		} else if character == "}" {
+			depth -= 1
+			if depth == 0 { return String(source[source.index(after: declaration.upperBound)...index]) }
+		}
+		index = source.index(after: index)
+	}
+	throw Missing(what: "the closing brace of `\(name)`")
+}
+
+private func functionBodyContains(named name: String, _ needle: String, in source: String) -> Bool {
+	((try? functionBody(named: name, in: source)) ?? "").contains(needle)
 }
 
 #endif

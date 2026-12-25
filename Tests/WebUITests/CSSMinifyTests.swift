@@ -279,7 +279,78 @@ struct CSSMinifyTests {
             input: ".a { content: \"\\\\\"; }",
             expected: ".a{content:\"\\\\\"}"
         ),
+        // a comment is a token separator in css: dropping one between two bytes
+        // that would re-tokenize as one unit leaves a single space (D-C9-H2).
+        Case(
+            name: "a comment between two idents leaves a space (red/**/blue)",
+            input: ".a{color:red/**/blue}",
+            expected: ".a{color:red blue}"
+        ),
+        Case(
+            name: "a comment between a number and a unit leaves a space (10/**/px)",
+            input: ".a{width:10/**/px}",
+            expected: ".a{width:10 px}"
+        ),
+        Case(
+            name: "a comment inside a media query prelude leaves a space (screen/**/and)",
+            input: "@media screen/**/and (min-width: 600px){.a{color:red}}",
+            expected: "@media screen and (min-width:600px){.a{color:red}}"
+        ),
+        Case(
+            name: "a comment between two numbers in a custom property leaves a space (1/**/2)",
+            input: ".a{--x: 1/**/2}",
+            expected: ".a{--x:1 2}"
+        ),
+        Case(
+            name: "a comment inside an ident leaves a space (u/**/rl() is not a url token)",
+            input: ".a{background:u/**/rl(x.png)}",
+            expected: ".a{background:u rl(x.png)}"
+        ),
+        Case(
+            name: "a comment inside a hex color leaves a space (#ff/**/0000)",
+            input: "#ff/**/0000{color:red}",
+            expected: "#ff 0000{color:red}"
+        ),
+        Case(
+            name: "a comment between a type selector's two idents leaves a space (div/**/p)",
+            input: "div/**/p{color:red}",
+            expected: "div p{color:red}"
+        ),
+        Case(
+            name: "a comment between two delimiters adds nothing (.a/**/.b is .a.b)",
+            input: ".a/**/.b{color:red}",
+            expected: ".a.b{color:red}"
+        ),
+        Case(
+            name: "a comment between an at-keyword and an ident leaves a space (@/**/media)",
+            input: "@/**/media screen{.a{color:red}}",
+            expected: "@ media screen{.a{color:red}}"
+        ),
     ]
+
+    /// the fusion matrix (D-C9-H2): every pair whose two sides could re-tokenize
+    /// as one unit when the comment between them is dropped; the last two rows
+    /// are the negative controls that must not gain a space.
+    @Test("a dropped comment leaves a space only where the two sides could fuse")
+    func commentFusionMatrix() {
+        let rows: [(input: String, expected: String)] = [
+            (".a{color:red/**/blue}", ".a{color:red blue}"),
+            (".a{width:10/**/px}", ".a{width:10 px}"),
+            ("@media screen/**/and (min-width: 600px){.a{color:red}}", "@media screen and (min-width:600px){.a{color:red}}"),
+            (".a{--x: 1/**/2}", ".a{--x:1 2}"),
+            (".a{background:u/**/rl(x.png)}", ".a{background:u rl(x.png)}"),
+            ("#ff/**/0000{color:red}", "#ff 0000{color:red}"),
+            ("div/**/p{color:red}", "div p{color:red}"),
+            (".a/**/.b{color:red}", ".a.b{color:red}"),
+        ]
+        for row in rows {
+            #expect(minifyCSS(row.input) == row.expected, "fusion row: \(row.input)")
+            #expect(minifyCSS(minifyCSS(row.input)) == row.expected, "fusion row must be a fixed point: \(row.input)")
+        }
+        // the negative controls: the fused bytes would be a different selector
+        #expect(!minifyCSS(".a/**/.b{color:red}").contains(".a .b"))
+        #expect(!minifyCSS("div/**/p{color:red}").contains("divp"))
+    }
 
     @Test("tricky cases minify to their pinned bytes", arguments: CSSMinifyTests.trickyCases)
     func trickyCase(_ item: CSSMinifyTests.Case) {

@@ -16,6 +16,13 @@ import WebUIWire
 // the missing rules apply. the full sheet loads asynchronously — the fragment's
 // class is unstyled for a frame and lands once the sheet arrives.
 //
+// the kernel's fragment apply path hoists the fallback link out of the
+// fragment into `document.head` (``designer/assets/webui-kernel.js``), so the
+// link lives in the head and no later patch to the region can strip it: the
+// browser keeps the full sheet for the rest of the session. the server inserts
+// the link as the fragment root's first child because the fragment root is the
+// region; the head placement is the kernel's.
+//
 // the flag is the session's, not the fragment's: once a miss has shipped the
 // link the whole full sheet is on its way, so every later miss is already
 // covered and no further link is sent. a session records a fresh link (flag
@@ -71,64 +78,50 @@ enum ShardGuard {
 	}
 
 	/// every stylesheet link's `href` in the document's `<head>`, in document
-	/// order. a link past `</head>` is body markup and is not read.
+	/// order. a link past `</head>`, in `<body>`, or past `</html>` is body
+	/// markup and is not read.
 	///
-	/// a single quote-aware byte pass: tag names and the `rel` value compare
-	/// ascii case-insensitively, attribute values may be double- or
-	/// single-quoted, comments and declarations carry no element.
+	/// the pass is ``HTMLTagScanner`` — the same tag grammar a browser opens
+	/// elements with: tag and attribute names compare ascii case-insensitively,
+	/// attribute values may be double-quoted, single-quoted or unquoted with
+	/// optional whitespace around `=`, `rel` is a whitespace-separated token
+	/// list that must contain `stylesheet`, and comments, raw-text element
+	/// content (`script`, `style`, `textarea`, `title`) and `<template>`
+	/// content carry no element, so a literal `<link>` in their text is not a
+	/// sheet link.
 	static func stylesheetURLs(in markup: String) -> [String] {
-		let bytes = Array(markup.utf8)
 		var urls: [String] = []
-		var index = 0
-		while index < bytes.count {
-			guard bytes[index] == lt else { index += 1; continue }
-			let afterAngle = index + 1
-			guard afterAngle < bytes.count else { break }
-			// a comment carries no element
-			if bytes[afterAngle] == bang, afterAngle + 2 < bytes.count,
-				bytes[afterAngle + 1] == dash, bytes[afterAngle + 2] == dash
-			{
-				guard let close = find([dash, dash, gt], in: bytes, from: afterAngle + 3) else { break }
-				index = close + 3
+		var scanner = HTMLTagScanner(markup)
+		while let tag = scanner.next() {
+			if tag.isClose {
+				// the head ends at its close tag: nothing past it is a sheet
+				// link, and a document that closes the root (or never closes
+				// the head and opens a body) has no earlier head link to read.
+				if tag.name == headName || tag.name == htmlName { break }
 				continue
 			}
-			// a declaration or processing instruction carries no element
-			if bytes[afterAngle] == bang || bytes[afterAngle] == question {
-				guard let close = tagEnd(in: bytes, from: afterAngle) else { break }
-				index = close
-				continue
-			}
-			let isClose = bytes[afterAngle] == slash
-			let nameStart = isClose ? afterAngle + 1 : afterAngle
-			var nameEnd = nameStart
-			while nameEnd < bytes.count, !isSpace(bytes[nameEnd]), bytes[nameEnd] != gt,
-				bytes[nameEnd] != slash
-			{
-				nameEnd += 1
-			}
-			guard nameEnd > nameStart, let close = tagEnd(in: bytes, from: nameEnd) else {
-				index += 1
-				continue
-			}
-			// the head ends at its close tag: nothing past it is a sheet link.
-			if isClose {
-				if equals(bytes, nameStart..<nameEnd, headName) { break }
-				index = close
-				continue
-			}
-			if equals(bytes, nameStart..<nameEnd, linkName) {
-				// the tag's interior: after the name, before the closing `>`.
-				let interior = nameEnd..<(close - 1)
-				if let rel = attributeValue(named: relName, in: bytes, tag: interior),
-					rel.lowercased() == "stylesheet",
-					let href = attributeValue(named: hrefName, in: bytes, tag: interior)
-				{
-					urls.append(href)
-				}
-			}
-			index = close
+			if tag.name == bodyName { break }
+			guard tag.name == linkName else { continue }
+			guard let rel = scanner.value(of: "rel", in: tag),
+				relAllowsStylesheet(rel),
+				let href = scanner.value(of: "href", in: tag)
+			else { continue }
+			urls.append(href)
 		}
 		return urls
+	}
+
+	/// whether a `rel` attribute value names `stylesheet` — the browser reads
+	/// `rel` as an ascii-case-insensitive whitespace-separated token list, so
+	/// `" stylesheet "` and `"stylesheet preload"` both link the sheet.
+	static func relAllowsStylesheet(_ value: String) -> Bool {
+		for token in value.split(whereSeparator: { character in
+			character == " " || character == "\t" || character == "\n" || character == "\r"
+				|| character == "\u{0C}"
+		}) {
+			if token.lowercased() == "stylesheet" { return true }
+		}
+		return false
 	}
 
 	// MARK: the miss
@@ -146,16 +139,59 @@ enum ShardGuard {
 		shard: DesignSystemAssets.Sheet,
 		full: DesignSystemAssets.Sheet = DesignSystemAssets.fullSheet
 	) -> Set<String> {
-		HTMLClassValidator.classes(in: html)
-			.subtracting(shard.classes)
-			.intersection(full.classes)
+		missClasses(HTMLClassValidator.classes(in: html), shard: shard, full: full)
+	}
+
+	/// the classes a fragment applies: its html's class attributes plus the
+	/// classes an op payload names without markup — `setAttr(name: "class",
+	/// value:)` split on whitespace and `toggleClass(name:)` when the op is not
+	/// removing the class (`force == false`).
+	static func classes(in fragment: FragmentUpdate) -> Set<String> {
+		var classes = HTMLClassValidator.classes(in: fragment.html)
+		switch fragment.op {
+		case .setAttr:
+			if let name = fragment.name, name.lowercased() == "class", let value = fragment.value {
+				for token in value.split(whereSeparator: { character in
+					character == " " || character == "\t" || character == "\n" || character == "\r"
+						|| character == "\u{0B}" || character == "\u{0C}"
+				}) {
+					classes.insert(String(token))
+				}
+			}
+		case .toggleClass:
+			if let name = fragment.name, !name.isEmpty, fragment.force != false {
+				classes.insert(name)
+			}
+		default:
+			break
+		}
+		return classes
+	}
+
+	/// the miss set of one fragment: every class it applies that `shard` cannot
+	/// style but the full sheet can.
+	static func missedClasses(
+		in fragment: FragmentUpdate,
+		shard: DesignSystemAssets.Sheet,
+		full: DesignSystemAssets.Sheet = DesignSystemAssets.fullSheet
+	) -> Set<String> {
+		missClasses(classes(in: fragment), shard: shard, full: full)
+	}
+
+	private static func missClasses(
+		_ classes: Set<String>, shard: DesignSystemAssets.Sheet, full: DesignSystemAssets.Sheet
+	) -> Set<String> {
+		classes.subtracting(shard.classes).intersection(full.classes)
 	}
 
 	/// what guarding one frame's fragments decided.
 	struct Outcome: Sendable, Equatable {
 		/// the fragments to put on the wire. the miss's html carries the
-		/// fallback link when ``sendsFallback`` is true; every other fragment
-		/// is byte-identical to the input.
+		/// fallback link when ``sendsFallback`` is true; a miss carried by a
+		/// class op (no html to carry it) adds one `.append` companion
+		/// fragment whose html is the link — the kernel's apply path hoists a
+		/// fallback link to the document head. every other fragment is
+		/// byte-identical to the input.
 		let fragments: [FragmentUpdate]
 		/// true when the fallback link was added, so the caller marks the
 		/// session's flag.
@@ -177,11 +213,29 @@ enum ShardGuard {
 	) -> Outcome {
 		guard !fallbackSent else { return Outcome(fragments: fragments, sendsFallback: false) }
 		guard let miss = fragments.firstIndex(where: {
-			!missedClasses(in: $0.html, shard: shard, full: full).isEmpty
+			!missedClasses(in: $0, shard: shard, full: full).isEmpty
 		}) else { return Outcome(fragments: fragments, sendsFallback: false) }
+		let link = fallbackLink(href: shard.fallbackURL)
 		var guarded = fragments
-		guarded[miss] = carrying(miss: guarded[miss], link: fallbackLink(href: shard.fallbackURL))
+		if appliesHTML(guarded[miss]) {
+			guarded[miss] = carrying(miss: guarded[miss], link: link)
+		} else {
+			// a class op (setAttr/toggleClass) has no html to carry the link:
+			// a companion append fragment with the link alone rides the same
+			// frame. the kernel hoists the link to document.head and the
+			// append then has nothing left to insert — the op is untouched.
+			guarded.append(FragmentUpdate.append(id: guarded[miss].id, html: link))
+		}
 		return Outcome(fragments: guarded, sendsFallback: true)
+	}
+
+	/// whether the fragment's link can ride its own html: the ops that apply
+	/// markup (replace, morph, append) do; a class op carries no html.
+	private static func appliesHTML(_ fragment: FragmentUpdate) -> Bool {
+		switch fragment.op {
+		case nil, .replace, .morph, .append: return true
+		default: return false
+		}
 	}
 
 	/// the fragment with `link` as the first child of its root element.
@@ -271,40 +325,14 @@ enum ShardGuard {
 
 	private static let linkName = Array("link".utf8)
 	private static let headName = Array("head".utf8)
-	private static let relName = "rel"
-	private static let hrefName = "href"
+	private static let bodyName = Array("body".utf8)
+	private static let htmlName = Array("html".utf8)
 
 	/// elements that never have a closing tag.
 	private static let voidTags: [[UInt8]] = [
 		"area", "base", "br", "col", "embed", "hr", "img", "input",
 		"link", "meta", "param", "source", "track", "wbr",
 	].map { Array($0.utf8) }
-
-	/// the quoted value of attribute `name` in a tag's interior (after the tag
-	/// name, before the closing `>`). the match is anchored to an
-	/// attribute-name boundary — `<rel="stylesheet"` is not `rel=`.
-	private static func attributeValue(
-		named name: String, in bytes: [UInt8], tag: Range<Int>
-	) -> String? {
-		let needle = Array("\(name)=".utf8)
-		var from = tag.lowerBound
-		while let hit = find(needle, in: bytes, from: from, limit: tag.upperBound) {
-			from = hit + 1
-			guard hit > tag.lowerBound, isSpace(bytes[hit - 1]) else { continue }
-			var valueStart = hit + needle.count
-			while valueStart < tag.upperBound, isSpace(bytes[valueStart]) { valueStart += 1 }
-			guard valueStart < tag.upperBound,
-				bytes[valueStart] == quote || bytes[valueStart] == apostrophe
-			else { continue }
-			let quoteByte = bytes[valueStart]
-			valueStart += 1
-			var valueEnd = valueStart
-			while valueEnd < tag.upperBound, bytes[valueEnd] != quoteByte { valueEnd += 1 }
-			guard valueEnd < tag.upperBound else { return nil }
-			return String(decoding: bytes[valueStart..<valueEnd], as: UTF8.self)
-		}
-		return nil
-	}
 
 	/// the byte offset just past the `>` closing the tag whose scan starts at
 	/// `from`, respecting quoted attribute values.
@@ -325,14 +353,11 @@ enum ShardGuard {
 		return nil
 	}
 
-	/// the first index of `needle` at or after `from`, before `limit`.
-	private static func find(
-		_ needle: [UInt8], in bytes: [UInt8], from: Int, limit: Int? = nil
-	) -> Int? {
-		let end = limit ?? bytes.count
-		guard !needle.isEmpty, from <= end else { return nil }
+	/// the first index of `needle` at or after `from`.
+	private static func find(_ needle: [UInt8], in bytes: [UInt8], from: Int) -> Int? {
+		guard !needle.isEmpty, from <= bytes.count else { return nil }
 		var index = from
-		while index + needle.count <= end {
+		while index + needle.count <= bytes.count {
 			if bytes[index] == needle[0] {
 				var offset = 1
 				var matched = true

@@ -2489,6 +2489,7 @@ window.WebUIEngine = (function () {
       var container = regionElement(id, scope);
       if (!container) { log.warn('Element not found: #' + id); return null; }
       var fragment = sanitizeFragment(html, container);
+      hoistShardFallback(fragment);
       var first = fragment.firstChild;
       if (!first) { return null; }
       if (first.nodeType === 1 && first.id && document.getElementById(first.id)) {
@@ -2525,6 +2526,35 @@ window.WebUIEngine = (function () {
       if (!record) return;
       if (record.timer) clearTimeout(record.timer);
       delete pending[id];
+    }
+
+    function isShardFallbackLink(node) {
+      return !!node && node.tagName === 'LINK' && !!node.dataset
+        && Object.prototype.hasOwnProperty.call(node.dataset, 'webuiShardFallback');
+    }
+
+    function headHasHref(href) {
+      var head = document.head;
+      if (!head) { return false; }
+      var links = head.querySelectorAll('link[href]');
+      for (var i = 0; i < links.length; i++) {
+        if (links[i].getAttribute('href') === href) { return true; }
+      }
+      return false;
+    }
+
+    function hoistShardFallback(fragment) {
+      if (!fragment || !fragment.querySelectorAll) { return; }
+      var links = fragment.querySelectorAll('link');
+      for (var i = 0; i < links.length; i++) {
+        var link = links[i];
+        if (!isShardFallbackLink(link)) { continue; }
+        var href = link.getAttribute('href');
+        if (link.parentNode) { link.parentNode.removeChild(link); }
+        if (!href || headHasHref(href)) { continue; }
+        var head = document.head || document.documentElement;
+        if (head) { head.appendChild(link); }
+      }
     }
 
     function sanitizeFragment(html, el) {
@@ -2607,6 +2637,7 @@ window.WebUIEngine = (function () {
       }
 
       var fragment = sanitizeFragment(html, el);
+      hoistShardFallback(fragment);
 
       if (!fragment.firstChild) {
         el.remove();
@@ -2826,6 +2857,7 @@ window.WebUIEngine = (function () {
       var el = regionElement(id, scope);
       if (!el) { log.warn('Element not found: #' + id); return null; }
       var fragment = sanitizeFragment(html, el);
+      hoistShardFallback(fragment);
       var first = fragment.firstChild;
       if (!first) { el.remove(); log.debug('Removed #' + id); return null; }
       if (first.nodeType !== 1) { el.parentNode.replaceChild(fragment, el); return regionElement(id, scope); }
@@ -2838,6 +2870,7 @@ window.WebUIEngine = (function () {
 
     function islandMorphInto(el, html) {
       var fragment = sanitizeFragment(html, el);
+      hoistShardFallback(fragment);
       var first = fragment.firstChild;
       if (!first) {
         while (el.firstChild) { el.removeChild(el.firstChild); }

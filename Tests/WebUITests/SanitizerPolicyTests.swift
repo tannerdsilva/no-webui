@@ -291,6 +291,37 @@ struct SanitizerPolicyTests {
 		#expect(guardRange.lowerBound < morphRange.lowerBound, "the guard must run before the morph")
 	}
 
+	// MARK: - the shard guard's fallback link is hoisted to head at every apply path (D-C9-H1)
+
+	@Test("the fallback link is hoisted out of the fragment into document.head at every apply path")
+	func shardFallbackLinkHoistsToHead() throws {
+		let kernel = WebUIAssets.kernel
+		#expect(kernel.contains("isShardFallbackLink") && kernel.contains("'webuiShardFallback'"),
+			"the hoist must select the guard's marker only (via the link's dataset)")
+		let marker = try Self.functionBody(named: "isShardFallbackLink", in: kernel)
+		#expect(marker.contains("'LINK'"), "only a link is a fallback link: \(marker)")
+		#expect(marker.contains("dataset"), "the marker is read through dataset: \(marker)")
+		let hoist = try Self.functionBody(named: "hoistShardFallback", in: kernel)
+		#expect(hoist.contains("document.head"), "the fallback link must land in document.head: \(hoist)")
+		#expect(hoist.contains("querySelectorAll"), "the hoist must find the link inside the fragment: \(hoist)")
+		#expect(hoist.contains("isShardFallbackLink"), "the hoist must select the guard's link only: \(hoist)")
+		#expect(hoist.contains("removeChild"), "the hoist must remove the link from the fragment: \(hoist)")
+		#expect(hoist.contains("appendChild"), "the hoist must append the link to head: \(hoist)")
+		#expect(hoist.contains("headHasHref"), "the hoist must not duplicate a same-href head link: \(hoist)")
+		// every fragment apply path hoists after sanitizing; dom_apply ops 1/2/4
+		// route through replaceElement / appendChildFragment / morphElement.
+		for name in ["replaceElement", "appendChildFragment", "morphElement", "islandMorphInto"] {
+			let body = try Self.functionBody(named: name, in: kernel)
+			let sanitize = try #require(body.range(of: "sanitizeFragment(html,"), "\(name) must sanitize its fragment")
+			let call = try #require(body.range(of: "hoistShardFallback(fragment)"), "\(name) must hoist the fallback link")
+			#expect(sanitize.lowerBound < call.lowerBound, "\(name) must hoist after sanitizing")
+		}
+		#expect(kernel.components(separatedBy: "hoistShardFallback(fragment);").count - 1 == 4,
+			"the hoist must run at exactly the four apply paths (replace, append, morph, island morph)")
+		let sanitize = try Self.functionBody(named: "sanitizeFragment", in: kernel)
+		#expect(!sanitize.contains("hoistShardFallback"), "the hoist is the apply path's, not the sanitizer's")
+	}
+
 	private static func functionBody(named name: String, in source: String) throws -> String {
 		guard let declaration = source.range(of: "function \(name)(") else {
 			throw PinError.missing("`function \(name)`")

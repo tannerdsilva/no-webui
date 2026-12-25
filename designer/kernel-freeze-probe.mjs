@@ -12,7 +12,7 @@
 //      probe re-runs `WebUITool assets` into a scratch directory, extracts the
 //      generated `WebUIAssets.kernel` string literal, and compares its sha-256
 //      and byte length to the served bytes — and against the working source
-//      (153,497 B → 112,939 B) and the manifest (raw / workingRaw);
+//      (154,726 B → 113,885 B) and the manifest (raw / workingRaw);
 //   3. the deleted `engine/core/*` partials are gone (the route 404s and no page
 //      ever requests one), and the served kernel never names one;
 //   4. in both chromium and webkit, at 375 and 1280, the served engine boots on
