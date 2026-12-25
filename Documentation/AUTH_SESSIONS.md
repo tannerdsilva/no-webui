@@ -479,11 +479,13 @@ and per-session state (`Sources/WebUIHost/`).
   `manifest: DocumentManifest` (the style catalogs, islands and framework
   markup the render walk harvested) and `localized: WebUILocalization?` (the
   catalog the page named for the state it rendered; the builder runs under
-  `RenderContext.$documentLocalized` with it). `SessionPages.plainDocument(title:)`
+  `RenderContext.$documentLocalized` with it). `SessionPages.plainDocument(title:styleSharding:)`
   is the default builder: a `WebUIDocument(rendered:)` over `doc.renderedBody`
   wrapped with `inPageRegion()`, the manifest's compiled styles folded through
   the rendered init (no `rawStyles`), `.locale(...)` from `doc.localized`, and
-  `RuntimeConfig(renderToken: doc.renderToken.value)`. a custom builder that
+  `RuntimeConfig(renderToken: doc.renderToken.value)`; `styleSharding: StyleSharding = .full`
+  is defaulted, so an existing caller's bytes do not move and `.automatic` opts
+  the hosted page into the render-time pruned shard. a custom builder that
   wants the design system sheet uses `WebUIDocument` (as `AuthDemo` does) and
   hands it `doc.renderedBody` — or re-emits `doc.manifest.compiledStyles.css`
   by hand — or page-declared styles are dropped.

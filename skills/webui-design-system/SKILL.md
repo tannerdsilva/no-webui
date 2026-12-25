@@ -284,12 +284,15 @@ sheet:
   content-addressed sheet (`DesignSystemAssets.stylesheetURL`); byte-identical
   to what an unmodified document emits.
 - **`.automatic`** — prune the sheet to the classes the rendered body declares
+  plus the engine vocabulary and the framework's runtime-state classes (table
+  selection/expansion, the empty state and its icon slot apply after the first
+  render, so they are always in the shard)
   (`DesignSystemAssets.stylesheetURL(declaringClassesIn:)`), register that shard
   under its content address and link it alone: one
   `<link rel="stylesheet" href="/__assets/css.<tag>">`, memoised so a steady page
   pays one prune for the life of the process. use it when the page's declared
   shard fits the budget (≤ 45,000 raw bytes) — a representative dashboard page
-  prunes to 41,771 raw of the full 252,661 (83.5%). an explicit
+  prunes to 43,338 raw of the full 252,661 (82.8%). an explicit
   `.stylesheetURL(nil)` still inlines the full sheet (the documented opt-out).
 
 ```swift,body

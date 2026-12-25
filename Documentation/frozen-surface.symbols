@@ -12019,7 +12019,7 @@ SessionPages.DocumentBuilder
 SessionPages.events
 SessionPages.init(stores:events:routers:)
 SessionPages.page(_:at:title:requiresRole:document:)
-SessionPages.plainDocument(title:)
+SessionPages.plainDocument(title:styleSharding:)
 SessionPages.refreshAll()
 SessionPages.render(_:for:document:)
 SessionPages.store(for:initial:)

@@ -134,6 +134,31 @@ struct SessionDocumentTests {
 		#expect(Self.scrubbed(html) == Self.scrubbed(expected))
 	}
 
+	@Test("plainDocument takes a defaulted styleSharding and .automatic links a pruned shard")
+	func plainDocumentStyleSharding() throws {
+		let token = RenderToken("shard-token")
+		let doc = HostedDocument(body: "<div class=\"card table\">x</div>", renderToken: token)
+		// the default is `.full`: the bytes equal the pre-existing builder's
+		// (the per-render CSP nonce scrubbed, like the other plainDocument tests).
+		let explicitFull = SessionPages.plainDocument(title: "Shard", styleSharding: .full)(doc)
+		let defaulted = SessionPages.plainDocument(title: "Shard")(doc)
+		#expect(Self.scrubbed(explicitFull) == Self.scrubbed(defaulted))
+		#expect(explicitFull.contains(DesignSystemAssets.stylesheetURL))
+		// `.automatic` prunes the sheet to the body's classes (plus the engine's
+		// vocabulary and the runtime-state classes) and links that shard alone.
+		let automatic = SessionPages.plainDocument(title: "Shard", styleSharding: .automatic)(doc)
+		#expect(Self.scrubbed(automatic) != Self.scrubbed(defaulted))
+		#expect(!automatic.contains(DesignSystemAssets.stylesheetURL))
+		let marker = "<link rel=\"stylesheet\" href=\"/__assets/css."
+		let start = try #require(automatic.range(of: marker))
+		let rest = automatic[start.upperBound...]
+		let end = try #require(rest.firstIndex(of: "\""))
+		let url = "/__assets/css." + String(rest[..<end])
+		let shard = try #require(DesignSystemAssets.sheet(tag: String(url.dropFirst("/__assets/css.".count))))
+		#expect(shard.classes.contains("card"))
+		#expect(shard.classes.contains("tr--selected"))
+	}
+
 	// MARK: - SessionPages.render
 
 	@Test("render hands the document builder the patch bytes, the request token and the harvested manifest")

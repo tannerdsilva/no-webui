@@ -111,13 +111,15 @@ let document = WebUIDocument(title: "engine-first") {
 - **`.full` (the default on every init)** — the document links the full
   content-addressed sheet; byte-identical to a page that names nothing.
 - **`.automatic`** — the document prunes the sheet to the classes the rendered
-  body declares (`DesignSystemAssets.stylesheetURL(declaringClassesIn:)`),
+  body declares, plus the engine vocabulary and the framework's runtime-state
+  classes (table selection/expansion, the empty state and its icon slot)
+  (`DesignSystemAssets.stylesheetURL(declaringClassesIn:)`),
   registers that shard under its content address, and links that shard alone:
   one `<link rel="stylesheet" href="/__assets/css.<tag>">`, the full-sheet url
   absent. the prune is memoised per declared class set, so a steady page pays
   one prune for the life of the process. use it when the page's declared shard
   stays at or under 45,000 raw bytes — a representative dashboard page prunes to
-  41,771 raw of the full 252,661 (83.5%). an explicit `.stylesheetURL(nil)`
+  43,338 raw of the full 252,661 (82.8%). an explicit `.stylesheetURL(nil)`
   combined with `.automatic` still inlines the full sheet (the documented
   opt-out, not on the clean path).
 

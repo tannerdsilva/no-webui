@@ -378,6 +378,41 @@ struct ShardGuardTests {
 		#expect(fallbackLinkCount(in: rewritten.html) == 1)
 	}
 
+	// MARK: the pure guard — runtime-state classes (D-FIX-G1)
+
+	@Test("a table's runtime-state rows and the empty state are 0-miss on a declared shard")
+	func runtimeStateClassesAreZeroMiss() throws {
+		// a table page: the body declares the table component class, so its
+		// state rows and the zero-row empty state are styled by the shard.
+		let html = WebUIDocument(
+			title: "table-state",
+			body: { Raw(.trusted("<div class=\"card table\">table</div>")) },
+			includeRuntime: false
+		).styleSharding(.automatic).markup.html
+		let shard = try #require(ShardGuard.linkedShard(in: html))
+		#expect(ShardGuard.missedClasses(in: "<tr class=\"tr--selected\">row</tr>", shard: shard) == [])
+		#expect(ShardGuard.missedClasses(in: "<tr class=\"tr--expanded\">row</tr>", shard: shard) == [])
+		// the zero-row branch: `fill-slot` + `icon` are applied only when the
+		// table has no rows to show.
+		let zeroRow = "<div class=\"table__empty-icon fill-slot\"><svg class=\"icon\"></svg></div>"
+		#expect(ShardGuard.missedClasses(in: zeroRow, shard: shard) == [])
+		// a pushed WebUIEmptyState fragment carries no miss either.
+		let emptyState = WebUIEmptyState(icon: .inbox, title: "No rows", message: "Try another search").markup.html
+		#expect(emptyState.contains("empty-state"))
+		#expect(ShardGuard.missedClasses(in: emptyState, shard: shard) == [])
+		// a class op that toggles a row state is covered, so no link companion.
+		let toggle = FragmentUpdate.toggleClass(id: "row", name: "tr--selected", force: true)
+		#expect(ShardGuard.missedClasses(in: toggle, shard: shard) == [])
+		let row = FragmentUpdate(id: "rows", html: "<tr id=\"rows\" class=\"tr--selected\">r</tr>")
+		let outcome = ShardGuard.guardFragments([row], shard: shard, fallbackSent: false)
+		#expect(outcome.sendsFallback == false)
+		#expect(outcome.fragments == [row])
+		// a class genuinely outside the shard is still a miss: the union does not
+		// disarm the guard.
+		let miss = try #require(missClasses(of: shard).first)
+		#expect(ShardGuard.missedClasses(in: "<div class=\"\(miss)\">x</div>", shard: shard) == [miss])
+	}
+
 	// MARK: the pure guard — the head scanner (D-C9-L1, L2)
 
 	@Test("the stylesheet link is read the way the browser reads it: attribute case, rel tokens, unquoted values")

@@ -387,7 +387,10 @@ The server guards a page that linked a pruned shard (`.styleSharding(.automatic)
 every server-side fragment destined for that session is checked against the
 linked shard's class set (class attributes via `HTMLClassValidator`, plus the
 classes a class op applies without markup — `setAttr(name: "class", value:)` and
-`toggleClass(name:)`), and the
+`toggleClass(name:)`). the shard's used-class set already carries the framework's
+runtime-state classes (`tr--selected`, `tr--expanded`, `empty-state`, `fill-slot`,
+`icon`), so a table's selection/expansion and the zero-row empty state are styled
+by the shard itself and never reach the guard. the
 first fragment that names a class the shard cannot style but the full sheet can
 carries the full-sheet fallback `<link rel="stylesheet" href="<full url>"
 data-webui-shard-fallback>` once per session — as the first child of the

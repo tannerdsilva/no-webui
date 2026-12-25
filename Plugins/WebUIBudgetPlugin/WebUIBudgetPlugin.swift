@@ -1756,12 +1756,19 @@ struct WebUIBudgetPlugin: CommandPlugin {
     ///
     /// measured 2026-12-24 (round 2, D-C4 via StyleShardingTests, this tree):
     /// blocks-dashboard `.styleSharding(.automatic)` = 41,771 raw of the 252,661 full
-    /// sheet (83.5% pruned, one `/__assets/css.<tag>` link, 0 fallbacks) ->
-    /// headroomPin(41,771) = 42,200 (+429; the 1% term, 418 B, dominates the +100 B
-    /// floor — 41,900 would only be the +100 term rounded up, not the policy).
+    /// sheet (83.5% pruned, one `/__assets/css.<tag>` link, 0 fallbacks) -> headroomPin
+    /// 42,200 (+429).
+    /// re-pinned 2026-12-25 (round 2, D-FIX-G1 — the runtime-state class union):
+    /// `DesignSystemAssets.runtimeStateClasses` (tr--selected, tr--expanded,
+    /// empty-state, fill-slot, icon) joins every declared-sheet prune, so the
+    /// representative shard carries the table's state rules and the zero-row
+    /// empty state (the guard no longer ships the full-sheet fallback on the
+    /// first select / expand / zero-row search). measured = 43,338 raw of the
+    /// 252,661 full sheet (82.8% pruned, +1,567) -> headroomPin 43,800 (+462;
+    /// the 1% term, 434 B, dominates the +100 B floor).
     private static let consumerShardName = "consumer-shard"
-    private static let consumerShardMeasured = 41_771
-    private static let consumerShardCeiling = 42_200
+    private static let consumerShardMeasured = 43_338
+    private static let consumerShardCeiling = 43_800
 
     // MARK: - the row-policy check (D-B5-5)
 

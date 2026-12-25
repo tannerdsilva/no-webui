@@ -712,7 +712,8 @@ struct MyApp: WebApp {
 - **`HostedDocument` / `SessionPages`.** `SessionPages` owns one store/loop per
   session; `page(_:at:title:requiresRole:document:)` takes a
   `DocumentBuilder? = nil` (`@Sendable (HostedDocument) -> String`; `nil` falls
-  back to `plainDocument(title:)`). `HostedDocument`
+  back to `plainDocument(title:styleSharding:)`, whose `styleSharding` defaults
+  to `.full`). `HostedDocument`
   carries `body`, `renderToken` and `manifest` (no `attributes` field); a
   custom builder reads `doc.manifest.compiledStyles.css` and its islands or the
   page ships without them. `PageActions<State>.handler(_:)` returns an
@@ -1580,9 +1581,15 @@ sheet or called `minifyCSS`:
 - **sheet sharding (`StyleSharding`, D-C4) and the server-side guard (D-C5).**
   `WebUIDocument.styleSharding(_:)`
   takes `.full` (the default on every init) or `.automatic`; `.automatic` prunes
-  the sheet to the classes the rendered body declares and links that
+  the sheet to the classes the rendered body declares, the engine vocabulary and
+  the framework's runtime-state classes (`DesignSystemAssets.runtimeStateClasses`:
+  `tr--selected`, `tr--expanded`, `empty-state`, `fill-slot`, `icon` — table
+  selection/expansion and the zero-row empty state, applied after the first
+  render) and links that
   content-addressed shard alone (`DesignSystemAssets.stylesheetURL(declaringClassesIn:)`,
-  memoised per declared class set). `DesignSystemAssets.Sheet` carries the shard
+  memoised per declared class set; an empty declaration still prunes to the
+  structural + engine + runtime-state rules rather than the full sheet).
+  `DesignSystemAssets.Sheet` carries the shard
   record (`tag`, `name`, `css`, `gzip`, `brotli`, `url`, `classes: Set<String>`,
   `fallbackURL`), and `DesignSystemAssets.sheet(tag:)` answers the registry for a
   `/__assets/css.<tag>` request (`nil` → the full sheet). the server records the
@@ -1593,7 +1600,9 @@ sheet or called `minifyCSS`:
   ships zero fallbacks; a full-sheet page is never guarded). the kernel's
   fragment sanitizer admits the guard's link: a `<link>` passes only with
   `rel="stylesheet"` and a content-addressed `/__assets/css.<sha256>` href, and
-  every other `<link>` stays refused.
+  every other `<link>` stays refused. the hosted-page default builder
+  `SessionPages.plainDocument(title:styleSharding:)` takes `styleSharding: StyleSharding = .full`,
+  so a hosted page can opt into `.automatic` without an app-written builder.
 
 ## provenance
 

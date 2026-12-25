@@ -429,8 +429,8 @@ with the dark media token rule derived from the authored `[data-theme="dark"]`
 rules — pinned raw ≤ 255,200 / gz ≤ 38,200 / br ≤ 30,600) is served alongside them but
 is not one of the seven: the boundary counts JS files. a document that opts into
 `.styleSharding(.automatic)` links a render-time pruned shard instead (the
-representative blocks dashboard: 41,771 raw, 83.5% pruned; the consumer-shard row
-is pinned 41,771 ≤ 42,200, gz/br n/a — a declared sheet serves identity; the
+representative blocks dashboard: 43,338 raw, 82.8% pruned; the consumer-shard row
+is pinned 43,338 ≤ 43,800, gz/br n/a — a declared sheet serves identity; the
 session's fragments are guarded server-side with a `data-webui-shard-fallback`
 full-sheet link once per session).
 

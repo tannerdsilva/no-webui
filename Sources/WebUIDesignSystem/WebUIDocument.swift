@@ -7,7 +7,9 @@ import WebUI
 ///
 /// `.full` (the default) links the full content-addressed sheet — today's
 /// bytes, unchanged. `.automatic` prunes the sheet to the classes the rendered
-/// body declares (the `DesignSystemAssets.stylesheetURL(declaring:)` path),
+/// body declares (the `DesignSystemAssets.stylesheetURL(declaring:)` path —
+/// the engine's vocabulary and the framework's runtime-state classes ride
+/// along, so a class applied after the first render is styled by the shard),
 /// registers the shard under its content address, and links that shard and
 /// nothing else on the clean path: zero ceremony at the call site.
 public enum StyleSharding: Sendable, Hashable {

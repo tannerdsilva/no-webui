@@ -252,8 +252,12 @@ struct RenderedBodyTests {
 	func plainDocumentSourceHasNoRawSeam() throws {
 		let source = try sessionPagesSource()
 		let start = try #require(
-			source.range(of: "public static func plainDocument(title: String) -> DocumentBuilder"),
+			source.range(of: "public static func plainDocument("),
 			"plainDocument is gone from SessionPages.swift"
+		)
+		#expect(
+			source.contains("styleSharding: StyleSharding = .full"),
+			"plainDocument lost its defaulted styleSharding parameter"
 		)
 		let rest = source[start.lowerBound...]
 		let end = try #require(rest.range(of: "// MARK: rendering"))

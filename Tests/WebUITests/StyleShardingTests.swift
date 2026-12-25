@@ -185,7 +185,57 @@ struct StyleShardingTests {
         }
     }
 
-    @Test("the consumer-shard budget row pins this measurement: 41,771 raw -> headroomPin 42,200")
+    @Test("runtimeStateClasses are full-sheet classes and survive a single-class prune")
+    func runtimeStateClassesAreFullSheetClasses() throws {
+        let runtime = DesignSystemAssets.runtimeStateClasses
+        #expect(runtime == ["tr--selected", "tr--expanded", "empty-state", "fill-slot", "icon"])
+        #expect(runtime.isSubset(of: DesignSystemAssets.fullSheet.classes))
+        // the union is unconditional: a page that declares the table component
+        // still ships every runtime-state rule, whatever state the page reaches
+        // later. the `tr--*` rules are scoped `.table tbody tr.tr--selected`, so
+        // the owning component class (`table`) is the declaration that makes
+        // them reachable — the runtime state rides beside it, never alone.
+        let url = DesignSystemAssets.stylesheetURL(declaring: ["table"])
+        let tag = String(url.dropFirst("/__assets/css.".count))
+        let sheet = try #require(DesignSystemAssets.sheet(tag: tag))
+        #expect(sheet.classes.contains("table"))
+        for name in runtime {
+            #expect(sheet.classes.contains(name), "a single-class prune dropped the runtime-state class \(name)")
+        }
+        #expect(!sheet.classes.contains("carousel"))
+    }
+
+    @Test("an empty declaration still prunes: structural + engine + runtime-state classes, not the full sheet")
+    func emptyDeclarationPrunes() throws {
+        let url = DesignSystemAssets.stylesheetURL(declaring: [])
+        #expect(url != DesignSystemAssets.stylesheetURL)
+        let tag = String(url.dropFirst("/__assets/css.".count))
+        let sheet = try #require(DesignSystemAssets.sheet(tag: tag))
+        #expect(sheet.name == "declared")
+        #expect(sheet.css.utf8.count < DesignSystemAssets.minifiedCss.utf8.count)
+        #expect(sheet.css.contains("--color-primary-500"))
+        // the component-independent runtime-state classes survive; the
+        // `.table`-scoped `tr--*` rules need the table component declared (see
+        // the single-class test above).
+        for name in ["empty-state", "fill-slot", "icon"] {
+            #expect(sheet.classes.contains(name), "an empty declaration dropped the runtime-state class \(name)")
+        }
+        #expect(!sheet.classes.contains("carousel"))
+    }
+
+    @Test("a declaration that adds a runtime-state class shares the memo key of the bare declaration")
+    func runtimeStateClassInDeclarationSharesMemoKey() {
+        let base: Set<String> = ["card", "style-sharding-runtime-memo-probe"]
+        let withRuntime = base.union(["tr--selected"])
+        let first = DesignSystemAssets.stylesheetURL(declaring: base)
+        #expect(DesignSystemAssets.declaredPruneCount(for: base) == 1)
+        let second = DesignSystemAssets.stylesheetURL(declaring: withRuntime)
+        #expect(second == first, "a runtime-state class is already in every declaration's used set")
+        #expect(DesignSystemAssets.declaredPruneCount(for: base) == 1)
+        #expect(DesignSystemAssets.declaredPruneCount(for: withRuntime) == 1)
+    }
+
+    @Test("the consumer-shard budget row pins this measurement: 43,338 raw -> headroomPin 43,800")
     func consumerShardBudgetRow() throws {
         let page = dashboardPage()
         let html = page.markup.html
@@ -199,31 +249,35 @@ struct StyleShardingTests {
         // so the budget row pins raw only.
         #expect(sheet.gzip == nil)
         #expect(sheet.brotli == nil)
-        // the measurement the WebUIBudgetPlugin consumer-shard row carries.
-        #expect(raw == 41_771, "automatic shard raw moved: \(raw)")
+        // the measurement the WebUIBudgetPlugin consumer-shard row carries
+        // (41,771 before the runtime-state union: +1,567 B for the five
+        // runtime-state classes' rules).
+        #expect(raw == 43_338, "automatic shard raw moved: \(raw)")
         let fullRaw = DesignSystemAssets.minifiedCss.utf8.count
         #expect(fullRaw == 252_661)
         let prunePct = 100.0 * (1.0 - Double(raw) / Double(fullRaw))
-        #expect(String(format: "%.1f", prunePct) == "83.5", "prune pct: \(prunePct)")
-        #expect(prunePct >= 83.0)
-        // headroomPin(41,771) = 42,200: the smallest hundred at or above
-        // max(raw + 100, ceil(1% of raw)) — 42,189 -> 42,200, +429 B (the 1% term,
-        // 418 B, dominates the +100 floor; 41,900 is only the +100 term rounded up).
+        #expect(String(format: "%.1f", prunePct) == "82.8", "prune pct: \(prunePct)")
+        #expect(prunePct >= 82.0)
+        // headroomPin(43,338) = 43,800: the smallest hundred at or above
+        // max(raw + 100, ceil(1% of raw)) — 43,772 -> 43,800, +462 B (the 1% term,
+        // 434 B, dominates the +100 floor; 43,500 is only the +100 term rounded up).
         let floor = max(raw + 100, (raw * 101 + 99) / 100)
         let pin = ((floor + 99) / 100) * 100
-        #expect(pin == 42_200)
-        #expect(42_200 - raw == 429)
-        #expect(raw <= 42_200)
+        #expect(pin == 43_800)
+        #expect(43_800 - raw == 462)
+        #expect(raw <= 43_800)
         // the budget plugin carries the same measured constant and ceiling, the
-        // headroom policy check and the breach rule that trips past 42,200.
+        // headroom policy check and the breach rule that trips past 43,800.
         let pluginPath = packageRoot().appendingPathComponent("Plugins/WebUIBudgetPlugin/WebUIBudgetPlugin.swift")
         let plugin = try String(contentsOf: pluginPath, encoding: .utf8)
         #expect(plugin.contains("private static let consumerShardName = \"consumer-shard\""))
-        #expect(plugin.contains("private static let consumerShardMeasured = 41_771"))
-        #expect(plugin.contains("private static let consumerShardCeiling = 42_200"))
+        #expect(plugin.contains("private static let consumerShardMeasured = 43_338"))
+        #expect(plugin.contains("private static let consumerShardCeiling = 43_800"))
         #expect(plugin.contains("breaches.append(\"consumer shard \\(consumerShardName): \\(raw) raw bytes > \\(ceiling) pinned\")"))
         #expect(plugin.contains("if ceiling != headroomPin(raw) {"))
-        // the build-time page-shard rows still hold their D-C3-fix pins.
+        // the build-time page-shard rows still hold their D-C3-fix pins (the
+        // runtime-state union is render-time only; the build-time shard bytes
+        // are unchanged).
         #expect(plugin.contains("private static let pageShardCeiling = (raw: 40_000, gz: 7_900, br: 6_900)"))
         #expect(plugin.contains("private static let showcaseShardCeiling = (raw: 115_100, gz: 18_600, br: 15_700)"))
     }

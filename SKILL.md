@@ -284,14 +284,17 @@ still contains the required css/js files.
 - **stylesheet sharding.** `WebUIDocument.styleSharding(_:)` takes `StyleSharding`
   — `.full` (the default on every init: the document is byte-identical to a
   full-sheet page) or `.automatic` (prune the sheet to the classes the rendered
-  body declares, register the shard and link it alone; memoised one prune per
+  body declares, the engine vocabulary and the framework's runtime-state classes
+  — table selection/expansion and the empty state apply after the first render,
+  so they are always in the shard — register the shard and link it alone;
+  memoised one prune per
   declared class set). the record behind it is `DesignSystemAssets.Sheet` — `tag`,
   `name`, `css`, `gzip`, `brotli`, `url`, `classes: Set<String>` (derived at
   construction from the bytes) and `fallbackURL` (the full sheet's url) — and
   `DesignSystemAssets.sheet(tag:)` answers a `/__assets/css.<tag>` request (nil →
   the full sheet). `.automatic` suits a page whose declared-class shard stays at
-  or under 45,000 raw bytes: the representative dashboard page prunes to 41,771
-  raw of 252,661 (83.5%). an explicit `.stylesheetURL(nil)` still inlines the
+  or under 45,000 raw bytes: the representative dashboard page prunes to 43,338
+  raw of 252,661 (82.8%). an explicit `.stylesheetURL(nil)` still inlines the
   full sheet. the server-side shard guard (`Sources/WebUIServer/ShardGuard.swift`)
   records the shard a session's served document linked and, on the first fragment
   whose classes the shard cannot style but the full sheet can, puts the

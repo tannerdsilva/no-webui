@@ -91,11 +91,28 @@ public enum DesignSystemAssets {
 	/// public door.
 	private static let prunes = Mutex<[String: Int]>([:])
 
+	/// the classes the framework's own components apply only after the first
+	/// render: a table row's selected/expanded state (`tr--selected`,
+	/// `tr--expanded`), the zero-row and pushed `empty-state` family, its
+	/// `fill-slot` icon slot, and the `icon` element class. a first paint
+	/// cannot declare them, so the declared-sheet prune unions this set into
+	/// the used classes — a page that links a shard can style every state the
+	/// framework mounts later and the shard guard ships no full-sheet fallback
+	/// when the state appears.
+	///
+	/// internal, not a public door. every name must resolve in
+	/// ``fullSheet``'s class vocabulary (pinned by `StyleShardingTests`), or the
+	/// union would carry a class no shard can ever style.
+	static let runtimeStateClasses: Set<String> = [
+		"tr--selected", "tr--expanded", "empty-state", "fill-slot", "icon",
+	]
+
 	/// the memo key for a declared class set: the used classes (the engine's
-	/// vocabulary included) sorted and hashed, so two pages that declare the
-	/// same classes share one prune regardless of declaration order.
+	/// vocabulary and ``runtimeStateClasses`` included) sorted and hashed, so
+	/// two pages that declare the same classes share one prune regardless of
+	/// declaration order.
 	private static func declarationKey(for classes: Set<String>) -> String? {
-		let used = classes.union(HTMLClassValidator.engineClasses)
+		let used = classes.union(HTMLClassValidator.engineClasses).union(runtimeStateClasses)
 		guard !used.isEmpty else { return nil }
 		return SHA256.hex(Array(used.sorted().joined(separator: " ").utf8))
 	}
@@ -152,14 +169,20 @@ public enum DesignSystemAssets {
 	/// a given class set pays one prune (~10 ms for the full sheet); every later
 	/// one is a dictionary hit.
 	///
-	/// an empty declaration prunes to the structural rules only (layers, tokens,
-	/// element selectors) — that is the honest answer for a page with no classes,
-	/// not a reason to ship the whole sheet.
+	/// an empty declaration still prunes: the used set is the declared classes
+	/// plus the engine's vocabulary plus ``runtimeStateClasses``, so the sheet
+	/// keeps the structural rules (layers, tokens, element selectors), the
+	/// engine's own classes and the framework's runtime-state classes — the
+	/// honest answer for a page with no classes of its own, not a reason to
+	/// ship the whole sheet.
 	public static func stylesheetURL(declaring classes: Set<String>) -> String {
 		// the engine's own DOM is styled by the same sheet, so its class
 		// vocabulary is part of every declaration — a pruned sheet that dropped
 		// `.engine-status` would unstyle the status chip the runtime mounts.
-		let used = classes.union(HTMLClassValidator.engineClasses)
+		// the framework's runtime-state classes join for the same reason: a
+		// table row's `tr--selected` or a zero-row empty state is applied after
+		// the first render, so the first paint's declaration cannot carry it.
+		let used = classes.union(HTMLClassValidator.engineClasses).union(runtimeStateClasses)
 		guard let key = declarationKey(for: classes) else { return stylesheetURL }
 		if let cached = declaredSheets.withLock({ $0[key] }) { return cached.url }
 		let outcome = CSSRulePruner.pruning(minifiedCss, usedClasses: used)

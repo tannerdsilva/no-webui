@@ -407,17 +407,18 @@ struct BudgetAggregateTests {
 		#expect(Self.headroomPin(73_772) == 74_600)
 	}
 
-	@Test("the consumer-shard row is pinned to headroomPin(41,771) and stays raw-only")
+	@Test("the consumer-shard row is pinned to headroomPin(43,338) and stays raw-only")
 	func consumerShardRowPinned() throws {
 		let plugin = try Self.read(Self.pluginPath)
 		// the representative blocks-dashboard `.styleSharding(.automatic)` page
-		// prunes to 41,771 raw (`StyleShardingTests` re-derives that measurement from
-		// the live render) -> headroomPin 42,200 (+429; 1% = 418 B dominates +100).
-		#expect(Self.headroomPin(41_771) == 42_200)
-		#expect(Self.headroomPin(41_771) - 41_771 == 429)
+		// prunes to 43,338 raw (`StyleShardingTests` re-derives that measurement
+		// from the live render; 41,771 before the runtime-state class union) ->
+		// headroomPin 43,800 (+462; 1% = 434 B dominates +100).
+		#expect(Self.headroomPin(43_338) == 43_800)
+		#expect(Self.headroomPin(43_338) - 43_338 == 462)
 		#expect(plugin.contains("private static let consumerShardName = \"consumer-shard\""))
-		#expect(plugin.contains("private static let consumerShardMeasured = 41_771"))
-		#expect(plugin.contains("private static let consumerShardCeiling = 42_200"))
+		#expect(plugin.contains("private static let consumerShardMeasured = 43_338"))
+		#expect(plugin.contains("private static let consumerShardCeiling = 43_800"))
 		#expect(plugin.contains("private static func consumerShardBreaches(raw: Int, ceiling: Int) -> [String] {"))
 		#expect(plugin.contains("if raw > ceiling {"))
 		#expect(plugin.contains("breaches.append(\"consumer shard \\(consumerShardName): \\(raw) raw bytes > \\(ceiling) pinned\")"))
@@ -433,12 +434,12 @@ struct BudgetAggregateTests {
 		#expect(plugin.contains("private static let showcaseShardCeiling = (raw: 115_100, gz: 18_600, br: 15_700)"))
 		// the breach rule: at the pin it holds; a shard past the ceiling breaches; a
 		// ceiling that stopped being the headroomPin of its measurement breaches.
-		#expect(Self.consumerShardBreaches(raw: 41_771, ceiling: 42_200).isEmpty)
-		let over = Self.consumerShardBreaches(raw: 42_201, ceiling: 42_200)
-		#expect(over.contains("consumer shard consumer-shard: 42201 raw bytes > 42200 pinned"))
-		let unpinned = Self.consumerShardBreaches(raw: 41_771, ceiling: 41_900)
-		#expect(unpinned.contains { $0.contains("is not headroomPin(41771) = 42200") })
-		#expect(unpinned.contains("consumer shard consumer-shard: ceiling 41900 is not headroomPin(41771) = 42200 — re-pin to the headroom policy"))
+		#expect(Self.consumerShardBreaches(raw: 43_338, ceiling: 43_800).isEmpty)
+		let over = Self.consumerShardBreaches(raw: 43_801, ceiling: 43_800)
+		#expect(over.contains("consumer shard consumer-shard: 43801 raw bytes > 43800 pinned"))
+		let unpinned = Self.consumerShardBreaches(raw: 43_338, ceiling: 43_500)
+		#expect(unpinned.contains { $0.contains("is not headroomPin(43338) = 43800") })
+		#expect(unpinned.contains("consumer shard consumer-shard: ceiling 43500 is not headroomPin(43338) = 43800 — re-pin to the headroom policy"))
 	}
 
 	// MARK: - recomposition + row policy (D-B5-5)

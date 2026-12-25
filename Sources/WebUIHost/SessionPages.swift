@@ -409,13 +409,21 @@ public final class SessionPages: Sendable {
 	/// element the page renders and the element the transport addresses are one
 	/// declaration, so a hosted page cannot be answered with a full reload
 	/// because two files spelled the region differently.
-	public static func plainDocument(title: String) -> DocumentBuilder {
+	/// the document is built with `styleSharding` — `.full` by default, so an
+	/// existing caller's bytes do not move; `.automatic` prunes the sheet to
+	/// the rendered body's classes (plus the engine's vocabulary and the
+	/// framework's runtime-state classes) and links that content-addressed
+	/// shard alone.
+	public static func plainDocument(
+		title: String,
+		styleSharding: StyleSharding = .full
+	) -> DocumentBuilder {
 		{ doc in
 			var document = WebUIDocument(
 				title: title,
 				runtimeConfig: RuntimeConfig(renderToken: doc.renderToken.value),
 				rendered: Self.regionWrapped(doc)
-			)
+			).styleSharding(styleSharding)
 			if let localized = doc.localized {
 				// the page's catalog reaches the document too, so `<html lang dir>`
 				// agrees with the body — one call, no second locale on the document.

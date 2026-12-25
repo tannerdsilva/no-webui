@@ -98,7 +98,7 @@ sheet to the classes the rendered body declares through
 under its content address and links it alone; the prune is memoised per declared
 class set, so a steady page pays one prune for the process. the representative
 page — the blocks dashboard body under `.styleSharding(.automatic)` — is
-**41,771 raw** bytes against the full sheet's 252,661 (**83.5% prune**).
+**43,338 raw** bytes against the full sheet's 252,661 (**82.8% prune**).
 
 the sheet record is `DesignSystemAssets.Sheet`: `tag` (the content address that
 rides the url), `name`, `css`, `gzip`, `brotli`, `url` (`/__assets/css.<tag>`),
