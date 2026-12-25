@@ -447,7 +447,7 @@ capability island.
   declared channels is bound to the `.domAction` channel 16), and
   `static func handle(_:sink:) -> FeatureOutcome?` (returning `.ops([DOMApplyOp…])`
   — v1 opcodes only — or `.handled` / `.reply`); `frame(_:sink:)` defaults to
-  `nil`. a page mounts a bundle member with `IslandView<MyIsland.self>` — no
+  `nil`. a page mounts a bundle member with `IslandView<MyIsland>` — no
   bundle reference appears in the host page.
 - **if you came here for a wasm *client* app: that path is gone.** migrate to the
   kernel, or to an island for the specific local behaviour you needed.
@@ -1182,7 +1182,8 @@ the full inventory and old → new pairs are `Documentation/MIGRATION_NEXT.md`
   block only, `!`) and a block-final `;` stripped. it preserves quoted strings,
   quoted or unquoted `url(…)`, a custom property's value spacing, the
   `calc()`/`min()`/`max()`/`clamp()` spaces, `var(--x)`, attribute selectors,
-  `@supports`/`@keyframes` preludes, escapes and the `@layer` comma list. a page's
+  `@supports`/`@keyframes` preludes, escapes and the `@layer` comma list (token
+  boundaries — a prelude's internal spacing collapses). a page's
   inline `<style>` writer shares the same grammar. if you parsed the served sheet
   expecting one declaration per line or a trailing `;`, don't.
 - **one authored dark pass; the `@media` block is tokens only.** the working

@@ -140,8 +140,8 @@ grep -rnE '@Test[[:space:]]*(\(|[A-Za-z_])' Tests/ | wc -l   # @Test DECLARATION
 swift test 2>&1 | grep -oE 'Test run with [0-9]+ tests' | grep -oE '[0-9]+' | awk '{s+=$1} END {print s"s executed"}'
 ```
 
-the tree carried **5,483** `@Test` lines (`grep -rc '@Test' Tests/`) and **5,481**
-declarations when last counted — the raw grep also matches two prose comments
+the tree carried **5,504** `@Test` lines (`grep -rc '@Test' Tests/`) and **5,502**
+declarations when last counted (2026-12-25) — the raw grep also matches two prose comments
 (`StateTests.swift`, `CeremonyParityTests.swift`), so the recipe above excludes
 them. the suite runs across six bundles; Swift Testing prints one summary line
 per test target, so the second command sums six of them, and the executed count

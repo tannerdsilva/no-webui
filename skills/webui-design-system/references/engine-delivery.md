@@ -197,7 +197,7 @@ dark tokens without the component tweaks.
   `static var channels: [FeatureChannel]` (empty → bound to `.domAction` 16),
   `static func handle(_:sink:) -> FeatureOutcome?` (`.ops([DOMApplyOp…])` is
   v1-only; `.handled` / `.reply` are the other outcomes), `frame(_:sink:)`
-  defaulting to `nil`. the page mounts the member with `IslandView<MyIsland.self>`
+  defaulting to `nil`. the page mounts the member with `IslandView<MyIsland>`
   and never references the bundle.
 - build islands with
   `swift package --disable-sandbox plugin wasm-island --all` (the default; also

@@ -674,7 +674,7 @@ moved to `ShowcaseStyles.sheet` (`@layer host`).
   `WebUIMessageScroller.init(… content: [any View])` are deleted; both take
   `[ViewNode]` only. (`WebUITable` keeps erased `rows: [[any View]]` /
   `footer: [any View]?` / `rowDetails`.)
-- banded chart x labels are thinned by `ChartLayout` (`bandedLabelStride`) on
+- banded chart x labels are thinned by `ChartSpec`'s `bandedLabelStride` (`Sources/WebUIChartSpec/ChartLayout.swift`) on
   `.x` only.
 
 ## 9. new doors to adopt
@@ -1299,7 +1299,7 @@ _ = (style, stamp, periodic, save)
   `<main id="main" class="app-shell__main" tabindex="-1">` >
   `<footer class="app-shell__footer">` only when non-empty. localized strings:
   `WebUIStrings.skipToContent`, `.primaryNavigation`.
-- **charts.** `ChartLayout.bandedLabelStride` takes
+- **charts.** `ChartSpec`'s `bandedLabelStride` (`ChartLayout.swift`) takes
   `max(requestedStride, collisionStride)` — a `tickCount` thins further but
   never bypasses collision thinning. `ChartValueFormat.automatic` compacts
   above `9,999` (`10k`, `124.8k`, `1M`, `1B`) while keeping exact integers
@@ -1536,7 +1536,8 @@ sheet or called `minifyCSS`:
   makes insignificant (around `{ } ; , > + ~`, before `)` / after `(`, after a
   declaration's `:` inside a declaration block only — a descendant-combinator
   space before a pseudo-class survives — and around `!` of `!important`), and
-  strips a declaration block's final `;`. the exceptions it preserves: quoted
+  strips a declaration block's final `;`. the exceptions it preserves (token
+  boundaries — a prelude's internal spacing collapses): quoted
   strings and unquoted `url(…)` bytes, a custom property's value token spacing
   (`--foo: 1px 2px`), the spaces `calc()`/`min()`/`max()`/`clamp()` require around
   `+`/`-`, `var(--x)`, attribute selectors, `@supports` and `@keyframes` preludes,

@@ -657,7 +657,7 @@ compiler are in Layer 1.
 At render time the combined css (`styles` + `rawStyles`) is passed through
 `minifyCSSBytes()` — a single-pass scanner that strips `/* */` comments, collapses
 whitespace runs to one space, drops the whitespace around `{ } ; , > + ~` and around
-a declaration's `:`, and strips the block-final `;`. the exceptions keep their bytes:
+a declaration's `:`, and strips the block-final `;`. the exceptions keep their token boundaries (a prelude's internal spacing collapses like any other whitespace, and the space before `{` drops):
 strings, `url(…)`, `var(--x)`, custom-property values, the spaces `calc()`/`min()`/
 `max()`/`clamp()` require around `+`/`-`, `!important`, attribute selectors, `@supports`
 and `@keyframes` preludes, escapes and the `@layer` comma list — before the `<style>`
@@ -1076,7 +1076,7 @@ runnable by one human:
 | gate | run as | passes expected |
 |---|---|---|
 | build | `swift build --build-tests` | clean, 0 warnings in `Sources/` and `Plugins/` |
-| test | `swift test` | 5,501 executed tests over 6 test targets (`WebUITests` · `WebUIServerTests` · `WebUIAuthTests` · `WebUIWorkspaceTests` · `WebUIBuildTests` · `WebUIDesignSystemMacroTests`) — includes the frozen-surface gate and the showcase byte pin. count with `grep -rc '@Test' Tests/` (sums to 5,503; 2 of those are comment-line mentions, so the declaration recipe discounts them → 5,501 declarations) |
+| test | `swift test` | 5,502 executed tests over 6 test targets (`WebUITests` · `WebUIServerTests` · `WebUIAuthTests` · `WebUIWorkspaceTests` · `WebUIBuildTests` · `WebUIDesignSystemMacroTests`) — includes the frozen-surface gate and the showcase byte pin. count with `grep -rc '@Test' Tests/` (sums to 5,504; 2 of those are comment-line mentions, so the declaration recipe discounts them → 5,502 declarations) |
 | smoke | `swift package --disable-sandbox plugin gate smoke` | 23/0 |
 | fullstack smoke | `swift package --disable-sandbox plugin gate fullstack-smoke` | 24/0 |
 | browser layout | `node designer/browser-smoke.mjs` | 113/2 — the 2 failures are the pre-existing clean-morph `scroll`/`details` checks (KNOWN-RED at the wave-A base) |

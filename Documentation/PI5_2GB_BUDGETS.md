@@ -398,7 +398,7 @@ decision.
 
 ### the JS surfaces (the Hard JS Boundary)
 
-re-measured at HEAD `cd10bfc` (WA-25) with `swift package plugin budget` (the pins
+re-measured at the D-C5-fix re-pin, 2026-12-24 (HEAD `1d3ab034`; WA-25's cd10bfc was the pre-fix snapshot) with `swift package plugin budget` (the pins
 are the plugin's; the flat `webui-engine.js` and `webui-engine-ext.js` are deleted —
 `/ui/webui-engine.js` is a zero-duplication alias of the kernel):
 

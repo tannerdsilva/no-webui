@@ -362,7 +362,7 @@ declaration's `:` inside a declaration block only, and around `!` of
 custom property's value token spacing (`--foo: 1px 2px`), the spaces `calc()` /
 `min()` / `max()` / `clamp()` require around `+` / `-`, `var(--x)`, attribute
 selectors, `@supports` and `@keyframes` preludes, escapes and the `@layer` comma
-list are preserved. a page's inline `<style>` is written through the same
+list keep their token boundaries (a prelude's internal spacing collapses). a page's inline `<style>` is written through the same
 grammar, so the two passes cannot drift.
 
 Dark is authored once, in the explicit `[data-theme="dark"]` rules: the
