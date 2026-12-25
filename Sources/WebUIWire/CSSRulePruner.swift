@@ -199,7 +199,7 @@ public enum CSSRulePruner {
                 continue
             }
             if c == ":" {
-                var j = selector.index(after: i)
+                let j = selector.index(after: i)
                 if j < selector.endIndex, selector[j] == ":" {
                     i = selector.index(after: j)
                     continue
@@ -269,7 +269,7 @@ public enum CSSRulePruner {
     static func escape(
         _ text: Substring, at start: Substring.Index
     ) -> (character: Character, end: Substring.Index)? {
-        var index = text.index(after: start)
+        let index = text.index(after: start)
         guard index < text.endIndex else { return nil }
         var hex = ""
         var cursor = index
