@@ -36,6 +36,15 @@ private func dashboardPage() -> WebUIDocument {
     .styleSharding(.automatic)
 }
 
+/// the package root, from this file's location — the test runner's working
+/// directory is not the package root.
+private func packageRoot() -> URL {
+    URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()   // StyleShardingTests.swift
+        .deletingLastPathComponent()   // WebUITests
+        .deletingLastPathComponent()   // Tests
+}
+
 @Suite("StyleSharding")
 struct StyleShardingTests {
 
@@ -155,6 +164,16 @@ struct StyleShardingTests {
         #expect(!full.classes.isEmpty)
         #expect(full.classes.contains("card"))
         #expect(full.classes.contains("button"))
+        // the served class set: the 1,500 SheetClass tokens plus the 12 layout
+        // utility classes `LayoutStyles.complete` adds that the sheet does not
+        // already declare (9 `spacing-*` steps, `align-flex-start`, `.scrollview`,
+        // `.spacer`) — the vocabulary the shard guard reads.
+        #expect(SheetClass.allCount == 1_500)
+        #expect(full.classes.count == 1_512)
+        let utilityClasses = full.classes.subtracting(SheetClass.allTokens())
+        #expect(utilityClasses.count == 12)
+        #expect(utilityClasses.contains("spacing-16") && utilityClasses.contains("align-flex-start"))
+        #expect(utilityClasses.contains("scrollview") && utilityClasses.contains("spacer"))
         #expect(full.fallbackURL == DesignSystemAssets.stylesheetURL)
         #expect(full.fallbackURL == full.url)
         #expect(full.classes == CSSRulePruner.classNames(in: full.css))
@@ -164,6 +183,49 @@ struct StyleShardingTests {
             #expect(shard.classes.isSubset(of: full.classes))
             #expect(shard.classes == CSSRulePruner.classNames(in: shard.css))
         }
+    }
+
+    @Test("the consumer-shard budget row pins this measurement: 41,771 raw -> headroomPin 42,200")
+    func consumerShardBudgetRow() throws {
+        let page = dashboardPage()
+        let html = page.markup.html
+        let links = stylesheetLinks(in: html)
+        #expect(links.count == 1)
+        let url = try #require(links.first)
+        let tag = String(url.dropFirst("/__assets/css.".count))
+        let sheet = try #require(DesignSystemAssets.sheet(tag: tag))
+        let raw = sheet.css.utf8.count
+        // a render-time declaration serves identity: no compressed twin exists,
+        // so the budget row pins raw only.
+        #expect(sheet.gzip == nil)
+        #expect(sheet.brotli == nil)
+        // the measurement the WebUIBudgetPlugin consumer-shard row carries.
+        #expect(raw == 41_771, "automatic shard raw moved: \(raw)")
+        let fullRaw = DesignSystemAssets.minifiedCss.utf8.count
+        #expect(fullRaw == 252_661)
+        let prunePct = 100.0 * (1.0 - Double(raw) / Double(fullRaw))
+        #expect(String(format: "%.1f", prunePct) == "83.5", "prune pct: \(prunePct)")
+        #expect(prunePct >= 83.0)
+        // headroomPin(41,771) = 42,200: the smallest hundred at or above
+        // max(raw + 100, ceil(1% of raw)) — 42,189 -> 42,200, +429 B (the 1% term,
+        // 418 B, dominates the +100 floor; 41,900 is only the +100 term rounded up).
+        let floor = max(raw + 100, (raw * 101 + 99) / 100)
+        let pin = ((floor + 99) / 100) * 100
+        #expect(pin == 42_200)
+        #expect(42_200 - raw == 429)
+        #expect(raw <= 42_200)
+        // the budget plugin carries the same measured constant and ceiling, the
+        // headroom policy check and the breach rule that trips past 42,200.
+        let pluginPath = packageRoot().appendingPathComponent("Plugins/WebUIBudgetPlugin/WebUIBudgetPlugin.swift")
+        let plugin = try String(contentsOf: pluginPath, encoding: .utf8)
+        #expect(plugin.contains("private static let consumerShardName = \"consumer-shard\""))
+        #expect(plugin.contains("private static let consumerShardMeasured = 41_771"))
+        #expect(plugin.contains("private static let consumerShardCeiling = 42_200"))
+        #expect(plugin.contains("breaches.append(\"consumer shard \\(consumerShardName): \\(raw) raw bytes > \\(ceiling) pinned\")"))
+        #expect(plugin.contains("if ceiling != headroomPin(raw) {"))
+        // the build-time page-shard rows still hold their D-C3-fix pins.
+        #expect(plugin.contains("private static let pageShardCeiling = (raw: 40_000, gz: 7_900, br: 6_900)"))
+        #expect(plugin.contains("private static let showcaseShardCeiling = (raw: 115_100, gz: 18_600, br: 15_700)"))
     }
 
     @Test("the pruner's class extractor reads selector classes only")

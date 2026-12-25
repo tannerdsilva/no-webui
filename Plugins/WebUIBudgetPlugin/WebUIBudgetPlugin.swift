@@ -1622,6 +1622,47 @@ struct WebUIBudgetPlugin: CommandPlugin {
         scope == "showcase" ? showcaseShardCeiling : pageShardCeiling
     }
 
+    /// the consumer / declared shard row (D-C4/D-C6): the sheet a page that opted
+    /// into `.styleSharding(.automatic)` links at render time.
+    ///
+    /// `WebUIAssetTool` prunes the build-time page shards that `AssetsManifest.json`
+    /// records (`served.shards`). a render-time declaration is pruned in the process,
+    /// memoised per class set and registered under its content address — it never
+    /// reaches the manifest, so this row cannot be read from the manifest the way the
+    /// page-shard rows are. its measured value is the representative blocks-dashboard
+    /// measurement that `Tests/WebUITests/StyleShardingTests.swift` re-derives from
+    /// the live render on every run (the render-time prune unions
+    /// `HTMLClassValidator.engineClasses`, which is why it is heavier than the
+    /// build-time `blocks-dashboard` row); a growth trips that test pin first and
+    /// leaves this row breaching until the constant and its ceiling are re-pinned.
+    ///
+    /// the runtime ships no compressed twin — the framework compresses at build time
+    /// by design, and a declared sheet has no build pass — so the row is raw-only and
+    /// reports gzip/brotli `n/a` rather than inventing a compressed number.
+    ///
+    /// measured 2026-12-24 (round 2, D-C4 via StyleShardingTests, this tree):
+    /// blocks-dashboard `.styleSharding(.automatic)` = 41,771 raw of the 252,661 full
+    /// sheet (83.5% pruned, one `/__assets/css.<tag>` link, 0 fallbacks) ->
+    /// headroomPin(41,771) = 42,200 (+429; the 1% term, 418 B, dominates the +100 B
+    /// floor — 41,900 would only be the +100 term rounded up, not the policy).
+    private static let consumerShardName = "consumer-shard"
+    private static let consumerShardMeasured = 41_771
+    private static let consumerShardCeiling = 42_200
+
+    /// the consumer-shard breaches for its pinned measurement: a raw shard heavier
+    /// than its ceiling, or a ceiling that is not the `headroomPin` of its
+    /// measurement (the never-padded policy every other re-pinned row obeys).
+    private static func consumerShardBreaches(raw: Int, ceiling: Int) -> [String] {
+        var breaches: [String] = []
+        if raw > ceiling {
+            breaches.append("consumer shard \(consumerShardName): \(raw) raw bytes > \(ceiling) pinned")
+        }
+        if ceiling != headroomPin(raw) {
+            breaches.append("consumer shard \(consumerShardName): ceiling \(ceiling) is not headroomPin(\(raw)) = \(headroomPin(raw)) — re-pin to the headroom policy")
+        }
+        return breaches
+    }
+
     func performCommand(context: PluginContext, arguments: [String]) async throws {
         let packageDir = context.package.directoryURL
         let assets = packageDir
@@ -2183,6 +2224,34 @@ struct WebUIBudgetPlugin: CommandPlugin {
             ))
         }
 
+        // the consumer shard row (D-C6): the render-time `.styleSharding(.automatic)`
+        // sheet. raw only — a declared sheet serves identity (gzip/brotli nil), so
+        // both compressed columns read `n/a` and no compressed ceiling is pinned.
+        // the row is appended whatever the manifest state: its measured value is a
+        // pinned constant re-derived by StyleShardingTests, not a manifest row.
+        let consumerBreaches = Self.consumerShardBreaches(
+            raw: Self.consumerShardMeasured,
+            ceiling: Self.consumerShardCeiling
+        )
+        breaches.append(contentsOf: consumerBreaches)
+        let consumerVerdict: String
+        if Self.consumerShardMeasured > Self.consumerShardCeiling {
+            consumerVerdict = "OVER(raw)"
+        } else if consumerBreaches.isEmpty {
+            consumerVerdict = "ok"
+        } else {
+            consumerVerdict = "PIN"
+        }
+        shardRows.append((
+            Self.consumerShardName,
+            consumerVerdict,
+            Self.consumerShardMeasured,
+            "n/a",
+            "n/a",
+            Self.consumerShardMeasured + engineRaw + engineExtRaw,
+            "raw≤\(Self.consumerShardCeiling) gz n/a br n/a (render-time .automatic, blocks-dashboard)"
+        ))
+
         // staleness (WA-HR3 M2): AssetsManifest.json records the package-relative inputs
         // it was built from. in strict/release mode a missing input, a source newer than
         // the manifest, or a feature shard the manifest does not record is a breach — a
@@ -2284,6 +2353,8 @@ struct WebUIBudgetPlugin: CommandPlugin {
             }
             print("  page+js = the page's own sheet + the shared engine + the extension asset,")
             print("  i.e. what a first load of that page transfers before compression.")
+            print("  consumer-shard = the render-time .styleSharding(.automatic) page shard")
+            print("  (blocks-dashboard); served identity, so gzip/brotli read n/a.")
         }
         print("─────────────────────────────────────────────────────────────────")
         if manifest == nil {

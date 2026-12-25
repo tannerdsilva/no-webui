@@ -38,6 +38,21 @@ struct BudgetAggregateTests {
 		return ((floor + 99) / 100) * 100
 	}
 
+	/// the mirror of the plugin's `consumerShardBreaches` (D-C6): the render-time
+	/// `.styleSharding(.automatic)` shard row breaches when its measured bytes pass
+	/// the pinned ceiling, or when the ceiling is not the headroomPin of the
+	/// measurement (the never-padded policy).
+	private static func consumerShardBreaches(raw: Int, ceiling: Int) -> [String] {
+		var breaches: [String] = []
+		if raw > ceiling {
+			breaches.append("consumer shard consumer-shard: \(raw) raw bytes > \(ceiling) pinned")
+		}
+		if ceiling != headroomPin(raw) {
+			breaches.append("consumer shard consumer-shard: ceiling \(ceiling) is not headroomPin(\(raw)) = \(headroomPin(raw)) — re-pin to the headroom policy")
+		}
+		return breaches
+	}
+
 	/// the breaches the plugin's aggregate step raises for a fold (the strict-mode rules).
 	private static func foldBreaches(_ fold: Fold, installer: (raw: Int, gz: Int, br: Int), strict: Bool) -> [String] {
 		var breaches: [String] = []
@@ -353,6 +368,40 @@ struct BudgetAggregateTests {
 		#expect(Self.headroomPin(1_000) == 1_100)
 		#expect(Self.headroomPin(299_708) == 302_800)
 		#expect(Self.headroomPin(73_585) == 74_400)
+	}
+
+	@Test("the consumer-shard row is pinned to headroomPin(41,771) and stays raw-only")
+	func consumerShardRowPinned() throws {
+		let plugin = try Self.read(Self.pluginPath)
+		// the representative blocks-dashboard `.styleSharding(.automatic)` page
+		// prunes to 41,771 raw (`StyleShardingTests` re-derives that measurement from
+		// the live render) -> headroomPin 42,200 (+429; 1% = 418 B dominates +100).
+		#expect(Self.headroomPin(41_771) == 42_200)
+		#expect(Self.headroomPin(41_771) - 41_771 == 429)
+		#expect(plugin.contains("private static let consumerShardName = \"consumer-shard\""))
+		#expect(plugin.contains("private static let consumerShardMeasured = 41_771"))
+		#expect(plugin.contains("private static let consumerShardCeiling = 42_200"))
+		#expect(plugin.contains("private static func consumerShardBreaches(raw: Int, ceiling: Int) -> [String] {"))
+		#expect(plugin.contains("if raw > ceiling {"))
+		#expect(plugin.contains("breaches.append(\"consumer shard \\(consumerShardName): \\(raw) raw bytes > \\(ceiling) pinned\")"))
+		#expect(plugin.contains("if ceiling != headroomPin(raw) {"))
+		#expect(plugin.contains("is not headroomPin(\\(raw)) = \\(headroomPin(raw)) — re-pin to the headroom policy"))
+		// the row joins the page-shard table, raw-only (gz/br `n/a` — a declared sheet
+		// serves identity, so there is no compressed twin to pin).
+		#expect(plugin.contains("let consumerBreaches = Self.consumerShardBreaches("))
+		#expect(plugin.contains("            Self.consumerShardMeasured,\n            \"n/a\",\n            \"n/a\",\n"))
+		#expect(plugin.contains("raw≤\\(Self.consumerShardCeiling) gz n/a br n/a (render-time .automatic, blocks-dashboard)"))
+		// the build-time page-shard rows stay as they are.
+		#expect(plugin.contains("private static let pageShardCeiling = (raw: 40_000, gz: 7_900, br: 6_900)"))
+		#expect(plugin.contains("private static let showcaseShardCeiling = (raw: 115_100, gz: 18_600, br: 15_700)"))
+		// the breach rule: at the pin it holds; a shard past the ceiling breaches; a
+		// ceiling that stopped being the headroomPin of its measurement breaches.
+		#expect(Self.consumerShardBreaches(raw: 41_771, ceiling: 42_200).isEmpty)
+		let over = Self.consumerShardBreaches(raw: 42_201, ceiling: 42_200)
+		#expect(over.contains("consumer shard consumer-shard: 42201 raw bytes > 42200 pinned"))
+		let unpinned = Self.consumerShardBreaches(raw: 41_771, ceiling: 41_900)
+		#expect(unpinned.contains { $0.contains("is not headroomPin(41771) = 42200") })
+		#expect(unpinned.contains("consumer shard consumer-shard: ceiling 41900 is not headroomPin(41771) = 42200 — re-pin to the headroom policy"))
 	}
 
 	// MARK: - repo access

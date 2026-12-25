@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import WebUIWire
 
 @testable import WebUITool
 
@@ -170,6 +171,38 @@ struct SheetClassCodegenTests {
 		for token in Self.controlClassTokens {
 			#expect(catalog.contains(token), "missing control token: \(token)")
 		}
+	}
+
+	// MARK: - the served class set
+
+	/// the sheet a page links is the working file composed under the utility layer
+	/// (`WebUIAssetTool` prepends `LayoutStyles.complete` inside
+	/// `@layer webui.utilities` and derives the dark pass before the minify), so its
+	/// class vocabulary is the 1,500 `SheetClass` tokens plus the 12 classes
+	/// `LayoutStyles.complete` adds that the sheet does not already declare: nine
+	/// `spacing-*` steps, `align-flex-start`, `.scrollview` and `.spacer`
+	/// (`.vstack`, `.hstack`, `.zstack`, `.grid`, `align-center` and `align-flex-end`
+	/// are already sheet tokens). pinned at 1,512 — the `Sheet.classes` set the
+	/// server-side shard guard reads.
+	@Test("the served class set is the 1,500 tokens plus 12 layout utility classes = 1,512")
+	func servedClassSet() throws {
+		let css = try #require(Self.sheet.isEmpty ? nil : Self.sheet)
+		let composed = "@layer webui, webui.utilities;\n\n@layer webui.utilities {\n"
+			+ CSSStylesheet(LayoutStyles.complete).markup.html
+			+ "\n}\n\n" + css
+		let served = minifyCSS(expandDarkThemeRules(composed))
+		let classes = CSSRulePruner.classNames(in: served)
+		let tokens = Set(WebUIAssetTool.sheetClassTokens(in: css))
+		let utilityClasses = classes.subtracting(tokens)
+		print("served class set: \(classes.count) (SheetClass tokens \(tokens.count), extra \(utilityClasses.sorted()))")
+		#expect(tokens.count == 1_500)
+		#expect(classes.count == 1_512)
+		#expect(utilityClasses == Set([
+			"align-flex-start", "scrollview", "spacer",
+			"spacing-0", "spacing-2", "spacing-4", "spacing-8", "spacing-12",
+			"spacing-16", "spacing-20", "spacing-24", "spacing-32",
+		]))
+		#expect(utilityClasses.filter { $0.hasPrefix("spacing-") }.count == 9)
 	}
 
 	// MARK: - helpers
