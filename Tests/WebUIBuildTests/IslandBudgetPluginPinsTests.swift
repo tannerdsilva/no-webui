@@ -138,8 +138,14 @@ struct IslandBudgetPluginPinsTests {
 		#expect(plugin.contains("private static func islandBudget("))
 		#expect(plugin.contains("let modules = budgetClosureModules(product: product, package: package, shared: shared)"))
 		#expect(plugin.contains("var components = \"floor \\(islandFloorCeiling)\""))
-		#expect(plugin.contains("if let pin = islandModuleAllowances[module] {"))
+		#expect(plugin.contains("if let pin = allowances[module] {"))
 		#expect(plugin.contains("components += \" + \\(module) \\(pin)\""))
+		// the allowance table is the built-in one merged with a consumer package's
+		// `webui-islands.json` `allowances` (a built-in pin wins).
+		#expect(plugin.contains("let allowances = Self.islandModuleAllowances.merging("))
+		#expect(plugin.contains("Self.declaredAllowances(in: packageDir),"))
+		#expect(plugin.contains("uniquingKeysWith: { builtIn, _ in builtIn }"))
+		#expect(plugin.contains("allowances: allowances"))
 		// override wins when present; unknown module with no override is fail-closed.
 		#expect(plugin.contains("let override = islandCeilings[artifact]"))
 		#expect(plugin.contains("if let override {"))
@@ -210,10 +216,87 @@ struct IslandBudgetPluginPinsTests {
 		#expect(plugin.contains("expected artifact \\(name) missing from \\(islandDir.path)"))
 		#expect(plugin.contains("has no Island/Bundle target in the package — unbudgeted artifact"))
 		// the bundle section: verdict + components, none expected when the package ships no Bundle target
-		#expect(plugin.contains("bundleRows.append((name, size, verdict, budget.pinned + \" · bundle \\(bundleName)\" + memberText))"))
+		#expect(plugin.contains("bundleRows.append((name, size, verdict, budget.pinned + \" · bundle \\(bundleName)\" + memberText + \" · single-bundle ≤ \\(Self.singleBundleCeiling)\"))"))
 		#expect(plugin.contains("print(\"  bundles: none expected (no Bundle target in the package manifest)\")"))
 		#expect(plugin.contains("\"per-bundle \""))
 		#expect(plugin.contains("\"per-file \""))
+		// the bundle verdict is the tighter of the per-artifact ceiling and the
+		// single-bundle ceiling; a bundle over the single-bundle ceiling breaches.
+		#expect(plugin.contains("let singleBundleCap: Int? = isBundle ? Self.singleBundleCeiling : nil"))
+		#expect(plugin.contains("let applies = min(ceiling, singleBundleCap ?? ceiling)"))
+		#expect(plugin.contains("single-bundle ceiling (wave-c ratified; ISLANDS §12.7)"))
+	}
+
+	// MARK: - the single-bundle ceiling
+
+	@Test("the plugin pins the single-bundle ceiling and the slot-09 SpecAppBundle reproof row")
+	func singleBundleCeilingPins() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		// the wave-c ratified single-bundle ceiling and the ~1.35 MB round bound —
+		// the plugin's copy equals IslandBudgetModel's.
+		#expect(plugin.contains("private static let singleBundleCeiling = 1_346_331"))
+		#expect(plugin.contains("private static let singleBundleRoundBound = 1_350_000"))
+		#expect(IslandBudgetModel.singleBundleCeiling == 1_346_331)
+		#expect(IslandBudgetModel.singleBundleRoundBound == 1_350_000)
+		#expect(IslandBudgetModel.singleBundleCeiling <= IslandBudgetModel.singleBundleRoundBound)
+		// the slot-09 SpecAppBundle reproof constants (pinned constant with
+		// provenance — the reproof lives in the run dir, not this package).
+		#expect(plugin.contains("private static let singleBundleReproofArtifact = \"SpecAppBundle.wasm\""))
+		#expect(plugin.contains("private static let singleBundleReproofMeasured = 818_277"))
+		#expect(plugin.contains("private static let singleBundleReproofGzip = 300_257"))
+		#expect(plugin.contains("private static let singleBundleReproofMembers = 4"))
+		#expect(plugin.contains("private static let singleBundleReproofFetches = 1"))
+		#expect(plugin.contains("private static let singleBundleReproofBefore = 1_792_232"))
+		#expect(plugin.contains("private static let singleBundleBaseline = 2_085_829"))
+		#expect(plugin.contains("private static let singleBundleReproofDeltaPercent = -54.3"))
+		#expect(plugin.contains("private static let singleBundleReproofBaselineDeltaPercent = -60.8"))
+		#expect(IslandBudgetModel.singleBundleReproofMeasured == 818_277)
+		#expect(IslandBudgetModel.singleBundleReproofGzip == 300_257)
+		#expect(IslandBudgetModel.singleBundleReproofMembers == 4)
+		#expect(IslandBudgetModel.singleBundleReproofFetches == 1)
+		#expect(IslandBudgetModel.singleBundleReproofBefore == 1_792_232)
+		#expect(IslandBudgetModel.singleBundleBaseline == 2_085_829)
+		#expect(IslandBudgetModel.singleBundleReproofDeltaPercent == -54.3)
+		#expect(IslandBudgetModel.singleBundleReproofBaselineDeltaPercent == -60.8)
+		// the reproof sits under the ceiling and the ceiling under the round bound.
+		#expect(818_277 <= IslandBudgetModel.singleBundleCeiling)
+		#expect(IslandBudgetModel.singleBundleCeiling <= IslandBudgetModel.singleBundleRoundBound)
+		// the row is enforced: the pin self-checks (OVER/PIN breach) and prints.
+		#expect(plugin.contains("if Self.singleBundleReproofMeasured > Self.singleBundleCeiling {"))
+		#expect(plugin.contains("pinned reproof \\(Self.singleBundleReproofMeasured) > \\(Self.singleBundleCeiling) single-bundle ceiling"))
+		#expect(plugin.contains("} else if Self.singleBundleCeiling > Self.singleBundleRoundBound {"))
+		#expect(plugin.contains("> \\(Self.singleBundleRoundBound) round bound (wave-c journal §DX-2 ~1.35 MB)"))
+		// the row prints beside the island/bundle rows on every run.
+		#expect(plugin.contains("print(\"── single-bundle ceiling (wave-c ratified; one artifact per app bundle) ─\")"))
+		#expect(plugin.contains("app-bundle ≤ \\(Self.singleBundleCeiling) (round bound \\(Self.singleBundleRoundBound))"))
+		#expect(plugin.contains("pinned constant (run-dir reproof C5-C-fix d63cb23; not re-buildable in-repo)"))
+		#expect(plugin.contains("pad(\"slot-09 reproof\", 18)"))
+		// the in-repo bundle row (measured 474,041 → override 478,800) is under the
+		// ceiling, so the shipped build passes the cap.
+		#expect(IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"] == 474_041)
+		#expect(IslandBudgetModel.artifactOverrides["WebUISmokeBundle.wasm"] == 478_800)
+		#expect(478_800 <= IslandBudgetModel.singleBundleCeiling)
+	}
+
+	@Test("webui-islands.json allowances: the plugin parses the additive key and a built-in pin wins")
+	func declaredAllowancesParsingPins() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		#expect(plugin.contains("private static func declaredAllowances(in packageDir: URL) -> [String: Int]"))
+		#expect(plugin.contains("let url = packageDir.appendingPathComponent(\"webui-islands.json\")"))
+		#expect(plugin.contains("let raw = root[\"allowances\"] as? [String: Any]"))
+		#expect(plugin.contains("guard !module.isEmpty, let pin = value as? Int, pin >= 0 else { continue }"))
+		// the file keeps schema 1; the island plugin's decoder ignores the additive key.
+		let islandPlugin = try Self.source(Self.islandPluginPath)
+		#expect(islandPlugin.contains("private struct SharedModuleDeclaration: Decodable {"))
+		#expect(islandPlugin.contains("let sharedModules: [String]?"))
+		// the merge semantics live in IslandBudgetModel and are pinned by
+		// IslandBudgetModelTests.declaredAllowancesMerge: a declared row fills only a
+		// module the built-in table does not name.
+		#expect(IslandBudgetModel.effectiveAllowances(declared: ["SpecCapabilities": 12_300])["SpecCapabilities"] == 12_300)
+		#expect(IslandBudgetModel.effectiveAllowances(declared: ["WebUIChartSpec": 1])["WebUIChartSpec"] == 342_100)
+		// the merge is threaded into every per-artifact budget (island and bundle).
+		#expect(plugin.contains("let allowances = Self.islandModuleAllowances.merging("))
+		#expect(plugin.contains("if let pin = allowances[module] {"))
 	}
 
 	// MARK: - WA-HR3 budget-side fixes (WA-21)

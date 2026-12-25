@@ -1145,16 +1145,21 @@ reference; `Sources/WebUIBuild/IslandBudgetModel.swift` is the arithmetic):
   plus zero rows for `WebUIIslandFixtures`, `WebUISmokeFeatures` and the product
   modules so the table is fail-closed).
 - an artifact's **computed ceiling** is `floor ceiling + Σ allowances` of the deduped
-  closure modules; a bundle's closure drops every product module and sums its member
-  capability modules once. an unlisted closure module with no override is an `UNPINNED`
-  breach naming the module.
+  closure modules (plus any `webui-islands.json` `allowances` rows for modules the
+  built-in table does not name, §12.7); a bundle's closure drops every product module
+  and sums its member capability modules once. an unlisted closure module with no
+  override is an `UNPINNED` breach naming the module.
 - the per-artifact **overrides** (`islandCeilings`, including `WebUISmokeBundle.wasm`)
   are `headroomPin` of each measured artifact (WA-25, WA-HR3 L1): chart 655,800 ·
   counter 358,100 · canva 519,000 · workspaces 620,900 · editor 657,100 · signature
-  397,700 · smoke bundle 478,800. each island override stays the tighter pin (one
-  hundred below its computed floor + allowance ceiling, which rounds each allowance up
-  independently) and wins over the computed ceiling. the pins are regression tripwires,
-  not size targets.
+  397,700 · smoke bundle 478,800. each island override sits at or below its computed
+  floor + allowance ceiling (which rounds each allowance up independently): most are
+  exactly one hundred below, the editor two hundred below (657,100 vs 657,300). an
+  override wins over the computed ceiling. the pins are regression tripwires, not size
+  targets.
+- every **Bundle** artifact is also capped by the **single-bundle ceiling** 1,346,331 B
+  (the Wave C ratified ceiling; round bound 1,350,000) — the tighter of its per-artifact
+  pin and that cap applies (§12.7).
 
 **the `ViewNode` walk is the floor, not an accident.** 5.0's unified `Island.body ->
 ViewNode` replaced hand-built strings, and a rendered island now links the flat arena
@@ -1747,10 +1752,47 @@ the two tables match entry for entry):
 - `islandCeilings` — the per-artifact overrides (7 rows: the six heavy islands plus
   `WebUISmokeBundle.wasm`), each `headroomPin` of its measured artifact (WA-25, WA-HR3
   L1): chart 655,800 · counter 358,100 · canva 519,000 · workspaces 620,900 · editor
-  657,100 · signature 397,700 (each one hundred below its computed floor + allowance
-  ceiling, which rounds both allowances up) · `WebUISmokeBundle.wasm` 478,800 (measured
-  474,041). validate 356,800 and width-probe 313,800 carry no override. an override wins
-  over the computed ceiling.
+  657,100 · signature 397,700 — each at or below its computed floor + allowance ceiling,
+  which rounds both allowances up: most are exactly one hundred below, the editor is two
+  hundred below (657,100 vs computed 657,300) · `WebUISmokeBundle.wasm` 478,800 (the
+  in-repo bundle row: measured 474,041 B stripped / 195,254 B gz, `headroomPin(474,041)`
+  = 478,800, +4,759). validate 356,800 and width-probe 313,800 carry no override. an
+  override wins over the computed ceiling.
+- **single-bundle ceiling** — `singleBundleCeiling = 1_346_331` B, the Wave C ratified
+  single-bundle ceiling: wave-c journal §1.10/§4.2's measured-union ceiling for the
+  4-member slot-09 app bundle (2,085,829 B separate → 1,346,331 B in one artifact,
+  −35.5% raw), named "Wave C's ratified single-bundle ceiling" by the wave-d handoff
+  ("consuming wave C" 2). `singleBundleRoundBound = 1_350_000` is the ~1.35 MB round
+  figure the same plan/journal quotes; the exact pin sits at or below it. every Bundle
+  artifact is judged by the tighter of its per-artifact ceiling and this cap
+  (`min(per-artifact, singleBundleCeiling)`, `IslandBudgetModel.bundleCeiling`), so an
+  app bundle cannot buy room past it with allowances; an island never takes the cap.
+  a bundle measured above 1,346,331 B **breaches** naming the single-bundle ceiling.
+- **slot-09 `SpecAppBundle` reproof row** (pinned constant, not a repo artifact): the
+  app-bundle path's measured proof is the slot-09 4-member bundle from the C5-C-fix
+  reproof (`d63cb23`, run dir `scratch/C5-C/reproof`, `replies/C5-C-fix.json`):
+  **818,277 B** stripped / **300,257 B** gz (`sha8 156163df`), 8 exports, **1** wasm
+  fetch on first load, **4** members (`beam-curve`, `chart`, `load-step`,
+  `section-spec`), **−54.3% raw** vs the 4 standalone artifacts at the current lib
+  (1,792,232 B) and **−60.8%** vs the frozen `7e6f1fb` old-lib baseline (2,085,829 B);
+  the 1,346,331 B estimate was 39.2% high (it predates the lean leaf and the manifest/
+  html-merge splits). the reproof is **not re-buildable in-repo** — there is no
+  `SpecAppBundle` target in this package — so the number is pinned as constants in
+  `IslandBudgetModel` (`singleBundleReproof*`) / the budget plugin with the run-dir
+  provenance and the test asserts the pinned row sits under the ceiling (it re-derives
+  nothing). the budget report prints the row on every run beside the island/bundle rows
+  (the report bullet below names the exact line).
+- **generic consumer bundles** — the floor + allowance computation already covers any
+  Bundle target: a consumer bundle's closure modules are summed (deduped) against the
+  floor ceiling, and the single-bundle ceiling caps it. a consumer bundle whose closure
+  links a capability module the built-in allowance table does not name (the consumer's
+  own `SpecCapabilities`, say) computes **UNPINNED** unless the package declares that
+  module's closure allowance in the package-root `webui-islands.json` — schema 1,
+  additive key `allowances` (`{"Module": <pin>}` beside `sharedModules` / `unicodeFree`):
+  a declared row fills only a module the built-in table does not name (a built-in pin
+  wins, so the file cannot weaken a repo pin; a negative or non-integer row is ignored
+  and the module stays UNPINNED). the island plugin's decoder ignores unknown keys, so
+  the same file stays valid for `wasm-island` and `budget`.
 - **computed ceiling** = `islandCeilings[artifact] ?? islandFloorCeiling + Σ
   islandModuleAllowances[m]` over the deduped sorted closure modules. an island's
   closure keeps its own executable module and drops other products and shared modules;
@@ -1764,10 +1806,17 @@ the two tables match entry for entry):
   policy from the measured 41,361 raw / 9,440 gz / 8,496 br to 41,800 / 9,600 / 8,600.
 - the report's island row pins `per-file ≤ <pin> = floor <floor> + <module> <pin> …` or
   `per-file ≤ <override> override (computed <n> = floor …)`; a new **bundles** section
-  lists each manifest `bundles[]` artifact with its verdict, the pinned components and
-  `· bundle <name> · members: <m1, m2, …>`, and prints `bundles: none built (no
-  bundles[] entry in .build/wasm-islands/IslandsManifest.json)` when empty. absence is
-  reported, not failed; a breach exits non-zero.
+  lists each manifest `bundles[]` artifact with its verdict, the pinned components,
+  `· bundle <name> · members: <m1, m2, …>` and `· single-bundle ≤ 1346331`, and prints
+  `bundles: none expected (no Bundle target in the package manifest)` when empty. the
+  **single-bundle ceiling** row prints on every run right after the bundles section
+  (`── single-bundle ceiling (wave-c ratified; one artifact per app bundle) ─`), with
+  the pinned `SpecAppBundle.wasm` reproof (`818277` raw, `300257` gz, ok, source
+  `slot-09 reproof`, `app-bundle ≤ 1346331 (round bound 1350000) · 1 fetch · 4 members ·
+  -54.3% vs 1792232 · -60.8% vs 2085829 · pinned constant (run-dir reproof C5-C-fix
+  d63cb23; not re-buildable in-repo)`). the row self-checks: a pinned reproof above the
+  ceiling is OVER and a ceiling above the round bound is PIN; absence is reported, not
+  failed; a breach exits non-zero.
 
 ### 12.8 the in-repo fixture and the probe
 

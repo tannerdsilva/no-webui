@@ -199,9 +199,10 @@ package enum IslandBudgetModel {
 
 	/// the per-artifact overrides, re-pinned 2026-12-23 (WA-25, WA-HR3 L1) to
 	/// `headroomPin` of each rebuilt measurement — the smallest hundred at or above
-	/// max(measured + 100, ceil(1% of measured)). every island override stays the
-	/// tighter pin (one hundred below the computed floor + allowance ceiling, which
-	/// rounds each allowance up independently) and the smoke bundle's override is the
+	/// max(measured + 100, ceil(1% of measured)). every island override stays at or
+	/// below the computed floor + allowance ceiling (which rounds each allowance up
+	/// independently): most are exactly one hundred below, the editor two hundred
+	/// below (657,100 vs computed 657,300). the smoke bundle's override is the
 	/// effective pin (its computed ceiling is floor-only 313,800):
 	///
 	///   `WebUIChartIsland.wasm`          655,800 = headroomPin(649,217) (+6,583)
@@ -227,10 +228,76 @@ package enum IslandBudgetModel {
 	/// is not an island, so it never enters the floor or the allowance table — its
 	/// closure modules (`WebUIIslandFixtures` 0 and `WebUISmokeFeatures` 0) carry 0
 	/// allowances, and this measurement is the one its `artifactOverrides` row
-	/// derives from (`headroomPin`).
+	/// derives from (`headroomPin`): 474,041 measured → override 478,800. this is
+	/// the in-repo bundle row; the consumer app-bundle path is pinned by the
+	/// single-bundle ceiling below.
 	package static let measuredBundlesAtHead: [String: Int] = [
 		"WebUISmokeBundle.wasm": 474_041,
 	]
+
+	// MARK: the single-bundle (app bundle) ceiling
+
+	/// the **single-bundle ceiling** — the wave-c ratified single-bundle ceiling
+	/// (wave-d journal, "consuming wave c" 2: "Wave C's ratified single-bundle
+	/// ceiling"; wave-c journal §1.10/§4.2): the measured-union ceiling for the
+	/// 4-member slot-09 app bundle, 2,085,829 B separate → 1,346,331 B in one
+	/// artifact (−35.5% raw). every Bundle artifact the budget plugin grades is
+	/// held to this ceiling in addition to its per-artifact pin (`bundleCeiling`
+	/// takes the tighter of the two), so an app bundle cannot buy room past it
+	/// with allowances.
+	package static let singleBundleCeiling = 1_346_331
+
+	/// the round bound the plan/journal quotes for the same ceiling (`~1.35 MB
+	/// measured union`, wave-c journal §DX-2); the exact pin sits at or below it.
+	package static let singleBundleRoundBound = 1_350_000
+
+	/// the pin's own provenance: the wave-c journal §1.10/§4.2 row is the only
+	/// ratified statement of the ceiling. wave-d journal E12 phrases the exit as
+	/// "raw ≤ Wave C ceiling"; 1,350,000 is the rounded figure the same plan quotes.
+	package static let singleBundleCeilingSource = "wave-c journal §1.10/§4.2 (slot 09 measured union 1,346,331), ratified by wave-d journal 'consuming wave c' 2"
+
+	/// the slot-09 `SpecAppBundle` reproof artifact name (the app-bundle path's
+	/// measured row beside the in-repo `WebUISmokeBundle.wasm` row).
+	package static let singleBundleReproofArtifact = "SpecAppBundle.wasm"
+
+	/// the slot-09 `SpecAppBundle` reproof (C5-C-fix, `d63cb23`): measured stripped
+	/// bytes, gzip, member count, first-load wasm fetches, and the two baselines.
+	/// the reproof lives in the run dir (`scratch/C5-C/reproof`, `scratch/C5-C/
+	/// report-fix.md`, `replies/C5-C-fix.json`) and is NOT re-buildable in-repo —
+	/// there is no `SpecAppBundle` target in this package — so the row is pinned as
+	/// constants with provenance; a test asserts it sits under the ceiling.
+	package static let singleBundleReproofMeasured = 818_277
+	package static let singleBundleReproofGzip = 300_257
+	package static let singleBundleReproofMembers = 4
+	package static let singleBundleReproofFetches = 1
+	/// the 4 standalone slot-09 artifacts at the current lib (before the bundle).
+	package static let singleBundleReproofBefore = 1_792_232
+	/// the frozen `7e6f1fb` old-lib 4-artifact baseline.
+	package static let singleBundleBaseline = 2_085_829
+	/// raw delta vs `singleBundleReproofBefore` (818,277 vs 1,792,232).
+	package static let singleBundleReproofDeltaPercent = -54.3
+	/// raw delta vs the old-lib baseline (818,277 vs 2,085,829).
+	package static let singleBundleReproofBaselineDeltaPercent = -60.8
+	/// the members the 4-member reproof bundle declared.
+	package static let singleBundleReproofMemberNames = ["beam-curve", "chart", "load-step", "section-spec"]
+
+	/// the ceiling a bundle artifact is actually judged by: the tighter of its
+	/// per-artifact ceiling (the override or the computed floor + allowance
+	/// ceiling) and the single-bundle ceiling. an island never takes this cap.
+	package static func bundleCeiling(perArtifact: Int) -> Int {
+		min(perArtifact, singleBundleCeiling)
+	}
+
+	/// merge a consumer package's declared closure allowances (`webui-islands.json`,
+	/// schema 1, additive key `allowances`) over the built-in table: a declared row
+	/// only fills a module the built-in table does not name — a built-in pin always
+	/// wins, so the declaration file cannot weaken a repo pin — and a negative pin
+	/// is ignored (the module stays unknown and fails closed). a closure module in
+	/// neither table still computes UNPINNED.
+	package static func effectiveAllowances(declared: [String: Int]) -> [String: Int] {
+		let valid = declared.filter { !$0.key.isEmpty && $0.value >= 0 }
+		return allowancePins.merging(valid, uniquingKeysWith: { builtIn, _ in builtIn })
+	}
 
 	// MARK: the shared layer and closure classification (budget side)
 

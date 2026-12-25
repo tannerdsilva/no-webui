@@ -167,6 +167,97 @@ struct IslandBudgetModelTests {
 		#expect(budget.pinned == "≤ 478800 override (computed 313800 = floor 313800 + WebUIIslandFixtures 0 + WebUISmokeFeatures 0)")
 	}
 
+	// MARK: - the single-bundle ceiling
+
+	@Test("the single-bundle ceiling is the wave-c ratified number and the slot-09 reproof sits under it")
+	func singleBundleCeilingPins() {
+		// the wave-c journal §1.10/§4.2 measured-union ceiling for the 4-member
+		// slot-09 bundle (2,085,829 → 1,346,331, −35.5%) — the number the wave-d
+		// journal ("consuming wave c" 2) calls the ratified single-bundle ceiling.
+		#expect(IslandBudgetModel.singleBundleCeiling == 1_346_331)
+		#expect(IslandBudgetModel.singleBundleRoundBound == 1_350_000)
+		// the exact pin sits at or below the ~1.35 MB the plan/journal quotes.
+		#expect(IslandBudgetModel.singleBundleCeiling <= IslandBudgetModel.singleBundleRoundBound)
+		#expect(IslandBudgetModel.singleBundleCeilingSource.contains("wave-c journal"))
+		// the slot-09 SpecAppBundle reproof (C5-C-fix d63cb23) is pinned as constants
+		// with provenance: the reproof lives in the run dir
+		// (scratch/C5-C/reproof, replies/C5-C-fix.json) and is NOT re-buildable
+		// in-repo — this test re-derives nothing, it asserts the pinned row sits
+		// under the ceiling and carries the recorded shape.
+		#expect(IslandBudgetModel.singleBundleReproofArtifact == "SpecAppBundle.wasm")
+		#expect(IslandBudgetModel.singleBundleReproofMeasured == 818_277)
+		#expect(IslandBudgetModel.singleBundleReproofGzip == 300_257)
+		#expect(IslandBudgetModel.singleBundleReproofMembers == 4)
+		#expect(IslandBudgetModel.singleBundleReproofFetches == 1)
+		#expect(IslandBudgetModel.singleBundleReproofMemberNames == ["beam-curve", "chart", "load-step", "section-spec"])
+		#expect(IslandBudgetModel.singleBundleReproofBefore == 1_792_232)
+		#expect(IslandBudgetModel.singleBundleBaseline == 2_085_829)
+		#expect(IslandBudgetModel.singleBundleReproofDeltaPercent == -54.3)
+		#expect(IslandBudgetModel.singleBundleReproofBaselineDeltaPercent == -60.8)
+		#expect(IslandBudgetModel.singleBundleReproofMeasured <= IslandBudgetModel.singleBundleCeiling)
+		#expect(IslandBudgetModel.singleBundleReproofMeasured < IslandBudgetModel.singleBundleReproofBefore)
+		#expect(IslandBudgetModel.singleBundleReproofMeasured < IslandBudgetModel.singleBundleBaseline)
+		// the in-repo bundle row sits under the ceiling too: measured 474,041 →
+		// override 478,800 (headroomPin) ≤ 1,346,331.
+		let smokeOverride = IslandBudgetModel.artifactOverrides["WebUISmokeBundle.wasm"] ?? 0
+		#expect(smokeOverride == 478_800)
+		#expect(smokeOverride <= IslandBudgetModel.singleBundleCeiling)
+		#expect(IslandBudgetModel.bundleCeiling(perArtifact: smokeOverride) == smokeOverride)
+		// the tighter of the two applies: an artifact pin above the single-bundle
+		// ceiling is capped by it, and a per-artifact pin below stays the ceiling.
+		#expect(IslandBudgetModel.bundleCeiling(perArtifact: 2_000_000) == IslandBudgetModel.singleBundleCeiling)
+		#expect(IslandBudgetModel.bundleCeiling(perArtifact: 818_277) == 818_277)
+		#expect(IslandBudgetModel.bundleCeiling(perArtifact: 1_346_331) == 1_346_331)
+		#expect(IslandBudgetModel.bundleCeiling(perArtifact: 1_346_332) == 1_346_331)
+		// every shipped island override stays under the single-bundle ceiling (the
+		// cap is a bundle rule; nothing in the per-island table crosses it).
+		for (artifact, pin) in IslandBudgetModel.artifactOverrides {
+			#expect(pin <= IslandBudgetModel.singleBundleCeiling, "\(artifact): \(pin)")
+		}
+	}
+
+	@Test("declared consumer allowances fill only modules the built-in table does not name")
+	func declaredAllowancesMerge() {
+		// a consumer's own capability module gets a row from webui-islands.json
+		// `allowances`; the built-in pins keep their values.
+		let merged = IslandBudgetModel.effectiveAllowances(declared: ["SpecCapabilities": 12_300])
+		#expect(merged["SpecCapabilities"] == 12_300)
+		#expect(merged["WebUIChartSpec"] == 342_100)
+		#expect(merged.count == IslandBudgetModel.allowancePins.count + 1)
+		// a declared row for a built-in module is ignored — the file cannot weaken a
+		// repo pin (nor tighten one out from under the measurement).
+		let weakened = IslandBudgetModel.effectiveAllowances(declared: ["WebUIChartSpec": 1_000])
+		#expect(weakened["WebUIChartSpec"] == 342_100)
+		#expect(weakened == IslandBudgetModel.allowancePins)
+		// negative or empty-name rows are dropped, so the module stays unknown and the
+		// closure fails closed.
+		let invalid = IslandBudgetModel.effectiveAllowances(declared: ["Bad": -5, "": 100])
+		#expect(invalid["Bad"] == nil)
+		#expect(invalid[""] == nil)
+		#expect(invalid == IslandBudgetModel.allowancePins)
+		// the merged table is what a bundle closure budget sums: a bundle linking a
+		// consumer module computes floor + the declared pin.
+		let budget = IslandBudgetModel.budget(
+			artifact: "SpecAppBundle.wasm",
+			closure: ["SpecCapabilities"],
+			overrides: [:],
+			allowances: merged
+		)
+		#expect(budget.unknownModules.isEmpty)
+		#expect(budget.computedCeiling == IslandBudgetModel.floorCeiling + 12_300)
+		#expect(budget.ceiling == IslandBudgetModel.floorCeiling + 12_300)
+		#expect(IslandBudgetModel.bundleCeiling(perArtifact: budget.ceiling ?? 0) == IslandBudgetModel.floorCeiling + 12_300)
+		// without the declared row the same closure is UNPINNED.
+		let unknown = IslandBudgetModel.budget(
+			artifact: "SpecAppBundle.wasm",
+			closure: ["SpecCapabilities"],
+			overrides: [:],
+			allowances: IslandBudgetModel.allowancePins
+		)
+		#expect(unknown.unknownModules == ["SpecCapabilities"])
+		#expect(unknown.ceiling == nil)
+	}
+
 	// MARK: - floor + allowance arithmetic
 
 	@Test("computed ceiling = floor ceiling + the sum of the closure modules' allowances")

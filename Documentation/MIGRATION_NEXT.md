@@ -1488,7 +1488,11 @@ struct SpecAppBundle: IslandBundle {
   hashed+alias pair once. a manifest with `bundles: []` emits the legacy table.
 - `swift package plugin budget` judges a bundle by floor + allowance over its deduped
   member capability modules (the bundle's own glue module is excluded); a fixture bundle
-  whose members dedupe to the fixtures module carries an `islandCeilings` override.
+  whose members dedupe to the fixtures module carries an `islandCeilings` override. the
+  single-bundle ceiling caps every Bundle artifact at 1,346,331 B beside its per-artifact
+  pin, and a consumer bundle whose closure links a module the built-in allowance table
+  does not name declares that module's allowance under `webui-islands.json` `allowances`
+  (`{"schema": 1, "allowances": {"SpecCapabilities": <pin>}}`) — see `Documentation/ISLANDS.md` §12.7.
   `swift package --disable-sandbox plugin gate smoke` now checks the smoke bundle's
   alias and hashed route, and `node designer/bundle-probe.mjs` is the dual-engine gate
   (one fetch/one instance, memory ceiling, N regions, dispatch, missing-capability

@@ -995,7 +995,15 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// a bundle's closure drops
     /// every product module (bundle glue is not a capability module) and sums its
     /// member capability modules deduped; the bundle row adds
-    /// `· bundle <name> · members: <…>`.
+    /// `· bundle <name> · members: <…> · single-bundle ≤ <ceiling>`.
+    ///
+    /// the **single-bundle ceiling** (wave-c ratified, 1,346,331 B) caps every Bundle
+    /// artifact beside its per-artifact pin (`min(per-artifact, single-bundle)`), and
+    /// its own row prints on every run with the pinned slot-09 `SpecAppBundle` reproof
+    /// (818,277 B / 300,257 gz, 1 fetch, 4 members — a run-dir measurement pinned as a
+    /// constant, not a repo artifact). a consumer bundle whose closure links a module
+    /// the allowance table does not name computes UNPINNED unless the package declares
+    /// it in `webui-islands.json` `allowances` (schema 1, additive; a built-in pin wins).
     ///
     /// measured 2026-12-23 at the WA-HR2-fix rebuild (eight shipped stripped
     /// islands, schema-2 manifest with bundles: []): canva 513,861 · chart
@@ -1283,6 +1291,40 @@ struct WebUIBudgetPlugin: CommandPlugin {
         "WebUISmokeBundle.wasm": 478_800,
     ]
 
+    // MARK: - the single-bundle (app bundle) ceiling
+
+    /// the **single-bundle ceiling** — the wave-c ratified single-bundle ceiling
+    /// (wave-d journal, "consuming wave c" 2; wave-c journal §1.10/§4.2): the
+    /// measured-union ceiling for the 4-member slot-09 app bundle, 2,085,829 B
+    /// separate → 1,346,331 B in one artifact (−35.5% raw). every Bundle artifact
+    /// is judged by `min(per-artifact ceiling, singleBundleCeiling)`, so an app
+    /// bundle cannot buy room past it with allowances; an island never takes the
+    /// cap. mirrors `IslandBudgetModel.singleBundleCeiling` (pinned in
+    /// `IslandBudgetPluginPinsTests`).
+    private static let singleBundleCeiling = 1_346_331
+
+    /// the round bound the plan/journal quotes for the same ceiling (`~1.35 MB
+    /// measured union`, wave-c journal §DX-2); the exact pin sits at or below it.
+    private static let singleBundleRoundBound = 1_350_000
+
+    /// the slot-09 `SpecAppBundle` reproof (C5-C-fix, `d63cb23`): measured
+    /// stripped 818,277 B / 300,257 B gz, 4 members (beam-curve, chart, load-step,
+    /// section-spec), 1 first-load wasm fetch, −54.3% raw vs the 4 standalone
+    /// artifacts at the current lib (1,792,232 B) and −60.8% vs the old-lib
+    /// baseline (2,085,829 B). the reproof lives in the run dir
+    /// (`scratch/C5-C/reproof`, `replies/C5-C-fix.json`) and is NOT re-buildable
+    /// in-repo — there is no `SpecAppBundle` target in this package — so the row
+    /// is pinned as constants with provenance and printed on every run.
+    private static let singleBundleReproofArtifact = "SpecAppBundle.wasm"
+    private static let singleBundleReproofMeasured = 818_277
+    private static let singleBundleReproofGzip = 300_257
+    private static let singleBundleReproofMembers = 4
+    private static let singleBundleReproofFetches = 1
+    private static let singleBundleReproofBefore = 1_792_232
+    private static let singleBundleBaseline = 2_085_829
+    private static let singleBundleReproofDeltaPercent = -54.3
+    private static let singleBundleReproofBaselineDeltaPercent = -60.8
+
     /// the budget of one artifact: the floor ceiling plus the allowances of the
     /// capability modules its closure declares (deduped), or the per-artifact override
     /// when one is pinned. `ceiling` is nil when a closure module has no allowance entry
@@ -1308,18 +1350,23 @@ struct WebUIBudgetPlugin: CommandPlugin {
     }
 
     /// the budget of one artifact over its deduped closure modules.
+    ///
+    /// `allowances` is the built-in allowance table merged with any consumer
+    /// `webui-islands.json` `allowances` (built-in pins win — a declaration cannot
+    /// weaken a repo pin).
     private static func islandBudget(
         product: String,
         artifact: String,
         package: Package,
-        shared: Set<String>
+        shared: Set<String>,
+        allowances: [String: Int]
     ) -> ArtifactBudget {
         let modules = budgetClosureModules(product: product, package: package, shared: shared)
         var unknown: [String] = []
         var components = "floor \(islandFloorCeiling)"
         var total = islandFloorCeiling
         for module in modules {
-            if let pin = islandModuleAllowances[module] {
+            if let pin = allowances[module] {
                 total += pin
                 components += " + \(module) \(pin)"
             } else {
@@ -1366,6 +1413,31 @@ struct WebUIBudgetPlugin: CommandPlugin {
               let schema = root["schema"] as? Int, schema == 1
         else { return [] }
         return (root["sharedModules"] as? [String]) ?? []
+    }
+
+    /// the closure allowances a consumer package may declare in the same package-root
+    /// `webui-islands.json` (schema 1, additive key `allowances`: `{"Module": <pin>}`).
+    /// the door exists for a consumer bundle whose closure links a capability module
+    /// the built-in table does not name (a consumer's own `SpecCapabilities`): the
+    /// budget merges these rows over `islandModuleAllowances` and a built-in pin wins
+    /// for its module, so the declaration cannot weaken a repo pin. a malformed entry
+    /// (non-integer, negative, empty name) is ignored — its module stays unknown and
+    /// fails closed as UNPINNED. the island plugin's decoder ignores unknown keys, so
+    /// the same file stays valid for both plugins.
+    private static func declaredAllowances(in packageDir: URL) -> [String: Int] {
+        let url = packageDir.appendingPathComponent("webui-islands.json")
+        guard FileManager.default.fileExists(atPath: url.path),
+              let data = FileManager.default.contents(atPath: url.path),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let schema = root["schema"] as? Int, schema == 1,
+              let raw = root["allowances"] as? [String: Any]
+        else { return [:] }
+        var allowances: [String: Int] = [:]
+        for (module, value) in raw {
+            guard !module.isEmpty, let pin = value as? Int, pin >= 0 else { continue }
+            allowances[module] = pin
+        }
+        return allowances
     }
 
     /// a product target is either an island or a bundle: an owner, never a capability
@@ -2053,6 +2125,12 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // resolve to the budgeted out dir (the resolved path, not the basename).
         let islandDir = roots.islandDir
         let shared = Self.builtInSharedModules.union(Self.declaredSharedModules(in: packageDir))
+        // the built-in allowance table plus any consumer `webui-islands.json`
+        // `allowances` rows (a built-in pin wins — the file cannot weaken a repo pin).
+        let allowances = Self.islandModuleAllowances.merging(
+            Self.declaredAllowances(in: packageDir),
+            uniquingKeysWith: { builtIn, _ in builtIn }
+        )
         let artifacts = Self.islandsManifest(at: roots.islandsManifest)
         if let error = artifacts.error {
             breaches.append(error)
@@ -2136,15 +2214,26 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 product: product,
                 artifact: name,
                 package: context.package,
-                shared: shared
+                shared: shared,
+                allowances: allowances
             )
+            // the single-bundle ceiling: every Bundle artifact is held to it beside its
+            // per-artifact pin — the tighter of the two applies (mirrors
+            // IslandBudgetModel.bundleCeiling). an island never takes the cap.
+            let singleBundleCap: Int? = isBundle ? Self.singleBundleCeiling : nil
             let verdict: String
             if let ceiling = budget.ceiling {
-                if size <= ceiling {
+                let applies = min(ceiling, singleBundleCap ?? ceiling)
+                if size <= applies {
                     verdict = "ok"
                 } else {
                     verdict = "OVER"
-                    breaches.append("\(name): \(size) > \(ceiling) pinned (\(budget.pinned))")
+                    if size > ceiling {
+                        breaches.append("\(name): \(size) > \(ceiling) pinned (\(budget.pinned))")
+                    }
+                    if let singleBundleCap, size > singleBundleCap {
+                        breaches.append("\(name): \(size) > \(singleBundleCap) single-bundle ceiling (wave-c ratified; ISLANDS §12.7)")
+                    }
                 }
             } else {
                 verdict = "UNPINNED"
@@ -2157,7 +2246,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 let members = entry?.members ?? []
                 let memberText = members.isEmpty ? "" : " · members: \(members.joined(separator: ", "))"
                 let bundleName = entry?.name ?? product
-                bundleRows.append((name, size, verdict, budget.pinned + " · bundle \(bundleName)" + memberText))
+                bundleRows.append((name, size, verdict, budget.pinned + " · bundle \(bundleName)" + memberText + " · single-bundle ≤ \(Self.singleBundleCeiling)"))
             } else {
                 islandRows.append((name, size, verdict, budget.pinned))
             }
@@ -2351,6 +2440,33 @@ struct WebUIBudgetPlugin: CommandPlugin {
                       + "per-bundle " + pinned)
             }
         }
+        // the single-bundle ceiling row (wave-c ratified): printed on every run beside
+        // the island/bundle rows so the app-bundle budget is always visible. the
+        // slot-09 SpecAppBundle reproof is a pinned constant with provenance (the
+        // reproof lives in the run dir, not this package); the row self-checks the
+        // pin against the ceiling and the ceiling against the plan's round bound.
+        var singleBundleVerdict = "ok"
+        if Self.singleBundleReproofMeasured > Self.singleBundleCeiling {
+            singleBundleVerdict = "OVER"
+            breaches.append("\(Self.singleBundleReproofArtifact): pinned reproof \(Self.singleBundleReproofMeasured) > \(Self.singleBundleCeiling) single-bundle ceiling")
+        } else if Self.singleBundleCeiling > Self.singleBundleRoundBound {
+            singleBundleVerdict = "PIN"
+            breaches.append("single-bundle ceiling \(Self.singleBundleCeiling) > \(Self.singleBundleRoundBound) round bound (wave-c journal §DX-2 ~1.35 MB)")
+        }
+        print("── single-bundle ceiling (wave-c ratified; one artifact per app bundle) ─")
+        let singleBundlePinned = "app-bundle ≤ \(Self.singleBundleCeiling) (round bound \(Self.singleBundleRoundBound))"
+            + " · \(Self.singleBundleReproofFetches) fetch"
+            + " · \(Self.singleBundleReproofMembers) members"
+        let singleBundleDeltas = " · \(Self.singleBundleReproofDeltaPercent)% vs \(Self.singleBundleReproofBefore)"
+            + " · \(Self.singleBundleReproofBaselineDeltaPercent)% vs \(Self.singleBundleBaseline)"
+            + " · pinned constant (run-dir reproof C5-C-fix d63cb23; not re-buildable in-repo)"
+        let singleBundleRow = "  " + pad(Self.singleBundleReproofArtifact, 10)
+            + padLeft(String(Self.singleBundleReproofMeasured), 10)
+            + padLeft(String(Self.singleBundleReproofGzip), 10)
+            + padLeft("—", 10)
+            + "  " + pad(singleBundleVerdict, 14) + pad("slot-09 reproof", 18)
+            + singleBundlePinned + singleBundleDeltas
+        print(singleBundleRow)
         if !shardRows.isEmpty {
             print("── page shards (css pruned to each page's declared classes) ────")
             print("  " + pad("page", 24) + padLeft("raw", 10) + padLeft("gzip", 10)

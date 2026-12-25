@@ -154,6 +154,44 @@ struct IslandSmokeBundlePinsTests {
 		#expect(bundleSource.contains("struct WebUISmokeBundle: IslandBundle {"))
 	}
 
+	@Test("the in-repo bundle row sits under the single-bundle ceiling beside the slot-09 reproof")
+	func smokeBundleUnderSingleBundleCeiling() {
+		// the in-repo bundle's measured stripped size (474,041 B at the WA-HR2-fix
+		// rebuild) and its headroomPin override (478,800) both sit under the wave-c
+		// ratified single-bundle ceiling; the model's bundle ceiling is the tighter of
+		// the per-artifact pin and the single-bundle cap.
+		let measured = IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"] ?? 0
+		let override = IslandBudgetModel.artifactOverrides["WebUISmokeBundle.wasm"] ?? 0
+		#expect(measured == 474_041)
+		#expect(override == 478_800)
+		#expect(measured <= override)
+		#expect(override <= IslandBudgetModel.singleBundleCeiling)
+		#expect(IslandBudgetModel.bundleCeiling(perArtifact: override) == override)
+		// the per-artifact budget computed from the smoke closure (floor + 0 + 0) is
+		// below the single-bundle cap, so the cap never binds the smoke bundle.
+		let budget = IslandBudgetModel.budget(
+			artifact: "WebUISmokeBundle.wasm",
+			closure: ["WebUIIslandFixtures", "WebUISmokeFeatures"]
+		)
+		#expect(IslandBudgetModel.bundleCeiling(perArtifact: budget.computedCeiling) == budget.computedCeiling)
+		#expect(budget.ceiling == override)
+		// the slot-09 SpecAppBundle reproof (818,277 B, 4 members, 1 fetch) is the
+		// app-bundle path's measured row and sits under the same ceiling; it is a
+		// pinned constant with run-dir provenance, not a repo artifact.
+		#expect(IslandBudgetModel.singleBundleReproofMeasured == 818_277)
+		#expect(IslandBudgetModel.singleBundleReproofMeasured <= IslandBudgetModel.singleBundleCeiling)
+		#expect(IslandBudgetModel.singleBundleCeiling == 1_346_331)
+		#expect(IslandBudgetModel.singleBundleCeiling <= IslandBudgetModel.singleBundleRoundBound)
+		#expect(IslandBudgetModel.singleBundleReproofMembers == 4)
+		#expect(IslandBudgetModel.singleBundleReproofFetches == 1)
+		// the 4-member reproof names the bundle's two capability shapes: typed members
+		// (beam-curve, load-step, section-spec) plus the chart member.
+		#expect(IslandBudgetModel.singleBundleReproofMemberNames == ["beam-curve", "chart", "load-step", "section-spec"])
+		// the in-repo smoke bundle is the one repo artifact with a Bundle suffix: the
+		// only bundle product in the package manifest.
+		#expect(IslandBudgetModel.isProductTargetName("WebUISmokeBundle"))
+	}
+
 	// MARK: - helpers
 
 	/// the writer's shadow rule over raw manifest entries: drop any standalone entry
