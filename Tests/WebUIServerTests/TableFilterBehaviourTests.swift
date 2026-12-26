@@ -476,6 +476,259 @@ struct TableFilterBehaviourTests {
 		#expect(store.read().isOpen == false)
 		#expect(!selected.contains("data-popover"), "the panel closed after the selection: \(selected)")
 	}
+
+	// MARK: zero-waste transform parity
+
+	@Test("pre-extracted sort keys match the reference comparator across mixed cells")
+	func sortKeysMatchTheReferenceComparator() {
+		var mismatched: [String] = []
+		for left in parityCells {
+			for right in parityCells {
+				if TableSort.compare(left, right) != referenceCompare(left, right) {
+					mismatched.append("\(left.debugDescription) vs \(right.debugDescription)")
+				}
+			}
+		}
+		#expect(mismatched.isEmpty, "compare disagrees with the reference: \(mismatched.prefix(5))")
+
+		let numericInputs = parityCells + ["1 2", ",", ", ,", "-\u{09}1 ", "0x10", "١٢٣"]
+		for text in numericInputs {
+			let actual = TableSort.numeric(text)
+			let expected = referenceNumeric(text)
+			if let actual, let expected {
+				#expect(actual == expected, "numeric(\(text.debugDescription)): \(actual) != \(expected)")
+			} else {
+				#expect(actual == nil && expected == nil, "numeric(\(text.debugDescription)) nil mismatch")
+			}
+		}
+
+		let cells = parityRows()
+		for column in [-1, 0, 1, 2, 5] {
+			for direction in [TableSortDirection.ascending, .descending] {
+				let actual = TableSort.orderedIndices(rowCells: cells, column: column, direction: direction)
+				let expected = referenceOrderedIndices(rowCells: cells, column: column, direction: direction)
+				#expect(actual == expected, "orderedIndices column \(column) \(direction)")
+			}
+		}
+	}
+
+	@Test("TableBehaviour.order matches the reference filter-then-sort for empty and matching queries")
+	func behaviourOrderMatchesReference() {
+		let cells = parityRows()
+		let sorts: [TableSortState?] = [
+			nil,
+			TableSortState(column: 0, direction: .ascending),
+			TableSortState(column: 1, direction: .descending),
+			TableSortState(column: 2, direction: .ascending),
+			TableSortState(column: 9, direction: .descending),
+		]
+		for query in ["", "a", "ALPHA", "é", "1", ",", "🙂", "zzz"] {
+			for sort in sorts {
+				let behaviour = TableBehaviour(sort: sort, query: query)
+				let actual = behaviour.order(rowCells: cells)
+				let expected = referenceOrder(rowCells: cells, query: query, sort: sort)
+				#expect(actual == expected, "order for query \(query.debugDescription) sort \(String(describing: sort))")
+			}
+		}
+	}
+
+	@Test("renderedCells keeps the filtered rows in rendered order and never marks a kept row hidden")
+	func renderedCellsMatchesOrderAndVisibility() {
+		let cells = parityRows()
+		let sorts: [TableSortState?] = [
+			nil,
+			TableSortState(column: 1, direction: .ascending),
+			TableSortState(column: 2, direction: .descending),
+		]
+		for query in ["", "a", "BETA", "é", "zzz"] {
+			for sort in sorts {
+				let behaviour = TableBehaviour(sort: sort, query: query)
+				let order = behaviour.order(rowCells: cells)
+				let rendered = behaviour.renderedCells(cells)
+				#expect(rendered.map { $0.cells } == order.map { cells[$0] })
+				#expect(rendered.allSatisfy { !$0.hidden }, "every kept row is visible")
+				for (index, row) in cells.enumerated() where behaviour.isHidden(rowCells: row) {
+					#expect(!order.contains(index), "a hidden row \(index) is not rendered")
+				}
+			}
+		}
+	}
+
+	@Test("visibleIndices keeps every row for an empty query and matches case-insensitively otherwise")
+	func visibleIndicesHoistsEmptyQueryAndCase() {
+		let texts = ["beta 20", "Alpha 3", "GAMMA 100", "", "éclair"]
+		#expect(TableFilter.visibleIndices(rowTexts: texts, query: "") == [0, 1, 2, 3, 4])
+		#expect(TableFilter.visibleIndices(rowTexts: texts, query: "BET") == [0])
+		#expect(TableFilter.visibleIndices(rowTexts: texts, query: "gamma") == [2])
+		#expect(TableFilter.visibleIndices(rowTexts: texts, query: "ÉCLAIR") == [4])
+		#expect(TableFilter.visibleIndices(rowTexts: texts, query: "missing") == [])
+		#expect(TableFilter.visibleIndices(rowTexts: [], query: "x") == [])
+		#expect(TableFilter.visibleIndices(rowTexts: [], query: "") == [])
+	}
+
+	@Test("FilterPanel.token slices the run before the caret like the reference and gates the query")
+	func filterPanelTokenMatchesTheReferenceSlice() {
+		let values = [
+			"", "hel", "/hel", "hello /wor", "/hel x", "  /wor  ",
+			"a\u{09}b", "a\nb", "a\rb", "é /ü", "/héllo wörld", "   ", "/",
+		]
+		let carets: [Int?] = [nil, 0, 1, 2, 3, 4, 5, 7, 100, -3]
+		for value in values {
+			for caret in carets {
+				let panel = FilterPanel(prefix: "/", value: value, caret: caret)
+				let expectedToken = referenceToken(value, caret: caret)
+				let label = "value \(value.debugDescription) caret \(String(describing: caret))"
+				#expect(panel.token == expectedToken, "token for \(label): \(panel.token.debugDescription)")
+				let expectedResolved = caret.map { max(0, min($0, value.count)) } ?? value.count
+				#expect(panel.resolvedCaret == expectedResolved, "resolvedCaret for \(label)")
+				let gated = expectedToken.hasPrefix("/")
+				#expect(panel.gated == gated, "gated for \(label)")
+				#expect(
+					panel.query == (gated ? String(expectedToken.dropFirst(1)).lowercased() : ""),
+					"query for \(label)"
+				)
+			}
+		}
+	}
+
+	@Test("input derives the highlight from the visible set it answers")
+	func inputDerivesHighlightFromItsVisibleSet() {
+		var panel = FilterPanel(prefix: "/", template: "{value} ")
+		let first = panel.input("/h", labels: labels)
+		#expect(first == [0, 1])
+		#expect(panel.highlight == 0)
+
+		panel.step(1, labels: labels)
+		#expect(panel.highlight == 1)
+		let narrowed = panel.input("/hel", labels: labels)
+		#expect(narrowed == [0, 1])
+		#expect(panel.highlight == 1, "a still-visible highlight is kept")
+
+		let dropped = panel.input("/wo", labels: labels)
+		#expect(dropped == [2])
+		#expect(panel.highlight == 2, "a dropped highlight moves to the first visible row")
+
+		var whole = FilterPanel(template: "{value} ", value: "x", highlight: 2, isOpen: false)
+		let all = whole.input("HEL", labels: labels)
+		#expect(all == [0, 1])
+		#expect(whole.isOpen)
+		#expect(whole.highlight == nil, "the whole-value form keeps no highlight")
+
+		var closing = FilterPanel(prefix: "/", value: "/hel", highlight: 1, isOpen: true)
+		let none = closing.input("hel", labels: labels)
+		#expect(none == [0, 1, 2], "a closed token panel queries nothing")
+		#expect(!closing.isOpen)
+		#expect(closing.highlight == nil)
+
+		var empty = FilterPanel(prefix: "/", value: "/zzz", highlight: 0, isOpen: true)
+		let noMatches = empty.input("/zzz", labels: labels)
+		#expect(noMatches.isEmpty)
+		#expect(empty.highlight == nil)
+	}
+}
+
+// MARK: - parity oracles (the pre-R1-P2c reference transforms)
+
+/// the sort-compare corpus: numerics, separators, case variants and non-ascii text.
+private let parityCells: [String] = [
+	"", " ", " 0 ", "-1", "+2.5", "1e3", "1,200", " 1,200 ", "12px", "NaN", "Infinity",
+	"alpha", "Alpha", "ALPHA", "beta", "Beta", "gamma", "a", "aa", "ab",
+	"é", "É", "ß", "SS", "Ω", "ω", "🙂", "x\u{09} y", "\n", "z",
+]
+
+private func parityRows() -> [[String]] {
+	var rows = [[String]]()
+	for round in 0..<4 {
+		for (offset, value) in parityCells.enumerated() {
+			let second = parityCells[(offset + round * 7) % parityCells.count]
+			let third = offset % 2 == 0 ? "\(offset)" : "\(parityCells.count - offset)"
+			rows.append([value, second, third])
+		}
+	}
+	rows.append([])
+	rows.append(["only"])
+	return rows
+}
+
+private func referenceNumeric(_ text: String) -> Double? {
+	var compact = ""
+	for scalar in text.unicodeScalars {
+		if scalar == "," || scalar == " " || scalar.value == 0x09 || scalar == "\n" || scalar == "\r" { continue }
+		compact.unicodeScalars.append(scalar)
+	}
+	guard !compact.isEmpty, let value = Double(compact), value.isFinite else { return nil }
+	return value
+}
+
+private func referenceTrimmed(_ text: String) -> String {
+	func isSpace(_ scalar: Unicode.Scalar) -> Bool {
+		scalar == " " || scalar.value == 0x09 || scalar == "\n" || scalar == "\r"
+	}
+	let scalars = text.unicodeScalars
+	var start = scalars.startIndex
+	var end = scalars.endIndex
+	while start < end, isSpace(scalars[start]) { start = scalars.index(after: start) }
+	while end > start {
+		let before = scalars.index(before: end)
+		guard isSpace(scalars[before]) else { break }
+		end = before
+	}
+	return String(scalars[start..<end])
+}
+
+private func referenceCell(_ cells: [String], _ column: Int) -> String {
+	guard column >= 0, column < cells.count else { return "" }
+	return referenceTrimmed(cells[column])
+}
+
+private func referenceCompare(_ left: String, _ right: String) -> Int {
+	if let l = referenceNumeric(left), let r = referenceNumeric(right) {
+		if l < r { return -1 }
+		if l > r { return 1 }
+		return 0
+	}
+	let a = Array(left.lowercased().utf8)
+	let b = Array(right.lowercased().utf8)
+	let shared = min(a.count, b.count)
+	for index in 0..<shared where a[index] != b[index] {
+		return a[index] < b[index] ? -1 : 1
+	}
+	if a.count == b.count { return 0 }
+	return a.count < b.count ? -1 : 1
+}
+
+private func referenceOrderedIndices(rowCells: [[String]], column: Int, direction: TableSortDirection) -> [Int] {
+	rowCells.indices.sorted { left, right in
+		let result = referenceCompare(referenceCell(rowCells[left], column), referenceCell(rowCells[right], column))
+		if result == 0 { return left < right }
+		return direction == .ascending ? result < 0 : result > 0
+	}
+}
+
+private func referenceOrder(rowCells: [[String]], query: String, sort: TableSortState?) -> [Int] {
+	let texts = rowCells.map { $0.map(referenceTrimmed).joined(separator: " ") }
+	let needle = query.lowercased()
+	let visible = rowCells.indices.filter { needle.isEmpty || texts[$0].lowercased().contains(needle) }
+	guard let sort else { return visible }
+	return visible.sorted { left, right in
+		let result = referenceCompare(
+			referenceCell(rowCells[left], sort.column),
+			referenceCell(rowCells[right], sort.column)
+		)
+		if result == 0 { return left < right }
+		return sort.direction == .ascending ? result < 0 : result > 0
+	}
+}
+
+private func referenceToken(_ value: String, caret: Int?) -> String {
+	let resolved = caret.map { max(0, min($0, value.count)) } ?? value.count
+	let head = String(value.prefix(resolved))
+	var run = ""
+	for character in head.reversed() {
+		if character == " " || character == "\u{09}" || character == "\n" || character == "\r" { break }
+		run = String(character) + run
+	}
+	return run
 }
 
 private func click(_ id: String) -> EventData {

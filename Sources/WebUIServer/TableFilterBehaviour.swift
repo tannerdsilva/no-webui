@@ -72,9 +72,22 @@ public enum TableSort {
 	/// the numeric reading of a cell: commas and whitespace stripped, then a
 	/// finite double; anything else is nil. mirrors the engine host's `num`.
 	public static func numeric(_ text: String) -> Double? {
+		// fast path: none of the stripped separators present means the compacted
+		// text is the input itself, so parse it without building a copy.
+		var needsCompaction = false
+		for byte in text.utf8 {
+			if byte == 0x2C || byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D {
+				needsCompaction = true
+				break
+			}
+		}
+		if !needsCompaction {
+			guard !text.isEmpty, let value = Double(text), value.isFinite else { return nil }
+			return value
+		}
 		var compact = ""
 		for scalar in text.unicodeScalars {
-			if scalar == "," || scalar == " " || scalar == "\t" || scalar == "\n" || scalar == "\r" { continue }
+			if scalar == "," || scalar == " " || scalar.value == 0x09 || scalar == "\n" || scalar == "\r" { continue }
 			compact.unicodeScalars.append(scalar)
 		}
 		guard !compact.isEmpty, let value = Double(compact), value.isFinite else { return nil }
@@ -87,16 +100,48 @@ public enum TableSort {
 		return trimmed(cells[column])
 	}
 
+	/// one row's pre-extracted comparison key: its numeric reading (parsed once)
+	/// and its lowercased utf-8 bytes (lowercased once). extracting one key per
+	/// row makes an ordering O(N) numeric parses and lowercasings instead of
+	/// O(N log N) of each at compare time.
+	private struct SortKey {
+		let numeric: Double?
+		let lowercased: [UInt8]
+	}
+
+	/// the comparison key for one cell text.
+	private static func key(for text: String) -> SortKey {
+		SortKey(numeric: numeric(text), lowercased: lowercasedBytes(text))
+	}
+
+	/// the lowercased utf-8 bytes of `text`, byte-for-byte the same as
+	/// `Array(text.lowercased().utf8)`: ascii is folded in one pass without an
+	/// intermediate `String`, non-ascii falls back to `lowercased()`.
+	private static func lowercasedBytes(_ text: String) -> [UInt8] {
+		var bytes = [UInt8]()
+		bytes.reserveCapacity(text.utf8.count)
+		for byte in text.utf8 {
+			if byte >= 0x80 { return Array(text.lowercased().utf8) }
+			bytes.append(byte >= 0x41 && byte <= 0x5A ? byte + 0x20 : byte)
+		}
+		return bytes
+	}
+
 	/// the comparison key: two numeric cells compare numerically, any other
 	/// pair compares case-insensitively by utf-8 byte order.
 	public static func compare(_ left: String, _ right: String) -> Int {
-		if let l = numeric(left), let r = numeric(right) {
+		compare(key(for: left), key(for: right))
+	}
+
+	/// the comparison of two pre-extracted keys: the same rule as ``compare(_:_:)``.
+	private static func compare(_ left: SortKey, _ right: SortKey) -> Int {
+		if let l = left.numeric, let r = right.numeric {
 			if l < r { return -1 }
 			if l > r { return 1 }
 			return 0
 		}
-		let a = Array(left.lowercased().utf8)
-		let b = Array(right.lowercased().utf8)
+		let a = left.lowercased
+		let b = right.lowercased
 		let shared = min(a.count, b.count)
 		for index in 0..<shared where a[index] != b[index] {
 			return a[index] < b[index] ? -1 : 1
@@ -108,11 +153,30 @@ public enum TableSort {
 	/// the index order for `rowCells` sorted by `column`: stable — a tie (or a
 	/// missing cell) keeps the incoming order.
 	public static func orderedIndices(rowCells: [[String]], column: Int, direction: TableSortDirection) -> [Int] {
-		rowCells.indices.sorted { left, right in
-			let result = compare(cell(rowCells[left], column), cell(rowCells[right], column))
-			if result == 0 { return left < right }
-			return direction == .ascending ? result < 0 : result > 0
+		orderedIndices(rowCells: rowCells, column: column, direction: direction, restrictingTo: nil)
+	}
+
+	/// the index order for `rowCells` (or just the `visible` subset) sorted by
+	/// `column`, extracting every row's key once up front.
+	static func orderedIndices(
+		rowCells: [[String]],
+		column: Int,
+		direction: TableSortDirection,
+		restrictingTo visible: [Int]?
+	) -> [Int] {
+		var keys = [SortKey]()
+		keys.reserveCapacity(rowCells.count)
+		for cells in rowCells {
+			keys.append(key(for: cell(cells, column)))
 		}
+		var order = visible ?? Array(rowCells.indices)
+		let ascending = direction == .ascending
+		order.sort { left, right in
+			let result = compare(keys[left], keys[right])
+			if result == 0 { return left < right }
+			return ascending ? result < 0 : result > 0
+		}
+		return order
 	}
 
 	/// the rows re-ordered by `column` (see ``orderedIndices``).
@@ -157,7 +221,14 @@ public enum TableFilter {
 
 	/// the rows a query keeps, in their incoming order.
 	public static func visibleIndices(rowTexts: [String], query: String) -> [Int] {
-		rowTexts.indices.filter { matches(rowText: rowTexts[$0], query: query) }
+		let needle = query.lowercased()
+		if needle.isEmpty { return Array(rowTexts.indices) }
+		var visible = [Int]()
+		visible.reserveCapacity(rowTexts.count)
+		for index in rowTexts.indices where rowTexts[index].lowercased().contains(needle) {
+			visible.append(index)
+		}
+		return visible
 	}
 }
 
@@ -208,17 +279,21 @@ public struct TableBehaviour: Sendable, Hashable {
 	/// the index order the server renders: the query's visible rows in their
 	/// incoming order, then sorted by the active column when there is one.
 	public func order(rowCells: [[String]]) -> [Int] {
-		let texts = rowCells.map(TableFilter.rowText)
-		let visible = TableFilter.visibleIndices(rowTexts: texts, query: query)
-		guard let sort else { return visible }
-		return visible.sorted { left, right in
-			let result = TableSort.compare(
-				TableSort.cell(rowCells[left], sort.column),
-				TableSort.cell(rowCells[right], sort.column)
-			)
-			if result == 0 { return left < right }
-			return sort.direction == .ascending ? result < 0 : result > 0
+		let visible: [Int]
+		if query.isEmpty {
+			// an empty query keeps every row: skip building each row's text.
+			visible = Array(rowCells.indices)
+		} else {
+			let texts = rowCells.map(TableFilter.rowText)
+			visible = TableFilter.visibleIndices(rowTexts: texts, query: query)
 		}
+		guard let sort else { return visible }
+		return TableSort.orderedIndices(
+			rowCells: rowCells,
+			column: sort.column,
+			direction: sort.direction,
+			restrictingTo: visible
+		)
 	}
 
 	/// the rows the server renders (filtered, then sorted).
@@ -229,7 +304,9 @@ public struct TableBehaviour: Sendable, Hashable {
 	/// the rows kept in place with `hidden` (the filtered-out rows), sorted into
 	/// the rendered order so a visible row and its hidden neighbour never swap.
 	public func renderedCells(_ rowCells: [[String]]) -> [(cells: [String], hidden: Bool)] {
-		order(rowCells: rowCells).map { (rowCells[$0], isHidden(rowCells: rowCells[$0])) }
+		// every index `order` returns already matched the filter (or the query is
+		// empty), so each kept row is visible without re-scanning its text.
+		order(rowCells: rowCells).map { (rowCells[$0], false) }
 	}
 }
 
@@ -302,13 +379,15 @@ public struct FilterPanel: Sendable, Hashable {
 
 	/// the last whitespace-delimited run before the caret.
 	public var token: String {
-		let head = String(value.prefix(resolvedCaret))
-		var run = ""
-		for character in head.reversed() {
-			if character == " " || character == "\t" || character == "\n" || character == "\r" { break }
-			run = String(character) + run
+		let caretIndex = value.index(value.startIndex, offsetBy: resolvedCaret)
+		var start = caretIndex
+		while start > value.startIndex {
+			let before = value.index(before: start)
+			let character = value[before]
+			if character == " " || character == "\u{09}" || character == "\n" || character == "\r" { break }
+			start = before
 		}
-		return run
+		return String(value[start..<caretIndex])
 	}
 
 	/// whether the token form is gated: a region with no prefix is always gated;
@@ -322,14 +401,21 @@ public struct FilterPanel: Sendable, Hashable {
 	/// token form that is not gated.
 	public var query: String {
 		if prefix.isEmpty { return value.lowercased() }
-		guard gated else { return "" }
+		let token = self.token
+		guard token.hasPrefix(prefix) else { return "" }
 		return String(token.dropFirst(prefix.count)).lowercased()
 	}
 
 	/// the item indices a query keeps, in their incoming order.
 	public func visible(labels: [String]) -> [Int] {
 		let needle = query
-		return labels.indices.filter { needle.isEmpty || labels[$0].lowercased().contains(needle) }
+		if needle.isEmpty { return Array(labels.indices) }
+		var shown = [Int]()
+		shown.reserveCapacity(labels.count)
+		for index in labels.indices where labels[index].lowercased().contains(needle) {
+			shown.append(index)
+		}
+		return shown
 	}
 
 	/// re-read the open state from the token form's gate.
@@ -345,18 +431,23 @@ public struct FilterPanel: Sendable, Hashable {
 	public mutating func input(_ value: String, labels: [String]) -> [Int] {
 		self.value = value
 		caret = nil
+		let shown = visible(labels: labels)
 		if prefix.isEmpty {
 			isOpen = true
 			highlight = nil
 		} else {
 			syncOpen()
 			if isOpen {
-				highlight = firstVisible(labels, keeping: highlight)
+				if let current = highlight, shown.contains(current) {
+					highlight = current
+				} else {
+					highlight = shown.first
+				}
 			} else {
 				highlight = nil
 			}
 		}
-		return visible(labels: labels)
+		return shown
 	}
 
 	/// ArrowDown/ArrowUp: step the highlight over the visible items, wrapping;
