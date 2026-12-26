@@ -697,7 +697,7 @@ body's classes (plus the engine vocabulary, the flat runtime-state classes and
 the keyed runtime families whose witness is declared) and links that
 content-addressed shard alone (`DesignSystemAssets.Sheet`
 carries `classes` and `fallbackURL`), memoised per declared class set — the
-representative blocks dashboard is 39,263 raw against 252,661. a session whose
+representative blocks dashboard is 39,263 raw against 252,767. a session whose
 document linked a shard is guarded by `WebUIServer`: the first fragment that
 names a class the shard cannot style that the full sheet can carries one
 `<link rel="stylesheet" href="<Sheet.fallbackURL>" data-webui-shard-fallback>`
@@ -1097,7 +1097,7 @@ runnable by one human:
 | extension RPC | `node designer/extension-rpc-probe.mjs` | 68/0 |
 | desktop a11y | `node designer/a11y-desktop-audit.mjs` | 46/0 |
 | WebGL2 | `node designer/webgl2-probe.mjs` | 26/0 |
-| budget | `swift package plugin budget [--build-root <dir>] [--strict]` | PASS — every surface, the whole-js aggregate (15 members + installer, pinned 303,700 raw / 84,800 gz / 74,600 br), the sheet (255,200 raw), the consumer-shard row (39,263 ≤ 39,700) and the page/showcase shards (38,000/7,500/6,600; 98,700/16,300/14,000) under their pins; `gate release` passes `--build-root <scratch> --strict`, and `--strict` breaches on a missing or stale manifest. `--build-root` (or `WEBUI_BUDGET_BUILD_ROOT`) is the only scratch flag the plugin accepts — `--scratch-path` is swiftpm's own option and is refused as an unknown budget argument; a non-strict run prints a `note: STALE-NOT-CHECKED` / `N-A` line for every check it skipped |
+| budget | `swift package plugin budget [--build-root <dir>] [--strict]` | PASS — every surface, the whole-js aggregate (15 members + installer, pinned 303,700 raw / 84,800 gz / 74,600 br), the sheet (255,300 raw), the consumer-shard row (39,263 ≤ 39,700) and the page/showcase shards (38,000/7,500/6,600; 98,700/16,300/14,000) under their pins; `gate release` passes `--build-root <scratch> --strict`, and `--strict` breaches on a missing or stale manifest. `--build-root` (or `WEBUI_BUDGET_BUILD_ROOT`) is the only scratch flag the plugin accepts — `--scratch-path` is swiftpm's own option and is refused as an unknown budget argument; a non-strict run prints a `note: STALE-NOT-CHECKED` / `N-A` line for every check it skipped |
 | journal | `python3 .hermes/tools/validate-journal.py` | PASS |
 | passkey smoke | `node designer/passkey-smoke.mjs` | 19/0 |
 | showcase ws dispatch | `node designer/showcase-ws-smoke.mjs` | 9/0 |

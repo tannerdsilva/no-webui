@@ -291,15 +291,47 @@ public struct WebUIKanban: View {
     }
     /// the arrangement a reorder reports: the column ids in order and, per
     /// column body id, the card ids in that body.
+    ///
+    /// read placements back by **column id** through ``cardsByColumnID`` or
+    /// ``orderedCardIDs(byColumnID:)`` — the column id is the caller's
+    /// ``Column/id`` (or the board's minted column id), never the board's
+    /// internal column-body DOM id, so a consumer never re-derives a minted
+    /// token path. the body-id-keyed ``cards`` dictionary stays for source
+    /// compatibility.
     public struct Order: Sendable, Equatable {
         public let columns: [String]
         public let cards: [String: [String]]
-        public init(columns: [String], cards: [String: [String]]) {
-            self.columns = columns; self.cards = cards
+        /// per column id (the ids in the board's ``columns`` as rendered), the
+        /// card ids that column's body reported. the board fills this at its
+        /// own `onReorder` door, where it knows the body ids it minted; a
+        /// manually decoded ``init(event:)`` order leaves it empty.
+        public let cardsByColumnID: [String: [String]]
+        public init(columns: [String], cards: [String: [String]], cardsByColumnID: [String: [String]] = [:]) {
+            self.columns = columns; self.cards = cards; self.cardsByColumnID = cardsByColumnID
+        }
+        /// the card ids that landed in the column named by `columnID` (the
+        /// caller's ``Column/id``), or `[]` when the payload carried none.
+        public func orderedCardIDs(byColumnID columnID: String) -> [String] {
+            cardsByColumnID[columnID] ?? []
         }
         /// decode the kernel's `reorder` payload: `data["order"]` is the array
         /// of column ids, `data["cards"]` the object of body id → card id array.
         public init?(event: EventData) {
+            guard let decoded = Order.decode(event) else { return nil }
+            self.init(columns: decoded.columns, cards: decoded.cards)
+        }
+        /// decode a `reorder` payload and resolve the body-id keyed `cards`
+        /// back onto the rendered column ids, so ``cardsByColumnID`` reads
+        /// without the consumer naming the board's internal body-id token.
+        init?(event: EventData, bodyToColumnID: [String: String]) {
+            guard let decoded = Order.decode(event) else { return nil }
+            var byColumn: [String: [String]] = [:]
+            for (bodyID, ids) in decoded.cards {
+                if let columnID = bodyToColumnID[bodyID] { byColumn[columnID] = ids }
+            }
+            self.init(columns: decoded.columns, cards: decoded.cards, cardsByColumnID: byColumn)
+        }
+        private static func decode(_ event: EventData) -> (columns: [String], cards: [String: [String]])? {
             guard case .array(let rawColumns)? = event.data["order"] else { return nil }
             var columns: [String] = []
             columns.reserveCapacity(rawColumns.count)
@@ -321,8 +353,7 @@ public struct WebUIKanban: View {
                     cards[body] = ids
                 }
             }
-            self.columns = columns
-            self.cards = cards
+            return (columns, cards)
         }
     }
     /// the typed reorder handler: the board's own `ElementRef` and the new order.
@@ -393,6 +424,20 @@ public struct WebUIKanban: View {
         )
     }
 
+    /// the rendered body id → column id map the board's own handler uses to
+    /// resolve a drop back onto the column ids a consumer knows. the body and
+    /// column ids are the same ones `columnNode` mints below.
+    private func bodyToColumnIDs(for board: Board) -> [String: String] {
+        var map: [String: String] = [:]
+        for index in columns.indices {
+            let caller = (columns[index].id?.isEmpty ?? true) ? nil : columns[index].id
+            let columnID = caller ?? board.identity.token.child("kanban.column").child(index).domID
+            let bodyID = board.identity.token.child("kanban.body").child(index).domID
+            map[bodyID] = columnID
+        }
+        return map
+    }
+
     public var body: some View {
         let board = self.board
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.kanban)]
@@ -409,7 +454,7 @@ public struct WebUIKanban: View {
         if let handler = reorderHandler {
             let ref = board.ref
             let outcome: OutcomeHandler = { event in
-                guard let order = Order(event: event) else { return .fragments([]) }
+                guard let order = Order(event: event, bodyToColumnID: bodyToColumnIDs(for: board)) else { return .fragments([]) }
                 return try await handler(ref, order)
             }
             if let id, !id.isEmpty {

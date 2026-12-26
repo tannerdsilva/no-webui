@@ -423,10 +423,10 @@ above `max(measured + 100, ceil(1%))`** and the plugin enforces that equality on
 every measured row (D-B5-1/D-B5-2/D-B5-4/D-B5-5); the one waived row is the
 single-bundle union ceiling (1,346,331 B, bounded by the 1,350,000 B round bound).
 
-the sheet (`design-system.css`, 252,661 raw / 37,741 gz / 30,254 br as served —
-minified from a 313,678-byte working file by the whitespace-collapsing minifier,
+the sheet (`design-system.css`, 252,767 raw / 37,768 gz / 30,294 br as served —
+minified from a 314,033-byte working file by the whitespace-collapsing minifier,
 with the dark media token rule derived from the authored `[data-theme="dark"]`
-rules — pinned raw ≤ 255,200 / gz ≤ 38,200 / br ≤ 30,600) is served alongside them but
+rules — pinned raw ≤ 255,300 / gz ≤ 38,200 / br ≤ 30,600) is served alongside them but
 is not one of the seven: the boundary counts JS files. a document that opts into
 `.styleSharding(.automatic)` links a render-time pruned shard instead (the
 representative blocks dashboard: 39,263 raw, 84.5% pruned; the consumer-shard row

@@ -296,12 +296,13 @@ design-system sheet:
   stem closure: `.card` keeps the `.card` rules, `.card__title` only when
   declared or in the runtime table). use it when the page's declared
   shard fits the budget (≤ 45,000 raw bytes) — a representative dashboard page
-  prunes to 39,263 raw of the full 252,661 (84.5%); the runtime table carries the
+  prunes to 39,263 raw of the full 252,767 (84.5%); the runtime table carries the
   flat set (31 tokens) plus 43 keyed literal families (a conditional state/variant
   class is reachable when its component's resting class is declared, while an
   unemitted child like `.card__title` stays class-exact). pass
-  `declaring: ["modal", "modal__header", …]` for design-system classes a fragment
-  branch renders without a first paint. an explicit
+  `declaring: [SheetClass.modal, SheetClass.modalHeader, …]` (typed `SheetClass`
+  tokens; the `Set<String>` form stays for runtime names) for design-system
+  classes a fragment branch renders without a first paint. an explicit
   `.stylesheetURL(nil)` still inlines the full sheet (the documented opt-out).
 
 ```swift,body

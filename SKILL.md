@@ -293,13 +293,16 @@ still contains the required css/js files.
   declared class set). `declaring:` names design-system classes a fragment
   branch renders without a first paint (a dialog pane, a drawer, a command
   palette, an accordion body); defaulted `[]`, existing call sites compile
-  unchanged. the record behind it is `DesignSystemAssets.Sheet` — `tag`,
+  unchanged. the typed overload takes any `Sequence` of `SheetClassToken`
+  (`[SheetClass.modal, SheetClass.modalHeader]`, `Set<SheetClass>`) beside the
+  `Set<String>` form and forwards to the same prune, so a misspelt class is a
+  compile error instead of a silent full-sheet fallback. the record behind it is `DesignSystemAssets.Sheet` — `tag`,
   `name`, `css`, `gzip`, `brotli`, `url`, `classes: Set<String>` (derived at
   construction from the bytes) and `fallbackURL` (the full sheet's url) — and
   `DesignSystemAssets.sheet(tag:)` answers a `/__assets/css.<tag>` request (nil →
   the full sheet). `.automatic` suits a page whose declared-class shard stays at
   or under 45,000 raw bytes: the representative dashboard page prunes to 39,263
-  raw of 252,661 (84.5%); the runtime table carries the flat set (31 tokens) and
+  raw of 252,767 (84.5%); the runtime table carries the flat set (31 tokens) and
   the keyed literal families (43 resting witnesses — `button`, `badge`, `chart`,
   `stat`, `wizard`, `table`, `avatar-stack`, …), so a conditional state/variant
   class is reachable when its component's resting class is declared while an

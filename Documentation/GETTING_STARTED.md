@@ -332,8 +332,8 @@ the sheet declares **176** css custom properties on `:root` (plus the dark
 re-keying rules) and the module declares **98** public `WebUI*` structs
 (measured: `grep -rhoE '^public struct WebUI[A-Za-z]+' Sources/WebUIDesignSystem/*.swift
 | sort -u | wc -l`). the working sheet `designer/assets/design-system.css` is
-313,678 bytes; the build derives the dark `@media` token rule and minifies it once
-(whitespace-collapsing `minifyCSS`) into `DesignSystemAssets.minifiedCss` (252,661
+314,033 bytes; the build derives the dark `@media` token rule and minifies it once
+(whitespace-collapsing `minifyCSS`) into `DesignSystemAssets.minifiedCss` (252,767
 bytes served), and a shipped page links that pre-minified sheet — or a pruned shard
 in place of the full sheet: a build-time `PageScope` shard, or a render-time shard
 under `.styleSharding(.automatic)`. see

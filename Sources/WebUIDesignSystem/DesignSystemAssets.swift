@@ -162,6 +162,12 @@ public enum DesignSystemAssets {
 			.union(HTMLClassValidator.engineClasses)
 	}
 
+	/// the typed `declaring:` overload: a sequence of generated ``SheetClass``
+	/// tokens resolves to the same used set as the string form.
+	static func usedClasses<C: Sequence>(declaring classes: C) -> Set<String> where C.Element: SheetClassToken {
+		usedClasses(declaring: Set(classes.map(\.cssClass)))
+	}
+
 	/// the memo key for a declared class set: the used classes (the engine's
 	/// vocabulary, ``runtimeStateClasses`` and any keyed ``runtimeFamilyClasses``
 	/// included) sorted and hashed, so two pages that declare the same classes
@@ -213,6 +219,14 @@ public enum DesignSystemAssets {
 	/// silent fallback to the full sheet.
 	public static func stylesheetURL(for scope: PageScope) -> String {
 		shardURL(for: scope.name)
+	}
+
+	/// declare the classes a page uses with the generated ``SheetClass``
+	/// vocabulary (`[SheetClass.modal, SheetClass.modalHeader]`,
+	/// `Set<SheetClass>`, …): the typed `declaring:` door. forwards to the string
+	/// form — same used classes, same memo key, same pruned bytes.
+	public static func stylesheetURL<C: Sequence>(declaring classes: C) -> String where C.Element: SheetClassToken {
+		stylesheetURL(declaring: Set(classes.map(\.cssClass)))
 	}
 
 	/// declare the classes a page uses and get the pruned sheet's url.

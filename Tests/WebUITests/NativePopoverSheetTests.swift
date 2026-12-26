@@ -40,6 +40,16 @@ struct NativePopoverSheetTests {
 		#expect(!compact.contains(".drawer[data-open]"), "the retired data-open drawer rules must be gone")
 	}
 
+	@Test("the sheet ships the .modal native-dialog variant and its backdrop scrim")
+	func modalCardNativeDialogVariant() throws {
+		let compact = try nativeSheet().filter { !$0.isWhitespace }
+		#expect(compact.contains(".modal[open],.modal:modal{position:fixed;inset:0;margin:auto;}"),
+			"the modal card's native [open]/:modal centring rule is missing")
+		#expect(compact.contains(".modal::backdrop{background:rgba(0,0,0,0.45);}"),
+			"the modal card's ::backdrop scrim rule is missing")
+		#expect(!compact.contains(".modal{position:fixed"), "the base .modal rule must stay relative")
+	}
+
 	@Test("the .popover class the modifier emits is still declared")
 	func popoverClassStillDeclared() throws {
 		let compact = try nativeSheet().filter { !$0.isWhitespace }

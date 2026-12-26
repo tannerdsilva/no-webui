@@ -105,6 +105,63 @@ struct KanbanReorderTests {
 		#expect(html.contains("<input id=\"\(orderAttr)\" type=\"hidden\" name=\"order\" value=\"\">"))
 	}
 
+	// MARK: - column-id placement read-back
+
+	@Test("a drop's placement reads back by column id without the internal body token")
+	func orderReadsByColumnID() async throws {
+		let router = EventRouter()
+		let seen = Mutex<WebUIKanban.Order?>(nil)
+		let board = WebUIKanban(
+			columns: [
+				.init("Todo", id: "todo", cards: [.init("A", id: "c1")]),
+				.init("Done", id: "done", cards: [.init("B", id: "c2")]),
+			],
+			id: "board"
+		).onReorder { _, order in
+			seen.withLock { $0 = order }
+			return .fragments([])
+		}
+		let html = RenderContext.$current.withValue(RenderContext(router: router)) {
+			board.markup.html
+		}
+		// read the two column-body ids off the rendered markup exactly as the
+		// kernel does — the test never spells the internal token path.
+		let bodyIDs = Self.kanbanBodyIDs(in: html)
+		#expect(bodyIDs.count == 2, "two column bodies: \(html)")
+		// the kernel reports the cards per body: c2 moved onto the first column.
+		_ = await router.dispatch(EventData(
+			component: ComponentID(seed: "board"),
+			event: .custom("reorder"),
+			data: [
+				"order": .array([.string("todo"), .string("done")]),
+				"cards": .object([
+					bodyIDs[0]: .array([.string("c2")]),
+					bodyIDs[1]: .array([.string("c1")]),
+				]),
+			]
+		))
+		let order = try #require(seen.withLock { $0 })
+		#expect(order.orderedCardIDs(byColumnID: "todo") == ["c2"])
+		#expect(order.orderedCardIDs(byColumnID: "done") == ["c1"])
+		#expect(order.cardsByColumnID == ["todo": ["c2"], "done": ["c1"]])
+		#expect(order.orderedCardIDs(byColumnID: "missing").isEmpty)
+		// the body-id dictionary stays for source compatibility.
+		#expect(order.cards == [bodyIDs[0]: ["c2"], bodyIDs[1]: ["c1"]])
+	}
+
+	/// the `id` attribute of every `kanban__body` element, in markup order.
+	private static func kanbanBodyIDs(in html: String) -> [String] {
+		var ids: [String] = []
+		var search = html.startIndex
+		while let start = html.range(of: "class=\"kanban__body\" id=\"", range: search..<html.endIndex) {
+			let rest = html[start.upperBound...]
+			guard let end = rest.firstIndex(of: "\"") else { break }
+			ids.append(String(rest[..<end]))
+			search = end
+		}
+		return ids
+	}
+
 	// MARK: - onReorder wiring
 
 	@Test("onReorder registers a reorder event on the board and hands the handler an ElementRef + Order")

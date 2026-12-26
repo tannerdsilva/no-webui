@@ -3542,6 +3542,11 @@ code {
   overflow: hidden;
   animation: br-slide-up var(--transition-base) var(--ease-out);
 }
+/* the modal card is also usable as a native modal <dialog>: the browser supplies
+   the top layer, the inert background, escape/cancel and focus return; the open
+   dialog centres in the viewport and ::backdrop is the scrim. */
+.modal[open], .modal:modal { position: fixed; inset: 0; margin: auto; }
+.modal::backdrop { background: rgba(0, 0, 0, 0.45); }
 .modal--sm { width: min(20rem, 100%); }
 .modal--lg { width: min(34rem, 100%); }
 .modal--xl { width: min(44rem, 100%); }

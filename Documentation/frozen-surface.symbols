@@ -17,7 +17,7 @@
 # out, so those WASI-only seams are outside the host pin; they are
 # runtime-installed, never consumer-assigned.
 #
-# re-measured 2026-12-25: 12454 symbols across 13 modules.
+# re-measured 2026-12-26: 12456 symbols across 13 modules.
 
 ## WebUIWire
 
@@ -9945,9 +9945,11 @@ WebUIKanban.Column.init(_:id:cards:)
 WebUIKanban.Column.title
 WebUIKanban.Order
 WebUIKanban.Order.cards
+WebUIKanban.Order.cardsByColumnID
 WebUIKanban.Order.columns
-WebUIKanban.Order.init(columns:cards:)
+WebUIKanban.Order.init(columns:cards:cardsByColumnID:)
 WebUIKanban.Order.init(event:)
+WebUIKanban.Order.orderedCardIDs(byColumnID:)
 WebUIKanban.ReorderHandler
 WebUIKanban.body
 WebUIKanban.columns

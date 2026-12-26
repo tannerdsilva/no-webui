@@ -339,7 +339,7 @@ struct BudgetAggregateTests {
 		let rows: [(marker: String, measured: (raw: Int, gz: Int, br: Int), pinned: (raw: Int, gz: Int, br: Int))] = [
 			("Ceiling(surface: \"kernel\", label: \"webui-kernel.js\",", (113_885, 29_361, 25_534), (115_100, 29_700, 25_800)),
 			("Ceiling(surface: \"anchorFallback\", label: \"webui-anchor-fallback.js\",", (3_381, 1_503, 1_326), (3_500, 1_700, 1_500)),
-			("Ceiling(surface: \"sheet\", label: \"design-system.css\",", (252_661, 37_741, 30_254), (255_200, 38_200, 30_600)),
+			("Ceiling(surface: \"sheet\", label: \"design-system.css\",", (252_767, 37_768, 30_294), (255_300, 38_200, 30_600)),
 			("Ceiling(surface: \"shell\", label: \"webui-shell.js\",", (3_560, 1_172, 1_018), (3_700, 1_300, 1_200)),
 			("Ceiling(surface: \"surface\", label: \"webui-abi-surface.js\",", (54_642, 15_275, 13_592), (55_200, 15_500, 13_800)),
 			("Ceiling(surface: \"link\", label: \"webui-abi-link.js\",", (16_054, 4_429, 3_974), (16_300, 4_600, 4_100)),
@@ -458,10 +458,10 @@ struct BudgetAggregateTests {
 		let sheetRaw = served.utf8.count
 		let sheetGz = try #require(gzip(served)?.count)
 		let sheetBr = try #require(brotli(served)?.count)
-		#expect(sheetRaw == 252_661, "served sheet raw: \(sheetRaw)")
-		#expect(sheetGz == 37_741, "served sheet gz: \(sheetGz)")
-		#expect(sheetBr == 30_254, "served sheet br: \(sheetBr)")
-		#expect(Self.headroomPin(sheetRaw) == 255_200)
+		#expect(sheetRaw == 252_767, "served sheet raw: \(sheetRaw)")
+		#expect(sheetGz == 37_768, "served sheet gz: \(sheetGz)")
+		#expect(sheetBr == 30_294, "served sheet br: \(sheetBr)")
+		#expect(Self.headroomPin(sheetRaw) == 255_300)
 		#expect(Self.headroomPin(sheetGz) == 38_200)
 		#expect(Self.headroomPin(sheetBr) == 30_600)
 

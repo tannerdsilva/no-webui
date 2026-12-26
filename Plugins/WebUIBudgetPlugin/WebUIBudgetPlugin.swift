@@ -761,7 +761,13 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // the working file gains only the stub note (working
         // 313,480 -> 313,678), served 258,795 -> 252,661: measured 252,661 raw /
         // 37,741 gz / 30,254 br -> headroomPin 255,200 / 38,200 / 30,600.
-        Ceiling(surface: "sheet", label: "design-system.css", raw: 255_200, gz: 38_200, br: 30_600, measuredRaw: 252_661, measuredGz: 37_741, measuredBr: 30_254),
+        // re-pinned 2026-12-25 (round 2, D-FIX-H4 — the `.modal[open], .modal:modal`
+        // native-dialog centring and `.modal::backdrop` scrim rules): the full sheet
+        // gains the two rules (nothing else moves — the page shards, consumer shard
+        // and whole-js fold are unchanged because no page scope declares `.modal`);
+        // measured 252,767 raw / 37,768 gz / 30,294 br -> headroomPin 255,300 /
+        // 38,200 / 30,600.
+        Ceiling(surface: "sheet", label: "design-system.css", raw: 255_300, gz: 38_200, br: 30_600, measuredRaw: 252_767, measuredGz: 37_768, measuredBr: 30_294),
         // re-pinned 2026-12-24 (round 2, D-B5-2): the served measurement is
         // 3,560 raw / 1,172 gz / 1,018 br (the old pin was taken from the 4,434 B
         // source file) -> headroomPin 3,700 / 1,300 / 1,200.
@@ -1800,6 +1806,9 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// (84.5% pruned) -> headroomPin 39,700 (+437; the 1% term, 393 B, dominates
     /// the +100 floor). the +4,616 delta over H2 is flat +2,004, keyed families
     /// +1,749 and table family growth +863.
+    /// re-measured 2026-12-25 (round 2, D-FIX-H4 — the `.modal` native-dialog css
+    /// rules): the consumer shard is unchanged at 39,263 raw (the dashboard
+    /// declares no `.modal`), against the 252,767 full sheet (84.5% pruned).
     private static let consumerShardName = "consumer-shard"
     private static let consumerShardMeasured = 39_263
     private static let consumerShardCeiling = 39_700

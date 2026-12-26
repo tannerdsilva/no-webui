@@ -1563,7 +1563,7 @@ sheet or called `minifyCSS`:
   is pure, deterministic and idempotent, and a page's inline `<style>` writer
   shares the same `package` byte door (`minifyCSSBytes`). code that parsed the old
   output expecting one declaration per line or a trailing `;` must not. the served
-  sheet is 252,661 raw bytes after the pass.
+  sheet is 252,767 raw bytes after the pass.
 - **one authored dark pass; the `@media` block carries the token rule only
   (D-C3, D-C3-fix).** the working sheet authors the explicit `[data-theme="dark"]`
   rules once — the `:root[data-theme="dark"]` token block and every component
@@ -1590,7 +1590,10 @@ sheet or called `minifyCSS`:
   names design-system classes a fragment branch can put on screen without them
   appearing in the first paint — a dialog pane (`modal`, `modal__header`,
   `modal__body`), a drawer, a command palette, an accordion body; existing
-  `.styleSharding(.automatic)` call sites compile unchanged.
+  `.styleSharding(.automatic)` call sites compile unchanged. the typed
+  `declaring:` overload takes any `Sequence` of `SheetClassToken` (the generated
+  `SheetClass` vocabulary, e.g. `[SheetClass.modal, SheetClass.modalHeader]`) and
+  forwards to the same prune, so a misspelt class is a compile error.
   `DesignSystemAssets.Sheet` carries the shard
   record (`tag`, `name`, `css`, `gzip`, `brotli`, `url`, `classes: Set<String>`,
   `fallbackURL`), and `DesignSystemAssets.sheet(tag:)` answers the registry for a

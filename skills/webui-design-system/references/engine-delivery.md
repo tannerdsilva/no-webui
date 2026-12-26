@@ -122,12 +122,14 @@ let document = WebUIDocument(title: "engine-first") {
   declared class set, so a steady page pays one prune for the life of the
   process. use it when the page's declared shard stays at or under 45,000 raw
   bytes — a representative dashboard page prunes to 39,263 raw of the full
-  252,661 (84.5%). the runtime table carries the flat set (31 tokens) plus 43
+  252,767 (84.5%). the runtime table carries the flat set (31 tokens) plus 43
   keyed literal families, so a conditional state/variant class is reachable when
   its component's resting class is declared while an unemitted child
   (`.card__title`) stays class-exact. pass `declaring:` for design-system classes a fragment branch
   renders without a first paint (a dialog pane, a drawer, a command palette, an
-  accordion body). an explicit `.stylesheetURL(nil)`
+  accordion body) — the typed overload takes any `Sequence` of `SheetClassToken`
+  (`[SheetClass.modal, SheetClass.modalHeader]`), so a misspelt class is a
+  compile error; the `Set<String>` form stays for runtime names. an explicit `.stylesheetURL(nil)`
   combined with `.automatic` still inlines the full sheet (the documented
   opt-out, not on the clean path).
 

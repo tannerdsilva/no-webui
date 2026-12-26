@@ -4,10 +4,10 @@ The WebUI design system provides the nexus token set and styled components.
 the canonical token source is `designer/assets/design-system.css` — **176** css
 custom properties declared on `:root` (plus the dark token re-keying rules) —
 embedded in the binary as `WebUIAssets.css` (the working file, verbatim:
-313,678 bytes) and minified at build time into the content-addressed sheet
-`/__assets/css.<sha256>` (immutable for a year; 252,661 bytes served as raw /
-37,741 gzip / 30,254 brotli — `plugin budget` pins the served sheet at ceilings
-of 255,200 raw / 38,200 gzip / 30,600 brotli).
+314,033 bytes) and minified at build time into the content-addressed sheet
+`/__assets/css.<sha256>` (immutable for a year; 252,767 bytes served as raw /
+37,768 gzip / 30,294 brotli — `plugin budget` pins the served sheet at ceilings
+of 255,300 raw / 38,200 gzip / 30,600 brotli).
 a page gets a **pruned shard** instead of the full sheet — a build-time shard
 when it declares a `PageScope` to the build tool, or a render-time shard under
 `.styleSharding(.automatic)` (see `delivery: page-scoped shards` below). the
@@ -100,9 +100,10 @@ registers that shard under its content address and links it alone; the prune is
 class-exact (no BEM stem closure) and memoised per declared class set, so a steady
 page pays one prune for the process. `declaring:` names design-system classes a
 fragment branch renders without a first paint (a dialog pane, a drawer, a command
-palette, an accordion body). the representative
+palette, an accordion body) — the typed overload takes the generated `SheetClass`
+tokens (`[SheetClass.modal, …]`), the `Set<String>` form stays for runtime names. the representative
 page — the blocks dashboard body under `.styleSharding(.automatic)` — is
-**39,263 raw** bytes against the full sheet's 252,661 (**84.5% prune**). the
+**39,263 raw** bytes against the full sheet's 252,767 (**84.5% prune**). the
 build-time page shards prune through the same class-exact pass and literal family
 table: showcase 97,720, the heaviest page shard `blocks-sidebar-*` 37,561 raw.
 
@@ -1134,6 +1135,12 @@ unconditional warning from `Dialog.init`. for a real modal use `WebUILightbox(�
 modal: true)` or your own `<dialog data-dialog>` (the bridge promotes it with
 `showModal()`, so the browser owns escape, the backdrop, the inert background
 and the focus return). render the dialog only while your state says open.
+
+**the modal card is a native dialog too.** a `<dialog class="modal">` needs no
+host CSS: `.modal[open], .modal:modal` centres the open dialog in the viewport
+(`position: fixed; inset: 0; margin: auto`) and `.modal::backdrop` paints the
+scrim (`rgba(0, 0, 0, 0.45)`), mirroring the `.drawer` and `.lightbox--modal`
+rules. the base `.modal` stays `position: relative` for markup-only use.
 
 ### WebUITable
 

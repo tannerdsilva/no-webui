@@ -882,14 +882,29 @@ extension WebUIDocument {
 	/// the default (`[]`) leaves the declaration equal to the body's classes;
 	/// existing `.styleSharding(.automatic)` call sites compile unchanged.
 	///
+	/// prefer the typed `declaring:` overload with the generated ``SheetClass``
+	/// vocabulary — a misspelt class name is then a compile error instead of a
+	/// silent full-sheet fallback. the `Set<String>` form stays for class names
+	/// derived at runtime.
+	///
 	/// ```swift
-	/// document.styleSharding(.automatic, declaring: ["modal", "modal__header", "modal__body"])
+	/// document.styleSharding(.automatic, declaring: [SheetClass.modal, SheetClass.modalHeader, SheetClass.modalBody])
 	/// ```
 	public func styleSharding(_ sharding: StyleSharding, declaring classes: Set<String> = []) -> WebUIDocument {
 		var copy = self
 		copy.styleSharding = sharding
 		copy.declaredShardClasses = classes
 		return copy
+	}
+
+	/// the typed `declaring:` door: names the fragment-branch classes with the
+	/// generated ``SheetClass`` vocabulary (`[SheetClass.modal, SheetClass.modalHeader]`,
+	/// `Set<SheetClass>`, …) instead of raw strings. a class the sheet does not
+	/// declare cannot be spelled, so a typo is a compile error rather than a
+	/// silently pruned rule and a full-sheet fallback. resolves to the same
+	/// class set (and the same pruned bytes) as the string form.
+	public func styleSharding<C: Sequence>(_ sharding: StyleSharding, declaring classes: C) -> WebUIDocument where C.Element: SheetClassToken {
+		styleSharding(sharding, declaring: Set(classes.map(\.cssClass)))
 	}
 
 	/// the client boot declaration: the runtime config the engine boots with.

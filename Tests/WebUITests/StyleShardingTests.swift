@@ -70,7 +70,7 @@ struct StyleShardingTests {
         #expect(page.styleSharding(.full).markup.html == html)
         #expect(stylesheetLinks(in: html) == [DesignSystemAssets.stylesheetURL])
         let sha = SHA256.hex(Array(html.utf8))
-        #expect(sha == "c97ea0900e6ec41de1c6c9682c9b95cdc73c29a7e264ba19704fdae123101c7a", "default full page sha drifted: \(sha) bytes=\(html.utf8.count)")
+        #expect(sha == "c99da072630393aa1d4d6ce0ef020bce332bdb001506a3d6ec940a2a4e2e6c17", "default full page sha drifted: \(sha) bytes=\(html.utf8.count)")
         #expect(html.utf8.count == 840)
     }
 
@@ -396,6 +396,29 @@ struct StyleShardingTests {
         #expect(base.styleSharding(.full, declaring: ["modal"]).markup.html == base.styleSharding(.full).markup.html)
     }
 
+    @Test("the typed declaring: door compiles with SheetClass tokens and prunes identically to the string form")
+    func typedDeclaringMatchesStringForm() throws {
+        let base = WebUIDocument(title: "typed-door", includeRuntime: false) {
+            Div { Text("body") }
+        }
+        let tokens: [SheetClass] = [.modal, .modalHeader, .modalBody]
+        let strings: Set<String> = ["modal", "modal__header", "modal__body"]
+        let literal = base.styleSharding(.automatic, declaring: strings).markup.html
+        let typed = base.styleSharding(.automatic, declaring: tokens).markup.html
+        #expect(typed == literal, "the typed declaring: call must render byte-identically to the string form")
+        let typedSet = base.styleSharding(.automatic, declaring: Set(tokens)).markup.html
+        #expect(typedSet == literal, "a Set<SheetClass> binds the same typed overload")
+        let typedURL = DesignSystemAssets.stylesheetURL(declaring: tokens)
+        let stringURL = DesignSystemAssets.stylesheetURL(declaring: strings)
+        #expect(typedURL == stringURL)
+        #expect(typedURL != DesignSystemAssets.stylesheetURL)
+        #expect(DesignSystemAssets.usedClasses(declaring: tokens) == DesignSystemAssets.usedClasses(declaring: strings))
+        let shard = try #require(DesignSystemAssets.sheet(tag: String(typedURL.dropFirst("/__assets/css.".count))))
+        #expect(shard.classes.contains("modal"))
+        #expect(shard.classes.contains("modal__header"))
+        #expect(shard.classes.contains("modal__body"))
+    }
+
     // MARK: - the census
 
     @Test("census: every literal-emitted class token is reachable through the flat or keyed runtime table")
@@ -523,7 +546,7 @@ struct StyleShardingTests {
         // family too).
         #expect(raw == 39_263, "automatic shard raw moved: \(raw)")
         let fullRaw = DesignSystemAssets.minifiedCss.utf8.count
-        #expect(fullRaw == 252_661)
+        #expect(fullRaw == 252_767)
         let prunePct = 100.0 * (1.0 - Double(raw) / Double(fullRaw))
         #expect(String(format: "%.1f", prunePct) == "84.5", "prune pct: \(prunePct)")
         #expect(prunePct >= 82.0)
