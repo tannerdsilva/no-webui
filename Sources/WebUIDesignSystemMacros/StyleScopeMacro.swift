@@ -17,10 +17,11 @@ import SwiftSyntaxMacros
 /// the fnv-1a class token at compile time and appends one pre-folded literal, so
 /// a document that ships a scope pays no declaration walk and no `Style`
 /// re-fold at run time. a member the fold cannot read (a helper call, a computed
-/// `static var`, a `Style` carrying branches) degrades the whole scope to the
-/// runtime compiler — ``StyleCompiler/compile(_:layer:)`` — and reports a
-/// compile-time note, never an error: the fallback ships the same bytes, only
-/// slower.
+/// `static var`, a `Style` carrying branches, a factory or value the tables do
+/// not name) degrades the whole scope to the runtime compiler —
+/// ``StyleCompiler/compile(_:layer:)`` — and reports a compile-time note naming
+/// the exact sub-expression that stopped the fold, never an error: the fallback
+/// ships the same bytes, only slower.
 ///
 /// ```swift
 /// @StyleScope
@@ -90,7 +91,11 @@ public struct StyleScopeMacro: MemberMacro, ExtensionMacro {
 		context.diagnose(
 			Diagnostic(
 				node: member.node,
-				message: StyleScopeFallbackNote(scope: scope.name, member: member.name)
+				message: StyleScopeFallbackNote(
+					scope: scope.name,
+					member: member.name,
+					reason: member.failure ?? "the member's declarations"
+				)
 			)
 		)
 	}
@@ -139,8 +144,12 @@ struct StyleScopeFallbackNote: DiagnosticMessage {
 		MessageID(domain: "WebUIDesignSystemMacros", id: String(describing: Self.self))
 	}
 
-	init(scope: String, member: String) {
-		self.message = "@StyleScope '\(scope)' takes the runtime style compiler: '\(member)' is not a closed Style literal"
+	/// - Parameters:
+	///   - scope: the enum's name.
+	///   - member: the style member whose fold failed.
+	///   - reason: the exact sub-expression (or declaration) the fold could not read.
+	init(scope: String, member: String, reason: String) {
+		self.message = "@StyleScope '\(scope)' takes the runtime style compiler: member '\(member)' could not fold '\(reason)'"
 	}
 }
 
@@ -155,6 +164,9 @@ struct StyleScopeMember {
 	/// the declaration list when the member is a closed `Style([...])` literal of
 	/// typed declarations; `nil` when the member is composed at run time.
 	let declarations: [(property: String, value: String)]?
+	/// the sub-expression that stopped the fold, as source text; `nil` when the
+	/// member folded. this is what the fallback note names.
+	let failure: String?
 }
 
 /// a validated style scope: its access level, its style members, every static name.
@@ -202,7 +214,7 @@ struct StyleScopeShape {
 			isValid = false
 		}
 
-		var members: [StyleScopeMember] = []
+		var bindingEntries: [(name: String, binding: PatternBindingSyntax)] = []
 		var staticNames: Set<String> = []
 		for member in enumDecl.memberBlock.members {
 			guard let variable = member.decl.as(VariableDeclSyntax.self) else { continue }
@@ -227,15 +239,58 @@ struct StyleScopeShape {
 					continue
 				}
 				staticNames.insert(name)
-				guard spellsStyle(binding) else { continue }
-				members.append(
-					StyleScopeMember(
-						name: name,
-						node: Syntax(binding),
-						declarations: binding.initializer.flatMap { StyleDeclFold.styleLiteral($0.value) }
-					)
-				)
+				bindingEntries.append((name: name, binding: binding))
 			}
+		}
+
+		// the names that spell a ``Style``, to a fixed point: a `: Style`
+		// annotation, a `Style(...)` call, or a `.overriding(...)` chain rooted
+		// at one of them — a sibling literal in this same scope, declared before
+		// or after. resolving the set first lets a member override a sibling
+		// without depending on declaration order.
+		var styleNames: Set<String> = []
+		var grew = true
+		while grew {
+			grew = false
+			for entry in bindingEntries where !styleNames.contains(entry.name) {
+				if spellsStyle(entry.binding, siblings: styleNames) {
+					styleNames.insert(entry.name)
+					grew = true
+				}
+			}
+		}
+
+		// fold in declaration order, so a `.overriding(...)` receiver can name an
+		// earlier sibling's already-folded declarations; a forward reference is
+		// picked up by repeating the pass until no new member folds.
+		var foldedSiblings: [String: [(property: String, value: String)]] = [:]
+		let styledEntries = bindingEntries.filter { styleNames.contains($0.name) }
+		var progressed = true
+		while progressed {
+			progressed = false
+			for entry in styledEntries where foldedSiblings[entry.name] == nil {
+				guard let initializer = entry.binding.initializer,
+				      let declarations = StyleDeclFold.styleLiteral(initializer.value, siblings: foldedSiblings)
+				else { continue }
+				foldedSiblings[entry.name] = declarations
+				progressed = true
+			}
+		}
+
+		var members: [StyleScopeMember] = []
+		for entry in styledEntries {
+			let declarations = foldedSiblings[entry.name]
+			let failure = declarations == nil
+				? StyleScopeShape.failureReason(of: entry.binding, siblings: foldedSiblings)
+				: nil
+			members.append(
+				StyleScopeMember(
+					name: entry.name,
+					node: Syntax(entry.binding),
+					declarations: declarations,
+					failure: failure
+				)
+			)
 		}
 		guard isValid else { return nil }
 
@@ -247,17 +302,51 @@ struct StyleScopeShape {
 		)
 	}
 
+	/// the exact sub-expression that stopped `binding` from folding, as one line
+	/// of source text: the initializer's offending element, or — for a computed
+	/// member, which carries no initializer — the accessor block as written.
+	private static func failureReason(
+		of binding: PatternBindingSyntax,
+		siblings: [String: [(property: String, value: String)]]
+	) -> String {
+		if let initializer = binding.initializer {
+			return StyleDeclFold.failureText(in: initializer.value, siblings: siblings)
+		}
+		if let accessors = binding.accessorBlock {
+			return StyleDeclFold.singleLine(accessors.trimmed.description)
+		}
+		return "the member's declarations"
+	}
+
 	/// whether a static binding spells a ``Style``: a `Style` type annotation or
 	/// a `Style(...)` initializer. any other static constant (a length, a name)
 	/// is not a style and stays out of the catalog.
-	private static func spellsStyle(_ binding: PatternBindingSyntax) -> Bool {
+	///
+	/// `siblings` is the set of static names that already spell a `Style`, so
+	/// `base.overriding(.color(.primary))` counts when `base` is one of them.
+	private static func spellsStyle(_ binding: PatternBindingSyntax, siblings: Set<String>) -> Bool {
 		if let annotated = binding.typeAnnotation, isStyleType(annotated.type) {
 			return true
 		}
 		guard let initializer = binding.initializer else { return false }
-		guard let call = initializer.value.as(FunctionCallExprSyntax.self) else { return false }
-		guard let callee = call.calledExpression.as(DeclReferenceExprSyntax.self) else { return false }
-		return callee.baseName.text == "Style"
+		return spellsStyle(initializer.value, siblings: siblings)
+	}
+
+	/// whether `expr` is a `Style` value: a `Style(...)` call or an
+	/// `.overriding(...)` chain over one (or over a sibling style).
+	private static func spellsStyle(_ expr: ExprSyntax, siblings: Set<String>) -> Bool {
+		guard let call = expr.as(FunctionCallExprSyntax.self) else { return false }
+		if let callee = call.calledExpression.as(DeclReferenceExprSyntax.self) {
+			return callee.baseName.text == "Style"
+		}
+		guard let member = call.calledExpression.as(MemberAccessExprSyntax.self),
+		      member.declName.baseName.text == "overriding",
+		      let base = member.base
+		else { return false }
+		if let reference = base.as(DeclReferenceExprSyntax.self) {
+			return siblings.contains(reference.baseName.text)
+		}
+		return spellsStyle(base, siblings: siblings)
 	}
 
 	/// whether a type annotation names `Style`, bare or qualified.
@@ -363,6 +452,10 @@ enum StyleDeclFold {
 		case overflow, textAlign, position, fontStyle, userSelect, boxOrient
 		case cursor, touchAction, whiteSpace
 		case edge, borderWidth, length, flexShorthand, transform, clipPath, outline, cssProperty
+		case textTransformValue, boxSizingValue, fontVariantNumericValue, wordBreakValue
+		case overflowWrapValue, textOverflowValue, textDecorationValue, objectFitValue
+		case pointerEventsValue, placeItemsValue, borderStyleValue
+		case gridTemplate, cssImage
 		case integer, number, clampedNumber
 	}
 
@@ -370,11 +463,42 @@ enum StyleDeclFold {
 
 	/// the declaration list of a closed `Style([...])` initializer expression.
 	///
-	/// closed means: the `Style` initializer itself, a declaration list the fold
-	/// reads in full, and no branches — a branch's canonical text is part of the
-	/// style's token, so a branched style is never folded here.
-	static func styleLiteral(_ expr: ExprSyntax) -> [(property: String, value: String)]? {
-		guard let call = expr.as(FunctionCallExprSyntax.self) else { return nil }
+	/// closed means: the `Style` initializer itself (or a `.overriding(...)`
+	/// chain over one), a declaration list the fold reads in full, and no
+	/// branches — a branch's canonical text is part of the style's token, so a
+	/// branched style is never folded here.
+	///
+	/// `siblings` carries the already-folded members of the same `@StyleScope`,
+	/// so `base.overriding(.color(.primary))` folds when `base` is one of them.
+	static func styleLiteral(
+		_ expr: ExprSyntax,
+		siblings: [String: [(property: String, value: String)]] = [:]
+	) -> [(property: String, value: String)]? {
+		let expression = expr
+		// `.overriding(_:)` is `Style`'s in-place declaration replace, so its
+		// fold composes the receiver's list with the one replaced declaration.
+		if let call = expression.as(FunctionCallExprSyntax.self),
+		   let member = call.calledExpression.as(MemberAccessExprSyntax.self),
+		   member.declName.baseName.text == "overriding",
+		   let base = member.base {
+			guard call.arguments.count == 1, let only = call.arguments.first, only.label == nil,
+			      let parent = styleLiteral(base, siblings: siblings),
+			      let replacement = declaration(of: only.expression)
+			else { return nil }
+			var updated = parent
+			if let index = updated.firstIndex(where: { $0.property == replacement.property }) {
+				updated[index] = replacement
+			} else {
+				updated.append(replacement)
+			}
+			return updated
+		}
+		// a bare sibling reference is a style, but not a closed literal: the
+		// fold only reads one whose declarations it already has.
+		if let reference = expr.as(DeclReferenceExprSyntax.self), let folded = siblings[reference.baseName.text] {
+			return folded
+		}
+		guard let call = expression.as(FunctionCallExprSyntax.self) else { return nil }
 		guard let callee = call.calledExpression.as(DeclReferenceExprSyntax.self),
 		      callee.baseName.text == "Style" else { return nil }
 		var declarations: [(property: String, value: String)]? = nil
@@ -435,6 +559,89 @@ enum StyleDeclFold {
 		return factory(callee.declName.baseName.text, arguments: arguments)
 	}
 
+	// MARK: the actionable failure
+
+	/// the exact sub-expression that stopped `expr` from folding, as one line of
+	/// source text — what the fallback note names.
+	///
+	/// the walk mirrors ``styleLiteral(_:siblings:)``: the offender is the
+	/// offending argument of a `Style(...)` call, the offending declaration
+	/// element of a list, the offending `.overriding(_:)` argument (or its
+	/// receiver), and the expression itself for anything else.
+	static func failureText(
+		in expr: ExprSyntax,
+		siblings: [String: [(property: String, value: String)]] = [:]
+	) -> String {
+		guard let call = expr.as(FunctionCallExprSyntax.self) else { return singleLine(expr) }
+		if let member = call.calledExpression.as(MemberAccessExprSyntax.self),
+		   member.declName.baseName.text == "overriding",
+		   let base = member.base {
+			guard call.arguments.count == 1, let only = call.arguments.first, only.label == nil else { return singleLine(expr) }
+			if declaration(of: only.expression) == nil {
+				return singleLine(only.expression)
+			}
+			if base.as(DeclReferenceExprSyntax.self) != nil {
+				// the receiver is a sibling the fold has no closed literal for.
+				return singleLine(base)
+			}
+			return failureText(in: base, siblings: siblings)
+		}
+		guard let callee = call.calledExpression.as(DeclReferenceExprSyntax.self),
+		      callee.baseName.text == "Style"
+		else { return singleLine(expr) }
+		for argument in call.arguments {
+			switch argument.label?.text {
+			case .none:
+				if declarationList(argument.expression) == nil { return offendingElement(of: argument.expression) }
+			case .some(let label):
+				return label + ": " + singleLine(argument.expression)
+			}
+		}
+		return singleLine(expr)
+	}
+
+	/// the first element of a declaration list that does not fold, or the list
+	/// itself when the shape is not one the fold reads.
+	private static func offendingElement(of expr: ExprSyntax) -> String {
+		var elements: [ExprSyntax]?
+		if let array = expr.as(ArrayExprSyntax.self) {
+			elements = array.elements.map(\.expression)
+		} else if let call = expr.as(FunctionCallExprSyntax.self),
+		          let callee = call.calledExpression.as(MemberAccessExprSyntax.self),
+		          callee.declName.baseName.text == "compactMap",
+		          let base = callee.base?.as(ArrayExprSyntax.self) {
+			elements = base.elements.map(\.expression)
+		}
+		for element in elements ?? [] where declaration(of: element) == nil {
+			return singleLine(element)
+		}
+		return singleLine(expr)
+	}
+
+	/// `syntax`'s source text with every whitespace run collapsed to one space.
+	static func singleLine(_ syntax: some SyntaxProtocol) -> String {
+		singleLine(syntax.trimmed.description)
+	}
+
+	/// `text` with every whitespace run collapsed to one space and the ends
+	/// trimmed.
+	static func singleLine(_ text: String) -> String {
+		var out = ""
+		var pendingSpace = false
+		for character in text {
+			if character.isWhitespace {
+				if !out.isEmpty { pendingSpace = true }
+				continue
+			}
+			if pendingSpace {
+				out.append(" ")
+				pendingSpace = false
+			}
+			out.append(character)
+		}
+		return out
+	}
+
 	// MARK: the factory table
 
 	/// the `property`, `value` pair one `StyleDecl` factory emits.
@@ -456,7 +663,12 @@ enum StyleDeclFold {
 			return text(argument.value, as: vocabulary)
 		}
 		func colour() -> String? {
-			labelled("color", .color) ?? positional(1, .color)
+			// the labelled `color:` door first, then the positional one: a
+			// single-argument colour factory (`borderColor(_:)`) reads index 0,
+			// a two-argument one (`border(_:color:)`) reads index 1.
+			if let named = labelled("color", .color) { return named }
+			if let first = positional(0, .color) { return first }
+			return positional(1, .color)
 		}
 
 		switch name {
@@ -468,10 +680,46 @@ enum StyleDeclFold {
 		case "fontSize":
 			if arguments.count == 1, let token = positional(0, .fontSize) { return ("font-size", token) }
 			return pair("font-size", positional(0, .length))
-		case "fontWeight": return pair("font-weight", positional(0, .fontWeight))
+		case "fontWeight":
+			if let token = positional(0, .fontWeight) { return ("font-weight", token) }
+			// the numeric door clamps to `1...1000`, so a value outside the range
+			// folds to its bound exactly as the factory emits it.
+			guard let weight = positional(0, .integer), let number = Int(weight) else { return nil }
+			return ("font-weight", String(Swift.min(Swift.max(number, 1), 1000)))
 		case "fontFamily": return pair("font-family", positional(0, .fontFamily))
 		case "fontStyle": return pair("font-style", positional(0, .fontStyle))
 		case "textAlign": return pair("text-align", positional(0, .textAlign))
+
+		// round-2 typography and text flow.
+		case "textTransform": return pair("text-transform", positional(0, .textTransformValue))
+		case "letterSpacing": return pair("letter-spacing", positional(0, .length))
+		case "fontVariantNumeric": return pair("font-variant-numeric", positional(0, .fontVariantNumericValue))
+		case "fontFamilyInherit":
+			guard arguments.isEmpty else { return nil }
+			return ("font-family", "inherit")
+		case "fontInherit":
+			guard arguments.isEmpty else { return nil }
+			return ("font", "inherit")
+		case "wordBreak": return pair("word-break", positional(0, .wordBreakValue))
+		case "overflowWrap": return pair("overflow-wrap", positional(0, .overflowWrapValue))
+		case "textOverflow": return pair("text-overflow", positional(0, .textOverflowValue))
+		case "textDecoration": return pair("text-decoration", positional(0, .textDecorationValue))
+		case "objectFit": return pair("object-fit", positional(0, .objectFitValue))
+		case "pointerEvents": return pair("pointer-events", positional(0, .pointerEventsValue))
+		case "aspectRatio":
+			// `aspectRatio(_ ratio:)` needs a positive finite ratio and
+			// `aspectRatio(width:height:)` positive dimensions; a call that
+			// would trap at run time is not folded.
+			if arguments.count == 1, arguments[0].label == nil {
+				guard let ratio = doubleLiteral(arguments[0].value), ratio.isFinite, ratio > 0 else { return nil }
+				return ("aspect-ratio", numberText(ratio))
+			}
+			guard arguments.count == 2,
+			      let width = labelled("width", .integer), let height = labelled("height", .integer),
+			      let widthValue = Int(width), let heightValue = Int(height),
+			      widthValue > 0, heightValue > 0
+			else { return nil }
+			return ("aspect-ratio", width + "/" + height)
 
 		case "gap": return pair("gap", positional(0, .space))
 		case "padding":
@@ -525,13 +773,42 @@ enum StyleDeclFold {
 		case "alignItems": return pair("align-items", positional(0, .alignItems))
 		case "alignSelf": return pair("align-self", positional(0, .alignSelf))
 		case "justifyContent": return pair("justify-content", positional(0, .justifyContent))
-		case "overflow": return pair("overflow", positional(0, .overflow))
+		case "overflow":
+			if arguments.count == 1 { return pair("overflow", positional(0, .overflow)) }
+			guard let x = labelled("x", .overflow), let y = labelled("y", .overflow) else { return nil }
+			return ("overflow", x + " " + y)
+		case "overflowX": return pair("overflow-x", positional(0, .overflow))
+		case "overflowY": return pair("overflow-y", positional(0, .overflow))
+		case "placeItems": return pair("place-items", positional(0, .placeItemsValue))
+		case "boxSizing": return pair("box-sizing", positional(0, .boxSizingValue))
+		case "gridColumns", "gridTemplateColumns":
+			return pair("grid-template-columns", positional(0, .gridTemplate))
 		case "position": return pair("position", positional(0, .position))
 		case "zIndex": return pair("z-index", positional(0, .integer))
 
 		case "border":
-			guard let width = positional(0, .borderWidth), let color = colour() else { return nil }
-			return ("border", width + " solid " + color)
+			switch arguments.count {
+			case 2:
+				guard let width = positional(0, .borderWidth), let color = colour() else { return nil }
+				return ("border", width + " solid " + color)
+			case 3:
+				// `border(_ width:_ style:_ color:)` — the full shorthand.
+				guard let width = positional(0, .borderWidth), let style = positional(1, .borderStyleValue),
+				      let color = positional(2, .color) else { return nil }
+				return ("border", width + " " + style + " " + color)
+			case 4:
+				// `border(_ edge:_ width:_ style:_ color:)` — one physical side.
+				guard let edge = positional(0, .edge), let width = positional(1, .borderWidth),
+				      let style = positional(2, .borderStyleValue), let color = positional(3, .color)
+				else { return nil }
+				return ("border-" + edge, width + " " + style + " " + color)
+			default:
+				return nil
+			}
+		case "borderNone":
+			guard arguments.isEmpty else { return nil }
+			return ("border", "none")
+		case "borderColor": return pair("border-color", colour())
 		case "borderTop":
 			guard let width = positional(0, .borderWidth), let color = colour() else { return nil }
 			return ("border-top", width + " solid " + color)
@@ -546,22 +823,46 @@ enum StyleDeclFold {
 			return pair("border-radius", positional(0, .length))
 		case "shadow":
 			if arguments.count == 1, let token = positional(0, .shadow) { return ("box-shadow", token) }
-			// the pixel form: every parameter has a default, so a missing label
-			// takes the default rather than failing the fold.
+			// the pixel forms: every parameter but the colour has a default, so
+			// a missing label takes the default rather than failing the fold.
+			// the `ColorToken` door emits three lengths; the `CSSColor` door
+			// (`spread:`/`inset:`/a typed colour) emits four plus the colour, so
+			// the fold picks the door the argument spelling selects.
 			var x = "0"
 			var y = "0"
 			var blur = "4"
-			var color = "var(--color-border-strong)"
+			var spread = "0"
+			var inset = false
+			var spreadDoor = false
+			var color: String?
 			for argument in arguments {
 				switch argument.label {
 				case .some("x"): guard let value = intLiteral(argument.value) else { return nil }; x = value
 				case .some("y"): guard let value = intLiteral(argument.value) else { return nil }; y = value
 				case .some("blur"): guard let value = intLiteral(argument.value) else { return nil }; blur = value
-				case .some("color"): guard let value = text(argument.value, as: .color) else { return nil }; color = value
+				case .some("spread"):
+					guard let value = intLiteral(argument.value) else { return nil }
+					spread = value
+					spreadDoor = true
+				case .some("inset"):
+					guard let value = boolLiteral(argument.value) else { return nil }
+					inset = value
+					spreadDoor = true
+				case .some("color"):
+					guard let value = colorText(argument.value) else { return nil }
+					color = value
+					// `.token(…)`/`.hex(…)`/`.rgba(…)`/a keyword is the typed
+					// `CSSColor` door, never a `ColorToken` case.
+					if !isColorToken(argument.value) { spreadDoor = true }
 				default: return nil
 				}
 			}
-			return ("box-shadow", x + "px " + y + "px " + blur + "px " + color)
+			if spreadDoor {
+				guard let color else { return nil }
+				let prefix = inset ? "inset " : ""
+				return ("box-shadow", prefix + x + "px " + y + "px " + blur + "px " + spread + "px " + color)
+			}
+			return ("box-shadow", x + "px " + y + "px " + blur + "px " + (color ?? "var(--color-border-strong)"))
 		case "clipPath": return pair("clip-path", positional(0, .clipPath))
 
 		case "transform": return pair("transform", positional(0, .transform))
@@ -576,6 +877,7 @@ enum StyleDeclFold {
 		case "blur":
 			guard let radius = positional(0, .length) else { return nil }
 			return ("filter", "blur(" + radius + ")")
+		case "backgroundImage": return pair("background-image", positional(0, .cssImage))
 
 		case "lineClamp": return pair("-webkit-line-clamp", positional(0, .integer))
 		case "boxOrient": return pair("-webkit-box-orient", positional(0, .boxOrient))
@@ -583,6 +885,7 @@ enum StyleDeclFold {
 		case "cursor": return pair("cursor", positional(0, .cursor))
 		case "touchAction": return pair("touch-action", positional(0, .touchAction))
 		case "outline": return pair("outline", positional(0, .outline))
+		case "outlineOffset": return pair("outline-offset", positional(0, .length))
 		case "lineHeight": return pair("line-height", positional(0, .number))
 		case "whiteSpace": return pair("white-space", positional(0, .whiteSpace))
 
@@ -637,7 +940,7 @@ enum StyleDeclFold {
 		case .cssProperty:
 			return cssProperty(expr)
 		case .space: return space(expr)
-		case .color: return caseText(expr, Tables.color)
+		case .color: return colorText(expr)
 		case .radius: return caseText(expr, Tables.radius)
 		case .shadow: return caseText(expr, Tables.shadow)
 		case .fontSize: return caseText(expr, Tables.fontSize)
@@ -659,6 +962,19 @@ enum StyleDeclFold {
 		case .touchAction: return caseText(expr, Tables.touchActionValue)
 		case .whiteSpace: return caseText(expr, Tables.whiteSpaceValue)
 		case .edge: return caseText(expr, Tables.edge)
+		case .textTransformValue: return caseText(expr, Tables.textTransformValue)
+		case .boxSizingValue: return caseText(expr, Tables.boxSizingValue)
+		case .fontVariantNumericValue: return caseText(expr, Tables.fontVariantNumericValue)
+		case .wordBreakValue: return caseText(expr, Tables.wordBreakValue)
+		case .overflowWrapValue: return caseText(expr, Tables.overflowWrapValue)
+		case .textOverflowValue: return caseText(expr, Tables.textOverflowValue)
+		case .textDecorationValue: return caseText(expr, Tables.textDecorationValue)
+		case .objectFitValue: return caseText(expr, Tables.objectFitValue)
+		case .pointerEventsValue: return caseText(expr, Tables.pointerEventsValue)
+		case .placeItemsValue: return caseText(expr, Tables.placeItemsValue)
+		case .borderStyleValue: return caseText(expr, Tables.borderStyleValue)
+		case .gridTemplate: return gridTemplate(expr)
+		case .cssImage: return cssImage(expr)
 		}
 	}
 
@@ -692,11 +1008,307 @@ enum StyleDeclFold {
 		return (name, [])
 	}
 
+	/// a type-initializer call: `Space(4)`, `GridTemplate([…])`, `CSSColorStop(…)`,
+	/// `HexColor("#fff")` — the callee is a bare type name, not a member.
+	private static func typeCall(_ expr: ExprSyntax) -> (name: String, arguments: [Argument])? {
+		guard let call = expr.as(FunctionCallExprSyntax.self),
+		      let callee = call.calledExpression.as(DeclReferenceExprSyntax.self) else { return nil }
+		return (callee.baseName.text, call.arguments.map { (label: $0.label?.text, value: $0.expression) })
+	}
+
+	/// a `true` / `false` literal's value.
+	private static func boolLiteral(_ expr: ExprSyntax) -> Bool? {
+		guard let literal = expr.as(BooleanLiteralExprSyntax.self) else { return nil }
+		switch literal.literal.text {
+		case "true": return true
+		case "false": return false
+		default: return nil
+		}
+	}
+
+	/// the css text of `label`'s argument, read as `vocabulary`.
+	private static func labelledText(
+		_ arguments: [Argument],
+		_ label: String,
+		as vocabulary: Vocabulary
+	) -> String? {
+		guard let argument = arguments.first(where: { $0.label == label }) else { return nil }
+		return text(argument.value, as: vocabulary)
+	}
+
+	// MARK: colours, tokens and images
+
+	/// whether `expr` is a ``ColorToken`` case: a payload-less member the role
+	/// table names. the typed `CSSColor` spellings (`.token(…)`, `.hex(…)`,
+	/// `.rgba(…)`, the three keywords) are not.
+	private static func isColorToken(_ expr: ExprSyntax) -> Bool {
+		guard let name = memberCase(expr) else { return false }
+		return Tables.color[name] != nil
+	}
+
+	/// one colour argument's css text: a ``ColorToken`` role, or a typed
+	/// ``CSSColor`` value (`.token(…)`, `.hex(…)`, `.rgba(…)`, `.mix(…)`, or a
+	/// keyword). both doors emit the same `var(--color-…)` bytes for a token.
+	private static func colorText(_ expr: ExprSyntax) -> String? {
+		if let call = memberCall(expr) {
+			switch call.name {
+			case "rgba": return rgbaText(call.arguments)
+			case "hex": return hexText(call.arguments)
+			case "mix": return mixText(call.arguments)
+			case "token":
+				guard call.arguments.count == 1 else { return nil }
+				return caseText(call.arguments[0].value, Tables.color)
+			default: break
+			}
+		}
+		if let name = memberCase(expr) {
+			switch name {
+			case "transparent": return "transparent"
+			case "inherit": return "inherit"
+			case "current": return "currentColor"
+			default: break
+			}
+		}
+		return caseText(expr, Tables.color)
+	}
+
+	/// `rgba(<r>, <g>, <b>, <a>)` — the channels clamp to `0...255` and the
+	/// alpha to `0...1`, exactly as `CSSColor.writeCSS` emits them.
+	private static func rgbaText(_ arguments: [Argument]) -> String? {
+		func argument(_ label: String, _ index: Int) -> ExprSyntax? {
+			if let named = arguments.first(where: { $0.label == label }) { return named.value }
+			guard index < arguments.count, arguments[index].label == nil else { return nil }
+			return arguments[index].value
+		}
+		func channel(_ value: Int?) -> String? {
+			guard let value else { return nil }
+			return String(Swift.min(Swift.max(value, 0), 255))
+		}
+		guard let r = channel(argument("r", 0).flatMap(signedInt)),
+		      let g = channel(argument("g", 1).flatMap(signedInt)),
+		      let b = channel(argument("b", 2).flatMap(signedInt)),
+		      let alpha = argument("a", 3).flatMap(doubleLiteral)
+		else { return nil }
+		let clamped = Swift.min(Swift.max(alpha, 0), 1)
+		return "rgba(" + r + ", " + g + ", " + b + ", " + numberText(clamped) + ")"
+	}
+
+	/// `.hex("#rrggbb")` / `.hex(HexColor("#rrggbb"))` — canonicalised the way
+	/// ``HexColor`` canonicalises a literal at init.
+	private static func hexText(_ arguments: [Argument]) -> String? {
+		guard arguments.count == 1, arguments[0].label == nil else { return nil }
+		let argument = arguments[0].value
+		var text = stringLiteral(argument)
+		if text == nil, let call = typeCall(argument), call.name == "HexColor",
+		   call.arguments.count == 1,
+		   call.arguments[0].label == nil || call.arguments[0].label == "validating" {
+			text = stringLiteral(call.arguments[0].value)
+		}
+		guard let text else { return nil }
+		return canonicalHex(text)
+	}
+
+	/// `text` in ``HexColor``'s canonical form, or `nil` when it is not a hex
+	/// colour (`#` plus exactly 3, 6 or 8 hex digits).
+	private static func canonicalHex(_ text: String) -> String? {
+		let bytes = Array(text.utf8)
+		guard bytes.first == UInt8(ascii: "#") else { return nil }
+		let digits = bytes.dropFirst()
+		guard digits.count == 3 || digits.count == 6 || digits.count == 8 else { return nil }
+		var out: [UInt8] = [UInt8(ascii: "#")]
+		out.reserveCapacity(bytes.count)
+		for byte in digits {
+			if byte >= UInt8(ascii: "0"), byte <= UInt8(ascii: "9") {
+				out.append(byte)
+			} else if byte >= UInt8(ascii: "a"), byte <= UInt8(ascii: "f") {
+				out.append(byte)
+			} else if byte >= UInt8(ascii: "A"), byte <= UInt8(ascii: "F") {
+				out.append(byte + 32)
+			} else {
+				return nil
+			}
+		}
+		return String(decoding: out, as: UTF8.self)
+	}
+
+	/// `color-mix(in <space>, <color> <percent>%, <with>)` — the mix weight
+	/// clamps to `0...100`, exactly as `CSSColor.writeCSS` emits it.
+	private static func mixText(_ arguments: [Argument]) -> String? {
+		guard let spaceArgument = arguments.first(where: { $0.label == "space" }),
+		      let space = caseText(spaceArgument.value, Tables.colorSpace),
+		      let colorArgument = arguments.first(where: { $0.label == "color" }),
+		      let color = colorText(colorArgument.value),
+		      let percentArgument = arguments.first(where: { $0.label == "percent" }),
+		      let percent = doubleLiteral(percentArgument.value),
+		      let withArgument = arguments.first(where: { $0.label == "with" }),
+		      let with = colorText(withArgument.value)
+		else { return nil }
+		let weight = Swift.min(Swift.max(percent, 0), 100)
+		return "color-mix(in " + space + ", " + color + " " + numberText(weight) + "%, " + with + ")"
+	}
+
+	/// one ``GridTemplate``'s css text: the space-separated tracks, or the
+	/// `adaptive` tile `repeat(auto-fit|auto-fill,minmax(min(<minimum>px, 100%),<maximum>fr))`.
+	private static func gridTemplate(_ expr: ExprSyntax) -> String? {
+		if let call = typeCall(expr), call.name == "GridTemplate" {
+			return gridTemplateTracks(call.arguments)
+		}
+		guard let call = memberCall(expr) else { return nil }
+		switch call.name {
+		case "adaptive":
+			guard let minimum = labelledText(call.arguments, "minimum", as: .integer),
+			      let minimumValue = Int(minimum), minimumValue > 0
+			else { return nil }
+			var maximum = "1"
+			if let argument = call.arguments.first(where: { $0.label == "maximum" }) {
+				guard let value = doubleLiteral(argument.value), value.isFinite, value > 0 else { return nil }
+				maximum = numberText(value)
+			}
+			var fill = false
+			if let argument = call.arguments.first(where: { $0.label == "fill" }) {
+				guard let value = boolLiteral(argument.value) else { return nil }
+				fill = value
+			}
+			return "repeat(" + (fill ? "auto-fill" : "auto-fit") + ",minmax(min(" + minimum + "px, 100%)," + maximum + "fr))"
+		case "GridTemplate", "init":
+			return gridTemplateTracks(call.arguments)
+		default:
+			return nil
+		}
+	}
+
+	/// `GridTemplate([<track>, …])`'s tracks, joined by one space.
+	private static func gridTemplateTracks(_ arguments: [Argument]) -> String? {
+		guard arguments.count == 1, arguments[0].label == nil,
+		      let array = arguments[0].value.as(ArrayExprSyntax.self) else { return nil }
+		var tracks: [String] = []
+		tracks.reserveCapacity(array.elements.count)
+		for element in array.elements {
+			guard let track = gridTrack(element.expression) else { return nil }
+			tracks.append(track)
+		}
+		return tracks.joined(separator: " ")
+	}
+
+	/// one ``GridTrack``'s css text.
+	private static func gridTrack(_ expr: ExprSyntax) -> String? {
+		guard let call = memberCall(expr) else { return nil }
+		switch call.name {
+		case "auto": return "auto"
+		case "minContent": return "min-content"
+		case "maxContent": return "max-content"
+		case "px":
+			guard let value = call.arguments.first.flatMap({ intLiteral($0.value) }) else { return nil }
+			return value + "px"
+		case "percent":
+			guard let value = call.arguments.first.flatMap({ doubleLiteral($0.value) }) else { return nil }
+			return numberText(value) + "%"
+		case "fr":
+			guard let value = call.arguments.first.flatMap({ doubleLiteral($0.value) }) else { return nil }
+			return numberText(value) + "fr"
+		case "rem":
+			guard let value = call.arguments.first.flatMap({ doubleLiteral($0.value) }) else { return nil }
+			return numberText(value) + "rem"
+		case "em":
+			guard let value = call.arguments.first.flatMap({ doubleLiteral($0.value) }) else { return nil }
+			return numberText(value) + "em"
+		case "length":
+			guard call.arguments.count == 1 else { return nil }
+			return length(call.arguments[0].value)
+		case "minmax":
+			guard call.arguments.count == 2,
+			      let start = gridTrack(call.arguments[0].value),
+			      let end = gridTrack(call.arguments[1].value) else { return nil }
+			return "minmax(" + start + "," + end + ")"
+		case "repeatCount":
+			guard call.arguments.count == 2,
+			      let count = intLiteral(call.arguments[0].value),
+			      let track = gridTrack(call.arguments[1].value) else { return nil }
+			return "repeat(" + count + "," + track + ")"
+		case "repeated":
+			guard call.arguments.count == 2,
+			      let mode = caseText(call.arguments[0].value, Tables.gridRepeat),
+			      let track = gridTrack(call.arguments[1].value) else { return nil }
+			return "repeat(" + mode + "," + track + ")"
+		default: return nil
+		}
+	}
+
+	/// one ``CSSImage``'s css text. a gradient needs at least two stops; a
+	/// shorter list traps in `CSSImage.writeCSS`, so it is not folded.
+	private static func cssImage(_ expr: ExprSyntax) -> String? {
+		guard let call = memberCall(expr) else { return nil }
+		switch call.name {
+		case "none": return "none"
+		case "linear":
+			guard let angle = call.arguments.first(where: { $0.label == "angle" }).flatMap({ doubleLiteral($0.value) }),
+			      let stopsArgument = call.arguments.first(where: { $0.label == "stops" }),
+			      let stops = colorStops(stopsArgument.value), stops.count >= 2
+			else { return nil }
+			return "linear-gradient(" + numberText(angle) + "deg" + stopText(stops) + ")"
+		case "radial":
+			guard let radiusX = labelledText(call.arguments, "radiusX", as: .length),
+			      let radiusY = labelledText(call.arguments, "radiusY", as: .length),
+			      let centerX = labelledText(call.arguments, "centerX", as: .length),
+			      let centerY = labelledText(call.arguments, "centerY", as: .length),
+			      let stopsArgument = call.arguments.first(where: { $0.label == "stops" }),
+			      let stops = colorStops(stopsArgument.value), stops.count >= 2
+			else { return nil }
+			return "radial-gradient(" + radiusX + " " + radiusY + " at " + centerX + " " + centerY + stopText(stops) + ")"
+		default: return nil
+		}
+	}
+
+	/// `, <stop>` for every stop, in order.
+	private static func stopText(_ stops: [String]) -> String {
+		var out = ""
+		for stop in stops { out += ", " + stop }
+		return out
+	}
+
+	/// the colour stops of a gradient: `[CSSColorStop(color:position:), …]`.
+	private static func colorStops(_ expr: ExprSyntax) -> [String]? {
+		guard let array = expr.as(ArrayExprSyntax.self) else { return nil }
+		var stops: [String] = []
+		stops.reserveCapacity(array.elements.count)
+		for element in array.elements {
+			guard let stop = colorStop(element.expression) else { return nil }
+			stops.append(stop)
+		}
+		return stops
+	}
+
+	/// one ``CSSColorStop``'s css text: `<colour>` or `<colour> <position>`.
+	private static func colorStop(_ expr: ExprSyntax) -> String? {
+		let call = typeCall(expr) ?? memberCall(expr)
+		guard let call, call.name == "CSSColorStop" || call.name == "init" else { return nil }
+		guard let colorArgument = call.arguments.first(where: { $0.label == "color" }),
+		      let color = colorText(colorArgument.value) else { return nil }
+		if let positionArgument = call.arguments.first(where: { $0.label == "position" }) {
+			guard let position = length(positionArgument.value) else { return nil }
+			return color + " " + position
+		}
+		return color
+	}
+
 	/// one spacing argument's css text: a numeric step (`4` is
-	/// `var(--space-4)`, `7` is `calc(var(--space-1) * 7)`) or a length the
-	/// step scale cannot name (`.px(10)` is `10px`).
+	/// `var(--space-4)`, `7` is `calc(var(--space-1) * 7)`), the explicit
+	/// `Space(N)` constructor, or a length the step scale cannot name
+	/// (`.px(10)` is `10px`).
 	private static func space(_ expr: ExprSyntax) -> String? {
-		guard let steps = intLiteral(expr) else { return length(expr) }
+		if let steps = intLiteral(expr) { return spaceStep(steps) }
+		if let call = typeCall(expr), call.name == "Space" {
+			guard call.arguments.count == 1, call.arguments[0].label == nil,
+			      let steps = intLiteral(call.arguments[0].value), UInt16(steps) != nil
+			else { return nil }
+			return spaceStep(steps)
+		}
+		return length(expr)
+	}
+
+	/// one ``Space`` step's css text: the sheet's own property on scale,
+	/// `calc(var(--space-1) * N)` off it — `Space.writeCSS`'s spelling.
+	private static func spaceStep(_ steps: String) -> String {
 		if let sheetStep = Tables.spaceSteps[steps] { return sheetStep }
 		return "calc(var(--space-1) * " + steps + ")"
 	}
@@ -722,6 +1334,15 @@ enum StyleDeclFold {
 		case "em":
 			guard let value = call.arguments.first.flatMap({ doubleLiteral($0.value) }) else { return nil }
 			return numberText(value) + "em"
+		case "dvh":
+			guard let value = call.arguments.first.flatMap({ doubleLiteral($0.value) }) else { return nil }
+			return numberText(value) + "dvh"
+		case "svh":
+			guard let value = call.arguments.first.flatMap({ doubleLiteral($0.value) }) else { return nil }
+			return numberText(value) + "svh"
+		case "lvh":
+			guard let value = call.arguments.first.flatMap({ doubleLiteral($0.value) }) else { return nil }
+			return numberText(value) + "lvh"
 		case "custom":
 			return call.arguments.first.flatMap { stringLiteral($0.value) }
 		default:
@@ -831,6 +1452,12 @@ enum StyleDeclFold {
 			      let width = borderWidth(call.arguments[0].value),
 			      let color = caseText(call.arguments[1].value, Tables.color) else { return nil }
 			return width + " solid " + color
+		case "dashed":
+			// the host-only dashed ring carries a typed `CSSColor`.
+			guard call.arguments.count == 2,
+			      let width = borderWidth(call.arguments[0].value),
+			      let color = colorText(call.arguments[1].value) else { return nil }
+			return width + " dashed " + color
 		default: return nil
 		}
 	}
@@ -852,6 +1479,16 @@ enum StyleDeclFold {
 	private static func intLiteral(_ expr: ExprSyntax) -> String? {
 		guard let literal = expr.as(IntegerLiteralExprSyntax.self) else { return nil }
 		return Int(digitsOf(literal.literal.text)).map(String.init)
+	}
+
+	/// an integer literal's value, with the sign the source wrote.
+	private static func signedInt(_ expr: ExprSyntax) -> Int? {
+		if let text = intLiteral(expr) { return Int(text) }
+		if let prefix = expr.as(PrefixOperatorExprSyntax.self), prefix.`operator`.text == "-",
+		   let text = intLiteral(prefix.expression) {
+			return Int("-" + text)
+		}
+		return nil
 	}
 
 	/// an integer or floating point literal's value.
@@ -1019,6 +1656,91 @@ enum StyleDeclFold {
 		"left": "left"
 	]
 
+	// MARK: round-2 vocabularies
+
+	static let textTransformValue: [String: String] = [
+		"none": "none",
+		"capitalize": "capitalize",
+		"uppercase": "uppercase",
+		"lowercase": "lowercase"
+	]
+
+	static let boxSizingValue: [String: String] = [
+		"contentBox": "content-box",
+		"borderBox": "border-box"
+	]
+
+	static let fontVariantNumericValue: [String: String] = [
+		"normal": "normal",
+		"tabularNums": "tabular-nums",
+		"liningNums": "lining-nums",
+		"oldstyleNums": "oldstyle-nums",
+		"slashedZero": "slashed-zero",
+		"diagonalFractions": "diagonal-fractions"
+	]
+
+	static let wordBreakValue: [String: String] = [
+		"normal": "normal",
+		"breakAll": "break-all",
+		"keepAll": "keep-all",
+		"breakWord": "break-word"
+	]
+
+	static let overflowWrapValue: [String: String] = [
+		"normal": "normal",
+		"breakWord": "break-word",
+		"anywhere": "anywhere"
+	]
+
+	static let textOverflowValue: [String: String] = [
+		"clip": "clip",
+		"ellipsis": "ellipsis"
+	]
+
+	static let textDecorationValue: [String: String] = [
+		"none": "none",
+		"underline": "underline",
+		"lineThrough": "line-through",
+		"overline": "overline"
+	]
+
+	static let objectFitValue: [String: String] = [
+		"contain": "contain",
+		"cover": "cover",
+		"fill": "fill",
+		"none": "none",
+		"scaleDown": "scale-down"
+	]
+
+	static let pointerEventsValue: [String: String] = [
+		"auto": "auto",
+		"none": "none"
+	]
+
+	static let borderStyleValue: [String: String] = [
+		"none": "none",
+		"solid": "solid",
+		"dashed": "dashed",
+		"dotted": "dotted"
+	]
+
+	static let placeItemsValue: [String: String] = [
+		"normal": "normal",
+		"stretch": "stretch",
+		"center": "center",
+		"start": "start",
+		"end": "end"
+	]
+
+	static let gridRepeat: [String: String] = [
+		"autoFit": "auto-fit",
+		"autoFill": "auto-fill"
+	]
+
+	static let colorSpace: [String: String] = [
+		"srgb": "srgb"
+	]
+
 	/// `CSSProperty`'s name table. `.custom(_:)` carries its own name, and
 	/// ``cssProperty(_:)`` reads it from the call rather than from here.
 	static let cssProperty: [String: String] = [
@@ -1032,17 +1754,55 @@ enum StyleDeclFold {
 		"margin": "margin",
 		"width": "width",
 		"height": "height",
+		"minWidth": "min-width",
+		"minHeight": "min-height",
 		"maxWidth": "max-width",
 		"display": "display",
 		"flex": "flex",
 		"flexDirection": "flex-direction",
+		"flexWrap": "flex-wrap",
 		"border": "border",
 		"borderRadius": "border-radius",
+		"borderColor": "border-color",
+		"boxShadow": "box-shadow",
 		"gap": "gap",
 		"alignItems": "align-items",
 		"placeItems": "place-items",
 		"overflow": "overflow",
-		"gridTemplateColumns": "grid-template-columns"
+		"overflowX": "overflow-x",
+		"overflowY": "overflow-y",
+		"gridTemplateColumns": "grid-template-columns",
+		"lineHeight": "line-height",
+		"whiteSpace": "white-space",
+		"textTransform": "text-transform",
+		"letterSpacing": "letter-spacing",
+		"boxSizing": "box-sizing",
+		"marginTop": "margin-top",
+		"marginRight": "margin-right",
+		"marginBottom": "margin-bottom",
+		"marginLeft": "margin-left",
+		"paddingTop": "padding-top",
+		"paddingRight": "padding-right",
+		"paddingBottom": "padding-bottom",
+		"paddingLeft": "padding-left",
+		"font": "font",
+		"fontVariantNumeric": "font-variant-numeric",
+		"wordBreak": "word-break",
+		"overflowWrap": "overflow-wrap",
+		"textOverflow": "text-overflow",
+		"textDecoration": "text-decoration",
+		"objectFit": "object-fit",
+		"pointerEvents": "pointer-events",
+		"aspectRatio": "aspect-ratio",
+		"borderCollapse": "border-collapse",
+		"resize": "resize",
+		"filter": "filter",
+		"transition": "transition",
+		"backgroundImage": "background-image",
+		"outlineOffset": "outline-offset",
+		"transform": "transform",
+		"opacity": "opacity",
+		"background": "background"
 	]
 
 	/// the steps `design-system.css` declares as their own `--space-N` custom
@@ -1082,7 +1842,22 @@ enum StyleDeclFold {
 		"success": "var(--color-success)",
 		"warning": "var(--color-warning)",
 		"danger": "var(--color-danger)",
-		"info": "var(--color-info)"
+		"info": "var(--color-info)",
+		// the thirteen host-only roles (`ColorToken`'s `#if !hasFeature(Embedded)`
+		// cases): every role the host sheet declares, so a host catalog folds.
+		"primarySoft": "var(--color-primary-soft)",
+		"primaryStrong": "var(--color-primary-strong)",
+		"successSoft": "var(--color-success-soft)",
+		"successStrong": "var(--color-success-strong)",
+		"warningSoft": "var(--color-warning-soft)",
+		"warningStrong": "var(--color-warning-strong)",
+		"dangerSoft": "var(--color-danger-soft)",
+		"dangerStrong": "var(--color-danger-strong)",
+		"infoSoft": "var(--color-info-soft)",
+		"infoStrong": "var(--color-info-strong)",
+		"textSecondary": "var(--color-text-secondary)",
+		"white": "var(--color-white)",
+		"surface": "var(--color-surface)"
 	]
 
 	static let radius: [String: String] = [

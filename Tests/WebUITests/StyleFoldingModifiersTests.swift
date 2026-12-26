@@ -306,6 +306,187 @@ struct StyleFoldingModifiersTests {
 		let anchor = Div { Text("x") }.anchor(AnchorTarget("typography")).markup.html
 		#expect(anchor == "<div id=\"typography\">x</div>", "got: \(anchor)")
 	}
+
+	// MARK: - the round-2 fold parity
+
+	/// the sheet the scope's synthesized `writeStyles(into:)` writes.
+	private static func foldedSheet() -> [UInt8] {
+		var bytes: [UInt8] = []
+		Round2Scope.writeStyles(into: &bytes)
+		return bytes
+	}
+
+	/// the same sheet the runtime compiler writes.
+	private static func runtimeSheet() -> [UInt8] {
+		var bytes: [UInt8] = []
+		StyleCompiler.write(Round2Scope.allStyles, into: &bytes)
+		return bytes
+	}
+
+	@Test("the round-2 catalog's pre-folded bytes are StyleCompiler's bytes, byte for byte")
+	func roundTwoCatalogBytesMatchTheRuntimeCompiler() {
+		let folded = Self.foldedSheet()
+		let runtime = Self.runtimeSheet()
+		#expect(!folded.isEmpty, "the catalog shipped no bytes")
+		#expect(folded == runtime, "the macro-folded sheet diverged from StyleCompiler.write")
+		#expect(
+			String(decoding: folded, as: UTF8.self) == StyleCompiler.compile(Round2Scope.allStyles).css,
+			"the macro-folded sheet diverged from StyleCompiler.compile"
+		)
+		#expect(Round2Scope.allStyles.count == 12)
+	}
+
+	@Test("every round-2 factory's folded declaration is the declaration the real factory emits")
+	func roundTwoFactoriesMatchTheRuntimeDeclarations() {
+		// one member per round-2 vocabulary; the sheet carries its rule, so a
+		// fold that dropped or mangled a declaration diverges here.
+		let sheet = String(decoding: Self.foldedSheet(), as: UTF8.self)
+		let expected = [
+			"text-transform:uppercase;",
+			"letter-spacing:0.05em;",
+			"font-variant-numeric:tabular-nums;",
+			"font:inherit;",
+			"font-family:inherit;",
+			"word-break:break-all;",
+			"overflow-wrap:anywhere;",
+			"text-overflow:ellipsis;",
+			"text-decoration:underline;",
+			"object-fit:cover;",
+			"pointer-events:none;",
+			"aspect-ratio:1.5;",
+			"aspect-ratio:4/3;",
+			"box-sizing:border-box;",
+			"place-items:center;",
+			"overflow-x:auto;",
+			"overflow-y:hidden;",
+			"overflow:hidden auto;",
+			"grid-template-columns:repeat(auto-fit,minmax(min(220px, 100%),1fr));",
+			"grid-template-columns:8px 1fr minmax(40px,2fr);",
+			"gap:calc(var(--space-1) * 7);",
+			"gap:var(--space-4);",
+			"background-image:radial-gradient(120px 120px at 50% 0%, var(--color-primary-500) 100%, transparent);",
+			"background-image:linear-gradient(135deg, var(--color-primary-500), #ffffff 100%);",
+			"border:1px dashed var(--color-danger);",
+			"border-top:var(--border-width) solid rgba(0, 0, 0, 0.1);",
+			"box-shadow:0px 2px 8px var(--color-danger);",
+			"box-shadow:inset 0px 2px 8px 2px rgba(0, 0, 0, 0.2);",
+			"color:var(--color-primary-strong);",
+		]
+		for declaration in expected {
+			#expect(sheet.contains(declaration), "the folded sheet is missing \(declaration): \(sheet)")
+		}
+	}
+
+	@Test("every ColorToken role is in the macro's colour table")
+	func colorTokenAllCasesAreFolded() {
+		// the catalog names every `ColorToken.allCases` role; a role added to the
+		// enum without a macro table row cannot reach the sheet, so this fails
+		// until the table and this catalog are updated together.
+		let sheet = String(decoding: Self.foldedSheet(), as: UTF8.self)
+		for token in ColorToken.allCases {
+			#expect(
+				sheet.contains("var(\(token.cssVariable))"),
+				"ColorToken.\(token.rawValue) fell out of the @StyleScope colour table"
+			)
+		}
+		#expect(ColorToken.allCases.count == 30, "a ColorToken case was added or removed: update the macro's colour table")
+	}
+}
+
+// MARK: - the round-2 catalog
+
+/// a `@StyleScope` catalog that spells every round-2 `StyleDecl` factory and
+/// every `ColorToken` role, so the compile-time fold is compared against
+/// `StyleCompiler.write` over the whole vocabulary rather than a sample.
+@StyleScope
+enum Round2Scope {
+	/// every role `ColorToken.allCases` names, plus the typed `CSSColor` door.
+	static let colors = Style([
+		.color(.primary), .color(.primarySoft), .color(.primaryStrong),
+		.color(.primarySolid), .color(.onPrimarySolid), .color(.text),
+		.color(.textMuted), .color(.textFaint), .color(.textSecondary),
+		.color(.onColor), .color(.border), .color(.borderStrong),
+		.color(.background), .color(.backgroundRaised), .color(.backgroundInset),
+		.color(.backgroundSubtle), .color(.success), .color(.successSoft),
+		.color(.successStrong), .color(.warning), .color(.warningSoft),
+		.color(.warningStrong), .color(.danger), .color(.dangerSoft),
+		.color(.dangerStrong), .color(.info), .color(.infoSoft),
+		.color(.infoStrong), .color(.white), .color(.surface),
+		.background(.token(.primary)),
+		.backgroundColor(.hex("#a5b4fc")),
+		.borderColor(.rgba(r: 16, g: 24, b: 40, a: 0.5)),
+		.accentColor(.primaryStrong),
+	])
+
+	/// the round-2 typography and text-flow factories.
+	static let typography = Style([
+		.fontSize(.xs), .fontWeight(.semibold), .fontWeight(650), .fontFamily(.mono),
+		.fontStyle(.italic), .textAlign(.center),
+		.textTransform(.uppercase), .letterSpacing(.em(0.05)), .fontVariantNumeric(.tabularNums),
+		.fontInherit(), .fontFamilyInherit(), .wordBreak(.breakAll),
+		.overflowWrap(.anywhere), .textOverflow(.ellipsis), .textDecoration(.underline),
+		.lineHeight(1.4), .whiteSpace(.nowrap),
+	])
+
+	/// the round-2 layout factories: grids, place-items, the explicit space step.
+	static let layout = Style([
+		.display(.grid), .gridColumns(.adaptive(minimum: 220)), .placeItems(.center),
+		.gap(Space(7)), .overflowX(.auto), .overflowY(.hidden), .overflow(x: .hidden, y: .auto),
+	])
+
+	/// the adaptive fill tile and a track list.
+	static let tracks = Style([
+		.gridColumns(.adaptive(minimum: 180, maximum: 1.5, fill: true)), .gap(Space(4)),
+	])
+	static let trackList = Style([
+		.gridTemplateColumns(GridTemplate([.px(8), .fr(1), .minmax(.px(40), .fr(2))])),
+	])
+
+	/// the round-2 box and media factories.
+	static let box = Style([
+		.boxSizing(.borderBox), .aspectRatio(1.5), .objectFit(.cover), .pointerEvents(.none),
+		.outlineOffset(.px(2)),
+	])
+	static let frame = Style([.aspectRatio(width: 4, height: 3), .overflowWrap(.breakWord)])
+
+	/// the round-2 borders, elevation and images.
+	static let surfaces = Style([
+		.border(.px(1), .dashed, .token(.danger)),
+		.border(.top, .hairline, .solid, .rgba(r: 0, g: 0, b: 0, a: 0.1)),
+		.border(.hairline, color: .border),
+		.borderNone(),
+		.outline(.dashed(.hairline, .token(.primary))),
+		.outline(.solid(.hairline, .primary)),
+		.shadow(x: 0, y: 2, blur: 8, color: .danger),
+		.shadow(x: 0, y: 2, blur: 8, spread: 2, color: .rgba(r: 0, g: 0, b: 0, a: 0.2), inset: true),
+		.shadow(),
+		.backgroundImage(.none),
+		.backgroundImage(.linear(
+			angle: 135,
+			stops: [
+				CSSColorStop(color: .token(.primary)),
+				CSSColorStop(color: .hex("#ffffff"), position: .percent(100)),
+			]
+		)),
+		.backgroundImage(.radial(
+			radiusX: .px(120),
+			radiusY: .px(120),
+			centerX: .percent(50),
+			centerY: .percent(0),
+			stops: [
+				CSSColorStop(color: .token(.primary), position: .percent(100)),
+				CSSColorStop(color: .transparent),
+			]
+		)),
+	])
+
+	/// the raw door over a round-2 property name.
+	static let rawDoor = Style([.color(.text), StyleDecl.raw(.textDecoration, "underline")])
+
+	/// `.overriding(_:)` over a sibling literal and over an inline one.
+	static let base = Style([.display(.flex), .gap(2)])
+	static let overridden = base.overriding(.gap(4))
+	static let inlineOverridden = Style([.padding(4), .gap(2)]).overriding(.color(.primaryStrong))
 }
 
 // MARK: - fixtures
