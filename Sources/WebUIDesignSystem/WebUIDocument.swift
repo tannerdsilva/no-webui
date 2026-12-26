@@ -214,6 +214,28 @@ public struct WebUIDocument: View {
 		)
 	}
 
+	/// the lean door for a body that is already a node: a builder that answers
+	/// a `ViewNode` — a `ViewSceneDocument` closure, a `ForEach` over data — hands
+	/// it here instead of the 26-parameter forwarding init.
+	///
+	/// the node becomes the designated storage's `bodyNode`, exactly the value
+	/// the `@ViewBuilder` door above stores. the two lean doors cannot meet at a
+	/// call site: one takes a closure, the other a `ViewNode`.
+	public init(
+		title: String = "WebUI",
+		runtimeConfig: RuntimeConfig? = nil,
+		includeRuntime: Bool = true,
+		body: ViewNode
+	) {
+		self.init(
+			title: title,
+			body: .rendered(""),
+			bodyNode: body,
+			includeRuntime: includeRuntime,
+			runtimeConfig: runtimeConfig
+		)
+	}
+
 
 	/// a typed body: the closure builds one node, rendered when the document
 	/// renders. kept as a forwarding overload for existing call sites — the

@@ -1034,11 +1034,19 @@ public struct Label: View {
 /// gap`) — so a labeled field lays out without the caller adding a wrapper.
 /// `stacked: false` renders the flat shape the type shipped before the
 /// wrapper: the label and the control as siblings, nothing between them.
+///
+/// `class:` names the wrapper's own class list, so a field that needs a layout
+/// or state class takes it here instead of a manual `Div { LabeledField(…) }`
+/// wrapper; it lands after the `.field` literal (`class="field row"`). a flat
+/// pair has no `.field` wrapper, so a `class:` there wraps the siblings in a
+/// bare `div` carrying only that class.
 public struct LabeledField: ArenaBackedView {
 	/// the visible label text.
 	public let label: String
 	/// the label's own class, when the caller set one.
 	public let labelClass: ClassName?
+	/// the wrapper's own class, when the caller set one.
+	public let `class`: ClassName?
 	/// the `for=` reference the label carries — the identity the pair shares.
 	public let labelTarget: ElementAttribute
 	/// the control the label names.
@@ -1053,6 +1061,7 @@ public struct LabeledField: ArenaBackedView {
 	public init(
 		_ label: String,
 		labelClass: ClassName? = nil,
+		class: ClassName? = nil,
 		stacked: Bool = true,
 		file: StaticString = #fileID,
 		line: UInt = #line,
@@ -1062,6 +1071,7 @@ public struct LabeledField: ArenaBackedView {
 		let id = ElementID(file: file, line: line, column: column)
 		self.label = label
 		self.labelClass = labelClass
+		self.class = `class`
 		self.stacked = stacked
 		self.labelTarget = .for(id)
 		self.content = content(id)
@@ -1075,11 +1085,13 @@ public struct LabeledField: ArenaBackedView {
 		_ label: String,
 		field: FormField<V>,
 		labelClass: ClassName? = nil,
+		class: ClassName? = nil,
 		stacked: Bool = true,
 		@ViewBuilder content: () -> ViewNode
 	) {
 		self.label = label
 		self.labelClass = labelClass
+		self.class = `class`
 		self.stacked = stacked
 		self.labelTarget = .for(field)
 		self.content = content()
@@ -1090,12 +1102,16 @@ public struct LabeledField: ArenaBackedView {
 		if let labelClass { bag.append(.class(labelClass)) }
 		let labelNode = ViewNode.element(tag: .label, attributes: bag, children: .text(label))
 		let pair = ViewNode.group([labelNode, content])
-		guard stacked else { return pair }
-		return ViewNode.element(
-			tag: .div,
-			attributes: [.staticClass("field")],
-			children: pair
-		)
+		guard stacked else {
+			// a flat pair has no `.field` wrapper to carry the class, so a
+			// caller's class still gets an element to land on rather than
+			// being dropped.
+			guard let `class` else { return pair }
+			return ViewNode.element(tag: .div, attributes: [.class(`class`)], children: pair)
+		}
+		var wrapper: [ElementAttribute] = [.staticClass("field")]
+		if let `class` { wrapper.append(.class(`class`)) }
+		return ViewNode.element(tag: .div, attributes: wrapper, children: pair)
 	}
 }
 
@@ -1208,6 +1224,8 @@ public struct Select: ArenaBackedView {
     public let options: [SelectOption]
     public let selected: String?
     public let `class`: ClassName?
+    /// the accessible name, when the caller passed one: `aria-label="…"`.
+    public let ariaLabel: String?
     public let noRestore: Bool
     /// the change handler, when the caller passed one. one closure, deliberately
     /// — a tag carries one `data-component-id`/`data-event` pair.
@@ -1219,6 +1237,7 @@ public struct Select: ArenaBackedView {
         options: [SelectOption],
         selected: String? = nil,
         class: ClassName? = nil,
+        ariaLabel: String? = nil,
         noRestore: Bool = false,
         onChange: (@Sendable (String) -> Void)? = nil
     ) {
@@ -1227,6 +1246,7 @@ public struct Select: ArenaBackedView {
         self.options = options
         self.selected = selected
         self.class = `class`
+        self.ariaLabel = ariaLabel
         self.noRestore = noRestore
         self.onChange = onChange
     }
@@ -1242,6 +1262,7 @@ public struct Select: ArenaBackedView {
 		options: [SelectOption],
 		selected: String? = nil,
 		class: ClassName? = nil,
+		ariaLabel: String? = nil,
 		noRestore: Bool = false,
 		onChange: (@Sendable (String) -> Void)? = nil
 	) {
@@ -1251,6 +1272,7 @@ public struct Select: ArenaBackedView {
 			options: options,
 			selected: selected,
 			class: `class`,
+			ariaLabel: ariaLabel,
 			noRestore: noRestore,
 			onChange: onChange
 		)
@@ -1263,6 +1285,7 @@ public struct Select: ArenaBackedView {
 		options: [SelectOption],
 		selected: String? = nil,
 		class: ClassName? = nil,
+		ariaLabel: String? = nil,
 		noRestore: Bool = false,
 		onChange: (@Sendable (String) -> Void)? = nil
 	) {
@@ -1272,6 +1295,7 @@ public struct Select: ArenaBackedView {
 			options: options,
 			selected: selected,
 			class: `class`,
+			ariaLabel: ariaLabel,
 			noRestore: noRestore,
 			onChange: onChange
 		)
@@ -1284,6 +1308,7 @@ public struct Select: ArenaBackedView {
 		options: [SelectOption],
 		selected: String? = nil,
 		class: ClassName? = nil,
+		ariaLabel: String? = nil,
 		noRestore: Bool = false,
 		onChange: (@Sendable (String) -> Void)? = nil
 	) {
@@ -1293,6 +1318,7 @@ public struct Select: ArenaBackedView {
 			options: options,
 			selected: selected,
 			class: `class`,
+			ariaLabel: ariaLabel,
 			noRestore: noRestore,
 			onChange: onChange
 		)
@@ -1309,6 +1335,7 @@ public struct Select: ArenaBackedView {
 			options: select.options,
 			selected: select.selected,
 			class: select.class,
+			ariaLabel: select.ariaLabel,
 			noRestore: true,
 			onChange: select.onChange
 		)
@@ -1328,6 +1355,7 @@ public struct Select: ArenaBackedView {
         var bag: [ElementAttribute] = []
         if let id { bag.append(.id(id)) }
         if let name { bag.append(.name(name)) }
+        if let ariaLabel { bag.append(.aria([.label(ariaLabel)])) }
         if noRestore { bag.append(.behavior(NoRestore())) }
         if let `class` { bag.append(.class(`class`)) }
         return Element(.select, bag, control: changeBinding) {

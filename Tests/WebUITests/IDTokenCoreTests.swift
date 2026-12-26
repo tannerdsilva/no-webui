@@ -28,6 +28,9 @@ private struct BareIdentified: View, Identified {
 /// read a slug through the protocol, so the conformance is what compiles.
 private func anchorSlug(_ scope: some AnchorScope) -> String { scope.fragmentSlug }
 
+/// read a dom target's id spelling through the protocol.
+private func targetIDToken(_ target: some DOMTarget) -> String { target.idToken }
+
 /// read a hook through the protocol, so the conformance is what compiles.
 private func hookTestID(_ hook: some TestHook) -> String { hook.testID }
 
@@ -143,6 +146,29 @@ struct IDTokenCoreTests {
 		#expect(anchor.token != MintedDOMTarget("typography").token, "the anchor salt separates the domains")
 		#expect(anchor == AnchorTarget("typography"))
 		#expect(anchor != AnchorTarget("footer"))
+	}
+
+	@Test("a literal target keeps its readable slug and validates the id grammar")
+	func literalDOMTarget() {
+		// accepted: the readable id grammar, `[A-Za-z][A-Za-z0-9_:-]*`.
+		let notes = LiteralDOMTarget("notes")
+		#expect(notes?.slug == "notes")
+		#expect(notes?.idToken == "notes", "the slug is the id it renders")
+		#expect(notes.map { targetIDToken($0) } == "notes", "the protocol dispatches the readable spelling")
+		#expect(notes?.token == MintedDOMTarget("notes").token, "the handle is the same mint; the spelling is what differs")
+		#expect(notes?.token.domID != notes?.idToken, "the opaque handle stays opaque")
+		#expect(notes == LiteralDOMTarget("notes"))
+		#expect(notes != LiteralDOMTarget("footer"))
+		#expect(LiteralDOMTarget("order_row:2-a")?.idToken == "order_row:2-a", "underscore, colon and dash are in the grammar")
+		#expect(LiteralDOMTarget("A")?.idToken == "A")
+
+		// rejected: `init?` is the validation door (the `ComponentID(domID:)`
+		// idiom) — the empty string, a leading digit or punctuation, whitespace,
+		// a quote, markup, and every non-ascii scalar answer nil, so no
+		// `LiteralDOMTarget` can ever hold an id that needs escaping.
+		for bad in ["", "1notes", "-notes", "_notes", ":notes", "no tes", "notes\"x", "<b>x</b>", "naïve", "notes.x", "notes#", "notes/1"] {
+			#expect(LiteralDOMTarget(bad) == nil, "\(bad.debugDescription) is not a readable dom id")
+		}
 	}
 
 	// MARK: - Identified and TestHook

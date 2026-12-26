@@ -165,12 +165,17 @@ extension ViewNode {
 
 	/// name this view as a patchable region: the id a fragment update replaces.
 	///
-	/// the token is minted by the target's declaration, so the id a patch names
-	/// and the id the markup ships cannot drift.
+	/// the id is the target's own answer to "what id do I render", so the id a
+	/// patch names and the id the markup ships cannot drift.
+	///
+	/// `.id(_:)` dispatches the spelling: a target whose `idToken` is the
+	/// standard `i-<8 base36>` mint settles on the 8-byte token door and derives
+	/// the spelling where the tag is written, while a readable target
+	/// (``LiteralDOMTarget``, a `FieldID`) keeps the spelling it declares.
 	public consuming func region(_ target: some DOMTarget) -> ViewNode {
 		let node = self
 		_ = consume self
-		return node.adding(attributes: [.idToken(target.token)])
+		return node.adding(attributes: [.id(target)])
 	}
 
 	/// name this view as an in-page anchor: the `id` a `#fragment` scrolls to.

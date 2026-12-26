@@ -519,6 +519,38 @@ struct WebUIDocumentModifierTests {
 		#expect(scrubbed(bare) == scrubbed(builder))
 	}
 
+	@Test("a ViewNode body takes the lean init and renders the closure door's bytes")
+	func leanViewNodeInit() {
+		let node = Div { Text("x") }.viewNode
+		let lean = WebUIDocument(title: "t", body: node)
+		let builder = WebUIDocument(title: "t") { Div { Text("x") } }
+		#expect(lean.title == "t")
+		#expect(lean.bodyNode != nil, "the node is stored as the designated bodyNode")
+		#expect(lean.includeRuntime == builder.includeRuntime)
+		#expect(scrubbed(lean.markup.html) == scrubbed(builder.markup.html))
+
+		// the runtime switch forwards the way the closure door's does
+		let bare = WebUIDocument(title: "t", includeRuntime: false, body: node)
+		#expect(!bare.includeRuntime)
+		#expect(
+			scrubbed(bare.markup.html)
+				== scrubbed(WebUIDocument(title: "t", includeRuntime: false) { Div { Text("x") } }.markup.html)
+		)
+
+		// and the lean node door chains the same modifiers
+		let themed = WebUIDocument(title: "t", body: node).theme(probeTheme)
+		#expect(themed.theme == probeTheme)
+		#expect(scrubbed(themed.markup.html) == scrubbed(WebUIDocument(title: "t") { Div { Text("x") } }.theme(probeTheme).markup.html))
+	}
+
+	@Test("a body:-first call still resolves to the forwarding init")
+	func bodyFirstResolvesToForwardingInit() {
+		let node = Div { Text("x") }.viewNode
+		let forwarding = WebUIDocument(body: node)
+		#expect(forwarding.clientFeatures == nil, "the 26-parameter forwarding door, not the lean node init")
+		#expect(scrubbed(forwarding.markup.html) == scrubbed(WebUIDocument(title: "WebUI", body: { Div { Text("x") } }).markup.html))
+	}
+
 	@Test("every modifier returns a copy — the receiver is never mutated")
 	func modifiersReturnCopies() {
 		let base = WebUIDocument(title: "t") { Text("x") }

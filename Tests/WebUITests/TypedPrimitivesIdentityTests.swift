@@ -134,6 +134,36 @@ struct TypedPrimitivesIdentityTests {
 		)
 	}
 
+	@Test("a select carries an optional aria-label, defaulted and forwarded by every door")
+	func selectAriaLabel() {
+		let options = [SelectOption(value: "a", label: "A")]
+		let labelled = markup(Select(id: "k", name: "picked", options: options, ariaLabel: "Pick one"))
+		#expect(
+			labelled == "<select id=\"k\" name=\"picked\" aria-label=\"Pick one\"><option value=\"a\">A</option></select>",
+			"got: \(labelled)"
+		)
+		// the default is unchanged: no aria-label attribute is emitted.
+		let plain = markup(Select(id: "k", name: "picked", options: options))
+		#expect(plain == "<select id=\"k\" name=\"picked\"><option value=\"a\">A</option></select>", "got: \(plain)")
+
+		// every typed door forwards it.
+		let field = FormField<String>("choice")
+		for html in [
+			markup(Select(field: field, options: options, ariaLabel: "Pick one")),
+			markup(Select(id: PanelTarget.panel, options: options, ariaLabel: "Pick one")),
+			markup(Select(id: localID, options: options, ariaLabel: "Pick one")),
+		] {
+			#expect(html.contains(" aria-label=\"Pick one\""), "got: \(html)")
+			#expect(html.hasPrefix("<select "), "got: \(html)")
+		}
+
+		// the no-restore door keeps the label on the copy it returns.
+		let restored = Select(id: "k", options: options, ariaLabel: "Pick one").noRestore()
+		#expect(restored.noRestore)
+		#expect(restored.ariaLabel == "Pick one")
+		#expect(markup(restored).contains(" aria-label=\"Pick one\""), "got: \(markup(restored))")
+	}
+
 	// MARK: - Label
 
 	@Test("a label takes a dom target or an element id for its for attribute")
@@ -254,6 +284,31 @@ struct TypedPrimitivesIdentityTests {
 		#expect(attributeValue("id", in: html) == attributeValue("for", in: html), "got: \(html)")
 	}
 
+	@Test("a labeled field carries a wrapper class beside the .field literal")
+	func labeledFieldWrapperClass() {
+		let html = markup(LabeledField("Email", class: "row") { Input(id: $0, name: "email") })
+		let reference = attributeValue("for", in: html) ?? ""
+		#expect(
+			html == "<div class=\"field row\"><label for=\"\(reference)\">Email</label>"
+				+ "<input id=\"\(reference)\" name=\"email\" type=\"text\"></div>",
+			"got: \(html)"
+		)
+
+		// the typed-field door forwards the class to the same wrapper.
+		let field = FormField<EmailAddress>("contact")
+		let typed = markup(LabeledField("Contact", field: field, class: "row") { Input(field) })
+		#expect(typed.hasPrefix("<div class=\"field row\">"), "got: \(typed)")
+		#expect(typed.contains("<label for=\"\(field.idToken)\">Contact</label>"), "got: \(typed)")
+
+		// a flat pair has no .field wrapper: a class there gets a bare wrapper,
+		// and no class leaves the siblings untouched.
+		let flatClassed = markup(LabeledField("Email", class: "row", stacked: false) { Input(id: $0, name: "email") })
+		#expect(flatClassed.hasPrefix("<div class=\"row\"><label for=\""), "got: \(flatClassed)")
+		#expect(!flatClassed.contains("field"), "got: \(flatClassed)")
+		let flat = markup(LabeledField("Email", stacked: false) { Input(id: $0, name: "email") })
+		#expect(flat.hasPrefix("<label for=\""), "a flat pair keeps no wrapper: \(flat)")
+	}
+
 	// MARK: - the identity modifiers
 
 	@Test("region and elementID settle the id on the rendered element")
@@ -267,6 +322,23 @@ struct TypedPrimitivesIdentityTests {
 		// the settled id is the node's stable identity, so a patch can target it.
 		#expect(Div { Text("x") }.region(PanelTarget.rows).stableID == PanelTarget.rows.idToken)
 		#expect(Div { Text("x") }.elementID(otherID).stableID == otherID.domID)
+	}
+
+	@Test("region renders a literal target's readable id and keeps a minted target opaque")
+	func regionDispatchesReadableID() {
+		let notes = LiteralDOMTarget("notes")!
+		let html = Div { Text("x") }.region(notes).markup.html
+		#expect(html == "<div id=\"notes\">x</div>", "got: \(html)")
+		// the settled id is still the node's stable identity, so a patch names it.
+		#expect(Div { Text("x") }.region(notes).stableID == "notes")
+
+		// a minted target is unchanged: `i-` plus the eight base36 digits.
+		#expect(PanelTarget.panel.idToken.hasPrefix("i-"))
+		let minted = Div { Text("x") }.region(PanelTarget.panel).markup.html
+		#expect(minted == "<div id=\"\(PanelTarget.panel.idToken)\">x</div>", "got: \(minted)")
+		// an anchor target keeps its readable slug through the same door.
+		let anchor = Div { Text("x") }.region(AnchorTarget("typography")).markup.html
+		#expect(anchor == "<div id=\"typography\">x</div>", "got: \(anchor)")
 	}
 
 	@Test("anchor takes any scope, not only a dom target")
