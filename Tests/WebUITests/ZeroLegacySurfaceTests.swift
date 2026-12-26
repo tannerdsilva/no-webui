@@ -333,6 +333,19 @@ struct ZeroLegacySurfaceTests {
 						`Style` rules now, addressed by the style's own token.
 						"""
 				),
+				Allowance(
+					path: "Sources/WebUIWire/ElementAttribute.swift",
+					count: 2,
+					why: """
+						`inlineStyle(_:_:)` and `inlineStyle(_:)` (R2-T4): the embedded-safe \
+						inline style door. the typed `.style` case is host-only \
+						(`#if !hasFeature(Embedded)`), so the embedded build spells the same \
+						`property: value;` bytes through the custom door; both helpers are \
+						static and dead-strip when uncalled, keeping existing islands at \
+						0-byte delta. the bytes match the host `.style` case and are pinned \
+						by `EmbeddedAttributeScannerTests`.
+						"""
+				),
 			]
 		),
 		Door(
