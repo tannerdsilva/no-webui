@@ -30,6 +30,15 @@ public enum DesignSystemAssets {
 	/// sheet. `gzip`/`brotli` are the build-time variants — `nil` for a sheet a
 	/// page declared at render time, because the runtime compresses nothing (the
 	/// framework's compression is a build step by design).
+	///
+	/// the two kinds of pruned shard therefore ship compressed differently, both
+	/// by design: a build-time `PageScope` shard (``shards``, from
+	/// `WebUIAssets.cssShards`) carries `gzip`/`brotli` baked at build time and
+	/// ships pre-compressed; a dynamic `.automatic` shard a page declares at
+	/// render time keeps `gzip: nil, brotli: nil` — the zero-runtime-compressor
+	/// invariant pinned by `ContentEncodingTests` — and production Pi 5
+	/// deployments compress those dynamic shards at Caddy on the way out.
+	/// nothing here compresses on the request path.
 	public struct Sheet: Sendable, Equatable {
 		/// the content address that rides the url.
 		public let tag: String
@@ -77,13 +86,76 @@ public enum DesignSystemAssets {
 	}
 
 	/// every sheet a server can answer with: the full sheet, the build shards,
-	/// and any sheet a page declared at render time. keyed by content address.
+	/// and the declared sheets live in the bounded memo. keyed by content
+	/// address. a declared shard that ages out of the memo leaves this table
+	/// too, so the registry is bounded alongside the memo it serves; the
+	/// built-in ``fullSheet`` and ``shards`` are pinned here and never evicted.
 	private static let registry = Mutex<[String: Sheet]?>(nil)
+
+	/// one memoised declaration: the pruned sheet and the recency tick that
+	/// orders it for LRU eviction (the smallest tick is the oldest).
+	private struct DeclaredEntry: Sendable {
+		let sheet: Sheet
+		var tick: UInt64
+	}
+
+	/// the bounded declared-sheet memo: declaration key -> entry plus the
+	/// monotonic tick that orders entries by last use. one lock moves the
+	/// entries, the tick and the bound together.
+	private struct DeclaredMemo: Sendable {
+		var entries: [String: DeclaredEntry] = [:]
+		var lastTick: UInt64 = 0
+
+		mutating func touch() -> UInt64 {
+			lastTick &+= 1
+			return lastTick
+		}
+
+		/// the memoised sheet for `key`, marking it most recently used.
+		mutating func lookup(_ key: String) -> Sheet? {
+			guard var entry = entries[key] else { return nil }
+			entry.tick = touch()
+			entries[key] = entry
+			return entry.sheet
+		}
+	}
 
 	/// render-time declarations, memoised by the declared class set: a page that
 	/// declares the same classes on every request (the common case) pays one
 	/// prune for the life of the process, not one per render.
-	private static let declaredSheets = Mutex<[String: Sheet]>([:])
+	private static let declaredSheets = Mutex<DeclaredMemo>(DeclaredMemo())
+
+	/// the default bound on ``declaredSheets``: the memo keeps at most this many
+	/// declared shards.
+	static let defaultMaxDeclaredSheets = 64
+
+	/// the live bound on the declared-sheet memo. a process that renders many
+	/// distinct declarations must not grow without limit — every entry pins a
+	/// pruned sheet and a registry entry — so admitting a declaration past this
+	/// bound evicts the least-recently-used declared entry from the memo, the
+	/// registry and ``prunes``. `fullSheet` and the build ``shards`` are pinned
+	/// and never evicted; an evicted tag answers nil from ``sheet(tag:)`` and
+	/// the server falls back to the full sheet.
+	private static let declaredSheetLimit = Mutex<Int>(defaultMaxDeclaredSheets)
+
+	/// the live declared-sheet memo bound (``defaultMaxDeclaredSheets`` unless a
+	/// test overrode it).
+	static func maxDeclaredSheets() -> Int { declaredSheetLimit.withLock { $0 } }
+
+	/// override the declared-sheet memo bound for a test; the eviction pass runs
+	/// on the next admission, so lowering the bound takes effect there. always
+	/// restore ``defaultMaxDeclaredSheets`` when the test ends.
+	static func setMaxDeclaredSheetsForTesting(_ limit: Int) {
+		declaredSheetLimit.withLock { $0 = max(1, limit) }
+	}
+
+	/// how many declared shards are live in the bounded memo — an observation
+	/// door for the bound, internal so tests can read it without a public door.
+	static func declaredSheetCount() -> Int { declaredSheets.withLock { $0.entries.count } }
+
+	/// how many sheets the registry holds right now, pinned and declared — the
+	/// observation door for the registry side of the bound.
+	static func registeredSheetCount() -> Int { registry.withLock { $0?.count ?? 0 } }
 
 	/// how many prunes the declared-sheet memo has performed, per declaration
 	/// key. a diagnostic for the memoisation contract: a steady page pays one
@@ -153,7 +225,7 @@ public enum DesignSystemAssets {
 	/// the engine's vocabulary, the flat ``runtimeStateClasses`` and the keyed
 	/// ``runtimeFamilyClasses`` whose witness is declared.
 	///
-	/// `declarationKey(for:)`, `stylesheetURL(declaring:)` and the
+	/// `declarationKey(forUsed:)`, `stylesheetURL(declaring:)` and the
 	/// `WebUIDocument.styleSharding(_:declaring:)` door all reach the used set
 	/// through this function, so the memo key and the pruned bytes can never
 	/// disagree about what a declaration means.
@@ -168,12 +240,13 @@ public enum DesignSystemAssets {
 		usedClasses(declaring: Set(classes.map(\.cssClass)))
 	}
 
-	/// the memo key for a declared class set: the used classes (the engine's
-	/// vocabulary, ``runtimeStateClasses`` and any keyed ``runtimeFamilyClasses``
-	/// included) sorted and hashed, so two pages that declare the same classes
-	/// share one prune regardless of declaration order.
-	private static func declarationKey(for classes: Set<String>) -> String? {
-		let used = usedClasses(declaring: classes)
+	/// the memo key for a used class set (the engine's vocabulary,
+	/// ``runtimeStateClasses`` and any keyed ``runtimeFamilyClasses`` included):
+	/// sorted and hashed, so two pages that declare the same classes share one
+	/// prune regardless of declaration order. takes the used set the caller
+	/// already derived, so a declaration pays one ``usedClasses(declaring:)``
+	/// pass and one set union, not two.
+	private static func declarationKey(forUsed used: Set<String>) -> String? {
 		guard !used.isEmpty else { return nil }
 		return SHA256.hex(Array(used.sorted().joined(separator: " ").utf8))
 	}
@@ -181,26 +254,29 @@ public enum DesignSystemAssets {
 	/// how many prunes the memo performed for `classes`. a test door onto the
 	/// memoisation contract — never increments.
 	static func declaredPruneCount(for classes: Set<String>) -> Int {
-		guard let key = declarationKey(for: classes) else { return 0 }
+		guard let key = declarationKey(forUsed: usedClasses(declaring: classes)) else { return 0 }
 		return prunes.withLock { $0[key] ?? 0 }
 	}
 
-	private static func registered() -> [String: Sheet] {
-		registry.withLock { table in
-			if table == nil {
-				var seed: [String: Sheet] = [fullSheet.tag: fullSheet]
-				for shard in shards { seed[shard.tag] = shard }
-				table = seed
-			}
-			return table ?? [:]
-		}
+	/// seed the registry with the pinned sheets (the full sheet and the
+	/// build-time shards) on first touch. call with the registry lock held.
+	private static func seedRegistry(_ table: inout [String: Sheet]?) {
+		guard table == nil else { return }
+		var seed: [String: Sheet] = [fullSheet.tag: fullSheet]
+		for shard in shards { seed[shard.tag] = shard }
+		table = seed
 	}
 
 	/// the sheet a `/__assets/css.<tag>` request names, or nil when the tag was
-	/// never declared here (the server then falls back to the full sheet, so an
-	/// old url keeps working).
+	/// never declared here or has aged out of the bounded declared-sheet memo
+	/// (the server then falls back to the full sheet, so an old url keeps
+	/// working). the lookup runs under the registry lock — no copy of the sheet
+	/// table rides out of it on every request.
 	public static func sheet(tag: String) -> Sheet? {
-		registered()[tag]
+		registry.withLock { table in
+			seedRegistry(&table)
+			return table?[tag]
+		}
 	}
 
 	/// the shard lookup the typed `stylesheetURL(for:)` door forwards into: the
@@ -238,6 +314,12 @@ public enum DesignSystemAssets {
 	/// a given class set pays one prune (~10 ms for the full sheet); every later
 	/// one is a dictionary hit.
 	///
+	/// the memo is bounded (``defaultMaxDeclaredSheets``, 64 by default): a
+	/// declaration admitted past the bound evicts the least-recently-used
+	/// declared shard from the memo and the registry, and its tag then answers
+	/// nil from ``sheet(tag:)`` — a stale link falls back to the full sheet
+	/// rather than the process growing without limit.
+	///
 	/// an empty declaration still prunes: the used set is the declared classes
 	/// plus the engine's vocabulary plus ``runtimeStateClasses``, so the sheet
 	/// keeps the structural rules (layers, tokens, element selectors), the
@@ -254,21 +336,60 @@ public enum DesignSystemAssets {
 		// table row's `tr--selected`, a typing indicator or a validation message
 		// is applied after the first render, so the first paint's declaration
 		// cannot carry it. the keyed families join only when their witness is
-		// declared. one derivation function feeds the memo key and the prune.
+		// declared. one derivation function feeds the memo key and the prune,
+		// and it runs once per declaration.
 		let used = usedClasses(declaring: classes)
-		guard let key = declarationKey(for: classes) else { return stylesheetURL }
-		if let cached = declaredSheets.withLock({ $0[key] }) { return cached.url }
+		guard let key = declarationKey(forUsed: used) else { return stylesheetURL }
+		if let cached = declaredSheets.withLock({ $0.lookup(key) }) { return cached.url }
 		let outcome = CSSRulePruner.pruning(minifiedCss, usedClasses: used)
 		prunes.withLock { $0[key, default: 0] += 1 }
 		let sheet = Sheet(name: "declared", css: outcome.css, gzip: nil, brotli: nil)
-		declaredSheets.withLock { $0[key] = sheet }
-		// seed first: a page may declare before any route has been served, and the
-		// build's own shards must already be in the table when it does.
-		_ = registered()
-		registry.withLock { table in
-			table?[sheet.tag] = sheet
-		}
+		storeDeclaredSheet(sheet, forKey: key)
 		return sheet.url
+	}
+
+	/// memoise `sheet` under its declaration key and register its content
+	/// address. admitting a declaration past ``declaredSheetLimit`` evicts the
+	/// least-recently-used declared entry: it leaves the memo, its tag leaves
+	/// the registry (unless another live declaration holds the same tag) and its
+	/// ``prunes`` counter is dropped. a tag that falls out of the registry
+	/// answers nil from ``sheet(tag:)``, so the server falls back to the full
+	/// sheet instead of 404ing a stale link.
+	///
+	/// lock order: the memo lock is the outer one — memo -> registry and
+	/// memo -> prunes are the only nested lock orders this file takes.
+	private static func storeDeclaredSheet(_ sheet: Sheet, forKey key: String) {
+		declaredSheets.withLock { memo in
+			if var existing = memo.entries[key] {
+				// a concurrent render of the same declaration landed first:
+				// refresh its recency and keep it (same key, same bytes, same
+				// tag, already registered).
+				existing.tick = memo.touch()
+				memo.entries[key] = existing
+				return
+			}
+			memo.entries[key] = DeclaredEntry(sheet: sheet, tick: memo.touch())
+			let limit = declaredSheetLimit.withLock { $0 }
+			var evicted: [(key: String, sheet: Sheet)] = []
+			while memo.entries.count > limit,
+				let oldest = memo.entries.min(by: { $0.value.tick < $1.value.tick }) {
+				memo.entries.removeValue(forKey: oldest.key)
+				evicted.append((oldest.key, oldest.value.sheet))
+			}
+			var liveTags = Set(memo.entries.values.map { $0.sheet.tag })
+			liveTags.insert(sheet.tag)
+			let orphanedTags = Set(evicted.map { $0.sheet.tag }).subtracting(liveTags)
+			registry.withLock { table in
+				seedRegistry(&table)
+				table?[sheet.tag] = sheet
+				for tag in orphanedTags {
+					_ = table?.removeValue(forKey: tag)
+				}
+			}
+			for entry in evicted {
+				_ = prunes.withLock { $0.removeValue(forKey: entry.key) }
+			}
+		}
 	}
 
 	/// declare from a rendered page: every class the markup carries is used.
@@ -297,6 +418,6 @@ public enum DesignSystemAssets {
 		_ = cssSHA256
 		_ = WebUIDocument.minifiedDesignStyles
 		_ = declaredCss
-		_ = registered()
+		registry.withLock { table in seedRegistry(&table) }
 	}
 }

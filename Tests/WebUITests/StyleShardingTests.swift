@@ -612,4 +612,64 @@ struct StyleShardingTests {
         #expect(!classes.contains("negated"), ":not() is a condition, not a styled subject")
         #expect(DesignSystemAssets.fullSheet.classes.count == 1_512)
     }
+
+    @Test("the declared-sheet cache is bounded: 128 declarations keep at most 64, pinned sheets stay registered, an evicted tag answers nil")
+    func declaredSheetCacheIsBounded() throws {
+        let full = DesignSystemAssets.fullSheet
+        let vocabulary = full.classes.sorted()
+        #expect(vocabulary.count >= 128 * 8, "the full sheet must carry enough classes for 128 disjoint 8-class declarations")
+
+        // 128 distinct declarations of real sheet classes (disjoint 8-class
+        // slices of the vocabulary), each pruning to its own content address.
+        func declaration(_ index: Int) -> Set<String> {
+            Set((0..<8).map { vocabulary[index * 8 + $0] })
+        }
+        var urls: [String] = []
+        for index in 0..<128 {
+            urls.append(DesignSystemAssets.stylesheetURL(declaring: declaration(index)))
+        }
+        let tags = urls.map { String($0.dropFirst("/__assets/css.".count)) }
+        let liveTags = Set(tags.suffix(64))
+
+        // the memo holds at most the bound; the registry holds the pinned
+        // sheets plus at most the same bound of live declared tags.
+        #expect(DesignSystemAssets.maxDeclaredSheets() == 64)
+        #expect(DesignSystemAssets.declaredSheetCount() <= 64, "the declared-sheet memo exceeded its bound: \(DesignSystemAssets.declaredSheetCount())")
+        #expect(DesignSystemAssets.registeredSheetCount() <= 64 + 1 + DesignSystemAssets.shards.count, "the registry grew past the pinned sheets plus the bound: \(DesignSystemAssets.registeredSheetCount())")
+
+        // the built-in full sheet and every build-time shard stay pinned.
+        #expect(DesignSystemAssets.sheet(tag: full.tag) != nil)
+        for shard in DesignSystemAssets.shards {
+            #expect(DesignSystemAssets.sheet(tag: shard.tag) != nil, "a build shard aged out of the registry: \(shard.name)")
+        }
+
+        // the oldest declaration is evicted from the memo and the registry: its
+        // tag answers nil (the server falls back to the full sheet) and its
+        // prune counter is gone.
+        #expect(!liveTags.contains(tags[0]), "the first declaration shares its tag with a live entry; the evicted-tag probe is not distinct")
+        #expect(DesignSystemAssets.sheet(tag: tags[0]) == nil, "an evicted tag is still registered")
+        #expect(DesignSystemAssets.declaredPruneCount(for: declaration(0)) == 0, "an evicted entry kept its prune counter")
+        // the most recent declaration is still served.
+        #expect(DesignSystemAssets.sheet(tag: tags[127]) != nil)
+
+        // re-declaring the evicted set prunes once more, re-registers the tag
+        // and serves the same content-addressed bytes again.
+        #expect(DesignSystemAssets.stylesheetURL(declaring: declaration(0)) == urls[0])
+        #expect(DesignSystemAssets.declaredPruneCount(for: declaration(0)) == 1)
+        #expect(DesignSystemAssets.sheet(tag: tags[0]) != nil)
+        #expect(DesignSystemAssets.declaredSheetCount() <= 64)
+
+        // the internal bound override takes effect on the next admission, and
+        // the default bound is restored when the test ends.
+        DesignSystemAssets.setMaxDeclaredSheetsForTesting(8)
+        defer { DesignSystemAssets.setMaxDeclaredSheetsForTesting(DesignSystemAssets.defaultMaxDeclaredSheets) }
+        for index in 128..<144 {
+            _ = DesignSystemAssets.stylesheetURL(declaring: declaration(index))
+        }
+        #expect(DesignSystemAssets.declaredSheetCount() <= 8, "the overridden bound did not hold: \(DesignSystemAssets.declaredSheetCount())")
+        #expect(DesignSystemAssets.sheet(tag: full.tag) != nil)
+        for shard in DesignSystemAssets.shards {
+            #expect(DesignSystemAssets.sheet(tag: shard.tag) != nil, "a build shard aged out under the overridden bound: \(shard.name)")
+        }
+    }
 }
