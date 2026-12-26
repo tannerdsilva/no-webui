@@ -63,6 +63,25 @@ struct NativePopoverSheetTests {
 		#expect(compact.contains(".command-palette{width:min(30rem,92vw);max-width:100%;margin:auto;"), "the palette lost its popover centering")
 	}
 
+	@Test("the sheet keeps the narrow-viewport fixes and the view-transition hit-test reset")
+	func narrowViewportAndViewTransitionRules() throws {
+		let compact = try nativeSheet().filter { !$0.isWhitespace }
+		// a narrow card must not push the inline-edit input past its column
+		#expect(compact.contains(".inline-edit__input{min-width:min(12rem,100%);width:100%;}"),
+			"the inline-edit input lost its viewport-bounded width")
+		#expect(compact.contains(".inline-edit__editing{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}"),
+			"the inline-edit editing row must wrap")
+		// the vertical wizard draws its own connector; the horizontal ::before line is noise there
+		#expect(compact.contains(".wizard--vertical.wizard__step:not(:first-child)::before{display:none;}"),
+			"the vertical wizard must drop the horizontal step connector")
+		// a chart narrower than its authored width must not force a scroll
+		#expect(compact.contains("min-width:min(calc(var(--chart-w,0px)*0.92),100%);"),
+			"the chart svg lost its viewport-bounded min-width")
+		// the view-transition pseudo-element tree is a hit-test surface unless it is told not to be
+		#expect(compact.contains("::view-transition{pointer-events:none;}"),
+			"the view-transition root lost its pointer-events reset")
+	}
+
 	@Test("the anchor rules sit behind the @supports and mode gates so the fallback is never fought")
 	func anchorRulesAreGatedForTheFallback() throws {
 		let compact = try nativeSheet().filter { !$0.isWhitespace }
