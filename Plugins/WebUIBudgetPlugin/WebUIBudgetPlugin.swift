@@ -1,5 +1,63 @@
 import Foundation
 import PackagePlugin
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
+/// directory entry names via POSIX `opendir`/`readdir`. the Foundation `contentsOfDirectory(at: URL,
+/// includingPropertiesForKeys:)` form walks CFURL/CoreServices volume lookups that stall inside the
+/// macOS command-plugin sandbox; plain entry names (no `URL`s, no `ResourceValues`) never take that path.
+/// callers append names to a base URL themselves; `.` and `..` are filtered out.
+private func directoryEntryNames(_ path: String) -> [String] {
+    guard let dir = opendir(path) else { return [] }
+    defer { closedir(dir) }
+    var names: [String] = []
+    while let entry = readdir(dir) {
+        var raw = entry.pointee.d_name
+        let name = withUnsafeBytes(of: &raw) { bytes in
+            String(cString: bytes.bindMemory(to: CChar.self).baseAddress!)
+        }
+        if name == "." || name == ".." { continue }
+        names.append(name)
+    }
+    return names
+}
+
+/// POSIX `stat(2)` — the Foundation metadata APIs (`attributesOfItem(atPath:)`,
+/// `resourceValues(forKeys:)`, `fileExists(atPath:)`) all reach CoreServices volume lookups
+/// (`FileIDTreeGetAndLockVolumeEntryForDeviceID` → `connectToCoreServicesD`) that stall inside
+/// the macOS command-plugin sandbox, so the budget reads size/mtime/existence through libc.
+private func posixStat(_ path: String) -> stat? {
+    var info = stat()
+    return path.withCString { stat($0, &info) } == 0 ? info : nil
+}
+
+/// file byte count via `stat(2)`, or `nil` when the path is missing.
+private func posixFileSize(_ path: String) -> Int? {
+    guard let info = posixStat(path) else { return nil }
+    return Int(info.st_size)
+}
+
+/// file modification date via `stat(2)`, or `nil` when the path is missing.
+private func posixModificationDate(_ path: String) -> Date? {
+    guard let info = posixStat(path) else { return nil }
+    #if canImport(Darwin)
+    let seconds = info.st_mtimespec.tv_sec
+    let nanos = info.st_mtimespec.tv_nsec
+    #else
+    let seconds = info.st_mtim.tv_sec
+    let nanos = info.st_mtim.tv_nsec
+    #endif
+    return Date(timeIntervalSince1970: TimeInterval(seconds) + Double(nanos) / 1_000_000_000)
+}
+
+/// existence via `stat(2)` — never Foundation's `fileExists`.
+private func posixFileExists(_ path: String) -> Bool {
+    return posixStat(path) != nil
+}
+
 
 /// a shipped-surface budget breach is a gate failure, never a warning — the
 /// numbers below are the reason "it is very fast" is a checked property rather
@@ -1443,7 +1501,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// time, and an unknown module on the budget side still fails closed.
     private static func declaredSharedModules(in packageDir: URL) -> [String] {
         let url = packageDir.appendingPathComponent("webui-islands.json")
-        guard FileManager.default.fileExists(atPath: url.path),
+        guard posixFileExists(url.path),
               let data = FileManager.default.contents(atPath: url.path),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let schema = root["schema"] as? Int, schema == 1
@@ -1462,7 +1520,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// the same file stays valid for both plugins.
     private static func declaredAllowances(in packageDir: URL) -> [String: Int] {
         let url = packageDir.appendingPathComponent("webui-islands.json")
-        guard FileManager.default.fileExists(atPath: url.path),
+        guard posixFileExists(url.path),
               let data = FileManager.default.contents(atPath: url.path),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let schema = root["schema"] as? Int, schema == 1,
@@ -1574,7 +1632,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// malformed one yields an error string (fail-closed: its entries must not be
     /// silently dropped and the artifacts judged as islands).
     private static func islandsManifest(at url: URL) -> (islands: [ManifestArtifact], bundles: [ManifestArtifact], error: String?) {
-        guard FileManager.default.fileExists(atPath: url.path) else { return ([], [], nil) }
+        guard posixFileExists(url.path) else { return ([], [], nil) }
         guard let data = FileManager.default.contents(atPath: url.path),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let schema = root["schema"] as? Int, schema >= 1, schema <= 2,
@@ -2382,7 +2440,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 breaches.append("IslandsManifest.json \(entry.kind) \(entry.product): artifact '\(entry.artifact)' resolves to \(resolved.path), not the budgeted \(expectedURL.path)")
                 continue
             }
-            guard let size = (try? expectedURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) else {
+            guard let size = posixFileSize(expectedURL.path) else {
                 breaches.append("IslandsManifest.json \(entry.kind) \(entry.product): artifact \(expectedName) is not on disk at \(expectedURL.path)")
                 continue
             }
@@ -2390,12 +2448,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 breaches.append("IslandsManifest.json \(entry.kind) \(entry.product): record says \(entry.bytes) bytes, \(expectedName) is \(size) — stale manifest record")
             }
         }
-        let entriesOnDisk = (try? FileManager.default.contentsOfDirectory(
-            at: islandDir, includingPropertiesForKeys: [.fileSizeKey]
-        )) ?? []
+        let entriesOnDisk = directoryEntryNames(islandDir.path)
         var onDiskByName: [String: URL] = [:]
-        for url in entriesOnDisk where url.pathExtension == "wasm" {
-            onDiskByName[url.lastPathComponent] = url
+        for name in entriesOnDisk where name.hasSuffix(".wasm") {
+            onDiskByName[name] = islandDir.appendingPathComponent(name)
         }
         let bundleByProduct = Dictionary(uniqueKeysWithValues: artifacts.bundles.map { ($0.product, $0) })
         var expectedNames: Set<String> = []
@@ -2407,7 +2463,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
             let product = String(name.dropLast(".wasm".count))
             let isBundle = product.hasSuffix("Bundle")
             guard let url = onDiskByName[name],
-                  let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) else {
+                  let size = posixFileSize(url.path) else {
                 breaches.append("\(isBundle ? "bundle" : "island") \(product): expected artifact \(name) missing from \(islandDir.path) — run `swift package --disable-sandbox plugin wasm-island --all`")
                 if isBundle {
                     bundleRows.append((name, 0, "MISSING", "expected Bundle target artifact \(name)"))
@@ -2460,7 +2516,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // artifacts in the out dir the package does not declare: a retired build product
         // is reported (stale), anything else is an unbudgeted artifact — a breach.
         for name in onDiskByName.keys.sorted() where !expectedNames.contains(name) {
-            let size = onDiskByName[name].flatMap { (try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize) } ?? 0
+            let size = onDiskByName[name].flatMap { posixFileSize($0.path) } ?? 0
             if Self.retiredArtifacts.contains(name) {
                 islandRows.append((name, size, "stale", "retired by NEXT_ARCHITECTURE.md §3"))
             } else {
@@ -2575,8 +2631,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
             let manifestDate = manifest.modified ?? .distantPast
             for path in manifest.inputs {
                 let url = path.hasPrefix("/") ? URL(fileURLWithPath: path) : packageDir.appendingPathComponent(path)
-                guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-                      let modified = attributes[.modificationDate] as? Date else {
+                guard let modified = posixModificationDate(url.path) else {
                     breaches.append("manifest input \(path): missing on disk — the served manifest is stale (rebuild)")
                     continue
                 }
@@ -2585,7 +2640,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 }
             }
             let featureDir = assets.appendingPathComponent("engine/features")
-            let onDiskFeatures = ((try? FileManager.default.contentsOfDirectory(atPath: featureDir.path)) ?? [])
+            let onDiskFeatures = directoryEntryNames(featureDir.path)
                 .filter { $0.hasSuffix(".js") }
                 .map { String($0.dropLast(3)) }
                 .sorted()
@@ -2788,14 +2843,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// shape under the build root's `plugins/outputs` rather than guessing the hash.
     private static func servedManifest(roots: Roots) -> ServedManifest? {
         let outputs = roots.outputs
-        guard let packages = try? FileManager.default.contentsOfDirectory(
-            at: outputs, includingPropertiesForKeys: nil
-        ) else { return nil }
-        for package in packages {
-            guard let targets = try? FileManager.default.contentsOfDirectory(
-                at: package, includingPropertiesForKeys: nil
-            ) else { continue }
-            for target in targets {
+        for packageName in directoryEntryNames(outputs.path) {
+            let package = outputs.appendingPathComponent(packageName)
+            for targetName in directoryEntryNames(package.path) {
+                let target = package.appendingPathComponent(targetName)
                 let manifest = target
                     .appendingPathComponent("destination")
                     .appendingPathComponent("WebUIBuildPlugin")
@@ -2846,7 +2897,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
                         br: entry["br"] as? Int ?? 0
                     ))
                 }
-                let modified = (try? FileManager.default.attributesOfItem(atPath: manifest.path))?[.modificationDate] as? Date
+                let modified = posixModificationDate(manifest.path)
                 return ServedManifest(
                     path: manifest.path,
                     modified: modified,
@@ -2887,20 +2938,16 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// swiftpm owns.
     private static func embedReceipts(roots: Roots) -> [URL] {
         let outputs = roots.outputs
-        guard let packages = try? FileManager.default.contentsOfDirectory(
-            at: outputs, includingPropertiesForKeys: nil
-        ) else { return [] }
         var found: [URL] = []
-        for package in packages {
-            guard let targets = try? FileManager.default.contentsOfDirectory(
-                at: package, includingPropertiesForKeys: nil
-            ) else { continue }
-            for target in targets {
+        for packageName in directoryEntryNames(outputs.path) {
+            let package = outputs.appendingPathComponent(packageName)
+            for targetName in directoryEntryNames(package.path) {
+                let target = package.appendingPathComponent(targetName)
                 let receipt = target
                     .appendingPathComponent("destination")
                     .appendingPathComponent("WebUIEmbedPlugin")
                     .appendingPathComponent("EmbedReceipt.json")
-                if FileManager.default.fileExists(atPath: receipt.path) {
+                if posixFileExists(receipt.path) {
                     found.append(receipt)
                 }
             }
