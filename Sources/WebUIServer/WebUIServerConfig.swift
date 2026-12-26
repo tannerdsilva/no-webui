@@ -312,7 +312,10 @@ public struct WebUIServerConfig: Sendable {
 	///   (one slot per peer) plus slow-consumer eviction keep the steady
 	///   buffer under 16 KiB;
 	/// - a 64 MiB active room cache — the ceiling D11's room directory
-	///   enforces when it evicts idle rooms to disk.
+	///   enforces when it evicts idle rooms to disk;
+	/// - a 256 KiB buffered POST body cap — `maxBodyBytes`, the §0.2
+	///   buffered-POST ceiling (`documentation/pi5_2gb_budgets.md:61`);
+	///   streaming uploads take the chunked route under the same cap.
 	///
 	/// host, port, page, theme, assets and the two seams stay caller-supplied:
 	/// a preset pins the budgets, not the deployment's identity. every other
@@ -343,7 +346,7 @@ public struct WebUIServerConfig: Sendable {
 			requireSessionAtUpgrade: false,
 			handlerFailurePolicy: .notifyClient,
 			onRenderFailure: nil,
-			maxBodyBytes: 1 << 20,
+			maxBodyBytes: 256 * 1024,
 			maxMultipartParts: 64,
 			maxFrameSize: 128 * 1024,
 			maxBinaryFrameSize: 128 * 1024,

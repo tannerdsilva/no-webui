@@ -1330,6 +1330,28 @@ final class Runner: Sendable {
 		var fallbackSent: Bool
 	}
 
+	/// one broadcast group: every bound socket whose session linked the same
+	/// pruned shard with the same fallback flag. a group receives one shared
+	/// byte blob, so the guard decision (and the JSON encode) runs once per
+	/// group instead of once per session.
+	private struct ShardGroup: Sendable {
+		/// the shard the group's sessions linked, or nil when they linked the
+		/// full sheet (or no sheet) and are never guarded.
+		let sheet: DesignSystemAssets.Sheet?
+		/// the group's shared fallback flag. true means the link already
+		/// shipped, so the frame passes through unguarded.
+		let fallbackSent: Bool
+		/// session → the sockets that speak for it.
+		let sessions: [RenderSessionID: [Int]]
+	}
+
+	/// the grouping key for ``ShardGroup``: the linked sheet's content tag and
+	/// the shared fallback flag.
+	private struct ShardGroupKey: Hashable {
+		let tag: String?
+		let fallbackSent: Bool
+	}
+
 	/// a keyed table that remembers its newest `cap` entries and evicts the
 	/// oldest first, without a sort.
 	///
@@ -1526,24 +1548,35 @@ final class Runner: Sendable {
 	/// full sheet can) carries the full-sheet fallback `<link>`, once per
 	/// session; every later fragment passes through unchanged.
 	///
-	/// the miss decision and the flag update are one critical section, so two
-	/// frames racing the same session cannot both ship the link. a session with
-	/// no linked shard (a full-sheet page, or one never rendered here) is not
+	/// the scan (`ShardGuard.guardFragments`) runs OUTSIDE the `diff` lock:
+	/// the lock only snapshots the session's ``ShardLink`` and, on the rare
+	/// miss, atomically checks-and-sets `fallbackSent`. two frames racing the
+	/// same session still cannot both ship the link — the loser sees the flag
+	/// already set and passes its frame through unmodified. a session with no
+	/// linked shard (a full-sheet page, or one never rendered here) is not
 	/// guarded at all.
 	func guardedFragments(
 		_ fragments: [FragmentUpdate], for session: RenderSessionID
 	) -> [FragmentUpdate] {
 		guard !fragments.isEmpty else { return fragments }
-		return diff.withLock { state -> [FragmentUpdate] in
-			guard let link = state.shardLinks[session] else { return fragments }
-			let outcome = ShardGuard.guardFragments(
-				fragments, shard: link.sheet, fallbackSent: link.fallbackSent)
-			guard outcome.sendsFallback else { return outcome.fragments }
+		let link = diff.withLock { $0.shardLinks[session] }
+		guard let link, !link.fallbackSent else { return fragments }
+		let outcome = ShardGuard.guardFragments(
+			fragments, shard: link.sheet, fallbackSent: false)
+		guard outcome.sendsFallback else { return outcome.fragments }
+		// the rare miss: re-acquire the lock to claim the session's flag. a
+		// concurrent task that already flipped it shipped the link, so this
+		// frame's duplicate link is discarded.
+		let claimed = diff.withLock { state -> Bool in
+			guard let current = state.shardLinks[session], !current.fallbackSent else {
+				return false
+			}
 			state.tick &+= 1
 			state.shardLinks.set(
-				ShardLink(sheet: link.sheet, fallbackSent: true), for: session, tick: state.tick)
-			return outcome.fragments
+				ShardLink(sheet: current.sheet, fallbackSent: true), for: session, tick: state.tick)
+			return true
 		}
+		return claimed ? outcome.fragments : fragments
 	}
 
 	/// `frame` with every update fragment checked against `session`'s linked
@@ -1554,31 +1587,92 @@ final class Runner: Sendable {
 	}
 
 	/// push one frame to every connected page, guarding each socket's update
-	/// fragments against the shard its own session linked: two pages in
-	/// different sessions can hold different sheets, so the frame is written
-	/// per session group rather than broadcast as one byte blob.
+	/// fragments against the shard its own session linked.
+	///
+	/// the fragments are class-scanned ONCE for the whole fan-out, outside
+	/// every lock, and the connected sessions are grouped by
+	/// `(shard tag, fallbackSent)` under one brief lock. a group whose
+	/// sessions have no miss (or already shipped the fallback, or linked no
+	/// pruned shard) shares ONE pre-encoded `plainBytes` — one HTML scan and
+	/// one JSON encode across every socket in steady state. only a group with
+	/// an armed miss runs the guard (outside the lock) and ships the guarded
+	/// bytes, flipping each session's flag under a brief lock first; a session
+	/// another task already flipped gets the plain frame.
 	func broadcast(_ frame: WSOutgoing) async {
-		guard case .update = frame else {
+		guard case .update(let fragments, let seq) = frame else {
 			await sinks.broadcast(frame.jsonBytes)
 			return
 		}
-		let groups = diff.withLock { state -> [RenderSessionID: [Int]] in
-			var bySession: [RenderSessionID: [Int]] = [:]
+		let fragmentClasses = fragments.map(ShardGuard.classes(in:))
+		let groups = diff.withLock { state -> [ShardGroup] in
+			var byKey: [ShardGroupKey: (sheet: DesignSystemAssets.Sheet?, sessions: [RenderSessionID: [Int]])] = [:]
 			for (connection, session) in state.sessions {
-				bySession[session, default: []].append(connection)
+				let link = state.shardLinks[session]
+				let key = ShardGroupKey(
+					tag: link?.sheet.tag, fallbackSent: link?.fallbackSent ?? false)
+				byKey[key, default: (link?.sheet, [:])].sessions[session, default: []]
+					.append(connection)
 			}
-			return bySession
+			return byKey.map { key, value in
+				ShardGroup(
+					sheet: value.sheet, fallbackSent: key.fallbackSent, sessions: value.sessions)
+			}
 		}
+		let plainBytes = frame.jsonBytes
 		var bound = Set<Int>()
-		for (session, ids) in groups {
-			bound.formUnion(ids)
-			await sinks.send(guarded(frame, for: session).jsonBytes, to: ids)
+		for group in groups {
+			let connections = group.sessions.values.flatMap { $0 }
+			bound.formUnion(connections)
+			guard let sheet = group.sheet, !group.fallbackSent else {
+				await sinks.send(plainBytes, to: connections)
+				continue
+			}
+			let outcome = ShardGuard.guardFragments(
+				fragments,
+				precomputedClasses: fragmentClasses,
+				shard: sheet,
+				fallbackSent: false
+			)
+			guard outcome.sendsFallback else {
+				await sinks.send(plainBytes, to: connections)
+				continue
+			}
+			// the rare miss: claim every session in the group that has not
+			// shipped a fallback yet; a session another task already flipped
+			// (or whose link a re-render cleared) receives the plain frame.
+			let (armed, alreadySent) = diff.withLock { state -> ([Int], [Int]) in
+				var armed: [Int] = []
+				var plain: [Int] = []
+				for (session, ids) in group.sessions {
+					guard let link = state.shardLinks[session],
+						!link.fallbackSent, link.sheet.tag == sheet.tag
+					else {
+						plain.append(contentsOf: ids)
+						continue
+					}
+					state.tick &+= 1
+					state.shardLinks.set(
+						ShardLink(sheet: link.sheet, fallbackSent: true),
+						for: session,
+						tick: state.tick
+					)
+					armed.append(contentsOf: ids)
+				}
+				return (armed, plain)
+			}
+			if !alreadySent.isEmpty {
+				await sinks.send(plainBytes, to: alreadySent)
+			}
+			if !armed.isEmpty {
+				await sinks.send(
+					WSOutgoing.update(fragments: outcome.fragments, seq: seq).jsonBytes, to: armed)
+			}
 		}
 		// a socket that has not spoken for a session has no linked shard to
 		// guard against: it receives the frame unchanged, as before.
 		let unbound = sinks.connectionIDs.filter { !bound.contains($0) }
 		if !unbound.isEmpty {
-			await sinks.send(frame.jsonBytes, to: unbound)
+			await sinks.send(plainBytes, to: unbound)
 		}
 	}
 

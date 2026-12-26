@@ -27,6 +27,21 @@ struct ConfigDefaultsTests {
 		#expect(config.refreshPolicy == .default)
 	}
 
+	@Test("the pi5 2 GB preset pins every documented §0.2 budget, including the 256 KiB POST ceiling")
+	func pi5_2GBPresetMatchesDocumentedBudgets() {
+		// `documentation/pi5_2gb_budgets.md:61` — "256 KiB buffered / 64 KiB
+		// stream chunk". the buffered POST ceiling is `maxBodyBytes`.
+		let config = WebUIServerConfig.pi5_2GB()
+		#expect(config.maxBodyBytes == 262_144, "the buffered POST ceiling is 256 KiB")
+		#expect(config.maxConnections == 64, "64 concurrent sockets")
+		#expect(config.maxSessions == 128, "128 render sessions")
+		#expect(config.maxFrameSize == 131_072, "128 KiB websocket frame cap")
+		#expect(config.maxBinaryFrameSize == 131_072, "128 KiB binary (WUI2) frame cap")
+		#expect(config.maxOutboundBytesPerSocket == 262_144, "256 KiB per-socket outbound ring")
+		#expect(config.maxOutboundFramesPerSocket == 64, "64 frames in the outbound ring")
+		#expect(config.maxRoomCacheBytes == 64 * 1024 * 1024, "64 MiB active room cache")
+	}
+
 	@Test("a 1.x host can opt out of render tokens explicitly")
 	func explicitOptOut() {
 		let config = WebUIServerConfig(requireRenderToken: false)

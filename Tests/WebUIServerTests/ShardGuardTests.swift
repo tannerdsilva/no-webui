@@ -347,6 +347,37 @@ struct ShardGuardTests {
 		#expect(outcome.fragments == [later])
 	}
 
+	@Test("the precomputed-classes overload decides exactly as the scanning guard")
+	func precomputedClassesMatchTheScanningGuard() throws {
+		let miss = try #require(missClasses(of: Self.probeShard).first)
+		let fragments = [
+			FragmentUpdate(id: "a", html: "<div id=\"a\" class=\"card\">hit</div>"),
+			FragmentUpdate(id: "b", html: "<div id=\"b\" class=\"\(miss)\">miss</div>"),
+			FragmentUpdate(id: "c", html: "<p>no classes</p>"),
+		]
+		let classes = fragments.map(ShardGuard.classes(in:))
+		for fallbackSent in [false, true] {
+			let scanned = ShardGuard.guardFragments(
+				fragments, shard: Self.probeShard, fallbackSent: fallbackSent)
+			let precomputed = ShardGuard.guardFragments(
+				fragments,
+				precomputedClasses: classes,
+				shard: Self.probeShard,
+				fallbackSent: fallbackSent)
+			#expect(precomputed == scanned, "fallbackSent \(fallbackSent)")
+		}
+		// a short class array falls back to scanning the fragment it lacks.
+		let short = ShardGuard.guardFragments(
+			fragments,
+			precomputedClasses: [classes[0]],
+			shard: Self.probeShard,
+			fallbackSent: false)
+		let scanned = ShardGuard.guardFragments(
+			fragments, shard: Self.probeShard, fallbackSent: false)
+		#expect(short == scanned)
+		#expect(short.sendsFallback)
+	}
+
 	@Test("only the first missing fragment of a batch carries the link")
 	func firstMissingFragmentOfBatchCarriesTheLink() throws {
 		let miss = try #require(missClasses(of: Self.probeShard).first)
@@ -890,6 +921,66 @@ struct ShardGuardTests {
 			let fullHTML = fragments(in: fullFrame).first?["html"] as? String ?? ""
 			#expect(fullHTML == html, "the full-sheet session gets the frame byte-identical; got \(fullHTML)")
 			#expect(fallbackLinkCount(in: fullHTML) == 0)
+		}
+	}
+
+	@Test("a broadcast groups identical shards and ships the fallback once per session across a concurrent miss race")
+	func broadcastGroupsIdenticalShardsAndSendsOncePerMiss() async throws {
+		try await withShardServer("shard.broadcast-race") { server, port, _ in
+			let sessionCount = 64
+			let racers = 4
+			// 64 render sessions, each its own `.automatic` document, all
+			// linked to the same pruned shard — one broadcast group.
+			var pages: [LoadedPage] = []
+			pages.reserveCapacity(sessionCount)
+			for _ in 0..<sessionCount {
+				pages.append(try await loadShardPage(port: port))
+			}
+			let shard = pages[0].shard
+			#expect(
+				pages.allSatisfy { $0.shard.tag == shard.tag },
+				"every page linked the same pruned shard")
+			let miss = try #require(missClasses(of: shard).first)
+			var sockets: [HostSocket] = []
+			sockets.reserveCapacity(sessionCount)
+			for page in pages {
+				sockets.append(try await bindSocket(port: port, token: page.token))
+			}
+			defer { for socket in sockets { socket.cancel() } }
+
+			// the concurrent miss race: four broadcasts of the same failing
+			// frame, all racing to claim each session's once-only flag.
+			let html = "<div id=\"\(probeRegionID)\" class=\"\(miss)\">broadcast race</div>"
+			await withTaskGroup(of: Void.self) { group in
+				for _ in 0..<racers {
+					group.addTask {
+						await server.broadcast([FragmentUpdate(id: probeRegionID, html: html)])
+					}
+				}
+			}
+
+			var framesChecked = 0
+			var linksShipped = 0
+			for (index, socket) in sockets.enumerated() {
+				var links = 0
+				for _ in 0..<racers {
+					let frame = try await socket.receiveText(bounded: .seconds(10))
+					let shipped = fragments(in: frame)
+					#expect(shipped.count == 1, "socket \(index): got \(frame.prefix(200))")
+					let frameHTML = shipped.first?["html"] as? String ?? ""
+					#expect(
+						frameHTML.contains("class=\"\(miss)\""),
+						"socket \(index): the miss class survives every broadcast; got \(frameHTML)")
+					links += fallbackLinkCount(in: frameHTML)
+					framesChecked += 1
+				}
+				#expect(
+					links == 1,
+					"session \(index) must receive the fallback link exactly once across \(racers) racing broadcasts; got \(links)")
+				linksShipped += links
+			}
+			#expect(framesChecked == sessionCount * racers)
+			#expect(linksShipped == sessionCount, "one link per session, 64 sessions")
 		}
 	}
 }

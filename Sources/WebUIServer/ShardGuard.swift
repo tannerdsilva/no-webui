@@ -211,9 +211,36 @@ enum ShardGuard {
 		full: DesignSystemAssets.Sheet = DesignSystemAssets.fullSheet,
 		fallbackSent: Bool
 	) -> Outcome {
+		guardFragments(
+			fragments,
+			precomputedClasses: fragments.map(classes(in:)),
+			shard: shard,
+			full: full,
+			fallbackSent: fallbackSent
+		)
+	}
+
+	/// guard one frame's fragments with each fragment's class set already
+	/// scanned — the same decision as ``guardFragments(_:shard:full:fallbackSent:)``
+	/// with the HTML scan done once by the caller, outside any lock, so a
+	/// broadcast fan-out over many sessions scans each fragment once instead
+	/// of once per session.
+	///
+	/// `precomputedClasses` is parallel to `fragments` (`classes(in:)` per
+	/// fragment). a short array falls back to scanning the fragment.
+	static func guardFragments(
+		_ fragments: [FragmentUpdate],
+		precomputedClasses: [Set<String>],
+		shard: DesignSystemAssets.Sheet,
+		full: DesignSystemAssets.Sheet = DesignSystemAssets.fullSheet,
+		fallbackSent: Bool
+	) -> Outcome {
 		guard !fallbackSent else { return Outcome(fragments: fragments, sendsFallback: false) }
-		guard let miss = fragments.firstIndex(where: {
-			!missedClasses(in: $0, shard: shard, full: full).isEmpty
+		guard let miss = fragments.indices.first(where: { index in
+			let scanned = index < precomputedClasses.count
+				? precomputedClasses[index]
+				: Self.classes(in: fragments[index])
+			return !missClasses(scanned, shard: shard, full: full).isEmpty
 		}) else { return Outcome(fragments: fragments, sendsFallback: false) }
 		let link = fallbackLink(href: shard.fallbackURL)
 		var guarded = fragments
