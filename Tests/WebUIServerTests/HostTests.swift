@@ -7,6 +7,7 @@
 // upgrade the authorizer resolves to no session.
 
 import Testing
+import Logging
 import NIOCore
 import NIOEmbedded
 import NIOHTTP1
@@ -16,6 +17,21 @@ import WebUI
 @testable import WebUIServer
 @testable import WebUIHost
 @testable import WebUIAuth
+
+/// the error a throwing page route raises so the host's error page is reached.
+private enum HostRenderBoom: Error {
+	case exploded
+}
+
+/// a fixed `BufferRendering` error page, so the lowered string is compared
+/// byte for byte against `.markup.html` with no per-render nonce in it.
+private struct HostErrorPage: BufferRendering {
+	let message: String
+
+	func render(into buffer: inout HTMLBuffer) {
+		buffer.append("<p>\(message)</p>")
+	}
+}
 
 private final class HostAuthorizerLog: Sendable {
 	private let requests = Mutex<[HTTPRequest]>([])
@@ -283,4 +299,61 @@ struct HostTests {
 		#expect(boxed.principal == SessionKey(hash: Array("token-1".utf8)))
 		#expect(boxed.cookies["auth"] == "token-1")
 	}
+
+	// MARK: - renderFailure: the BufferRendering error-page helper
+
+	@Test("WebUIServerConfig.renderFailure lowers a BufferRendering through .markup.html")
+	func renderFailureLowersBufferRendering() {
+		let lowered = WebUIServerConfig.renderFailure { error in
+			HostErrorPage(message: "the page broke: \(error)")
+		}
+		let expected = HostErrorPage(message: "the page broke: \(HostRenderBoom.exploded)").markup.html
+		#expect(lowered(HostRenderBoom.exploded) == expected)
+		#expect(lowered(HostRenderBoom.exploded) == "<p>the page broke: exploded</p>")
+	}
+
+	#if !os(Linux)
+	@Test("a server configured with renderFailure answers 500 carrying the rendered page")
+	func serverRenderFailureAnswersWithRenderedPage() async throws {
+		let router = Router {
+			Route.get("/") { _ in HTTPResponse(body: .html(.trusted("ok"))) }
+			Route.page("/boom") { (_: HTTPRequest) -> Text in
+				throw HostRenderBoom.exploded
+			}
+		}
+		let port = try await hostFreePort()
+		var config = WebUIServerConfig(
+			onRenderFailure: WebUIServerConfig.renderFailure { error in
+				HostErrorPage(message: "the page broke: \(error)")
+			}
+		)
+		config.host = "127.0.0.1"
+		config.port = port
+		let server = WebUIServer(
+			router: router,
+			eventRouter: EventRouter(),
+			config: config,
+			logger: Logger(label: "test.host.render-failure") { _ in SwiftLogNoOpLogHandler() }
+		)
+		let task = Task { try await server.start() }
+		do {
+			try await hostWaitForListening(port: port)
+			let ok = try await hostGet("/", port: port, cookie: nil)
+			#expect(ok.status == 200)
+
+			let failed = try await hostGet("/boom", port: port, cookie: nil)
+			#expect(failed.status == 500, "got \(failed.status)")
+			#expect(failed.body == "<p>the page broke: exploded</p>", "got \(failed.body)")
+
+			await server.stop()
+			task.cancel()
+			_ = try? await hostRun(bounded: .seconds(10), "the server to stop") { try await task.value }
+			try await hostAssertClosed(port: port)
+		} catch {
+			await server.stop()
+			task.cancel()
+			throw error
+		}
+	}
+	#endif
 }

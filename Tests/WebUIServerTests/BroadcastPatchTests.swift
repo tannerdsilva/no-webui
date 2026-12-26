@@ -8,13 +8,13 @@ import WebUIServer
 
 // MARK: - the broadcast doors
 //
-// the four `WebUIServer+Broadcast.swift` doors as bytes on real sockets:
+// the `WebUIServer+Broadcast.swift` doors as bytes on real sockets:
 // `push(_ updates:to:)` reaches the bound session's sockets only,
 // `push(_ patches:to:)` materializes each `FragmentPatch` through
 // `FragmentUpdate.init(_:)` into one update frame, `broadcast(_ patches:)`
-// reaches every connected page, and `send(_ frame:to:)` sends a raw frame to
-// one session. empty inputs, an unbound session and a server that has not
-// started are all no-ops.
+// and its labelled twin `broadcast(patches:)` reach every connected page, and
+// `send(_ frame:to:)` sends a raw frame to one session. empty inputs, an
+// unbound session and a server that has not started are all no-ops.
 
 #if !os(Linux)
 
@@ -130,6 +130,7 @@ struct BroadcastPatchTests {
 		await server.push([FragmentUpdate(id: "x", html: "<p>x</p>")], to: session)
 		await server.push([FragmentPatch.text(targetToken: "x", value: "x")], to: session)
 		await server.broadcast([FragmentPatch.text(targetToken: "x", value: "x")])
+		await server.broadcast(patches: [FragmentPatch.text(targetToken: "x", value: "x")])
 		await server.send(.error(code: "probe", message: "before start"), to: session)
 		#expect(await server.connectedPages == 0, "no runner exists before start, so nothing is connected")
 	}
@@ -145,6 +146,7 @@ struct BroadcastPatchTests {
 			await server.push([FragmentUpdate](), to: session)
 			await server.push([FragmentPatch](), to: session)
 			await server.broadcast([FragmentPatch]())
+			await server.broadcast(patches: [FragmentPatch]())
 
 			// frame ORDER: the next frame is the pong to our own ping, so no
 			// empty call queued an update ahead of it.
@@ -238,6 +240,35 @@ struct BroadcastPatchTests {
 
 			let target = RegionID(seed: "tick").rawValue
 			await server.broadcast([FragmentPatch.text(targetToken: target, value: "both")])
+
+			for (label, socket) in [("A", socketA), ("B", socketB)] {
+				let frame = try await socket.receiveText(bounded: .seconds(5))
+				#expect(frameType(frame) == "update", "\(label): got \(frame.prefix(120))")
+				let shipped = fragments(in: frame)
+				#expect(shipped.count == 1, "\(label): got \(shipped)")
+				#expect(shipped.first?["id"] as? String == target)
+				#expect(shipped.first?["op"] as? String == "text", "\(label): the text patch keeps its op; got \(shipped)")
+				#expect(shipped.first?["text"] as? String == "both", "\(label): got \(shipped)")
+			}
+		}
+	}
+
+	@Test("labelled broadcast(patches:) reaches every connected page across two sessions")
+	func labelledBroadcastPatchesReachesEveryPage() async throws {
+		try await withBroadcastServer("broadcast.patches.labelled") { server, port in
+			let tokenA = try await loadToken(port: port)
+			let tokenB = try await loadToken(port: port)
+			#expect(tokenA != tokenB, "two loads must mint two sessions")
+
+			let socketA = try await bindSocket(port: port, token: tokenA)
+			defer { socketA.cancel() }
+			let socketB = try await bindSocket(port: port, token: tokenB)
+			defer { socketB.cancel() }
+
+			let target = RegionID(seed: "tick-labelled").rawValue
+			// the labelled door exists so the array literal needs no
+			// `let patches: [FragmentPatch]` binding to pick a door.
+			await server.broadcast(patches: [FragmentPatch.text(targetToken: target, value: "both")])
 
 			for (label, socket) in [("A", socketA), ("B", socketB)] {
 				let frame = try await socket.receiveText(bounded: .seconds(5))

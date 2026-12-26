@@ -74,6 +74,29 @@ public struct WebUIServerConfig: Sendable {
 	/// reaches this closure (see `STABILITY.md`).
 	public var onRenderFailure: (@Sendable (any Error) -> String)?
 
+	/// lower a ``BufferRendering`` error page into ``onRenderFailure``'s
+	/// string closure.
+	///
+	/// the typed spelling of an error page: the closure builds anything that
+	/// renders into a buffer — an `HTMLDocument`, a view, a stylesheet — and
+	/// this factory materializes it through ``BufferRendering/markup`` once
+	/// per failure. no stored closure is added to the config: the returned
+	/// value is the same `(@Sendable (any Error) -> String)?` that
+	/// ``onRenderFailure`` already holds, so the property is unchanged.
+	///
+	/// ```swift
+	/// let config = WebUIServerConfig(
+	/// 	onRenderFailure: WebUIServerConfig.renderFailure { error in
+	/// 		HTMLDocument(title: "Error") { Text("the page failed: \(error)") }
+	/// 	}
+	/// )
+	/// ```
+	public static func renderFailure(
+		_ build: @escaping @Sendable (any Error) -> any BufferRendering
+	) -> @Sendable (any Error) -> String {
+		{ error in build(error).markup.html }
+	}
+
 	/// the hard cap on one request body, in bytes. a declared `Content-Length`
 	/// over the cap is refused before a single body byte is buffered, and a
 	/// body that grows past it mid-stream is cut off — an upload endpoint

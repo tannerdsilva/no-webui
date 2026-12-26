@@ -40,6 +40,19 @@ extension WebUIServer: SessionPatchSink {
 		await broadcast(patches.map { FragmentUpdate($0) })
 	}
 
+	/// push one typed-patch update frame to every connected page, labelled.
+	///
+	/// the labelled spelling beside the unlabelled `broadcast(_ patches:)`:
+	/// an array literal at a call site no longer needs a
+	/// `let patches: [FragmentPatch]` binding to pick this door over
+	/// `broadcast(_ updates:)`. reuses the existing hub
+	/// `broadcast(_ updates:)`; an empty list is a no-op. no-op before
+	/// `start()`; still reaches every connected page.
+	public func broadcast(patches: [FragmentPatch]) async {
+		guard !patches.isEmpty else { return }
+		await broadcast(patches.map { FragmentUpdate($0) })
+	}
+
 	/// push one wire frame to the sockets bound to `session`.
 	///
 	/// no-op before `start()` and when no socket is bound to `session`; never
