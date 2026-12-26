@@ -200,6 +200,66 @@ struct HeadlessUploadZoneTests {
 		)
 	}
 
+	@Test("the handler receives the receipt's sha256 when the engine echoes one")
+	func handlerReceivesSha256() async {
+		let router = EventRouter()
+		let received = Mutex<[UploadedFile]>([])
+		_ = RenderContext.$current.withValue(RenderContext(router: router)) {
+			UploadZone(id: "u1", destination: .attachments, route: "/upload", onComplete: { file in
+				received.withLock { $0.append(file) }
+			}) {
+				Text("body")
+			}.markup.html
+		}
+		let digest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+		_ = await router.dispatch(
+			EventData(
+				component: ComponentID(seed: "u1"),
+				event: .custom("upload-complete"),
+				data: [
+					"name": .string("note.txt"),
+					"path": .string("attachments/note.txt"),
+					"bytes": .string("13"),
+					"sha256": .string(digest),
+				]
+			)
+		)
+		#expect(
+			received.withLock { $0 } == [UploadedFile(name: "note.txt", path: "attachments/note.txt", bytes: 13, sha256: digest)],
+			"the handler read \(received.withLock { $0 }) instead of the receipt digest"
+		)
+	}
+
+	@Test("an empty or missing sha256 decodes nil")
+	func missingSha256DecodesNil() async {
+		let router = EventRouter()
+		let received = Mutex<[UploadedFile]>([])
+		_ = RenderContext.$current.withValue(RenderContext(router: router)) {
+			UploadZone(id: "u1", destination: .attachments, route: "/upload", onComplete: { file in
+				received.withLock { $0.append(file) }
+			}) {
+				Text("body")
+			}.markup.html
+		}
+		let payloads: [[String: JSONValue]] = [
+			["name": .string("a.txt"), "path": .string("attachments/a.txt"), "bytes": .string("1"), "sha256": .string("")],
+			["name": .string("b.txt"), "path": .string("attachments/b.txt"), "bytes": .string("1")],
+		]
+		for payload in payloads {
+			_ = await router.dispatch(
+				EventData(
+					component: ComponentID(seed: "u1"),
+					event: .custom("upload-complete"),
+					data: payload
+				)
+			)
+		}
+		let files = received.withLock { $0 }
+		#expect(files.count == 2)
+		#expect(files.allSatisfy { $0.sha256 == nil }, "got \(files)")
+		#expect(UploadedFile(name: "a", path: "p", bytes: 1).sha256 == nil)
+	}
+
 	// MARK: - escaping
 
 	@Test("a hostile route escapes inside data-upload-to")

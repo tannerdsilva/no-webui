@@ -614,6 +614,26 @@ extension ElementAttribute {
 	public static func data<Value: StyleValue>(_ key: DataKey<Value>, _ value: Value) -> ElementAttribute {
 		ElementAttribute.data(name: key.name, value: value.cssText)
 	}
+
+	/// one css declaration spelled through the custom door, so the helper
+	/// exists in the embedded build too (the typed `style` case is host-only).
+	///
+	/// the value matches what the host `style` case emits:
+	/// `property: value;`. uncalled, the call dead-strips from an island.
+	public static func inlineStyle(_ property: CSSProperty, _ length: CSSLength) -> ElementAttribute {
+		.custom(name: "style", value: "\(property.rawValue): \(length.cssText);")
+	}
+
+	/// several typed css declarations in one `style` attribute, in the order
+	/// given, each spelled `property: value;` and joined by one space.
+	public static func inlineStyle(_ pairs: [(CSSProperty, CSSLength)]) -> ElementAttribute {
+		var value = ""
+		for (index, pair) in pairs.enumerated() {
+			if index > 0 { value += " " }
+			value += "\(pair.0.rawValue): \(pair.1.cssText);"
+		}
+		return .custom(name: "style", value: value)
+	}
 }
 
 // MARK: - batch settling

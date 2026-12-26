@@ -154,4 +154,32 @@ struct EmbeddedAttributeScannerTests {
 		let multi = Wire(ComponentID(seed: "row-8"), on: [.click, .change, .input])
 		#expect(ElementAttribute.wire(multi).parsed().map(serializeAttr).joined() == multi.attributeText)
 	}
+
+	@Test("the embedded inlineStyle doors emit a style attribute the host style case also spells")
+	func inlineStyleEmitsStyleAttribute() {
+		let single = ElementAttribute.inlineStyle(.padding, .px(4))
+		#expect(single.plainPair()?.key == "style")
+		#expect(single.plainPair()?.value == "padding: 4px;")
+		#expect(single.parsed().map(serializeAttr).joined() == #" style="padding: 4px;""#)
+
+		let pair = ElementAttribute.inlineStyle([(.padding, .px(4)), (.width, .percent(50))])
+		#expect(pair.plainPair()?.value == "padding: 4px; width: 50%;")
+		#expect(pair.parsed().map(serializeAttr).joined() == #" style="padding: 4px; width: 50%;""#)
+
+		// an empty pair list is still a well-formed empty style attribute.
+		#expect(ElementAttribute.inlineStyle([]).plainPair()?.value == "")
+
+		// a hostile length value escapes at the one render door.
+		let hostile = ElementAttribute.inlineStyle(.width, .custom(#"1px" onclick="x"#))
+		#expect(hostile.parsed().map(serializeAttr).joined() == #" style="width: 1px&quot; onclick=&quot;x;""#)
+
+		#if !hasFeature(Embedded)
+		// identical bytes to the host `.style` case for a typed property and a
+		// length's cssText, so switching doors moves nothing on the wire.
+		#expect(
+			single.parsed().map(serializeAttr).joined()
+				== ElementAttribute.style(.padding, CSSLength.px(4).cssText).parsed().map(serializeAttr).joined()
+		)
+		#endif
+	}
 }

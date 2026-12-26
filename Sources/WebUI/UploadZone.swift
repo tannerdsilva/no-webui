@@ -37,17 +37,21 @@
 /// one file an upload zone accepted, as the engine echoed it back.
 ///
 /// `bytes` is the route's own count, parsed from the string the engine sends,
-/// and `path` is the landed path the route composed — the zone reports where
-/// the file actually is, not where it asked for it.
+/// `path` is the landed path the route composed — the zone reports where
+/// the file actually is, not where it asked for it — and `sha256` is the
+/// receipt's hex digest when the engine echoed one (nil when the frame
+/// carried none).
 public struct UploadedFile: Sendable, Equatable {
 	public let name: String
 	public let path: String
 	public let bytes: Int
+	public let sha256: String?
 
-	public init(name: String, path: String, bytes: Int) {
+	public init(name: String, path: String, bytes: Int, sha256: String? = nil) {
 		self.name = name
 		self.path = path
 		self.bytes = bytes
+		self.sha256 = sha256
 	}
 }
 
@@ -222,7 +226,10 @@ public struct UploadZone: ArenaBackedView {
 				}
 				// the engine sends `bytes` as a string, never a json number.
 				let bytes = Int(event.string("bytes") ?? "") ?? 0
-				try await action(UploadedFile(name: name, path: path, bytes: bytes))
+				// the receipt's digest is optional: an engine that does not send
+				// one (or sends it empty) yields nil, never a blank string.
+				let sha256 = event.string("sha256").flatMap { $0.isEmpty ? nil : $0 }
+				try await action(UploadedFile(name: name, path: path, bytes: bytes, sha256: sha256))
 				return .refresh
 			})
 		}

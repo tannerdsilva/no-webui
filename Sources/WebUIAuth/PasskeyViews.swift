@@ -404,8 +404,9 @@ public struct PasskeyButton<C: PasskeyCeremonyKind>: View {
 /// options block, the control (the label, the input and the error paragraph
 /// for the labelled door; the input and the error paragraph for the bare door),
 /// and the bridge's script tag — the same single-root shape `PasskeyButton`
-/// has. a caller's `class` merges after `passkey-autofill`, and `testHook`
-/// lands on the root as `data-testid`.
+/// has. a caller's `class` merges after `passkey-autofill` on the root, and
+/// `testHook` lands on the `<input>` as `data-testid` (the root is
+/// `display: contents`, so a gate must address the control itself).
 ///
 /// two doors. the bare door is the original input-only control: no label, no
 /// name, a bare csrf string, and an error paragraph token minted from the
@@ -433,7 +434,7 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 	private let fieldID: ElementID?
 	/// an extra host class merged after the root's own token.
 	private let className: ClassName?
-	/// the opt-in `data-testid` hook a gate addresses on the root.
+	/// the opt-in `data-testid` hook a gate addresses on the `<input>`.
 	private let testHook: (any TestHook)?
 
 	public init(
@@ -477,9 +478,14 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 	}
 
 	/// the field's attributes: `type`, the autofill hint, the placeholder, the
-	/// ceremony mode, then the shared pair — in the pinned order.
+	/// ceremony mode, then the shared pair with the opt-in test hook between
+	/// the data attributes and `aria-describedby` — in the pinned order.
 	private func attributes(optionsID: String, errorToken: IDToken) -> [ElementAttribute] {
-		[
+		var between: [ElementAttribute] = []
+		if let testHook {
+			between.append(.testHook(testHook.testID))
+		}
+		return [
 			.type("text"),
 			.autocomplete("username webauthn"),
 			.placeholder(placeholder),
@@ -488,7 +494,8 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 			endpoint: endpoint,
 			optionsID: optionsID,
 			csrfToken: csrfToken,
-			errorToken: errorToken
+			errorToken: errorToken,
+			between: between
 		)
 	}
 
@@ -507,16 +514,13 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 		return bag
 	}
 
-	/// the root's attributes: the `passkey-autofill` token, the caller's class
-	/// merged after it, then the opt-in test hook.
+	/// the root's attributes: the `passkey-autofill` token, then the caller's
+	/// class merged after it. the opt-in test hook rides the `<input>` (see
+	/// ``attributes(optionsID:errorToken:)``), not the `display: contents` root.
 	private var rootAttributes: [ElementAttribute] {
-		var bag: [ElementAttribute] = [
+		[
 			.class(ClassName(ClassName(PasskeyClass.autofill), className)),
 		]
-		if let testHook {
-			bag.append(.testHook(testHook.testID))
-		}
-		return bag
 	}
 
 	public var body: some View {

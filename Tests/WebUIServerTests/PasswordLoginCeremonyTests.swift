@@ -56,6 +56,7 @@ private struct CeremonyFixture: Sendable {
 	let verifier: BoundedPasswordVerifier
 	let executor: CountingExecutor
 	let router: Router
+	let csrfSecret: String
 
 	static let username = "admin"
 	static let password = "correct horse battery staple"
@@ -114,6 +115,7 @@ private struct CeremonyFixture: Sendable {
 		self.verifier = verifier
 		self.executor = executor
 		self.router = router
+		self.csrfSecret = secret
 	}
 
 	/// GET /login and read the csrf token off the page.
@@ -402,6 +404,29 @@ struct PasswordLoginCeremonyTests {
 	}
 
 	// MARK: - scope identity
+
+	@Test("the static logoutToken mints before any ceremony exists and binds the logout scope")
+	func staticLogoutTokenMintsWithoutACeremony() throws {
+		let secret = try CSRFProtection.generateSecret()
+		let token = try PasswordLoginCeremony.logoutToken(secret: secret, lifetime: 60)
+		#expect(!token.isEmpty)
+		#expect(CSRFProtection.validate(token, for: PasswordLoginCeremony.Scope.logout, secret: secret))
+		#expect(!CSRFProtection.validate(token, for: PasswordLoginCeremony.Scope.login, secret: secret))
+		let other = try CSRFProtection.generateSecret()
+		#expect(!CSRFProtection.validate(token, for: PasswordLoginCeremony.Scope.logout, secret: other))
+		// the instance door forwards to the same static door.
+		let second = try PasswordLoginCeremony.logoutToken(secret: secret, lifetime: 60)
+		#expect(CSRFProtection.validate(second, for: PasswordLoginCeremony.Scope.logout, secret: secret))
+	}
+
+	@Test("the instance logoutToken validates under the ceremony's secret and logout scope")
+	func instanceLogoutTokenValidates() async throws {
+		let fixture = try await CeremonyFixture()
+		let token = fixture.ceremony.logoutToken()
+		#expect(!token.isEmpty)
+		#expect(CSRFProtection.validate(token, for: PasswordLoginCeremony.Scope.logout, secret: fixture.csrfSecret))
+		#expect(!CSRFProtection.validate(token, for: PasswordLoginCeremony.Scope.login, secret: fixture.csrfSecret))
+	}
 
 	@Test("the ceremony's csrf scope is the wire name the demo used")
 	func csrfScopeIsTheWireName() {

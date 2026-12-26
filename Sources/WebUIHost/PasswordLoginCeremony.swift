@@ -157,12 +157,23 @@ public struct PasswordLoginCeremony: Sendable {
 
 	/// a page's sign-out form token, same scope and secret. a page mints it once
 	/// with the store so a tab left open keeps a working sign-out button.
+	///
+	/// forwards to ``logoutToken(secret:lifetime:)`` so the one minting door is
+	/// the static one; the legacy `try? … ?? ""` swallow stays only on this
+	/// compatibility surface.
 	public func logoutToken() -> String {
-		(try? CSRFProtection.token(
+		(try? Self.logoutToken(secret: csrfSecret, lifetime: sessionLifetime)) ?? ""
+	}
+
+	/// a sign-out form token minted before any ceremony exists — the static
+	/// door a page renderer can call without holding the ceremony instance,
+	/// with no init-order cycle and no silent `?? ""` swallow.
+	public static func logoutToken(secret: String, lifetime: TimeInterval) throws -> String {
+		try CSRFProtection.token(
 			for: Scope.logout,
-			secret: csrfSecret,
-			maxAge: Epoch(sessionLifetime)
-		)) ?? ""
+			secret: secret,
+			maxAge: Epoch(lifetime)
+		)
 	}
 
 	/// the parameters an unknown username's dummy verify runs at — the strongest

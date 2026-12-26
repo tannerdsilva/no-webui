@@ -507,6 +507,26 @@ private func literal(_ bytes: StaticString?) -> String? {
 		#expect(!without.contains("data-csrf"))
 	}
 
+	@Test func autofillTestHookEmitsDataTestidOnTheInput() throws {
+		let rendered = PasskeyAutofill(
+			ceremony: authenticationCeremony(),
+			endpoint: "/login/passkey/finish",
+			testHook: TestPasskeyHook.submit
+		).markup.html
+		let root = try #require(openingTag("div", in: rendered))
+		let input = try #require(openingTag("input", in: rendered))
+		let script = try #require(openingTag("script", in: rendered))
+		#expect(attribute("data-testid", in: root) == nil)
+		#expect(attribute("data-testid", in: script) == nil)
+		#expect(attribute("data-testid", in: input) == "passkey-submit")
+		#expect(occurrences(of: "data-testid", in: rendered) == 1)
+		let classAt = try #require(position(of: "data-webui-passkey-autofill=\"", in: input))
+		let hookAt = try #require(position(of: "data-testid=\"", in: input))
+		let describedAt = try #require(position(of: "aria-describedby=\"", in: input))
+		#expect(classAt < hookAt)
+		#expect(hookAt < describedAt)
+	}
+
 	// MARK: runtime
 
 	@Test func scriptTagIsTheRuntimeScript() {

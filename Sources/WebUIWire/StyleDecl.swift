@@ -2799,6 +2799,10 @@ public struct EmbeddedStyleDecl: CSSWritable, Sendable, Hashable {
 		Self(property: "gap", value: emitted(length))
 	}
 
+	public static func padding(_ space: Space) -> Self {
+		Self(property: "padding", value: emitted(space))
+	}
+
 	public static func padding(vertical: Space, horizontal: Space) -> Self {
 		var value: [UInt8] = []
 		value.reserveCapacity(32)

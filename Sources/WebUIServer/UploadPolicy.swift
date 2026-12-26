@@ -87,6 +87,29 @@ public struct UploadPolicy: Sendable {
 			pathRule: pathRule
 		)
 	}
+
+	/// whether `contentType` (a raw `Content-Type` header value) is admitted.
+	///
+	/// the comparison is on the media type alone: any parameter after the first
+	/// `;` is dropped, the base is trimmed and lowercased, and the allowlist is
+	/// compared the same way. an empty allowlist admits every media type; a
+	/// non-empty one refuses an empty or media-type-less header.
+	public func allows(contentType: String) -> Bool {
+		guard !allowedContentTypes.isEmpty else { return true }
+		let base = contentType.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)
+			.first.map(String.init) ?? contentType
+		let mediaType = base.trimmingCharacters(in: .whitespaces).lowercased()
+		guard !mediaType.isEmpty else { return false }
+		return allowedContentTypes.contains {
+			$0.trimmingCharacters(in: .whitespaces).lowercased() == mediaType
+		}
+	}
+
+	/// the typed twin of ``allows(contentType:)``: a ``MIMEType`` raw value goes
+	/// through the same media-type comparison.
+	public func allows(_ mime: MIMEType) -> Bool {
+		allows(contentType: mime.rawValue)
+	}
 }
 
 /// the JSON receipt a completed drop-zone upload answers with.
@@ -214,8 +237,7 @@ enum DropZoneUpload {
 		// (c) the declared media type, when the policy pins a set.
 		if !policy.allowedContentTypes.isEmpty {
 			let declared = head.headers.first(name: "Content-Type").map(mediaType) ?? ""
-			let allowed = Set(policy.allowedContentTypes.map { $0.lowercased() })
-			guard !declared.isEmpty, allowed.contains(declared) else {
+			guard policy.allows(contentType: declared) else {
 				return refusal(415, "content type \(declared.isEmpty ? "(none)" : declared) is not allowed")
 			}
 		}

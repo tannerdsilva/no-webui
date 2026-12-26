@@ -4,8 +4,9 @@ import WebUI
 
 // `PasskeyAutofill` renders one root `<div class="passkey-autofill">` around
 // every sibling (options block, label/input/error, runtime script) — the same
-// single-root contract `PasskeyButton` keeps with `webui-passkey` — and the
-// root carries the caller's class and an opt-in `data-testid` hook.
+// single-root contract `PasskeyButton` keeps with `webui-passkey` — the root
+// carries the caller's class, and the opt-in `data-testid` hook lands on the
+// `<input>` (the root is `display: contents`).
 
 private enum RootHook: String, TestHook {
 	case autofill = "passkey-autofill-root"
@@ -96,17 +97,40 @@ struct PasskeyAutofillRootTests {
 		#expect(occurrences(of: "host-auth", in: rendered) == 1)
 	}
 
-	@Test("a testHook lands on the root as the one data-testid")
-	func testHookOnRoot() throws {
+	@Test("a testHook lands on the input as the one data-testid, never on the root")
+	func testHookOnInput() throws {
 		let rendered = PasskeyAutofill(
 			ceremony: authenticationCeremony(),
 			endpoint: "/x",
 			testHook: RootHook.autofill
 		).markup.html
 		let root = try #require(openingTag("div", in: rendered))
-		#expect(attribute("data-testid", in: root) == RootHook.autofill.rawValue)
+		let input = try #require(openingTag("input", in: rendered))
+		#expect(attribute("data-testid", in: root) == nil)
+		#expect(root.hasPrefix("<div class=\"passkey-autofill\">"))
+		#expect(attribute("data-testid", in: input) == RootHook.autofill.rawValue)
 		#expect(occurrences(of: "data-testid", in: rendered) == 1)
-		#expect(rendered.hasPrefix("<div class=\"passkey-autofill\" data-testid=\"passkey-autofill-root\">"))
+		// the hook sits between the data attributes and aria-describedby.
+		let optionsAt = try #require(input.range(of: "data-options=\"")).lowerBound
+		let hookAt = try #require(input.range(of: "data-testid=\"")).lowerBound
+		let describedAt = try #require(input.range(of: "aria-describedby=\"")).lowerBound
+		#expect(optionsAt < hookAt)
+		#expect(hookAt < describedAt)
+	}
+
+	@Test("the labelled door's testHook lands on the labelled input")
+	func labelledTestHookOnInput() throws {
+		let rendered = PasskeyAutofill(
+			ceremony: authenticationCeremony(),
+			endpoint: "/x",
+			label: "Username",
+			testHook: RootHook.autofill
+		).markup.html
+		let root = try #require(openingTag("div", in: rendered))
+		let input = try #require(openingTag("input", in: rendered))
+		#expect(attribute("data-testid", in: root) == nil)
+		#expect(attribute("data-testid", in: input) == RootHook.autofill.rawValue)
+		#expect(occurrences(of: "data-testid", in: rendered) == 1)
 	}
 
 	@Test("a hostile caller class and hook escape inside the root")

@@ -639,6 +639,44 @@ struct UploadPolicyTests {
 		#expect(response.status == .ok)
 	}
 
+	// MARK: the admission predicate
+
+	@Test("allows(contentType:) strips parameters, ignores case and whitespace, and matches the allowlist")
+	func allowsContentType() {
+		let policy = UploadPolicy(allowedContentTypes: ["application/pdf", "Image/PNG"])
+		#expect(policy.allows(contentType: "application/pdf"))
+		#expect(policy.allows(contentType: "Application/PDF; charset=binary"))
+		#expect(policy.allows(contentType: "image/png"))
+		#expect(policy.allows(contentType: "  image/png ; q=1 "))
+		#expect(!policy.allows(contentType: "text/plain"))
+		#expect(!policy.allows(contentType: ""))
+		#expect(!policy.allows(contentType: "   "))
+		#expect(!policy.allows(contentType: "; charset=x"))
+	}
+
+	@Test("an empty allowlist allows every content type")
+	func allowsEmptyAllowlist() {
+		let policy = UploadPolicy()
+		#expect(policy.allows(contentType: "text/plain"))
+		#expect(policy.allows(contentType: ""))
+		#expect(policy.allows(contentType: "application/x-anything"))
+		#expect(policy.allows(.octetStream))
+	}
+
+	@Test("allows(_:) is the typed MIMEType twin of allows(contentType:)")
+	func allowsMIMEType() {
+		let typed = UploadPolicy(allowedMIMETypes: [.pdf, .png])
+		#expect(typed.allows(.pdf))
+		#expect(typed.allows(.png))
+		#expect(!typed.allows(.json))
+		let string = UploadPolicy(allowedContentTypes: ["application/pdf"])
+		#expect(string.allows(.pdf))
+		#expect(!string.allows(.png))
+		let custom = UploadPolicy(allowedContentTypes: ["application/x-webui-test"])
+		#expect(custom.allows(contentType: "application/x-webui-test; charset=binary"))
+		#expect(!custom.allows(.pdf))
+	}
+
 	// MARK: the policy defaults
 
 	@Test("the default policy is 8 MiB, any media type, same-origin, bare filename")
