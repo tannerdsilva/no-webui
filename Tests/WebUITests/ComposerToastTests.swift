@@ -95,6 +95,41 @@ struct ComposerToastTests {
 		#expect(clear.html.contains("name=\"message\""), "the box keeps its form field name: \(clear.html)")
 	}
 
+	@Test("an unchanged submit leaves the draft in place — no clear patch ships")
+	func composerUnchangedSubmitKeepsDraft() async {
+		let router = EventRouter()
+		let context = RenderContext(router: router)
+		let composer = RenderContext.$current.withValue(context) {
+			html(WebUIComposer(placeholder: "Say", inputID: "i1", id: "comp", onSubmit: { _ in .unchanged }, clearOnSubmit: true))
+		}
+		#expect(composer.contains("data-event=\"submit\""), "the form keeps its submit routing: \(composer)")
+
+		let outcome = await router.handle(EventData(component: ComponentID(seed: "comp"), event: .submit, data: [:]))
+		#expect(outcome.isEmpty, "a refused submit ships no clear patch, got: \(outcome.map(\.id))")
+
+		// `.unchanged` is handled, not a failure, and silent on the wire.
+		let dispatched = await router.dispatch(EventData(component: ComponentID(seed: "comp"), event: .submit, data: [:]))
+		guard case .unchanged = dispatched else {
+			Issue.record("the wrapper must forward the refusal, got: \(dispatched)")
+			return
+		}
+		#expect(dispatched.wireMessages.isEmpty)
+		#expect(!dispatched.isFailure)
+	}
+
+	@Test("a fragments answer still clears — the pre-existing clearing is unchanged")
+	func composerFragmentsSubmitStillClears() async {
+		let router = EventRouter()
+		let context = RenderContext(router: router)
+		_ = RenderContext.$current.withValue(context) {
+			html(WebUIComposer(placeholder: "Say", inputID: "i1", id: "comp", onSubmit: { _ in .fragments([]) }, clearOnSubmit: true))
+		}
+		let outcome = await router.handle(EventData(component: ComponentID(seed: "comp"), event: .submit, data: [:]))
+		let clear = outcome.first(where: { $0.id == "comp" })
+		#expect(clear != nil, "the clear patch still ships behind .fragments, got: \(outcome.map(\.id))")
+		#expect(clear?.html.contains(" data-focus-on-appear") == true, "and it is still the cleared box: \(clear?.html ?? "")")
+	}
+
 	// MARK: - WebUIToast expiry
 
 	@Test("expiresAfter emits the millisecond ttl on the toast root")

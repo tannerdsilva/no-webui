@@ -47,6 +47,7 @@ private func sugar(for event: HTMLEvent, _ handler: @escaping OutcomeHandler) ->
         case .keydown:   return Text("x").on(.keydown, outcome: handler).markup.html
         case .keyup:     return Text("x").on(.keyup, outcome: handler).markup.html
         case .keypress:  return Text("x").on(.keypress, outcome: handler).markup.html
+        case .keymap:    return Text("x").on(.keymap, outcome: handler).markup.html
         case .focus:     return Text("x").on(.focus, outcome: handler).markup.html
         case .blur:      return Text("x").on(.blur, outcome: handler).markup.html
         case .focusin:   return Text("x").on(.focusin, outcome: handler).markup.html
@@ -96,7 +97,7 @@ struct InteractivityIdiomTests {
     private static let namedCases: [HTMLEvent] = [
         .click, .submit, .input, .change,
         .mouseover, .mouseout, .mousedown, .mouseup,
-        .keydown, .keyup, .keypress,
+        .keydown, .keyup, .keypress, .keymap,
         .focus, .blur, .focusin, .focusout,
         // the wave-4 event deck (W4.1)
         .pointerdown, .pointermove, .pointerup, .pointercancel, .pointerenter, .pointerleave,
@@ -119,9 +120,9 @@ struct InteractivityIdiomTests {
                 "\(event.rawValue) has no modifier: \(html)"
             )
         }
-        // 46 in the enum today. if a case is added, `sugar` stops compiling; if one
+        // 47 in the enum today. if a case is added, `sugar` stops compiling; if one
         // is added to the enum AND to `sugar` but forgotten here, this fails.
-        #expect(Self.namedCases.count == 46, "the event vocabulary changed size — update this list")
+        #expect(Self.namedCases.count == 47, "the event vocabulary changed size — update this list")
     }
 
     @Test("a custom event is reachable — the escape hatch is not stranded")

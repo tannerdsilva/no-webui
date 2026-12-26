@@ -322,6 +322,43 @@ public enum SelectorTarget: Sendable, Hashable {
 	}
 }
 
+// MARK: - MediaQuery
+
+/// one media query, as a typed value.
+///
+/// the branch's string door cannot check a breakpoint: `"(max-width: 48rem)"`
+/// written by hand is a string no compiler reads, and `(max-width 48rem)` — a
+/// query the browser silently drops — is one typo away. the factories below
+/// render the one spelling each condition has, so a breakpoint is a
+/// ``CSSLength`` and a query typed by hand still produces the same bytes.
+public struct MediaQuery: Sendable, Hashable {
+	/// the canonical query text, without the `@media` marker.
+	public let cssText: String
+
+	private init(text: String) { self.cssText = text }
+
+	/// `(max-width: <length>)` — a viewport at most this wide.
+	public static func maxWidth(_ length: CSSLength) -> MediaQuery {
+		MediaQuery(text: "(max-width: \(length.cssText))")
+	}
+
+	/// `(min-width: <length>)` — a viewport at least this wide.
+	public static func minWidth(_ length: CSSLength) -> MediaQuery {
+		MediaQuery(text: "(min-width: \(length.cssText))")
+	}
+
+	/// `(prefers-color-scheme: dark)`.
+	public static let prefersColorSchemeDark = MediaQuery(text: "(prefers-color-scheme: dark)")
+
+	/// `(prefers-reduced-motion: reduce)`.
+	public static let prefersReducedMotion = MediaQuery(text: "(prefers-reduced-motion: reduce)")
+
+	/// two conditions joined with `and`: `(min-width: 30rem) and (max-width: 48rem)`.
+	public static func and(_ lhs: MediaQuery, _ rhs: MediaQuery) -> MediaQuery {
+		MediaQuery(text: lhs.cssText + " and " + rhs.cssText)
+	}
+}
+
 // MARK: - StyleRuleBranch
 
 /// one scoped branch a style's declarations ride, beyond the bare class rule.
@@ -337,7 +374,8 @@ public enum StyleRuleBranch: Sendable, Hashable {
 	case child(SelectorTarget)
 	/// a descendant: `& <target>`.
 	case descendant(SelectorTarget)
-	/// a media query: `@media <query>`.
+	/// a media query: `@media <query>`. the string door, for a query the typed
+	/// ``MediaQuery`` factories do not name.
 	case media(String)
 	/// a container query: `@container <query>`.
 	case container(String)
@@ -397,6 +435,17 @@ public enum StyleRuleBranch: Sendable, Hashable {
 			}
 			buffer.append(UInt8(ascii: "}"))
 		}
+	}
+}
+
+extension StyleRuleBranch {
+	/// a typed media query: `@media <query>`.
+	///
+	/// forwards to the string case with the query's canonical text, so a branch
+	/// built from a ``MediaQuery`` and one built from the same text are the same
+	/// value and fold to the same style token.
+	public static func media(_ query: MediaQuery) -> StyleRuleBranch {
+		.media(query.cssText)
 	}
 }
 

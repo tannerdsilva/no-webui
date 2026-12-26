@@ -172,4 +172,33 @@ struct WireRoutingKernelTests {
 		let updates = await handler(event)
 		#expect(updates.isEmpty)
 	}
+
+	// MARK: - HandlerOutcome.unchanged
+
+	@Test("unchanged is handled and silent — no frame, no fragments, no navigation")
+	func unchangedOutcomeIsSilent() {
+		let outcome = HandlerOutcome.unchanged
+		#expect(outcome.wireMessages.isEmpty)
+		#expect(outcome.fragments.isEmpty)
+		#expect(!outcome.navigates)
+		#expect(!outcome.isFailure)
+	}
+
+	// MARK: - HTMLEvent.keymap
+
+	@Test("keymap is a named event with its own wire word")
+	func keymapIsNamed() {
+		#expect(HTMLEvent.keymap.rawValue == "keymap")
+		#expect(HTMLEvent(rawValue: "keymap") == .keymap)
+		#expect(HTMLEvent(rawValue: "keymap") != .custom("keymap"))
+		#expect(HTMLEvent.named.contains(.keymap))
+
+		// the routing pair the engine dispatches the keymap frame on
+		let component = ComponentID(seed: "c0")
+		let wire = Wire(component, on: .keymap)
+		#expect(
+			wire.attributeText == " data-component-id=\"\(component.value)\" data-event=\"keymap\"",
+			"got: \(wire.attributeText)"
+		)
+	}
 }

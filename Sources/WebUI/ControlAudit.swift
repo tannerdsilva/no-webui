@@ -96,7 +96,7 @@ package func auditEmittedControls(
 			auditEmittedControls(in: fragments, router: router, session: session)
 		case .fail(_, _, let fallback):
 			auditEmittedControls(in: fallback, router: router, session: session)
-		case .refresh, .redirect, .navigate, .state, .reload, .response:
+		case .refresh, .redirect, .navigate, .state, .reload, .response, .unchanged:
 			break
 	}
 }

@@ -33,6 +33,14 @@ public enum HandlerOutcome: Sendable {
 	case state(path: String, value: String)
 	/// reload the page.
 	case reload
+	/// handled, no state/DOM mutation — suppresses wrapper post-actions.
+	///
+	/// the answer a handler gives when it refuses to act: nothing ships, and a
+	/// wrapper that would otherwise act on the answer (the composer's
+	/// clear-on-submit, which clears the box behind a `.fragments` answer)
+	/// leaves the user's draft in place. distinct from ``fragments([])``, which
+	/// is silent on the wire but still a fragment answer a wrapper may act on.
+	case unchanged
 	/// the answer is a full typed http response.
 	///
 	/// on a websocket only navigation is expressible — the socket's frames
@@ -84,6 +92,9 @@ public enum HandlerOutcome: Sendable {
 			return [.state(path: path, value: value)]
 		case .reload:
 			return [.reload]
+		case .unchanged:
+			// handled and silent: no state, no DOM, no frame.
+			return []
 		case .response(let response):
 			switch response.body {
 			case .redirect(let to, _):

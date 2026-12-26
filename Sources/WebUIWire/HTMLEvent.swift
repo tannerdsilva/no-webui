@@ -15,6 +15,10 @@ public enum HTMLEvent: Sendable, Hashable {
     case click, submit, input, change
     case mouseover, mouseout, mousedown, mouseup
     case keydown, keyup, keypress
+    /// the engine's keymap frame: `keydown` matched against the session's
+    /// keymap and dispatched under the binding's component. not a DOM event —
+    /// the name is what the engine writes on the frame.
+    case keymap
     case focus, blur, focusin, focusout
     // the wave-4 event deck (W4.1): the events a real app needs, grouped by
     // family — pointer, touch, drag & drop, clipboard, wheel/scroll, misc,
@@ -44,6 +48,7 @@ public enum HTMLEvent: Sendable, Hashable {
         case .keydown:   return "keydown"
         case .keyup:     return "keyup"
         case .keypress:  return "keypress"
+        case .keymap:    return "keymap"
         case .focus:     return "focus"
         case .blur:      return "blur"
         case .focusin:   return "focusin"
@@ -90,7 +95,7 @@ public enum HTMLEvent: Sendable, Hashable {
     /// ``HTMLEventVocabularyTests`` pins the round-trip.
     public static let named: [HTMLEvent] = [
         .click, .submit, .input, .change, .mouseover, .mouseout, .mousedown, .mouseup,
-        .keydown, .keyup, .keypress, .focus, .blur, .focusin, .focusout,
+        .keydown, .keyup, .keypress, .keymap, .focus, .blur, .focusin, .focusout,
         .pointerdown, .pointermove, .pointerup, .pointercancel, .pointerenter, .pointerleave,
         .touchstart, .touchmove, .touchend,
         .dragstart, .drag, .dragend, .dragenter, .dragover, .dragleave, .drop,

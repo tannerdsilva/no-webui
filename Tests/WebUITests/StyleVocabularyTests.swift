@@ -824,4 +824,55 @@ struct StyleVocabularyTests {
 		#expect(MemoryLayout<CSSLength>.size == 9)
 		#expect(MemoryLayout<CSSLength>.stride == 16)
 	}
+
+	// MARK: - MediaQuery
+
+	@Test("MediaQuery renders the one canonical spelling of each condition")
+	func mediaQueryText() {
+		#expect(MediaQuery.maxWidth(.rem(48)).cssText == "(max-width: 48rem)")
+		#expect(MediaQuery.minWidth(.px(768)).cssText == "(min-width: 768px)")
+		#expect(MediaQuery.minWidth(.rem(30)).cssText == "(min-width: 30rem)")
+		#expect(MediaQuery.maxWidth(.pxDouble(1.5)).cssText == "(max-width: 1.5px)")
+		#expect(MediaQuery.prefersColorSchemeDark.cssText == "(prefers-color-scheme: dark)")
+		#expect(MediaQuery.prefersReducedMotion.cssText == "(prefers-reduced-motion: reduce)")
+		#expect(
+			MediaQuery.and(.minWidth(.rem(30)), .maxWidth(.rem(48))).cssText
+				== "(min-width: 30rem) and (max-width: 48rem)"
+		)
+		#expect(
+			MediaQuery.and(.and(.minWidth(.rem(30)), .maxWidth(.rem(48))), .prefersColorSchemeDark).cssText
+				== "(min-width: 30rem) and (max-width: 48rem) and (prefers-color-scheme: dark)"
+		)
+		// the query is a value: a breakpoint's unit is a CSSLength, not a typo.
+		#expect(MediaQuery.maxWidth(.rem(48)) == MediaQuery.maxWidth(.rem(48)))
+		#expect(MediaQuery.maxWidth(.rem(48)) != MediaQuery.maxWidth(.rem(47)))
+	}
+
+	@Test("StyleRuleBranch.media(MediaQuery) forwards to the string door byte for byte")
+	func typedMediaBranchForwards() {
+		let typed = StyleRuleBranch.media(MediaQuery.maxWidth(.rem(48)))
+		let raw = StyleRuleBranch.media("(max-width: 48rem)")
+		#expect(typed == raw, "the typed branch must fold with its raw spelling")
+		#expect(typed.canonicalText == "@media (max-width: 48rem)", "got: \(typed.canonicalText)")
+		#expect(typed.canonicalText == raw.canonicalText)
+
+		let dark = StyleRuleBranch.media(.prefersColorSchemeDark)
+		#expect(dark.canonicalText == "@media (prefers-color-scheme: dark)", "got: \(dark.canonicalText)")
+
+		// the typed query rides the scoped override the same way the string did:
+		// one style, one token, identical bytes.
+		let typedStyle = Style([], branches: [.scoped(.media(MediaQuery.maxWidth(.rem(48))), declarations: [.padding(2)])])
+		let rawStyle = Style([], branches: [.scoped(.media("(max-width: 48rem)"), declarations: [.padding(2)])])
+		#expect(typedStyle == rawStyle)
+		#expect(typedStyle.token == rawStyle.token)
+		let compiled = StyleCompiler.compile([typedStyle]).css
+		#expect(
+			compiled == StyleCompiler.compile([rawStyle]).css,
+			"the typed branch must compile to the same bytes as its raw spelling"
+		)
+		#expect(
+			compiled.contains("@media (max-width: 48rem){.\(typedStyle.token.cssClass){padding:var(--space-2);}}"),
+			"got: \(compiled)"
+		)
+	}
 }

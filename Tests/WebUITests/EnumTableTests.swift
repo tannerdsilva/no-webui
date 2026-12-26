@@ -132,7 +132,7 @@ struct EnumTableTests {
 			#expect(wireUTF8Equals(event.rawValue, event.rawValue))
 			#expect(HTMLEvent(rawValue: event.rawValue.uppercased()) == .custom(event.rawValue.uppercased()))
 		}
-		#expect(HTMLEvent.named.count == 46)
+		#expect(HTMLEvent.named.count == 47)
 		#expect(HTMLEvent(rawValue: "futuristicgesture") == .custom("futuristicgesture"))
 		#expect(HTMLEvent(rawValue: "click\u{0301}") == .custom("click\u{0301}"))
 		#expect(HTMLEvent(rawValue: "cl\u{00ED}ck") == .custom("cl\u{00ED}ck"))

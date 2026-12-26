@@ -506,6 +506,10 @@ public struct WebUIComposer: View {
                 let clearUpdate = FragmentUpdate(FragmentPatch.replace(targetToken: clearedRoot, content: clearedForm))
                 switch outcome {
                     case .fragments(let updates): return .fragments(updates + [clearUpdate])
+                    // a refused submit answers `.unchanged` and keeps the draft:
+                    // the wrapper's clear is a post-action, and `.unchanged`
+                    // suppresses it.
+                    case .unchanged: return .unchanged
                     default: return outcome
                 }
             }
