@@ -156,13 +156,13 @@ struct IslandSmokeBundlePinsTests {
 
 	@Test("the in-repo bundle row sits under the single-bundle ceiling beside the slot-09 reproof")
 	func smokeBundleUnderSingleBundleCeiling() {
-		// the in-repo bundle's measured stripped size (474,041 B at the WA-HR2-fix
+		// the in-repo bundle's measured stripped size (474,024 B at the post-r2 re-measure
 		// rebuild) and its headroomPin override (478,800) both sit under the wave-c
 		// ratified single-bundle ceiling; the model's bundle ceiling is the tighter of
 		// the per-artifact pin and the single-bundle cap.
 		let measured = IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"] ?? 0
 		let override = IslandBudgetModel.artifactOverrides["WebUISmokeBundle.wasm"] ?? 0
-		#expect(measured == 474_041)
+		#expect(measured == 474_024)
 		#expect(override == 478_800)
 		#expect(measured <= override)
 		#expect(override <= IslandBudgetModel.singleBundleCeiling)

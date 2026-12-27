@@ -7102,7 +7102,7 @@ h6 {
 	display: block;
 	width: 100%;
 	height: auto;
-	min-width: min(calc(var(--chart-w, 0px) * 0.92), 100%);
+	min-width: calc(var(--chart-w, 0px) * 0.92);
 	overflow: visible;
 }
 

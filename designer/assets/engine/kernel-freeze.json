@@ -1,11 +1,11 @@
 {
   "aggregate": {
-    "brotliBytes": 73530,
-    "ceilingBrotliBytes": 74300,
-    "ceilingBytes": 302900,
-    "ceilingGzipBytes": 84500,
-    "gzipBytes": 83597,
-    "servedBytes": 299822
+    "brotliBytes": 73589,
+    "ceilingBrotliBytes": 74400,
+    "ceilingBytes": 303300,
+    "ceilingGzipBytes": 84600,
+    "gzipBytes": 83671,
+    "servedBytes": 300205
   },
   "files": [
     {
@@ -93,16 +93,16 @@
       "sourceSha256": "7e8f09fd9c0083db17e27d29d0196cd83894e759b1612fa8c4f2770fbc672c8a"
     },
     {
-      "brotliBytes": 4546,
+      "brotliBytes": 4561,
       "exports": [],
       "frozen": false,
-      "gzipBytes": 5193,
+      "gzipBytes": 5206,
       "path": "designer/assets/engine/features/upload.js",
       "role": "feature-upload",
-      "servedBytes": 15223,
-      "servedSha256": "3e9bbadaeb52acadfb58c8cc7a60eff2ca23d43290a6807e4c7ad377cbf838ad",
-      "sourceBytes": 21586,
-      "sourceSha256": "4ee5699d91b6f8c387478d1ac3babf25976b09fb132837884c178381061f828b"
+      "servedBytes": 15269,
+      "servedSha256": "c1d491e6ed0644f1ea94891d8a9fdc073d92813ed6974572542a3d02db288e88",
+      "sourceBytes": 21650,
+      "sourceSha256": "06ffffc2b9b5573cf045acffa4b04d5d22c83cf2b411b9d5966a915225cda3f9"
     },
     {
       "brotliBytes": 3974,
@@ -160,7 +160,7 @@
       "sourceSha256": "afeb000320bbd820980c3020833fc62dfa3b47664c0863a729222778af878834"
     },
     {
-      "brotliBytes": 25534,
+      "brotliBytes": 25578,
       "exports": [
         "WebUIEngine",
         "WebUIEngineExt",
@@ -170,13 +170,13 @@
         "ws_send_binary"
       ],
       "frozen": true,
-      "gzipBytes": 29361,
+      "gzipBytes": 29422,
       "path": "designer/assets/webui-kernel.js",
       "role": "kernel",
-      "servedBytes": 113885,
-      "servedSha256": "7eda02d67c594e9fff6e28bd7371b0807e3c4ccaa394b9c3a62c03073d5c2ed6",
-      "sourceBytes": 154726,
-      "sourceSha256": "59e221080298f22980ea0d819b13b6fd12f000fadb4f53aabf88998968ef98e1"
+      "servedBytes": 114222,
+      "servedSha256": "64032d5ebeffe81e5bea1cc82130a69714f26c4c8aa4eabf0794f6cc76a62450",
+      "sourceBytes": 155116,
+      "sourceSha256": "6e5c476d300dd1288e1783557d1da47e565d7823ac353e8324948d3290ee469f"
     },
     {
       "brotliBytes": 1018,

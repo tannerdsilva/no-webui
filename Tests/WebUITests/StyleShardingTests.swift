@@ -70,7 +70,7 @@ struct StyleShardingTests {
         #expect(page.styleSharding(.full).markup.html == html)
         #expect(stylesheetLinks(in: html) == [DesignSystemAssets.stylesheetURL])
         let sha = SHA256.hex(Array(html.utf8))
-        #expect(sha == "c99da072630393aa1d4d6ce0ef020bce332bdb001506a3d6ec940a2a4e2e6c17", "default full page sha drifted: \(sha) bytes=\(html.utf8.count)")
+        #expect(sha == "31d4a333f34cff74fc89434151ed47f176b2cf1c3e43d852ab92656dee510986", "default full page sha drifted: \(sha) bytes=\(html.utf8.count)")
         #expect(html.utf8.count == 840)
     }
 
@@ -524,7 +524,7 @@ struct StyleShardingTests {
         #expect(DesignSystemAssets.declaredPruneCount(for: withRuntime) == 1)
     }
 
-    @Test("the consumer-shard budget row pins this measurement: 39,263 raw -> headroomPin 39,700")
+    @Test("the consumer-shard budget row pins this measurement: 39,376 raw -> headroomPin 39,800")
     func consumerShardBudgetRow() throws {
         let page = dashboardPage()
         let html = page.markup.html
@@ -544,34 +544,34 @@ struct StyleShardingTests {
         // card/chart/grid/stat (+1,749) and the table family's literal variants
         // (+863); the dashboard declares `table`, so it carries the keyed table
         // family too).
-        #expect(raw == 39_263, "automatic shard raw moved: \(raw)")
+        #expect(raw == 39_376, "automatic shard raw moved: \(raw)")
         let fullRaw = DesignSystemAssets.minifiedCss.utf8.count
-        #expect(fullRaw == 252_767)
+        #expect(fullRaw == 253_515)
         let prunePct = 100.0 * (1.0 - Double(raw) / Double(fullRaw))
         #expect(String(format: "%.1f", prunePct) == "84.5", "prune pct: \(prunePct)")
         #expect(prunePct >= 82.0)
-        // headroomPin(39,263) = 39,700: the smallest hundred at or above
-        // max(raw + 100, ceil(1% of raw)) — 39,656 -> 39,700, +437 B (the 1% term,
-        // 393 B, dominates the +100 floor).
+        // headroomPin(39,376) = 39,800: the smallest hundred at or above
+        // max(raw + 100, ceil(1% of raw)) — 39,770 -> 39,800, +424 B (the 1% term,
+        // 394 B, dominates the +100 floor).
         let floor = max(raw + 100, (raw * 101 + 99) / 100)
         let pin = ((floor + 99) / 100) * 100
-        #expect(pin == 39_700)
-        #expect(39_700 - raw == 437)
-        #expect(raw <= 39_700)
+        #expect(pin == 39_800)
+        #expect(39_800 - raw == 424)
+        #expect(raw <= 39_800)
         // the budget plugin carries the same measured constant and ceiling, the
         // headroom policy check and the breach rule that trips past 39,700.
         let pluginPath = packageRoot().appendingPathComponent("Plugins/WebUIBudgetPlugin/WebUIBudgetPlugin.swift")
         let plugin = try String(contentsOf: pluginPath, encoding: .utf8)
         #expect(plugin.contains("private static let consumerShardName = \"consumer-shard\""))
-        #expect(plugin.contains("private static let consumerShardMeasured = 39_263"))
-        #expect(plugin.contains("private static let consumerShardCeiling = 39_700"))
+        #expect(plugin.contains("private static let consumerShardMeasured = 39_376"))
+        #expect(plugin.contains("private static let consumerShardCeiling = 39_800"))
         #expect(plugin.contains("breaches.append(\"consumer shard \\(consumerShardName): \\(raw) raw bytes > \\(ceiling) pinned\")"))
         #expect(plugin.contains("if ceiling != headroomPin(raw) {"))
         // the build-time page-shard rows are re-measured for the literal family
-        // table too: the heaviest page shard by raw is blocks-sidebar-* (37,561)
-        // and by gz/br blocks-dashboard (7,383 / 6,489); showcase 97,720 / 16,054 / 13,779.
-        #expect(plugin.contains("private static let pageShardCeiling = (raw: 38_000, gz: 7_500, br: 6_600)"))
-        #expect(plugin.contains("private static let showcaseShardCeiling = (raw: 98_700, gz: 16_300, br: 14_000)"))
+        // table too: the heaviest page shard by raw is blocks-sidebar-* (37,674)
+        // and by gz/br blocks-dashboard (7,398 / 6,499); showcase 97,833 / 16,069 / 13,741.
+        #expect(plugin.contains("private static let pageShardCeiling = (raw: 38_100, gz: 7_500, br: 6_600)"))
+        #expect(plugin.contains("private static let showcaseShardCeiling = (raw: 98_900, gz: 16_300, br: 13_900)"))
     }
 
     @Test("the pruner's class extractor reads selector classes only")

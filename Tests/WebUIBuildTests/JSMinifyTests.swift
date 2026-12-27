@@ -746,8 +746,13 @@ struct JSMinifyTests {
 		// re-measured 2026-12-24 (round 2, D-C9-fix, the kernel's fallback-link hoist
 		// to document.head): source 153,497 -> 154,726 B, minified 112,939 -> 113,885 B;
 		// raw 387,638 -> 388,867, minified 298,359 -> 299,305, shipped 299,200 -> 300,146.
-		#expect(rawTotal == 388_867, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 299_305, "assembled minified payload bytes: \(minifiedTotal)")
-		#expect(shippedTotal == 300_146, "shipped payload bytes (passkeys served == source): \(shippedTotal)")
+		// re-measured 2026-12-26 (post-r2 remediation, R4-K): the kernel gained the
+		// constrained-tier view-transition guard, the warnUnwiredControl exemptions and
+		// the multi-event focus normalisation; upload.js forwards sha256. kernel source
+		// 154,726 -> 155,116 B, minified 113,885 -> 114,222 B; raw 388,867 -> 389,321,
+		// minified 299,305 -> 299,688, shipped 300,146 -> 300,529.
+		#expect(rawTotal == 389_321, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 299_688, "assembled minified payload bytes: \(minifiedTotal)")
+		#expect(shippedTotal == 300_529, "shipped payload bytes (passkeys served == source): \(shippedTotal)")
 	}
 }

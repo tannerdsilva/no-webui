@@ -17,7 +17,7 @@
 # out, so those WASI-only seams are outside the host pin; they are
 # runtime-installed, never consumer-assigned.
 #
-# re-measured 2026-12-26: 12456 symbols across 13 modules.
+# re-measured 2026-12-27: 12480 symbols across 13 modules.
 
 ## WebUIWire
 
@@ -1543,6 +1543,8 @@ ElementAttribute.hash(into:)
 ElementAttribute.href(_:)
 ElementAttribute.id(_:)
 ElementAttribute.idToken(_:)
+ElementAttribute.inlineStyle(_:)
+ElementAttribute.inlineStyle(_:_:)
 ElementAttribute.inputType(_:)
 ElementAttribute.inputmode(_:)
 ElementAttribute.isValidAttributeName(_:)
@@ -2076,6 +2078,7 @@ HTMLEvent.init(rawValue:)
 HTMLEvent.init(stringLiteral:)
 HTMLEvent.input
 HTMLEvent.keydown
+HTMLEvent.keymap
 HTMLEvent.keypress
 HTMLEvent.keyup
 HTMLEvent.loadedmetadata
@@ -2172,6 +2175,7 @@ HandlerOutcome.refresh
 HandlerOutcome.reload
 HandlerOutcome.response(_:)
 HandlerOutcome.state(path:value:)
+HandlerOutcome.unchanged
 HandlerOutcome.wireMessages
 Header
 Header.class
@@ -2613,9 +2617,10 @@ Label.leading
 Label.render(into:)
 Label.text
 LabeledField
+LabeledField.class
 LabeledField.content
-LabeledField.init(_:field:labelClass:stacked:content:)
-LabeledField.init(_:labelClass:stacked:file:line:column:content:)
+LabeledField.init(_:field:labelClass:class:stacked:content:)
+LabeledField.init(_:labelClass:class:stacked:file:line:column:content:)
 LabeledField.label
 LabeledField.labelClass
 LabeledField.labelTarget
@@ -2667,6 +2672,11 @@ LinkTarget.init(rawValue:)
 LinkTarget.parent
 LinkTarget.self
 LinkTarget.top
+LiteralDOMTarget
+LiteralDOMTarget.idToken
+LiteralDOMTarget.init(_:)
+LiteralDOMTarget.slug
+LiteralDOMTarget.token
 MIMEType
 MIMEType.csv
 MIMEType.gif
@@ -2692,6 +2702,13 @@ MediaPayload.currentTime
 MediaPayload.duration
 MediaPayload.init(currentTime:duration:readyState:code:)
 MediaPayload.readyState
+MediaQuery
+MediaQuery.and(_:_:)
+MediaQuery.cssText
+MediaQuery.maxWidth(_:)
+MediaQuery.minWidth(_:)
+MediaQuery.prefersColorSchemeDark
+MediaQuery.prefersReducedMotion
 MemoryAllocator
 MemoryAllocator.Entry
 MemoryAllocator.Entry.init(offset:length:)
@@ -3320,11 +3337,12 @@ SegmentedPickerStyle.controlClasses
 SegmentedPickerStyle.init()
 SegmentedPickerStyle.staticClassBytes
 Select
+Select.ariaLabel
 Select.class
 Select.id
-Select.init(field:options:selected:class:noRestore:onChange:)
+Select.init(field:options:selected:class:ariaLabel:noRestore:onChange:)
 Select.init(field:options:selected:class:onChange:)
-Select.init(id:name:options:selected:class:noRestore:onChange:)
+Select.init(id:name:options:selected:class:ariaLabel:noRestore:onChange:)
 Select.name
 Select.noRestore
 Select.noRestore(_:)
@@ -6786,9 +6804,10 @@ UploadedFile
 UploadedFile.bytes
 UploadedFile.decodeFormValue(_:)
 UploadedFile.defaultInputKind
-UploadedFile.init(name:path:bytes:)
+UploadedFile.init(name:path:bytes:sha256:)
 UploadedFile.name
 UploadedFile.path
+UploadedFile.sha256
 Video
 Video.autoplay
 Video.controls
@@ -11699,6 +11718,8 @@ UploadPathRule.relativeFilename
 UploadPathRule.under(prefix:)
 UploadPolicy
 UploadPolicy.allowedContentTypes
+UploadPolicy.allows(_:)
+UploadPolicy.allows(contentType:)
 UploadPolicy.init(maxBytes:allowedContentTypes:requireSameOrigin:pathRule:)
 UploadPolicy.init(maxBytes:allowedMIMETypes:requireSameOrigin:pathRule:)
 UploadPolicy.maxBytes
@@ -11767,6 +11788,7 @@ WebUIServer.Render
 WebUIServer.RequestRender
 WebUIServer.broadcast(_:)
 WebUIServer.broadcast(binary:)
+WebUIServer.broadcast(patches:)
 WebUIServer.connectedPages
 WebUIServer.evictedSocketCount
 WebUIServer.init(router:config:buildStamp:logger:)
@@ -11810,6 +11832,7 @@ WebUIServerConfig.pi5_2GB(host:port:pagePath:themeSheet:assets:authorizer:socket
 WebUIServerConfig.port
 WebUIServerConfig.readIdleSeconds
 WebUIServerConfig.refreshPolicy
+WebUIServerConfig.renderFailure(_:)
 WebUIServerConfig.renderTokenAuthorizer
 WebUIServerConfig.requireRenderToken
 WebUIServerConfig.requireSessionAtUpgrade
@@ -11977,6 +12000,7 @@ PasswordLoginCeremony.init(accounts:verifier:store:resolver:host:csrfSecret:logi
 PasswordLoginCeremony.loginPath
 PasswordLoginCeremony.logoutPath
 PasswordLoginCeremony.logoutToken()
+PasswordLoginCeremony.logoutToken(secret:lifetime:)
 PasswordLoginCeremony.passwordField
 PasswordLoginCeremony.resolver
 PasswordLoginCeremony.routes(login:)

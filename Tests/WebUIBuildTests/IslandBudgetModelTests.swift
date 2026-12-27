@@ -33,7 +33,7 @@ struct IslandBudgetModelTests {
 
 	@Test("the floor ceiling is headroomPin of the measured smallest island")
 	func floorCeilingPin() {
-		#expect(IslandBudgetModel.floorMeasured == 310_602)
+		#expect(IslandBudgetModel.floorMeasured == 310_652)
 		#expect(IslandBudgetModel.floorCeiling == 313_800)
 		// the floor is the measured smallest island; its ceiling is the headroom
 		// policy's pin of that measurement (WA-HR3 L1).
@@ -45,13 +45,13 @@ struct IslandBudgetModelTests {
 		#expect(IslandBudgetModel.measuredIslandsAtHead.values.min() == IslandBudgetModel.floorMeasured)
 		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIWidthProbeIsland.wasm"] == IslandBudgetModel.floorMeasured)
 		// the measured table is the WA-HR2-fix rebuilt measurement.
-		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUICanvaWorkspaceIsland.wasm"] == 513_861)
-		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIChartIsland.wasm"] == 649_217)
-		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUICounterIsland.wasm"] == 354_503)
-		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIEditorIsland.wasm"] == 650_560)
-		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUISignatureIsland.wasm"] == 393_728)
-		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIValidateIsland.wasm"] == 353_174)
-		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIWorkspacesIsland.wasm"] == 614_690)
+		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUICanvaWorkspaceIsland.wasm"] == 513_923)
+		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIChartIsland.wasm"] == 649_305)
+		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUICounterIsland.wasm"] == 354_565)
+		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIEditorIsland.wasm"] == 650_610)
+		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUISignatureIsland.wasm"] == 393_790)
+		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIValidateIsland.wasm"] == 353_145)
+		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIWorkspacesIsland.wasm"] == 614_740)
 	}
 
 	// MARK: - allowance table
@@ -75,12 +75,12 @@ struct IslandBudgetModelTests {
 		}
 		// the nonzero deltas are measured island sizes minus the floor 310,602.
 		let deltas = Dictionary(uniqueKeysWithValues: IslandBudgetModel.allowances.map { ($0.module, $0.measuredDelta) })
-		#expect(deltas["WebUIChartSpec"] == 338_615)
+		#expect(deltas["WebUIChartSpec"] == 338_653)
 		#expect(deltas["WebUIWorkspaces"] == 304_088)
-		#expect(deltas["WebUICanvaWorkspace"] == 203_259)
-		#expect(deltas["WebUISignaturePad"] == 83_126)
-		#expect(deltas["WebUICounterIsland"] == 43_901)
-		#expect(deltas["WebUIValidateIsland"] == 42_572)
+		#expect(deltas["WebUICanvaWorkspace"] == 203_271)
+		#expect(deltas["WebUISignaturePad"] == 83_138)
+		#expect(deltas["WebUICounterIsland"] == 43_913)
+		#expect(deltas["WebUIValidateIsland"] == 42_493)
 		#expect(deltas["WebUIEditorIsland"] == 35_870)
 		#expect(deltas["WebUIIslandFixtures"] == 0)
 		// C6-B: the smoke bundle's feature module carries a 0 row so its closure
@@ -90,7 +90,7 @@ struct IslandBudgetModelTests {
 		// the re-pinned WA-HR3 L1 allowance rows: headroomPin of each delta.
 		#expect(IslandBudgetModel.allowancePins["WebUIChartSpec"] == 342_100)
 		#expect(IslandBudgetModel.allowancePins["WebUIWorkspaces"] == 307_200)
-		#expect(IslandBudgetModel.allowancePins["WebUICanvaWorkspace"] == 205_300)
+		#expect(IslandBudgetModel.allowancePins["WebUICanvaWorkspace"] == 205_400)
 		#expect(IslandBudgetModel.allowancePins["WebUISignaturePad"] == 84_000)
 		#expect(IslandBudgetModel.allowancePins["WebUICounterIsland"] == 44_400)
 		#expect(IslandBudgetModel.allowancePins["WebUIValidateIsland"] == 43_000)
@@ -127,11 +127,11 @@ struct IslandBudgetModelTests {
 		#expect(IslandBudgetModel.artifactOverrides["WebUISmokeBundle.wasm"] == 478_800)
 		// the re-pinned island rows (old -> measured -> headroomPin).
 		#expect(IslandBudgetModel.artifactOverrides["WebUIChartIsland.wasm"] == 655_800)
-		#expect(IslandBudgetModel.artifactOverrides["WebUICounterIsland.wasm"] == 358_100)
-		#expect(IslandBudgetModel.artifactOverrides["WebUICanvaWorkspaceIsland.wasm"] == 519_000)
+		#expect(IslandBudgetModel.artifactOverrides["WebUICounterIsland.wasm"] == 358_200)
+		#expect(IslandBudgetModel.artifactOverrides["WebUICanvaWorkspaceIsland.wasm"] == 519_100)
 		#expect(IslandBudgetModel.artifactOverrides["WebUIWorkspacesIsland.wasm"] == 620_900)
-		#expect(IslandBudgetModel.artifactOverrides["WebUIEditorIsland.wasm"] == 657_100)
-		#expect(IslandBudgetModel.artifactOverrides["WebUISignatureIsland.wasm"] == 397_700)
+		#expect(IslandBudgetModel.artifactOverrides["WebUIEditorIsland.wasm"] == 657_200)
+		#expect(IslandBudgetModel.artifactOverrides["WebUISignatureIsland.wasm"] == 397_800)
 		// validate and width-probe carry no override: computed only.
 		#expect(IslandBudgetModel.artifactOverrides["WebUIValidateIsland.wasm"] == nil)
 		#expect(IslandBudgetModel.artifactOverrides["WebUIWidthProbeIsland.wasm"] == nil)
@@ -144,7 +144,7 @@ struct IslandBudgetModelTests {
 		// computed ceiling is the floor-only 313,800 while the artifact is larger —
 		// the override is what the gate judges it by.
 		let measured = IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"]
-		#expect(measured == 474_041)
+		#expect(measured == 474_024)
 		let override = IslandBudgetModel.artifactOverrides["WebUISmokeBundle.wasm"]
 		#expect(override == 478_800)
 		#expect(override == Self.headroomPin(measured ?? 0))
@@ -282,7 +282,7 @@ struct IslandBudgetModelTests {
 	@Test("the eight shipped islands compute ceilings at or above their measured sizes")
 	func shippedIslandsCeilings() {
 		let expected: [String: Int] = [
-			"WebUICanvaWorkspaceIsland.wasm": 519_100,
+			"WebUICanvaWorkspaceIsland.wasm": 519_200,
 			"WebUIChartIsland.wasm": 655_900,
 			"WebUICounterIsland.wasm": 358_200,
 			"WebUIEditorIsland.wasm": 657_300,

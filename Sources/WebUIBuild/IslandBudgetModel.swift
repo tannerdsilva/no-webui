@@ -41,10 +41,10 @@ package enum IslandBudgetModel {
 	// MARK: the floor
 
 	/// the measured stripped size of the smallest island at the WA-HR2-fix
-	/// rebuild (`WebUIWidthProbeIsland.wasm`, 310,602 B).
-	package static let floorMeasured = 310_602
+	/// rebuild (`WebUIWidthProbeIsland.wasm`, 310,652 B).
+	package static let floorMeasured = 310_652
 
-	/// the floor ceiling: `headroomPin(310_602)` = 313,800 B (3,198 B over the
+	/// the floor ceiling: `headroomPin(310_652)` = 313,800 B (3,148 B over the
 	/// measurement, 1.03%). the width probe's computed ceiling therefore equals
 	/// the floor — the same headroom policy every other ceiling uses.
 	package static let floorCeiling = 313_800
@@ -53,14 +53,14 @@ package enum IslandBudgetModel {
 	/// shipped islands — the measurements the floor and every allowance derive
 	/// from.
 	package static let measuredIslandsAtHead: [String: Int] = [
-		"WebUICanvaWorkspaceIsland.wasm": 513_861,
-		"WebUIChartIsland.wasm": 649_217,
-		"WebUICounterIsland.wasm": 354_503,
-		"WebUIEditorIsland.wasm": 650_560,
-		"WebUISignatureIsland.wasm": 393_728,
-		"WebUIValidateIsland.wasm": 353_174,
-		"WebUIWidthProbeIsland.wasm": 310_602,
-		"WebUIWorkspacesIsland.wasm": 614_690,
+		"WebUICanvaWorkspaceIsland.wasm": 513_923,
+		"WebUIChartIsland.wasm": 649_305,
+		"WebUICounterIsland.wasm": 354_565,
+		"WebUIEditorIsland.wasm": 650_610,
+		"WebUISignatureIsland.wasm": 393_790,
+		"WebUIValidateIsland.wasm": 353_145,
+		"WebUIWidthProbeIsland.wasm": 310_652,
+		"WebUIWorkspacesIsland.wasm": 614_740,
 	]
 
 	// MARK: the per-module allowance table
@@ -78,21 +78,21 @@ package enum IslandBudgetModel {
 	/// `headroomPin` of the measured deltas (the WA-HR2-fix rebuild):
 	///
 	///   module                    delta       pin      headroom
-	///   `WebUIChartSpec`          338,615     342,100  +3,485
+	///   `WebUIChartSpec`          338,653     342,100  +3,447
 	///   `WebUIWorkspaces`         304,088     307,200  +3,112
-	///   `WebUICanvaWorkspace`     203,259     205,300  +2,041
-	///   `WebUISignaturePad`       83,126      84,000   +874
-	///   `WebUICounterIsland`      43,901      44,400   +499
-	///   `WebUIValidateIsland`     42,572      43,000   +428
+	///   `WebUICanvaWorkspace`     203,271     205,400  +2,129
+	///   `WebUISignaturePad`       83,138      84,000   +862
+	///   `WebUICounterIsland`      43,913      44,400   +487
+	///   `WebUIValidateIsland`     42,493      43,000   +507
 	///   `WebUIEditorIsland`       35,870      36,300   +430
 	///
-	///   `WebUIChartSpec`          chart 649,217 − floor 310,602 = 338,615
-	///   `WebUIWorkspaces`         workspaces 614,690 − floor 310,602 = 304,088
-	///   `WebUICanvaWorkspace`     canva 513,861 − floor 310,602 = 203,259
-	///   `WebUISignaturePad`       signature 393,728 − floor 310,602 = 83,126
-	///   `WebUICounterIsland`      counter 354,503 − floor 310,602 = 43,901
-	///   `WebUIValidateIsland`     validate 353,174 − floor 310,602 = 42,572
-	///   `WebUIEditorIsland`       editor 650,560 − workspaces 614,690 = 35,870
+	///   `WebUIChartSpec`          chart 649,305 − floor 310,652 = 338,653
+	///   `WebUIWorkspaces`         workspaces 614,740 − floor 310,652 = 304,088
+	///   `WebUICanvaWorkspace`     canva 513,923 − floor 310,652 = 203,271
+	///   `WebUISignaturePad`       signature 393,790 − floor 310,652 = 83,138
+	///   `WebUICounterIsland`      counter 354,565 − floor 310,652 = 43,913
+	///   `WebUIValidateIsland`     validate 353,145 − floor 310,652 = 42,493
+	///   `WebUIEditorIsland`       editor 650,610 − workspaces 614,740 = 35,870
 	///   `WebUIIslandFixtures`     0 — the width-probe body is the floor itself; the
 	///                             counter/validate fixture bodies dead-strip per product
 	///                             and their deltas ride the product executable modules
@@ -100,7 +100,7 @@ package enum IslandBudgetModel {
 	///                             separable from the one smoke bundle artifact (a
 	///                             stripped bundle carries no per-module attribution),
 	///                             so the row is 0 and the override is the ceiling
-	///   `WebUIWidthProbeIsland`   0 — the floor (310,602)
+	///   `WebUIWidthProbeIsland`   0 — the floor (310,652)
 	///   `WebUIChartIsland`        0 — chart's entry code is inside the chart artifact
 	///   `WebUICanvaWorkspaceIsland` 0 — the workspace capability carries it
 	///   `WebUISignatureIsland`    0 — the pad capability carries it
@@ -108,87 +108,87 @@ package enum IslandBudgetModel {
 	package static let allowances: [Allowance] = [
 		Allowance(
 			module: "WebUIChartSpec",
-			measuredDelta: 338_615,
+			measuredDelta: 338_653,
 			pin: 342_100,
-			derivedFrom: "WebUIChartIsland 649,217 − floor 310,602"
+			derivedFrom: "WebUIChartIsland 649,305 − floor 310,652"
 		),
 		Allowance(
 			module: "WebUIWorkspaces",
 			measuredDelta: 304_088,
 			pin: 307_200,
-			derivedFrom: "WebUIWorkspacesIsland 614,690 − floor 310,602"
+			derivedFrom: "WebUIWorkspacesIsland 614,740 − floor 310,652"
 		),
 		Allowance(
 			module: "WebUICanvaWorkspace",
-			measuredDelta: 203_259,
-			pin: 205_300,
-			derivedFrom: "WebUICanvaWorkspaceIsland 513,861 − floor 310,602"
+			measuredDelta: 203_271,
+			pin: 205_400,
+			derivedFrom: "WebUICanvaWorkspaceIsland 513,923 − floor 310,652"
 		),
 		Allowance(
 			module: "WebUISignaturePad",
-			measuredDelta: 83_126,
+			measuredDelta: 83_138,
 			pin: 84_000,
-			derivedFrom: "WebUISignatureIsland 393,728 − floor 310,602"
+			derivedFrom: "WebUISignatureIsland 393,790 − floor 310,652"
 		),
 		Allowance(
 			module: "WebUICounterIsland",
-			measuredDelta: 43_901,
+			measuredDelta: 43_913,
 			pin: 44_400,
-			derivedFrom: "WebUICounterIsland 354,503 − floor 310,602"
+			derivedFrom: "WebUICounterIsland 354,565 − floor 310,652"
 		),
 		Allowance(
 			module: "WebUIValidateIsland",
-			measuredDelta: 42_572,
+			measuredDelta: 42_493,
 			pin: 43_000,
-			derivedFrom: "WebUIValidateIsland 353,174 − floor 310,602"
+			derivedFrom: "WebUIValidateIsland 353,145 − floor 310,652"
 		),
 		Allowance(
 			module: "WebUIEditorIsland",
 			measuredDelta: 35_870,
 			pin: 36_300,
-			derivedFrom: "WebUIEditorIsland 650,560 − WebUIWorkspacesIsland 614,690 (editor links the workspaces capability)"
+			derivedFrom: "WebUIEditorIsland 650,610 − WebUIWorkspacesIsland 614,740 (editor links the workspaces capability)"
 		),
 		Allowance(
 			module: "WebUIIslandFixtures",
 			measuredDelta: 0,
 			pin: 0,
-			derivedFrom: "width-probe 310,602 − floor 310,602; the counter/validate fixture bodies dead-strip per product and ride the product modules"
+			derivedFrom: "width-probe 310,652 − floor 310,652; the counter/validate fixture bodies dead-strip per product and ride the product modules"
 		),
 		Allowance(
 			module: "WebUISmokeFeatures",
 			measuredDelta: 0,
 			pin: 0,
-			derivedFrom: "smoke bundle 474,041: the feature module's bytes are not separable from the one bundle artifact (no per-module attribution in a stripped bundle); the 478,800 override is the ceiling, and the 0 row keeps the table fail-closed"
+			derivedFrom: "smoke bundle 474,024: the feature module's bytes are not separable from the one bundle artifact (no per-module attribution in a stripped bundle); the 478,800 override is the ceiling, and the 0 row keeps the table fail-closed"
 		),
 		Allowance(
 			module: "WebUIWidthProbeIsland",
 			measuredDelta: 0,
 			pin: 0,
-			derivedFrom: "width-probe 310,602 − floor 310,602 (the floor itself)"
+			derivedFrom: "width-probe 310,652 − floor 310,652 (the floor itself)"
 		),
 		Allowance(
 			module: "WebUIChartIsland",
 			measuredDelta: 0,
 			pin: 0,
-			derivedFrom: "chart 649,217: the chart artifact's own entry code rides the WebUIChartSpec measurement"
+			derivedFrom: "chart 649,305: the chart artifact's own entry code rides the WebUIChartSpec measurement"
 		),
 		Allowance(
 			module: "WebUICanvaWorkspaceIsland",
 			measuredDelta: 0,
 			pin: 0,
-			derivedFrom: "canva 513,861: the workspace capability carries the measurement"
+			derivedFrom: "canva 513,923: the workspace capability carries the measurement"
 		),
 		Allowance(
 			module: "WebUISignatureIsland",
 			measuredDelta: 0,
 			pin: 0,
-			derivedFrom: "signature 393,728: the pad capability carries the measurement"
+			derivedFrom: "signature 393,790: the pad capability carries the measurement"
 		),
 		Allowance(
 			module: "WebUIWorkspacesIsland",
 			measuredDelta: 0,
 			pin: 0,
-			derivedFrom: "workspaces 614,690: the workspaces capability carries the measurement"
+			derivedFrom: "workspaces 614,740: the workspaces capability carries the measurement"
 		),
 	]
 
@@ -201,26 +201,27 @@ package enum IslandBudgetModel {
 	/// `headroomPin` of each rebuilt measurement — the smallest hundred at or above
 	/// max(measured + 100, ceil(1% of measured)). every island override stays at or
 	/// below the computed floor + allowance ceiling (which rounds each allowance up
-	/// independently): most are exactly one hundred below, the editor two hundred
-	/// below (657,100 vs computed 657,300). the smoke bundle's override is the
+	/// independently): most are one hundred below; counter and signature equal their
+	/// computed ceilings (358,200 and 397,800), the editor one hundred below (657,200
+	/// vs computed 657,300). the smoke bundle's override is the
 	/// effective pin (its computed ceiling is floor-only 313,800):
 	///
-	///   `WebUIChartIsland.wasm`          655,800 = headroomPin(649,217) (+6,583)
-	///   `WebUICounterIsland.wasm`        358,100 = headroomPin(354,503) (+3,597)
-	///   `WebUICanvaWorkspaceIsland.wasm` 519,000 = headroomPin(513,861) (+5,139)
-	///   `WebUIWorkspacesIsland.wasm`     620,900 = headroomPin(614,690) (+6,210)
-	///   `WebUIEditorIsland.wasm`         657,100 = headroomPin(650,560) (+6,540)
-	///   `WebUISignatureIsland.wasm`      397,700 = headroomPin(393,728) (+3,972)
+	///   `WebUIChartIsland.wasm`          655,800 = headroomPin(649,305) (+6,495)
+	///   `WebUICounterIsland.wasm`        358,200 = headroomPin(354,565) (+3,635)
+	///   `WebUICanvaWorkspaceIsland.wasm` 519,100 = headroomPin(513,923) (+5,177)
+	///   `WebUIWorkspacesIsland.wasm`     620,900 = headroomPin(614,740) (+6,160)
+	///   `WebUIEditorIsland.wasm`         657,200 = headroomPin(650,610) (+6,590)
+	///   `WebUISignatureIsland.wasm`      397,800 = headroomPin(393,790) (+4,010)
 	///
-	/// plus the smoke bundle: `WebUISmokeBundle.wasm` 478,800 = headroomPin(474,041)
-	/// (+4,759).
+	/// plus the smoke bundle: `WebUISmokeBundle.wasm` 478,800 = headroomPin(474,024)
+	/// (+4,776).
 	package static let artifactOverrides: [String: Int] = [
 		"WebUIChartIsland.wasm": 655_800,
-		"WebUICounterIsland.wasm": 358_100,
-		"WebUICanvaWorkspaceIsland.wasm": 519_000,
+		"WebUICounterIsland.wasm": 358_200,
+		"WebUICanvaWorkspaceIsland.wasm": 519_100,
 		"WebUIWorkspacesIsland.wasm": 620_900,
-		"WebUIEditorIsland.wasm": 657_100,
-		"WebUISignatureIsland.wasm": 397_700,
+		"WebUIEditorIsland.wasm": 657_200,
+		"WebUISignatureIsland.wasm": 397_800,
 		"WebUISmokeBundle.wasm": 478_800,
 	]
 
@@ -228,11 +229,11 @@ package enum IslandBudgetModel {
 	/// is not an island, so it never enters the floor or the allowance table — its
 	/// closure modules (`WebUIIslandFixtures` 0 and `WebUISmokeFeatures` 0) carry 0
 	/// allowances, and this measurement is the one its `artifactOverrides` row
-	/// derives from (`headroomPin`): 474,041 measured → override 478,800. this is
+	/// derives from (`headroomPin`): 474,024 measured → override 478,800. this is
 	/// the in-repo bundle row; the consumer app-bundle path is pinned by the
 	/// single-bundle ceiling below.
 	package static let measuredBundlesAtHead: [String: Int] = [
-		"WebUISmokeBundle.wasm": 474_041,
+		"WebUISmokeBundle.wasm": 474_024,
 	]
 
 	// MARK: the single-bundle (app bundle) ceiling

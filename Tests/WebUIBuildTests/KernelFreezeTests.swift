@@ -211,24 +211,26 @@ struct KernelFreezeTests {
 		// the aggregate fold and the re-pinned ceilings (WA-HR3 L1 headroom policy;
 		// round-2 growth is D-C5-fix (+419 raw / +124 gz / +140 br) then D-C9-fix
 		// (+946 raw / +200 gz / +187 br), folded to 299,822 / 83,597 / 73,530 ->
-		// headroomPin 302,900 / 84,500 / 74,300; D-B5-3/D-B5-4).
-		#expect(manifest.aggregate.servedBytes == 299_822)
-		#expect(manifest.aggregate.gzipBytes == 83_597)
-		#expect(manifest.aggregate.brotliBytes == 73_530)
+		// headroomPin 302,900 / 84,500 / 74,300; post-r2 R4-K (+383 raw / +74 gz /
+		// +59 br) folded to 300,205 / 83,671 / 73,589 -> headroomPin 303,300 /
+		// 84,600 / 74,400; D-B5-3/D-B5-4).
+		#expect(manifest.aggregate.servedBytes == 300_205)
+		#expect(manifest.aggregate.gzipBytes == 83_671)
+		#expect(manifest.aggregate.brotliBytes == 73_589)
 		#expect(manifest.aggregate.ceilingBytes == KernelFreeze.ceilingBytes)
 		#expect(manifest.aggregate.ceilingGzipBytes == KernelFreeze.ceilingGzipBytes)
 		#expect(manifest.aggregate.ceilingBrotliBytes == KernelFreeze.ceilingBrotliBytes)
-		#expect(KernelFreeze.ceilingBytes == 302_900)
-		#expect(KernelFreeze.ceilingGzipBytes == 84_500)
-		#expect(KernelFreeze.ceilingBrotliBytes == 74_300)
+		#expect(KernelFreeze.ceilingBytes == 303_300)
+		#expect(KernelFreeze.ceilingGzipBytes == 84_600)
+		#expect(KernelFreeze.ceilingBrotliBytes == 74_400)
 		// D-B5-4: the ceiling is the headroomPin of the measured fold — equality,
 		// not an additive window.
 		#expect(manifest.aggregate.ceilingBytes == Self.headroomPin(manifest.aggregate.servedBytes))
 		#expect(manifest.aggregate.ceilingGzipBytes == Self.headroomPin(manifest.aggregate.gzipBytes))
 		#expect(manifest.aggregate.ceilingBrotliBytes == Self.headroomPin(manifest.aggregate.brotliBytes))
-		#expect(Self.headroomPin(299_822) == 302_900)
-		#expect(Self.headroomPin(83_597) == 84_500)
-		#expect(Self.headroomPin(73_530) == 74_300)
+		#expect(Self.headroomPin(300_205) == 303_300)
+		#expect(Self.headroomPin(83_671) == 84_600)
+		#expect(Self.headroomPin(73_589) == 74_400)
 
 		// the checked-in bytes verify against the real tree — every disk hash, the
 		// unknown-file scan, the route table, the aggregate and the minifier hash.
@@ -237,7 +239,7 @@ struct KernelFreezeTests {
 		#expect(verification.rowCount == 15)
 		#expect(verification.notes.count == 1)
 		#expect(verification.notes[0].contains("kernel freeze verified: 15 rows"))
-		#expect(verification.notes[0].contains("299822/302900"))
+		#expect(verification.notes[0].contains("300205/303300"))
 
 		// a fresh measure of the repo tree is byte-identical: a re-emit is a no-op diff.
 		let measured = try KernelFreeze.measure(root: Self.repoRoot)

@@ -29,12 +29,12 @@ their ceiling is what bites; their export list is empty.
 | `feature-islands` | `designer/assets/engine/features/islands.js` | ratcheted | 52,696 | 41,242 | 9,411 | 8,469 | `f690ba1373fb…` | `f5a7b79a2c8d…` |
 | `feature-selection` | `designer/assets/engine/features/selection.js` | ratcheted | 6,258 | 4,947 | 1,603 | 1,351 | `91a73cd69c1a…` | `4d4bd8dea838…` |
 | `feature-split` | `designer/assets/engine/features/split.js` | ratcheted | 5,676 | 4,043 | 1,323 | 1,152 | `7e8f09fd9c00…` | `386da0df2032…` |
-| `feature-upload` | `designer/assets/engine/features/upload.js` | ratcheted | 21,586 | 15,223 | 5,193 | 4,546 | `4ee5699d91b6…` | `3e9bbadaeb52…` |
+| `feature-upload` | `designer/assets/engine/features/upload.js` | ratcheted | 21,650 | 15,269 | 5,206 | 4,561 | `06ffffc2b9b5…` | `c1d491e6ed06…` |
 | `link` | `designer/assets/webui-abi-link.js` | frozen | 21,291 | 16,054 | 4,429 | 3,974 | `5655482a9ba2…` | `a4208cf2c72d…` |
 | `surface` | `designer/assets/webui-abi-surface.js` | frozen | 65,347 | 54,642 | 15,275 | 13,592 | `44a9c59f9de7…` | `85c1dcd43b4a…` |
 | `anchor-fallback` | `designer/assets/webui-anchor-fallback.js` | frozen | 3,434 | 3,381 | 1,503 | 1,326 | `8b70f9a60a98…` | `e55bfc8031f2…` |
 | `dev-hud` | `designer/assets/webui-dev-hud.js` | ratcheted | 11,306 | 8,754 | 3,192 | 2,822 | `afeb000320bb…` | `919f5e935bc7…` |
-| `kernel` | `designer/assets/webui-kernel.js` | frozen | 154,726 | 113,885 | 29,361 | 25,534 | `59e221080298…` | `7eda02d67c59…` |
+| `kernel` | `designer/assets/webui-kernel.js` | frozen | 155,116 | 114,222 | 29,422 | 25,578 | `6e5c476d300d…` | `64032d5ebeff…` |
 | `shell` | `designer/assets/webui-shell.js` | ratcheted | 4,434 | 3,560 | 1,172 | 1,018 | `0043b808ad27…` | `a190a93ed0e4…` |
 | `worker` | `designer/assets/webui-worker.js` | frozen | 10,074 | 8,245 | 2,547 | 2,281 | `c50ea1354726…` | `041d6c71a35a…` |
 
@@ -65,9 +65,9 @@ modules with):
 
 | column | measured fold | ceiling | headroom |
 |---|---:|---:|---:|
-| served (raw) | 299,822 | 302,900 | +1,678 |
-| gzip | 83,597 | 84,500 | +603 |
-| brotli | 73,530 | 74,300 | +470 |
+| served (raw) | 300,205 | 303,300 | +3,095 |
+| gzip | 83,671 | 84,600 | +929 |
+| brotli | 73,589 | 74,400 | +811 |
 
 the ceilings are pinned in code (`KernelFreeze.ceilingBytes/GzipBytes/BrotliBytes`) and
 mirrored into the manifest, which `verify` refuses if it disagrees with the code. they
@@ -85,6 +85,11 @@ kernel's fallback-link hoist into `document.head`) added +946 raw / +200 gz / +1
 additive window) and refuses a ceiling held tighter or looser than the policy or past
 the code pin. the checked-in manifest is canonical data; its slice attribution lives in
 the `KernelFreeze.swift` source comment, not in the json.
+
+post-r2 remediation added **R4-K** (constrained-tier view-transition guard,
+`warnUnwiredControl` exemptions, multi-event focus normalisation, `upload.js` `sha256`
+forwarding): +383 raw / +74 gz / +59 br (299,822 → 300,205 raw), re-pinned with the same
+policy: `headroomPin(300,205 / 83,671 / 73,589)` = 303,300 / 84,600 / 74,400.
 
 ## the minifier
 
@@ -204,8 +209,8 @@ and both stay green:
 
 | fold | members | raw | gzip | brotli | ceiling |
 |---|---|---:|---:|---:|---|
-| budget whole-js (`WebUIBudgetPlugin`) | 7 surfaces + 7 live client modules + passkeys + installer | 300,654 | 83,863 | 73,772 | 303,700 raw / 84,800 gzip / 74,600 brotli |
-| freeze aggregate (`KernelFreeze`) | 15 rows + installer (508/221/171) | 299,822 | 83,597 | 73,530 | 302,900 / 84,500 / 74,300 |
+| budget whole-js (`WebUIBudgetPlugin`) | 7 surfaces + 7 live client modules + passkeys + installer | 301,037 | 83,936 | 73,830 | 304,100 raw / 84,800 gzip / 74,600 brotli |
+| freeze aggregate (`KernelFreeze`) | 15 rows + installer (508/221/171) | 300,205 | 83,671 | 73,589 | 303,300 / 84,600 / 74,400 |
 
 the 832 B difference is the seven feature-shard envelopes: the budget measures the
 wrapped `window.WebUIEngineExtModules["<name>"]=function(host){…}` fragment `ClientAssets`

@@ -74,9 +74,13 @@ struct NativePopoverSheetTests {
 		// the vertical wizard draws its own connector; the horizontal ::before line is noise there
 		#expect(compact.contains(".wizard--vertical.wizard__step:not(:first-child)::before{display:none;}"),
 			"the vertical wizard must drop the horizontal step connector")
-		// a chart narrower than its authored width must not force a scroll
-		#expect(compact.contains("min-width:min(calc(var(--chart-w,0px)*0.92),100%);"),
-			"the chart svg lost its viewport-bounded min-width")
+		// the chart keeps its 92% compression floor: chart-mobile-audit pins painted
+		// text >= 11px and forbids shrinking below 92% of --chart-w (narrow plots
+		// pan through the .chart__plot scroller instead of compressing further).
+		#expect(compact.contains("min-width:calc(var(--chart-w,0px)*0.92);"),
+			"the chart svg lost its 92% compression floor")
+		#expect(!compact.contains("min-width:min(calc(var(--chart-w,0px)*0.92),100%)"),
+			"the chart svg must not shrink below the chart-mobile-audit 92% floor")
 		// the view-transition pseudo-element tree is a hit-test surface unless it is told not to be
 		#expect(compact.contains("::view-transition{pointer-events:none;}"),
 			"the view-transition root lost its pointer-events reset")

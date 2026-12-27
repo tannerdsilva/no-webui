@@ -90,9 +90,16 @@ public enum KernelFreeze {
 	/// `headroomPin` of its measured fold (D-B5-4: equality, not an additive window)
 	/// or that exceeds these code-pinned constants. the checked-in manifest is
 	/// canonical data; this source comment is where its round-2 attribution lives.
-	public static let ceilingBytes = 302_900
-	public static let ceilingGzipBytes = 84_500
-	public static let ceilingBrotliBytes = 74_300
+	///
+	/// re-measured 2026-12-26 (post-r2 remediation, R3-PIN): R4-K (constrained-tier
+	/// view-transition guard, warnUnwiredControl exemptions, multi-event focus
+	/// normalisation, upload.js sha256 forwarding) moved the fold +383 raw / +74 gz /
+	/// +59 br to 300,205 / 83,671 / 73,589. re-pinned with the same WA-HR3 L1 policy:
+	/// `headroomPin(300,205 / 83,671 / 73,589)` = 303,300 (+3,095) / 84,600 (+929) /
+	/// 74,400 (+811).
+	public static let ceilingBytes = 303_300
+	public static let ceilingGzipBytes = 84_600
+	public static let ceilingBrotliBytes = 74_400
 
 	/// the WA-HR3 L1 headroom policy: the smallest hundred at or above
 	/// `max(measured + 100, ceil(1% of measured))`. internal — the policy the
