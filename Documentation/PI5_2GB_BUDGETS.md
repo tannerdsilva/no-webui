@@ -398,47 +398,47 @@ decision.
 
 ### the JS surfaces (the Hard JS Boundary)
 
-re-measured at the D-C9-fix re-freeze and current re-pin, 2026-12-24 (HEAD `68517415`; WA-25's cd10bfc was the pre-fix snapshot) with `swift package plugin budget` (the pins
+re-measured at the post-r2 R3-PIN re-freeze, 2026-12-26 (HEAD `ce646c5c`) with `swift package plugin budget` (the pins
 are the plugin's; the flat `webui-engine.js` and `webui-engine-ext.js` are deleted —
 `/ui/webui-engine.js` is a zero-duplication alias of the kernel):
 
 | surface | raw | gzip | brotli | pinned |
 |---|---:|---:|---:|---|
-| `webui-kernel.js` | 113,885 | 29,361 | 25,534 | raw ≤ 115,100 · gz ≤ 29,700 · br ≤ 25,800 |
+| `webui-kernel.js` | 114,222 | 29,422 | 25,578 | raw ≤ 115,400 · gz ≤ 29,800 · br ≤ 25,900 |
 | `webui-anchor-fallback.js` | 3,381 | 1,503 | 1,326 | raw ≤ 3,500 · gz ≤ 1,700 · br ≤ 1,500 |
 | `webui-shell.js` | 3,560 | 1,172 | 1,018 | raw ≤ 3,700 · gz ≤ 1,300 · br ≤ 1,200 |
 | `webui-abi-surface.js` | 54,642 | 15,275 | 13,592 | raw ≤ 55,200 · gz ≤ 15,500 · br ≤ 13,800 |
 | `webui-abi-link.js` | 16,054 | 4,429 | 3,974 | raw ≤ 16,300 · gz ≤ 4,600 · br ≤ 4,100 |
 | `webui-worker.js` | 8,245 | 2,547 | 2,281 | raw ≤ 8,400 · gz ≤ 2,700 · br ≤ 2,400 |
 | `webui-dev-hud.js` | 8,754 | 3,192 | 2,822 | raw ≤ 8,900 · gz ≤ 3,300 · br ≤ 3,000 |
-| **whole-js aggregate** | **300,654** | **83,863** | **73,772** | **15 members + installer 508/221/171 · raw ≤ 303,700 · gz ≤ 84,800 · br ≤ 74,600** |
+| **whole-js aggregate** | **301,037** | **83,936** | **73,830** | **15 members + installer 508/221/171 · raw ≤ 304,100 · gz ≤ 84,800 · br ≤ 74,600** |
 
 the aggregate is the **whole-js fold** (WA-21): the 7 surfaces + the 7
 non-retired client modules + passkeys (served == source, not minified) + the
 shard installer overhead (508 raw / 221 gz / 171 br) = **15 members**, folded to
-300,654 raw / 83,863 gz / 73,772 br; the ceilings are 303,700 raw / 84,800 gz /
+301,037 raw / 83,936 gz / 73,830 br; the ceilings are 304,100 raw / 84,800 gz /
 74,600 br. the old 363,700 / 73,300 pair was the seven-surface-only arithmetic and
 is gone. every pinned row follows the headroom policy **smallest hundred at or
 above `max(measured + 100, ceil(1%))`** and the plugin enforces that equality on
 every measured row (D-B5-1/D-B5-2/D-B5-4/D-B5-5); the one waived row is the
 single-bundle union ceiling (1,346,331 B, bounded by the 1,350,000 B round bound).
 
-the sheet (`design-system.css`, 252,767 raw / 37,768 gz / 30,294 br as served —
-minified from a 314,033-byte working file by the whitespace-collapsing minifier,
+the sheet (`design-system.css`, 253,515 raw / 37,855 gz / 30,351 br as served —
+minified from a 314,842-byte working file by the whitespace-collapsing minifier,
 with the dark media token rule derived from the authored `[data-theme="dark"]`
-rules — pinned raw ≤ 255,300 / gz ≤ 38,200 / br ≤ 30,600) is served alongside them but
+rules — pinned raw ≤ 256,100 / gz ≤ 38,300 / br ≤ 30,700) is served alongside them but
 is not one of the seven: the boundary counts JS files. a document that opts into
 `.styleSharding(.automatic)` links a render-time pruned shard instead (the
-representative blocks dashboard: 39,263 raw, 84.5% pruned; the consumer-shard row
-is pinned 39,263 ≤ 39,700, gz/br n/a — a declared sheet serves identity; the
+representative blocks dashboard: 39,376 raw, 84.5% pruned; the consumer-shard row
+is pinned 39,376 ≤ 39,800, gz/br n/a — a declared sheet serves identity; the
 session's fragments are guarded server-side with a `data-webui-shard-fallback`
 full-sheet link once per session).
 
 the build-time page shards (`designer/assets/page-scopes.txt`, one pruned sheet per
-scope) are pinned raw/gz/br: the shared page ceiling is 38,000 / 7,500 / 6,600
-(heaviest by raw `blocks-sidebar-*`: 37,561 / 7,277 / 6,426; gz/br maxima
-`blocks-dashboard`: 7,383 / 6,489) and the showcase shard ceiling
-is 98,700 / 16,300 / 14,000 (showcase: 97,720 / 16,054 / 13,779). the page shards
+scope) are pinned raw/gz/br: the shared page ceiling is 38,100 / 7,500 / 6,600
+(heaviest by raw `blocks-sidebar-*`: 37,674 / 7,309 / 6,447; gz/br maxima
+`blocks-dashboard`: 7,398 / 6,499) and the showcase shard ceiling
+is 98,900 / 16,300 / 13,900 (showcase: 97,833 / 16,069 / 13,741). the page shards
 carry the same flat + keyed literal family table as the render-time door
 (`CSSRulePruner.runtimeUsedClasses(declaring:)`). a test
 recomposes the served sheet from the working file and prunes every scope to re-derive
