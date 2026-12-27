@@ -4,7 +4,7 @@ import Logging
 import Synchronization
 import Testing
 import WebUI
-import WebUIDesignSystem
+@testable import WebUIDesignSystem
 import WebUIWire
 @testable import WebUIServer
 
@@ -329,6 +329,14 @@ struct Pi5EfficiencyBenchTests {
 
 	@Test("captures the five backend metrics (and writes WEBUI_BENCH_OUT when set)")
 	func captureBaseline() async throws {
+		// hard invariants the post-r2 optimisations pinned (R5-P3):
+		// the pi5_2GB preset honours the documented 256 KiB buffered POST budget,
+		// and the declared-sheet cache is bounded at 64 entries by default.
+		#expect(WebUIServerConfig.pi5_2GB().maxBodyBytes == 262_144,
+			"the pi5_2GB preset must cap a buffered POST at 256 KiB")
+		#expect(DesignSystemAssets.maxDeclaredSheets() == 64,
+			"the declared-sheet cache default cap is 64")
+
 		var metrics: [[String: Any]] = []
 
 		// 1 — table sort / behaviour order at 250, 1,000, 5,000 rows.
@@ -633,6 +641,12 @@ struct Pi5EfficiencyBenchTests {
 		// invariant: distinct class sets that name real sheet classes produce
 		// distinct content addresses.
 		#expect(urls.count > 900, "distinct class sets mostly yield distinct content-addressed sheets; got \(urls.count)")
+		// invariant (R1-P2a): 1,000 distinct declarations never leave more than the
+		// bounded cap in the live cache, and the registry stays bounded with it.
+		#expect(DesignSystemAssets.declaredSheetCount() <= DesignSystemAssets.maxDeclaredSheets(),
+			"the declared-sheet cache must stay within its cap: \(DesignSystemAssets.declaredSheetCount()) > \(DesignSystemAssets.maxDeclaredSheets())")
+		#expect(DesignSystemAssets.registeredSheetCount() <= DesignSystemAssets.maxDeclaredSheets() + DesignSystemAssets.shards.count + 1,
+			"the sheet registry must stay bounded: \(DesignSystemAssets.registeredSheetCount())")
 		#expect(
 			DesignSystemAssets.sheet(tag: String(steadyURL.dropFirst("/__assets/css.".count))) != nil,
 			"a declared sheet's url resolves in the asset registry"

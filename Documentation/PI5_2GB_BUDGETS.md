@@ -476,6 +476,36 @@ what the proxy does not cover:
   workers), the co-hosted total (kernel/compositor/Caddy), argon2id latency,
   OPFS size, or worker count. the real board reading is still owed by `D22`.
 
+## post-r2 remediation: backend before → after (R5-P3, arm64 macOS, uncontended)
+
+measured by `Tests/WebUIServerTests/Pi5EfficiencyBenchTests.swift` at the R3-PIN
+head (`ce646c5c`) against the R0-P1 baseline at `f26c6728`
+(`.hermes/hardening-runs/20261226-post-r2-remediation/benchmarks/{baseline-ddd0408e,after}.json`).
+median (p95) of the stated iterations; one uncontended run per side on this host
+— the board banner above still applies: these are arm64 macOS numbers, not a
+board reading.
+
+| path | baseline | after | change |
+|---|---|---|---|
+| `TableBehaviour.order(rowCells:)` 250 rows | 0.286 ms (p95 0.302) | 0.060 ms (0.064) | 4.8× faster |
+| `TableBehaviour.order(rowCells:)` 1,000 rows | 1.106 ms (1.145) | 0.247 ms (0.281) | 4.5× faster |
+| `TableBehaviour.order(rowCells:)` 5,000 rows | 6.678 ms (6.751) | 1.334 ms (1.400) | 5.0× faster |
+| `TableSort.orderedIndices` 250 rows | 0.060 ms | 0.061 ms | same |
+| `TableSort.orderedIndices` 1,000 rows | 0.260 ms | 0.248 ms | 4.6% faster |
+| `TableSort.orderedIndices` 5,000 rows | 2.345 ms | 1.337 ms | 1.75× faster |
+| `FilterPanel.input(_:labels:)` 500 items × 500 keystrokes | 280.3 µs (p95 344.1; input 187.0, step 93.2) | 117.3 µs (148.9; input 58.8, step 58.4) | 2.4× faster |
+| 64-session shard fan-out (4 × ~8 KB, 50 frames) | 33.40 ms (json encode 518 µs; lock hold 0.21 µs) | 32.96 ms (513 µs; 0.21 µs) | same — the bench times the per-session guard + encode, not the grouped `Runner.broadcast` path (covered by `ShardGuardTests`) |
+| declared-sheet cache, 1,000 distinct 8-class sets | RSS delta 53.8 MB; cold prune 47.1 ms | RSS delta 3.2 MB; cold prune 47.3 ms | 16.8× less RSS (LRU cap 64) |
+| steady-state 50-class `stylesheetURL(declaring:)` | 66.0 µs | 66.8 µs | same (memoised lookup) |
+| `@StyleScope` `writeStyles(into:)` degraded scope (`.gridColumns(.adaptive)` + `.color(.primaryStrong)`) | 3.167 µs | 0.042 µs (now compile-time folded, 164 B) | 75× faster (folded scope 0.042 µs unchanged, 99 B) |
+| constrained-tier `startViewTransitionCalls` (chromium 390×844, deviceMemory 2 / 4 cores) | 1 | 0 | view transition skipped on the constrained tier |
+| constrained-tier `JSHeapUsedSize` / DOM nodes | 2,160,920 B / 3,102 | 2,157,140 B / 3,102 | same |
+
+the table's before/after is a single uncontended capture per side; `Pi5EfficiencyBenchTests`
+also holds the hard invariants the optimisations landed — declared-sheet cache
+bound (`declaredSheetCount() <= 64`), `pi5_2GB` `maxBodyBytes == 262_144`, the
+`@StyleScope` compile-time parity, and the shard-guard single-fallback rule.
+
 ## how to run
 
 ```bash

@@ -101,17 +101,30 @@ public enum TableSort {
 	}
 
 	/// one row's pre-extracted comparison key: its numeric reading (parsed once)
-	/// and its lowercased utf-8 bytes (lowercased once). extracting one key per
-	/// row makes an ordering O(N) numeric parses and lowercasings instead of
-	/// O(N log N) of each at compare time.
+	/// and, when the cell is not numeric, its lowercased utf-8 bytes (built
+	/// once). a numeric cell skips the byte array: the numeric comparison never
+	/// reads it, and the mixed numeric-vs-text fallback materialises it on
+	/// demand (`bytes`). extracting one key per row makes an ordering O(N)
+	/// numeric parses and lowercasings instead of O(N log N) of each at compare
+	/// time.
 	private struct SortKey {
 		let numeric: Double?
-		let lowercased: [UInt8]
+		let text: String
+		let lowercased: [UInt8]?
+
+		/// the lowercased utf-8 bytes: the precomputed array, or the on-demand
+		/// lowercasing of a numeric cell compared against text.
+		var bytes: [UInt8] { lowercased ?? lowercasedBytes(text) }
 	}
 
 	/// the comparison key for one cell text.
 	private static func key(for text: String) -> SortKey {
-		SortKey(numeric: numeric(text), lowercased: lowercasedBytes(text))
+		let value = numeric(text)
+		return SortKey(
+			numeric: value,
+			text: text,
+			lowercased: value == nil ? lowercasedBytes(text) : nil
+		)
 	}
 
 	/// the lowercased utf-8 bytes of `text`, byte-for-byte the same as
@@ -140,8 +153,8 @@ public enum TableSort {
 			if l > r { return 1 }
 			return 0
 		}
-		let a = left.lowercased
-		let b = right.lowercased
+		let a = left.bytes
+		let b = right.bytes
 		let shared = min(a.count, b.count)
 		for index in 0..<shared where a[index] != b[index] {
 			return a[index] < b[index] ? -1 : 1
