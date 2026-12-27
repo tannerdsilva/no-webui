@@ -59,7 +59,7 @@ inline comments explain code, markdown files explain architecture and APIs.
 
 ```bash
 swift build             # includes WebUIBuildPlugin (auto-generates Assets+Generated.swift, DesignTokens+Generated.swift, SheetClass+Generated.swift, PageScope+Generated.swift and IconLibrary.swift; WebUIEmbedPlugin for a target shipping its own Assets/webui-assets.json)
-swift test              # 5,449 @Test lines / 5,447 executed tests — re-count rather than trust: grep -rc '@Test' Tests/ | awk -F: '{s+=$2} END {print s}'
+swift test              # 5,604 @Test lines / 5,602 executed tests — re-count rather than trust: grep -rc '@Test' Tests/ | awk -F: '{s+=$2} END {print s}'
 swift run WebUIExample  # example server on :9090
 ```
 
@@ -124,14 +124,14 @@ for the designer workflow.
 | `showcase` | `swift package plugin showcase --allow-writing-to-package-directory` | regenerates `designer/previews/showcase.html` directly (declared `writeToPackageDirectory`). add `--output <path>` for ad-hoc targets. |
 | `dev showcase-serve` | `swift package --disable-sandbox plugin dev showcase-serve [--port 9092]` | hosts the live swift-generated showcase server on :9092. binds require the sandbox to be disabled. |
 | `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...` | cross-builds capability island products with the wasm SDK's embedded variant (`--all` is the default; `--product X` narrows to one), each sdk in its own scratch root `.build/wasm-island-scratch/<sdk>`, gates the artifact (dependency-graph shape, symbol provenance, export surface — any violation fails the build), strips custom sections (unless `--no-strip`), pre-gzips it and records every product in `.build/wasm-islands/IslandsManifest.json`; copies the artifact to `.build/out/Products/Release-webassembly-wasm32/<product>.wasm`. `--shared-module <Module>` (or a package-root `webui-islands.json` `{"schema": 1, "sharedModules": [...]}`) declares a consumer module shared with every island — see `Documentation/ISLANDS.md`. binds require the sandbox to be disabled. |
-| `budget` | `swift package plugin budget [--build-root <dir>] [--strict]` | fails when any shipped surface (kernel, anchor fallback, design-system sheet, shell, worker, island/bundle artifact) or the whole-js aggregate (15 members + installer, pinned 302,300 raw / 74,200 br) exceeds its pinned size ceiling. `--build-root`/`WEBUI_BUDGET_BUILD_ROOT` name the scratch the build used, `--strict`/`WEBUI_BUDGET_STRICT=1` breaches on a missing or stale manifest; ceilings follow the headroom policy `smallest hundred at or above max(measured+100, ceil(1%))`. read-only, no sandbox flag. |
+| `budget` | `swift package plugin budget [--build-root <dir>] [--strict]` | fails when any shipped surface (kernel, anchor fallback, design-system sheet, shell, worker, island/bundle artifact) or the whole-js aggregate (15 members + installer, pinned 304,100 raw / 84,800 gz / 74,600 br) exceeds its pinned size ceiling. runs unsandboxed since R1-D1 (POSIX directory enumeration); `--disable-sandbox` is still accepted. `--build-root`/`WEBUI_BUDGET_BUILD_ROOT` name the scratch the build used, `--strict`/`WEBUI_BUDGET_STRICT=1` breaches on a missing or stale manifest; ceilings follow the headroom policy `smallest hundred at or above max(measured+100, ceil(1%))`. read-only. |
 
 the **kernel freeze** is the second size gate: `designer/assets/engine/kernel-freeze.json`
 (state `measured`, schema 2) records 15 roles — kernel, anchor-fallback, surface,
 link, worker, shell, dev-hud, the 7 feature shards (islands, extensions, upload,
 plus the deferred-live `feature-a11y-ext`/`feature-dnd`/`feature-selection`/
 `feature-split`) and passkeys — with served/source hashes, the aggregate
-(298,457 served / 83,273 gzip / 73,203 brotli ≤ 301,500 / 84,200 / 74,000), the
+(300,205 served / 83,671 gzip / 73,589 brotli ≤ 303,300 / 84,600 / 74,400), the
 minifier (`jsmin/1` + `minifierSha256`) and 9 `/ui/*.js` routes; the five frozen
 surfaces (kernel, anchor-fallback, surface, link, worker) must verify against
 disk. `swift test --filter KernelFreezeTests` refuses every drift (hash, bytes,
@@ -475,7 +475,7 @@ see `Documentation/ICONS.md` for the full guide.
 
 ```bash
 swift build
-swift test                                  # 5,449 @Test lines / 5,447 executed tests — read the run's own summary
+swift test                                  # 5,604 @Test lines / 5,602 executed tests — read the run's own summary
 swift package plugin budget                 # shipped-surface ceilings: kernel/sheet/shell/islands + whole-js aggregate
 swift package --disable-sandbox plugin gate smoke
 swift package --disable-sandbox plugin gate fullstack-smoke
