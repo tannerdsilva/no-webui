@@ -1164,7 +1164,7 @@ window.WebUIEngine = (function () {
 
       var declaredSpec = declaredEventSpec(componentEl);
       if (!specAccepts(declaredSpec, event)) return;
-      var declaredEvent = declaredSpec ? (declaredSpec.multi ? event.type : declaredSpec.names[0]) : event.type;
+      var declaredEvent = declaredSpec ? (declaredSpec.multi ? ((event.type === 'focusin' && declaredSpec.names.indexOf('focus') !== -1) ? 'focus' : ((event.type === 'focusout' && declaredSpec.names.indexOf('blur') !== -1) ? 'blur' : event.type)) : declaredSpec.names[0]) : event.type;
 
       if (event.type === 'contextmenu') {
         event.preventDefault();
@@ -1333,6 +1333,8 @@ window.WebUIEngine = (function () {
       if (!el || el.nodeType !== 1) return;
       var tag = el.tagName;
       if (tag !== 'BUTTON' && !(el.getAttribute && el.getAttribute('role') === 'button')) return;
+      if (el.hasAttribute('data-theme-choice') || el.hasAttribute('data-scheme-choice')) return;
+      if (el.closest && el.closest('[data-webui-island]')) return;
       if (el.closest && el.closest('form[action]')) return;
       for (var k in BEHAVIORS) { if (el.hasAttribute(k)) return; }
       if (UNWIRED_WARNED && UNWIRED_WARNED.has(el)) return;
@@ -2341,6 +2343,7 @@ window.WebUIEngine = (function () {
     }
 
     function wantsTransition(fragments) {
+      if (PERF_TIER === 'constrained') return false;
       if (typeof document.startViewTransition !== 'function') return false;
       var mm = (typeof window.matchMedia === 'function') ? window.matchMedia : null;
       if (mm && mm('(prefers-reduced-motion: reduce)').matches) return false;

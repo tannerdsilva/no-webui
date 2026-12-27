@@ -116,7 +116,8 @@
           sendTyped(el, 'upload-complete', {
             name: String(answer.name || name),
             path: landed,
-            bytes: String(answer.bytes)
+            bytes: String(answer.bytes),
+            sha256: answer.sha256 ? String(answer.sha256) : ''
           });
           return;
         }

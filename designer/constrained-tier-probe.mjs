@@ -9,13 +9,13 @@
 // invocation the kernel makes while applying that patch. records the document's
 // DOM node count and the CDP Performance.getMetrics JSHeapUsedSize.
 //
-// at this base the kernel calls startViewTransition regardless of PERF_TIER
-// (finding P-F6), so the baseline reports startViewTransitionCalls > 0.
+// the kernel skips view transitions on the constrained tier (R4-K closes P-F6),
+// so the post-fix expectation is startViewTransitionCalls === 0.
 //
 // modes:
 //   --report-only   print one JSON object to stdout and exit 0 always
 //   (default)       strict: exit non-zero when startViewTransitionCalls !== 0 or
-//                   any assertion fails (R4-K later flips the check to === 0)
+//                   any assertion fails
 //
 // the server binary may be overridden with WEBUI_PROBE_SERVER; the port with
 // WEBUI_PROBE_PORT.
