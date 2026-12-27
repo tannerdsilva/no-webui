@@ -330,8 +330,8 @@ private struct GettingStartedStyledPage {
 
 the sheet declares **176** css custom properties on `:root` (plus the dark
 re-keying rules) and the module declares **98** public `WebUI*` structs
-(measured: `grep -rhoE '^public struct WebUI[A-Za-z]+' Sources/WebUIDesignSystem/*.swift
-| sort -u | wc -l`). the working sheet `designer/assets/design-system.css` is
+(measured: `grep -rhoE '^public struct WebUI[A-Za-z]+' Sources/WebUIDesignSystem/*.swift | sort -u | wc -l`).
+the working sheet `designer/assets/design-system.css` is
 314,842 bytes; the build derives the dark `@media` token rule and minifies it once
 (whitespace-collapsing `minifyCSS`) into `DesignSystemAssets.minifiedCss` (253,515
 bytes served), and a shipped page links that pre-minified sheet — or a pruned shard

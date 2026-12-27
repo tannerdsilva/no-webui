@@ -139,43 +139,18 @@ no-webui/
 │   ├── WebUIWire/                 # the foundation-free leaf (markup, wire, island ABI, CSS pruner)
 │   ├── WebUIDesignSystem/         # components, themes, @Theme macro, documents, tokens
 │   ├── WebUIDesignSystemMacros/   # the macro implementations (@Theme, @IDScope, @IslandPayload, …)
-│   ├── WebUICanvas/               # DisplayList/SpatialIndex/WebGL2Encoder/a11y mirror
-│   ├── WebUISync/                 # HLC, CRDTs, EditHistory
-│   ├── WebUIWorkspaces/           # Grid + Document engines
-│   ├── WebUICanvaWorkspace/       # the CanvaLite workspace library
+│   ├── WebUICanvas/ · WebUISync/  # canvas/GPU leaf · CRDT leaf
+│   ├── WebUIWorkspaces/ · WebUICanvaWorkspace/   # grid + document engines · the CanvaLite workspace library
 │   ├── WebUIClientRuntime/        # the wasi entry harness
-│   ├── WebUIChartSpec/            # chart grammar + solver + SVG emitter
-│   ├── WebUIChart/                # the Chart host view + .island()
-│   ├── WebUIServer/               # NIO server, rooms/WAL/presence, uploads, extensions
-│   ├── WebUIAuth/                 # authentication + sessions + passkeys
-│   ├── WebUIHost/                 # multi-tenant composition
-│   ├── WebUIBuild/                # host-side asset toolkit (gzip, brotli, pruning)
-│   ├── WebUIBlocks/               # page scaffolds — also the block-sweep harness
-│   ├── WebUIExample/              # `--basic` (:9090) and `--auth` (:9091) demos
-│   ├── WebUIProbe/                # `--styled`/`--cascade`/`--event-deck`/`bench`
-│   ├── WebUIShowcase/             # showcase server + static generator + `--block`
-│   ├── WebUISmokeTest/            # smoke/demo server (hosted by the plugins)
-│   ├── WebUITool/                 # merged assets/icons/wasm CLI
-│   ├── WebUIValidateIsland/       # reference island
-│   ├── WebUIWidthProbeIsland/     # measured-width island
-│   ├── WebUIChartIsland/          # chart island
-│   ├── WebUICounterIsland/        # interactive counter island
-│   ├── WebUIEditorIsland/         # DocsLite editor island
-│   ├── WebUIWorkspacesIsland/     # SheetsLite grid island
-│   ├── WebUISignatureIsland/      # signature pad island
-│   └── WebUICanvaWorkspaceIsland/ # CanvaLite workspace island
+│   ├── WebUIChartSpec/ · WebUIChart/   # chart grammar + solver + SVG emitter · the Chart host view
+│   ├── WebUIServer/ · WebUIAuth/ · WebUIHost/ · WebUIBuild/ · WebUIBlocks/   # server, auth, host, asset toolkit, page scaffolds
+│   ├── WebUIExample/ · WebUIProbe/ · WebUIShowcase/ · WebUISmokeTest/ · WebUITool/   # demo hosts, showcase, smoke host, CLI
+│   └── WebUIValidateIsland/ · WebUIWidthProbeIsland/ · WebUIChartIsland/ · WebUICounterIsland/
+│       WebUIEditorIsland/ · WebUIWorkspacesIsland/ · WebUISignatureIsland/ · WebUICanvaWorkspaceIsland/   # the eight island artifacts
 ├── Plugins/                       # 7 plugin targets
-│   ├── WebUIBuildPlugin/          # build tool: assets + tokens + icons
-│   ├── WebUIEmbedPlugin/          # build tool: a consumer's asset manifest
-│   └── WebUIBudgetPlugin/ · WebUIDevPlugin/ · WebUIGatePlugin/
-│       WebUIIslandPlugin/ · WebUIShowcasePlugin/      # the 5 command verbs
-├── Tests/                         # 6 test targets
-│   ├── WebUITests/                # the bulk of the suite
-│   ├── WebUIServerTests/          # server, uploads, extensions, auth ceremonies
-│   ├── WebUIAuthTests/            # KDF, sessions, passkeys
-│   ├── WebUIWorkspaceTests/       # canvas, sync, grid, document, a11y
-│   ├── WebUIBuildTests/           # rule pruning, content encoding
-│   └── WebUIDesignSystemMacroTests/
+│   ├── WebUIBuildPlugin/ · WebUIEmbedPlugin/   # build tools: assets/tokens/icons · consumer asset manifest
+│   └── WebUIBudgetPlugin/ · WebUIDevPlugin/ · WebUIGatePlugin/ · WebUIIslandPlugin/ · WebUIShowcasePlugin/   # the 5 command verbs
+├── Tests/                         # 6 test targets: WebUITests, WebUIServerTests, WebUIAuthTests, WebUIWorkspaceTests, WebUIBuildTests, WebUIDesignSystemMacroTests
 ├── Documentation/                 # 35 documentation files (see below)
 ├── designer/                      # designer sandbox: css/js, icon manifest, node gates, previews
 ├── CHANGELOG.md

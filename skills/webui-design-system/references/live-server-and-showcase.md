@@ -6,29 +6,16 @@ whole family of "content flush against the container edge" bugs.
 
 ## Container components pad via `*__body`, not the container
 
-Panel/container design-system components carry their interior padding on a
-`__body` *child* element, never on the container itself. Examples in
-`design-system.css` / the components:
-
-- `.card` carries no padding; `.card__body { padding: var(--space-4); }`
-- `.panel__body`, `.modal__body` — same idea (`.alert` pads its container).
-
-Consequence: if a `WebUI*` container renders its content flush against a
-rounded/edged box (e.g. the `WebUICard` bug where `Counter`/buttons sat at the
-card's edge), the fix is to **wrap the children in the `__body` element**, not
-to add padding to the container. `WebUICard` used to emit
-`<div class="card …">…children…</div>` with no `.card__body`; the fix wraps the
-children so the stylesheet's `--space-4` default actually applies.
-
-The padding is a **CSS token default, overridable** via the normal cascade:
-a host can override it with a page-scoped style, a modifier, or a more-specific
-rule. Verify it's a real default (not baked inline) by injecting a competing
-rule and re-reading `getComputedStyle(...).padding`:
-`default 16px → inject .card__body { padding: var(--space-1); } → 4px`.
-
-When auditing a new container component for this class of bug, read the CSS
-rule for the element you see flush, then check whether the component emits the
-`__body` wrapper that carries the padding.
+the convention and the fix are in the skill's *The `*__body` padding convention*
+section: container components (`WebUICard`, panels, modals) carry their interior
+padding on a `__body` child, so content flush against a rounded box is fixed by
+wrapping the children in `__body`, not by padding the container (`.card` has no
+padding; `.card__body { padding: var(--space-4); }`). the history: a `WebUICard`
+that emitted `<div class="card …">…children…</div>` with no `.card__body` never
+applied `--space-4`; wrapping the children fixed it. when auditing a new
+container, read the CSS rule for the element you see flush, then check whether
+the component emits the `__body` wrapper; verify the padding is a token default
+with a computed-style re-measure, as the skill says.
 
 ## Serving a no-webui page from a live Swift NIO server
 
@@ -73,11 +60,10 @@ struct LiveShowcaseApp: WebApp {
 }
 ```
 
-- **Executable targets can't be imported by other targets.** If a page
-  composition (e.g. `ShowcasePage`) must be shared between an executable and a
-  library target, move it into a **library target** (that is how
-  `Sources/WebUIBlocks/ShowcasePage.swift` is shared by `WebUIShowcase`),
-  make the type `package`/`public`, and have both depend on that library.
+- **Executable targets can't be imported by other targets.** A page composition
+  shared between an executable and a library target (that is how
+  `Sources/WebUIBlocks/ShowcasePage.swift` is shared by `WebUIShowcase`) lives in
+  a **library target** the two depend on.
 - **Model the server on `Sources/WebUIExample/BasicDemo.swift` (a `WebApp`):**
   declare routes with `@WebSceneBuilder` (`WebSceneItem.page`, `.stateful`,
   `.post`, `.sse`, `.upload`, `.responder`, …), put the shared state in a
@@ -90,32 +76,25 @@ struct LiveShowcaseApp: WebApp {
   `ServerHTTPResponsePartHandler` are internal to `WebUIServer`
   (`Sources/WebUIServer/WebUIServer+Upgrade.swift`, `WebUIServer.swift`) — do
   not hand-wire them in a host.
-- **`includeRuntime: true` requires a working `/ws`.** Setting it makes the
-  page's JS runtime open a `/ws` socket at load. The server MUST upgrade
-  `/ws` and at least answer `.ping` frames with `.pong` (and echo a close),
-  or the client logs a failed-handshake console error on every load. A purely
-  static reference page uses `includeRuntime: false` for exactly this reason
-  (`WebUIShowcase --generate` does) — and an `includeRuntime: false` page under
-  OS dark gets the dark **tokens** only (the `@media` block carries the token
-  rule, not the component dark overrides).
-- **route doors on the host:** both `Route.page` overloads take
-  `headers: [String: String]` and `cookies: @Sendable (HTTPRequest) -> [HTTPCookie]`;
-  `Route.dropZone(_:into:policy:)` streams one uploaded file under an
-  `UploadPolicy` (`maxBytes`, `allowedContentTypes`, `pathRule`) and answers an
-  `UploadReceipt` JSON — `Route.upload(path) { head, body in … }` is the
-  chunked/streamed door. a dynamic cadence task is
-  `PeriodicService(interval: { … }) { … }` (asked for the next interval before
-  every sleep).
-- **the sheet link.** `WebUIDocument` links `DesignSystemAssets.stylesheetURL`
-  by default; `.styleSharding(.automatic)` links the rendered body's
-  content-addressed pruned shard instead (`/__assets/css.<tag>`, memoised per
-  declared class set, `.full` stays the default). the server answers
-  `/__assets/css.<tag>` through `DesignSystemAssets.sheet(tag:)` (an unknown tag
-  serves the full sheet) and `/__assets/client.<tag>.js` from `ClientAssets`.
-  the kernel is served at `/ui/webui-kernel.js` with `/ui/webui-engine.js` an
-  exact alias — `WebUIServer` answers both (plus the shell, link, surface,
-  worker and dev-hud shims) out of the box; the sizes/hashes/routes are pinned
-  by the kernel freeze (`Documentation/KERNEL.md`).
+- **`includeRuntime: true` requires a working `/ws`** (see the skill's *Serve your
+  page*): a purely static reference page uses `includeRuntime: false`
+  (`WebUIShowcase --generate` does) and under OS dark gets the dark **tokens**
+  only (the `@media` block carries the token rule, not the component dark
+  overrides).
+- **route doors on the host:** `Route.page`'s `headers:`/`cookies:` parameters,
+  `Route.dropZone(_:into:policy:)` (an `UploadPolicy` + `UploadReceipt` JSON),
+  `Route.upload(path)` (streamed) and `PeriodicService(interval:)` are in the
+  skill's *Authenticated host, seeded pages & realtime* and *Serve your page*
+  sections.
+- **the sheet link.** `WebUIDocument` links `DesignSystemAssets.stylesheetURL` by
+  default; `.styleSharding(.automatic)` links the rendered body's pruned shard
+  (`/__assets/css.<tag>`, `.full` stays the default). the server answers
+  `/__assets/css.<tag>` through `DesignSystemAssets.sheet(tag:)` and
+  `/__assets/client.<tag>.js` from `ClientAssets`; the kernel is served at
+  `/ui/webui-kernel.js` with `/ui/webui-engine.js` an exact alias — `WebUIServer`
+  answers both (plus the shell, link, surface, worker and dev-hud shims) out of
+  the box; the sizes/hashes/routes are pinned by the kernel freeze
+  (`Documentation/KERNEL.md`).
 - **Render the page per request** to reflect current Swift source (each render
   mints a fresh CSP nonce). Prewarm `DesignSystemAssets.prewarm()` before the
   first request so the one-time sheet/asset work never lands in a handler.

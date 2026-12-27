@@ -3,8 +3,8 @@
 Recipe for components whose region is **re-rendered by the server** in
 response to a user event (sort, select, expand, filter). Verified against
 `WebUITable` and the smoke page at 70052d3. Complements the SKILL.md
-"Interactive components" section — that one is the condensed contract, this is
-the worked detail.
+*Interactivity (Swift handlers, server round-trips)* section — that one is the
+condensed contract, this is the worked detail.
 
 ## The two surfaces, and which one proves interactivity
 
@@ -138,7 +138,8 @@ the worked detail.
    `tr--selected`, `tr--expanded`, `aria-sort`, `aria-checked` (including
    `mixed` for partial select-all), `aria-expanded`. The CSS state rules must
    also win the cascade over the stripe/hover rules (`.table tbody
-   tr.tr--selected` carries the raised specificity — see SKILL.md pitfalls).
+   tr.tr--selected` carries the raised specificity — see
+   `references/pitfalls-and-debugging.md`).
    Verify the state visually with a **computed-style re-measure** on the live
    element, not just a WS-frame assertion.
 
@@ -241,7 +242,7 @@ behaviour value is what the rows are sorted and filtered with.
    `background-color` immediately before each full-page shot (a full-page shot
    right after switching the scheme can capture the stale theme).
 
-## Known pitfalls that bit during this work (see SKILL.md "Pitfalls" for
+## Known pitfalls that bit during this work (see `references/pitfalls-and-debugging.md` for
 the one-liners)
 
 - Missing leading dot on a BEM modifier (`tr--selected` vs `.tr--selected`)

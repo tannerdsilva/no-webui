@@ -286,29 +286,23 @@ still contains the required css/js files.
   byte-identical to a full-sheet page) or `.automatic` (prune the sheet to the
   classes the rendered body declares, the engine vocabulary, the flat
   runtime-state classes and the keyed runtime families whose witness the body
-  declared — table selection/expansion, the empty state, the typing indicator,
-  the validation verdict and an initially empty avatar stack apply after the
-  first render, so they are always in the shard — register the shard and link it
-  alone; the prune is class-exact, no BEM stem closure, memoised one prune per
-  declared class set). `declaring:` names design-system classes a fragment
-  branch renders without a first paint (a dialog pane, a drawer, a command
-  palette, an accordion body); defaulted `[]`, existing call sites compile
-  unchanged. the typed overload takes any `Sequence` of `SheetClassToken`
-  (`[SheetClass.modal, SheetClass.modalHeader]`, `Set<SheetClass>`) beside the
-  `Set<String>` form and forwards to the same prune, so a misspelt class is a
-  compile error instead of a silent full-sheet fallback. the record behind it is `DesignSystemAssets.Sheet` — `tag`,
-  `name`, `css`, `gzip`, `brotli`, `url`, `classes: Set<String>` (derived at
-  construction from the bytes) and `fallbackURL` (the full sheet's url) — and
+  declared — register the shard and link it alone; the prune is class-exact, no
+  BEM stem closure, memoised one prune per declared class set). `declaring:`
+  names design-system classes a fragment branch renders without a first paint (a
+  dialog pane, a drawer, a command palette, an accordion body); defaulted `[]`,
+  existing call sites compile unchanged. the typed overload takes any `Sequence`
+  of `SheetClassToken` (`[SheetClass.modal, SheetClass.modalHeader]`,
+  `Set<SheetClass>`) beside the `Set<String>` form and forwards to the same
+  prune, so a misspelt class is a compile error instead of a silent full-sheet
+  fallback. the record behind it is `DesignSystemAssets.Sheet` — `tag`, `name`,
+  `css`, `gzip`, `brotli`, `url`, `classes: Set<String>` (derived at construction
+  from the bytes) and `fallbackURL` (the full sheet's url) — and
   `DesignSystemAssets.sheet(tag:)` answers a `/__assets/css.<tag>` request (nil →
   the full sheet). `.automatic` suits a page whose declared-class shard stays at
   or under 45,000 raw bytes: the representative dashboard page prunes to 39,376
   raw of 253,515 (84.5%); the runtime table carries the flat set (31 tokens) and
-  the keyed literal families (43 resting witnesses — `button`, `badge`, `chart`,
-  `stat`, `wizard`, `table`, `avatar-stack`, …), so a conditional state/variant
-  class is reachable when its component's resting class is declared while an
-  unemitted child (`.card__title`) stays class-exact. an explicit
-  `.stylesheetURL(nil)` still inlines the
-  full sheet. the server-side shard guard (`Sources/WebUIServer/ShardGuard.swift`)
+  43 keyed witnesses. an explicit `.stylesheetURL(nil)` still inlines the full
+  sheet. the server-side shard guard (`Sources/WebUIServer/ShardGuard.swift`)
   records the shard a session's served document linked and, on the first fragment
   whose classes the shard cannot style but the full sheet can, puts the
   full-sheet fallback `<link>` (carrying `data-webui-shard-fallback`) inside that

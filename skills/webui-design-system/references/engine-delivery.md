@@ -106,62 +106,23 @@ let document = WebUIDocument(title: "engine-first") {
 
 ## Stylesheet sharding (`StyleSharding`)
 
-`WebUIDocument.styleSharding(_:declaring:)` takes `StyleSharding`:
-
-- **`.full` (the default on every init)** — the document links the full
-  content-addressed sheet; byte-identical to a page that names nothing.
-- **`.automatic`** — the document prunes the sheet to the classes the rendered
-  body declares, plus the engine vocabulary, the flat runtime-state classes and
-  the keyed runtime families whose witness the body declared (table
-  selection/expansion, the empty state and its icon slot, the typing indicator,
-  the validation verdict, an initially empty avatar stack)
-  (`DesignSystemAssets.stylesheetURL(declaring:)`),
-  registers that shard under its content address, and links that shard alone:
-  one `<link rel="stylesheet" href="/__assets/css.<tag>">`, the full-sheet url
-  absent. the prune is class-exact (no BEM stem closure) and memoised per
-  declared class set, so a steady page pays one prune for the life of the
-  process. use it when the page's declared shard stays at or under 45,000 raw
-  bytes — a representative dashboard page prunes to 39,376 raw of the full
-  253,515 (84.5%). the runtime table carries the flat set (31 tokens) plus 43
-  keyed literal families, so a conditional state/variant class is reachable when
-  its component's resting class is declared while an unemitted child
-  (`.card__title`) stays class-exact. pass `declaring:` for design-system classes a fragment branch
-  renders without a first paint (a dialog pane, a drawer, a command palette, an
-  accordion body) — the typed overload takes any `Sequence` of `SheetClassToken`
-  (`[SheetClass.modal, SheetClass.modalHeader]`), so a misspelt class is a
-  compile error; the `Set<String>` form stays for runtime names. an explicit `.stylesheetURL(nil)`
-  combined with `.automatic` still inlines the full sheet (the documented
-  opt-out, not on the clean path).
-
-the sheet record behind the link is `DesignSystemAssets.Sheet`: `tag` (the
-content address that rides the url), `name`, `css`, `gzip`, `brotli` (build-time
-variants; `nil` for a render-time shard — the runtime compresses nothing), `url`
-(`/__assets/css.<tag>`), `classes: Set<String>` (the class vocabulary the
-sheet's rules style, derived from the bytes at construction) and `fallbackURL`
-(the full sheet's content-addressed url). `DesignSystemAssets.sheet(tag:)`
-answers the registry for a `/__assets/css.<tag>` request (`nil` for an unknown
-tag — the server falls back to the full sheet); `DesignSystemAssets.fullSheet`
-and `.shards` are the build-time records, and `DesignSystemAssets.prewarm()`
-warms the full sheet and the build shards. the server-side shard guard
-(`Sources/WebUIServer/ShardGuard.swift`, `WebUIServer` Runner) remembers the
-shard a session's served document linked and, on the first fragment whose classes
-the shard cannot style but the full sheet can, puts the full-sheet fallback
-`<link href="<fallbackURL>" data-webui-shard-fallback>` into that fragment's
-root — once per session (the flag clears when the session's document is rendered
-again), so later fragments pass through byte-identical; a page that links the
-full sheet is never guarded, and the full sheet loads asynchronously (the missing
-class is unstyled for a frame). the guard's inputs are `Sheet.classes` and
-`Sheet.fallbackURL`.
-
-two css facts ride along with the sheet: the minifier (`minifyCSS`) collapses
-whitespace and drops what the grammar makes insignificant (keeping strings,
-`url(…)`, custom-property token spacing, `calc()` spaces and the `@layer` comma
-list); and the `@media (prefers-color-scheme: dark)` block carries the dark
-**token** rule only (the component dark overrides ship once under
-`[data-theme="dark"]`), so an `includeRuntime: false` page under OS dark gets
-dark tokens without the component tweaks.
+the full `.full`/`.automatic` contract, the prune's size numbers and the
+`declaring:` door are in the skill's *Stylesheet sharding* section. what this
+reference adds: `DesignSystemAssets.fullSheet` and `.shards` are the build-time
+records; a render-time shard's `gzip`/`brotli` are `nil` (the runtime compresses
+nothing, the build-time twins do); the guard's inputs are `Sheet.classes` and
+`Sheet.fallbackURL`. two css facts ride along with the sheet: the minifier
+(`minifyCSS`) collapses whitespace and drops what the grammar makes insignificant
+(keeping strings, `url(…)`, custom-property token spacing, `calc()` spaces and
+the `@layer` comma list); and the `@media (prefers-color-scheme: dark)` block
+carries the dark **token** rule only (the component dark overrides ship once
+under `[data-theme="dark"]`), so an `includeRuntime: false` page under OS dark
+gets dark tokens without the component tweaks.
 
 ## Capability islands
+
+the authoring contract is the skill's *Client mode (islands in wasm)* section;
+the delivery facts:
 
 - the kernel lazily fetches the artifact only for capabilities declared in
   `webui-config.capabilities`: the content-addressed
@@ -173,44 +134,12 @@ dark tokens without the component tweaks.
 - a region is `<div data-webui-island="validate" data-webui-args='{…}'>`; the
   module composes it via the export contract (`webui_input_ptr` /
   `webui_render_region` / `webui_frame_ptr|len`, plus `webui_dispatch_event` for
-  an interactive island), sanitized before mount.
-- **declare, don't hand-wire**: a page declares an island with
-  `IslandView(MyIsland.self, input: value)` (conformer: `static var name` — the
-  grant — `static func body(_ input: Input, width: Int?) -> ViewNode`
-  (`Island` in `Sources/WebUIWire/Island.swift`), the same Swift and the same
-  `WebUIWire` markup DSL both sides). `WebUIDocument` collects every mounted
-  island descriptor out of the walk and folds its name into the emitted
-  `capabilities` (and its url into `islandURLs`), so **declaring the view
-  replaces the manual `capabilities:` entry**. the region's server-rendered
-  fallback is `MyIsland.body(input, width: nil)`, so an absent artifact still
-  shows the island's own output (just static). inputs ride `data-webui-args` as
-  a JSON `{"input": …}` envelope; a typed island (`typealias Input = MyPayload`,
-  the payload marked `@IslandPayload`) rides a base64 `{"frame": …}` instead.
-  `Island` defaults `resizes = false`, `capabilities = []`, `schemaVersion = 0`.
-- **resizable** is `static var resizes: Bool { true }` — there is no separate
-  protocol; the kernel observes `[data-webui-island-resize="true"]` and
-  re-renders at the measured container width (the server passes `nil`).
-- **interactive** is `InteractiveIsland`: `State` + `initialState(from:)` +
-  `reduce(_:action:)` + `body(_ state:width:)`, and a control tagged
-  `.islandAction(_:)`. `Action` defaults to `Never` (an island steered only by
-  binary host events writes no reducer), and `schemaVersion` defaults to `1`.
-  the kernel calls the artifact's `webui_dispatch_event`, which reduces that
-  region and re-paints it — no websocket frame.
-- **`IslandMount`** (`Sources/WebUI/Island.swift`) is the handle-backed page
-  door for an island whose conformance lives in a wasm-only target:
-  `IslandMount(handle, argsJSON:fallback:)` emits the same region bytes as
-  `IslandView<I>` (one shared emitter) without naming the conformance type.
-- **app bundles (`IslandBundle` + `ClientFeature`, `WebUIClientRuntime`)** — one
-  artifact registering several members: `@IslandBundleBuilder static var islands: IslandList`
-  (Island / typed Island / InteractiveIsland / ClientFeature arms) plus the
-  extension `static func main()`; `capabilities` defaults to the union of every
-  member's grant. `ClientFeature` is a local client behaviour delivered with the
-  bundle: `static var name: String`, `static var capabilities` (default `[]`),
-  `static var channels: [FeatureChannel]` (empty → bound to `.domAction` 16),
-  `static func handle(_:sink:) -> FeatureOutcome?` (`.ops([DOMApplyOp…])` is
-  v1-only; `.handled` / `.reply` are the other outcomes), `frame(_:sink:)`
-  defaulting to `nil`. the page mounts the member with `IslandView<MyIsland>`
-  and never references the bundle.
+  an interactive island), sanitized before mount. the fallback is
+  `MyIsland.body(input, width: nil)`. inputs ride `data-webui-args` as a JSON
+  `{"input": …}` envelope; a typed island (`typealias Input = MyPayload`, the
+  payload marked `@IslandPayload`) rides a base64 `{"frame": …}` instead.
+  `Island` defaults `resizes = false`, `capabilities = []`, `schemaVersion = 0`
+  (`1` on `InteractiveIsland`).
 - build islands with
   `swift package --disable-sandbox plugin wasm-island --all` (the default; also
   `--product <Product>[=<name>]`, `--sdk <id>`, `--output <path>`,

@@ -1068,11 +1068,6 @@ would be the rot this file is supposed to avoid:
 | Per-request render cost | `WebUIDocument` hoists the minified design sheet (layout rules + embedded css) to a startup constant and embeds it verbatim (`HTMLDocument.preMinifiedStyles`) instead of re-minifying ~314 kB working sheet (~253 kB minified) of css per request — probe-measured 11 ms → <0.01 ms in release. `/__assets/css` likewise serves the minified sheet (comment-free; the first law now holds on every endpoint) |
 | Event-loop CPU isolation | Argon2id runs on a dedicated `NIOThreadPool` (`--argon2-workers`, default 2), never on a connection's event loop; event handlers are `@Sendable async` and can hop off-loop for heavy work |
 | Memory ceiling on small hosts | `ConnectionGate` caps concurrent connections (`--max-connections`, default 256) with admission enforced in the child channel initializer — bare connect-only sockets count toward the cap, so a connect-flood cannot sidestep it — and a 120 s read-idle reaper guards plain http and websockets alike (the nio group is sized to `System.coreCount`) |
-> **note (post-deletion):** the wasm monolith client (`WebUIClient`, the
-> chamber + content-addressed artifact) has been deleted. the engine is the
-> client runtime; wasm survives only as capability islands. `WebUIClientRuntime`
-> outlived the monolith as the foundation-free wasi harness an island artifact
-> links. any reference to the client boot below is historical.
 
 ## verification ladder
 

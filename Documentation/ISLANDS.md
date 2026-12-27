@@ -816,9 +816,8 @@ exports. every violation fails the build that produced it:
   - **r2 — a product owns at most one capability module, or at most as many as it
     grants**: the check is `owned.count <= 1 || owned.count <= grant.count`, so a
     single-feature island owns at most one capability module while an app-scoped
-    multi-feature workspace product may own several — never more than the capabilities
-    it declares (`owned.count <= 1 || owned.count <= grant.count`; a workspace product
-    links only what it grants).
+    multi-feature workspace product may own several — a workspace product links
+    only what it grants.
   - **r3 — a shared module never depends on a capability module**: the shared layer is
     capability-free, built-in and consumer-declared alike.
 
@@ -1247,19 +1246,13 @@ embedded-visible subset table above is the complete list of what an island may n
 the embedded stdlib's normalization-aware String machinery is the one library
 dependency an island cannot drop with a language fence: `String ==`/`hashValue`,
 `switch` on a String, `Dictionary<String, _>`, `Character`/scalar properties and
-`String.count` each pull one of the four unicode-data-table families (normalization,
-scalar-props, grapheme, emoji — 74,628 B of `.rodata` in a grant-less island), so the
-table block rides every island and bundle artifact. an island whose reachable closure
-avoids all of them can opt into the **unicode-free contract** per product —
-`webui-islands.json` `unicodeFree` or `--unicode-free <Product>` (§6, "the unicode-free
-opt-in"): the verb defines `WEBUI_UNICODE_FREE` and fails the build through the
-lean-symbol audit's conditional `unicode-table` rule when the unstripped name section
-still carries a unicode-table symbol (`_swift_stdlib_*`, `$es32_swift_stdlib_*`,
-`stringCompareSlow`, `normalizedHash`, `hasNormalizationBoundary`).
-**no shipped product is eligible today** — the envelope `JSONValue` parse, the wire
-attribute/style tables and the enum switches are still String-keyed on the island path.
-allowed and table-free are String literals, `String.utf8` iteration, `utf8.count` and
-byte spans.
+`String.count` each pull one of the four unicode-data-table families (74,628 B of
+`.rodata` in a grant-less island). a closure that avoids all of them can opt into
+the contract (§6): the verb defines `WEBUI_UNICODE_FREE` and fails the build on a
+remaining table symbol (`_swift_stdlib_*`, `$es32_swift_stdlib_*`,
+`stringCompareSlow`, `normalizedHash`, `hasNormalizationBoundary`). no shipped
+product is eligible today (§6). allowed and table-free: String literals,
+`String.utf8` iteration, `utf8.count` and byte spans.
 
 ## 10. gotchas
 

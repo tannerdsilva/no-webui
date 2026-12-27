@@ -284,22 +284,16 @@ design-system sheet:
   content-addressed sheet (`DesignSystemAssets.stylesheetURL`); byte-identical
   to what an unmodified document emits.
 - **`.automatic`** — prune the sheet to the classes the rendered body declares
-  plus the engine vocabulary, the flat runtime-state classes and the keyed
-  runtime families whose witness the body declared (table selection/expansion,
-  the empty state and its icon slot, the typing indicator, the validation verdict
-  and an initially empty avatar stack apply after the first render, so they are
-  always in the shard)
-  (`DesignSystemAssets.stylesheetURL(declaring:)`), register that shard
-  under its content address and link it alone: one
+  plus the engine vocabulary, the flat runtime-state classes (31 tokens) and the
+  keyed runtime families (43, paid only when the body declared the witness
+  class) through `DesignSystemAssets.stylesheetURL(declaring:)`, register that
+  shard under its content address and link it alone: one
   `<link rel="stylesheet" href="/__assets/css.<tag>">`, memoised so a steady page
   pays one prune for the life of the process. the prune is class-exact (no BEM
   stem closure: `.card` keeps the `.card` rules, `.card__title` only when
   declared or in the runtime table). use it when the page's declared
   shard fits the budget (≤ 45,000 raw bytes) — a representative dashboard page
-  prunes to 39,376 raw of the full 253,515 (84.5%); the runtime table carries the
-  flat set (31 tokens) plus 43 keyed literal families (a conditional state/variant
-  class is reachable when its component's resting class is declared, while an
-  unemitted child like `.card__title` stays class-exact). pass
+  prunes to 39,376 raw of the full 253,515 (84.5%). pass
   `declaring: [SheetClass.modal, SheetClass.modalHeader, …]` (typed `SheetClass`
   tokens; the `Set<String>` form stays for runtime names) for design-system
   classes a fragment branch renders without a first paint. an explicit
@@ -313,21 +307,17 @@ let page = WebUIDocument(title: "dashboard") {
 ```
 
 the sheet record behind the link is `DesignSystemAssets.Sheet` — `tag`, `name`,
-`css`, `gzip`, `brotli`, `url`, `classes: Set<String>` (the class vocabulary the
-sheet's rules style, derived from the bytes at construction) and `fallbackURL`
-(the full sheet's url). `DesignSystemAssets.sheet(tag:)` answers the registry for
-a `/__assets/css.<tag>` request (`nil` for an unknown tag — the server falls back
-to the full sheet); `WebUIServer` serves that prefix route out of the box, and
-`DesignSystemAssets.prewarm()` warms the full sheet and the build shards. the
-server-side shard guard (`Sources/WebUIServer/ShardGuard.swift`) remembers the
-shard a session's served document linked (read from the document's own
-`<link rel="stylesheet">` href) and, on the first fragment whose classes the
-shard cannot style but the full sheet can, puts the full-sheet fallback
-`<link href="<fallbackURL>" data-webui-shard-fallback>` into that fragment —
-once per session (the flag clears when the session's document is rendered
-again), so a later patch passes through unchanged. a page that links the full
-sheet is never guarded; the full sheet loads asynchronously, so the missing
-class is unstyled for a frame. one css consequence to know: the sheet's
+`css`, `gzip`, `brotli`, `url`, `classes: Set<String>` (derived from the bytes)
+and `fallbackURL` (the full sheet's url). `DesignSystemAssets.sheet(tag:)`
+answers a `/__assets/css.<tag>` request (`nil` → the full sheet); `WebUIServer`
+serves that prefix route out of the box, and `DesignSystemAssets.prewarm()`
+warms the full sheet and the build shards. the server-side shard guard
+(`Sources/WebUIServer/ShardGuard.swift`) remembers the shard a session's served
+document linked and, on the first fragment naming a class the shard cannot style
+but the full sheet can, puts `<link href="<fallbackURL>"
+data-webui-shard-fallback>` into that fragment — once per session. a full-sheet
+page is never guarded; the fallback loads asynchronously, so the missing class is
+unstyled for a frame. one consequence: the sheet's
 `@media (prefers-color-scheme: dark)` block carries the dark token rule only, so
 an `includeRuntime: false` page under OS dark gets the dark tokens without the
 component tweaks (see *Tokens & theming*).
@@ -409,15 +399,14 @@ The `View`/`ViewModifier` core can also run **inside the browser** as a wasm
 capability island.
 - **the client runtime is the kernel** — one source file,
   `designer/assets/webui-kernel.js`, shipped by the framework and served at
-  `/ui/webui-kernel.js` (the emitted page boot script uses the compatibility
-  alias `/ui/webui-engine.js`, the same cached bytes; older docs say "the
-  engine" for this same runtime): a consumer app links
-  `WebUI` and nothing else. the published monolith `.wasm` **client
-  application** was deleted — the kernel plus per-page wasm capability islands
-  is the client architecture now.
-  `WebUIClientRuntime` still ships as a product, but it is not a client app: it
-  is the island-side wasi entry harness (the shared `webui_*` export surface
-  every artifact implements), and you do not link it from a host.
+  `/ui/webui-kernel.js` (the boot script uses the compat alias
+  `/ui/webui-engine.js`, the same cached bytes; older docs say "the engine" for
+  this same runtime): a consumer app links `WebUI` and nothing else. the
+  published monolith `.wasm` **client application** was deleted — the kernel plus
+  per-page wasm capability islands is the client architecture now.
+  `WebUIClientRuntime` still ships as a product, but it is the island-side wasi
+  entry harness (the shared `webui_*` export surface every artifact implements),
+  not a client app; you do not link it from a host.
 - **capability islands are the wasm path**: cross-build every `*Island` product with
   `swift package --disable-sandbox plugin wasm-island --all` (isolated scratch root,
   one per sdk and per configuration; custom sections stripped by default; needs
@@ -1124,14 +1113,10 @@ package checkout; the island authoring side is `Documentation/ISLANDS.md`.
 
 Serve the page and check it in a browser before shipping:
 
-- It renders correctly in **both light and dark** — the sheet authors dark once
-  on `:root[data-theme="dark"]`, and its derived `@media (prefers-color-scheme:
-  dark)` block carries the dark tokens only (a runtime page under OS dark sets
-  `data-theme="dark"` before paint for the component overrides; an
-  `includeRuntime: false` page gets the tokens alone); confirm the background
-  actually flips — dark `rgb(6,9,16)` / light `rgb(244,246,248)` — not a white
-  page, and that `WebUIThemeToggle` (or `data-theme`) overrides the OS either
-  way.
+- It renders correctly in **both light and dark** (see *Tokens & theming*);
+  confirm the background actually flips — dark `rgb(6,9,16)` / light
+  `rgb(244,246,248)` — not a white page, and that `WebUIThemeToggle` (or
+  `data-theme`) overrides the OS either way.
 - **No console errors at load** (a websocket failed-handshake is the classic one).
 - **Populate a "used" state** before judging fullness — a live thread/panel
   after a few turns reads taller than an empty one.
@@ -1238,18 +1223,13 @@ the full inventory and old → new pairs are `Documentation/MIGRATION_NEXT.md`
 - **one authored dark pass; the `@media` block is tokens only.** the working
   sheet authors its `[data-theme="dark"]` rules once; the build derives the
   `@media (prefers-color-scheme: dark)` block's single
-  `:root:not([data-theme="light"])` token rule (dark tokens + `color-scheme:
-  dark`) and ships no component mirrors. a runtime page resolves OS dark to
-  `data-theme="dark"` and gets everything; an `includeRuntime: false` page under
-  OS dark gets the tokens alone (see *Tokens & theming*).
+  `:root:not([data-theme="light"])` token rule and ships no component mirrors
+  (see *Tokens & theming*).
 - **sheet sharding (`StyleSharding`).** `.styleSharding(.automatic)` is the
   zero-ceremony door for a pruned, content-addressed stylesheet link; `.full`
   stays the default and byte-identical. `DesignSystemAssets.Sheet` carries
-  `classes` and `fallbackURL` (the shard's selector vocabulary and the full
-  sheet url the server-side shard guard reads when a fragment names a class the
-  shard cannot style); `DesignSystemAssets.sheet(tag:)`
-  answers a `/__assets/css.<tag>` request; a steady page pays one prune per
-  declared class set (see *Stylesheet sharding* above).
+  `classes` and `fallbackURL` for the server-side shard guard; a steady page pays
+  one prune per declared class set (see *Stylesheet sharding* above).
 - **the kernel freeze + budget.** the client runtime is `webui-kernel.js`
   (served at `/ui/webui-kernel.js`, with `/ui/webui-engine.js` the compatibility
   alias the boot script uses); every shipped js surface is pinned by a measured

@@ -284,26 +284,22 @@ their rules to the sheet, not by moving them into `Style`s.
 ## Theming
 
 the theme surface is exactly the set of custom properties declared on `:root`
-(176 tokens, light + the dark rules). two orthogonal attributes key the theme on
-`<html>`: `data-theme` is the **mode** (`light`, `dark`, or `system`) and
-`data-scheme` is the **catalog theme id** (`WebUIDocument(scheme:)`). the shipped
-sheet carries both dark selector forms: an explicit `:root[data-theme="dark"]`
-block (with component rules re-keyed under `[data-theme="dark"]`) **and** an
-`@media (prefers-color-scheme: dark)` pass scoped to
-`:root:not([data-theme="light"])`, so an OS dark preference applies by pure css
-unless the page explicitly opted into light with `data-theme="light"`. the working file authors the explicit form
-only: the media pass is derived from it at build time
-(`WebUIWire.expandDarkThemeRules`, the same pass the inline `<style>` path runs)
-— the media block in `designer/assets/design-system.css` holds just the
-`:root:not([data-theme="light"])` token stub with `color-scheme: dark`, and the
-derived media block carries that token rule only (its body comes from the
-`:root[data-theme="dark"]` rule): the 56 component overrides ship once, under the
-explicit `[data-theme="dark"]` attribute, and are not mirrored into the media
-block. a page with the runtime sets `data-theme` in its pre-paint prelude and
-gets the whole dark pass (tokens + component overrides); a page with
-`includeRuntime: false` under OS dark gets the dark **token** rule alone — its
-token-driven colours are dark-correct, while a component's non-token dark tweak
-(a raw colour, shadow or border) does not apply without js.
+(176 tokens, light + the dark rules). `data-theme` on `<html>` is the **resolved**
+theme (`light`/`dark`; the server renders the default — or `system` for a catalog
+scheme before script runs — and the kernel reflects the resolved value at boot),
+`data-theme-mode` is the stored **preference** (`light`/`dark`/`system`), and
+`data-scheme` is the **catalog theme id** (`WebUIDocument(scheme:)`). the working
+file authors the dark pass once, as an explicit `:root[data-theme="dark"]` block
+(tokens + the 56 component overrides); its
+`@media (prefers-color-scheme: dark)` block is a stub the build fills with the
+derived `:root:not([data-theme="light"])` **token rule only**
+(`WebUIWire.expandDarkThemeRules`, the same pass the inline `<style>` path runs),
+so an OS dark preference applies by pure css unless the page opted into light
+with `data-theme="light"`. a page with the runtime sets `data-theme` in its
+pre-paint prelude and gets the whole dark pass (tokens + component overrides); a
+page with `includeRuntime: false` under OS dark gets the dark **token** rule
+alone — its token-driven colours are dark-correct, while a component's non-token
+dark tweak (a raw colour, shadow or border) does not apply without js.
 
 server-side, `WebUITheme.defaultMode` sets the rendered `data-theme` attribute
 (`.light` → `light`, `.dark` → `dark`; `.automatic` emits nothing unless a

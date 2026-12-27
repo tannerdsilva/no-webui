@@ -14,10 +14,9 @@ dark, in one script. Far more reliable than eyeballing:
 - Light scope: the main `:root { … }` block.
 - Dark scope: the remap in `:root[data-theme="dark"]` (tokens it does not
   redefine inherit from `:root`). the `@media (prefers-color-scheme: dark)`
-  `:root:not([data-theme="light"])` block is derived from that token block at
-  build time and carries the same dark token declarations only (no component
-  overrides), so auditing the `[data-theme="dark"]` block covers the OS-dark
-  media path for tokens.
+  block is derived from that token block at build time and carries the same dark
+  token declarations only (no component overrides), so auditing the
+  `[data-theme="dark"]` block covers the OS-dark media path for tokens.
 - `resolve()` any `var(--x)` chains; parse `#hex`, `#hex3`, `rgb()/rgba()`.
   Literal colors in the pair list stay literals — the resolver is for
   tokens only (see the harness-artifact list below).
@@ -91,12 +90,10 @@ Pick the lightest/darkest passing value to preserve the intended hierarchy
 
 ## 3. Cascade pitfall (bit us once — verify computed style, not just tokens)
 
-`design-system.css` authors its dark pass once: the `:root[data-theme="dark"]`
-block re-keys the dark tokens and every component override (its
-`@media (prefers-color-scheme: dark)` sibling is a stub the build fills with the
-derived `:root:not([data-theme="light"])` **token rule only** — no component
-mirrors). the solid-button ink override lives in that one authored block, with
-two-class selectors:
+the sheet authors its dark pass once under `:root[data-theme="dark"]` (token
+block plus every component override; the `@media` sibling carries the derived
+token rule only — see the skill's *Tokens & theming*). the solid-button ink
+override lives in that one authored block, with two-class selectors:
 
 ```css
 [data-theme="dark"] .button.button--success { color: var(--color-on-color); }
@@ -164,7 +161,7 @@ enum ContrastDarkOverrideCheck {
 ## 5. Verification loop
 
 1. `swift build` (full — re-links the executable; `--target` builds skip
-   the link step, see SKILL.md pitfalls) → regenerate the showcase with
+   the link step, see `references/pitfalls-and-debugging.md`) → regenerate the showcase with
    `swift package plugin showcase --allow-writing-to-package-directory`
    (writes `designer/previews/showcase.html` with the new embedded CSS).
 2. Re-run the deterministic token audit → every pair ≥ 4.5 in both themes.
