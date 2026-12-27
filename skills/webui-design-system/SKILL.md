@@ -296,7 +296,7 @@ design-system sheet:
   stem closure: `.card` keeps the `.card` rules, `.card__title` only when
   declared or in the runtime table). use it when the page's declared
   shard fits the budget (≤ 45,000 raw bytes) — a representative dashboard page
-  prunes to 39,263 raw of the full 252,767 (84.5%); the runtime table carries the
+  prunes to 39,376 raw of the full 253,515 (84.5%); the runtime table carries the
   flat set (31 tokens) plus 43 keyed literal families (a conditional state/variant
   class is reachable when its component's resting class is declared, while an
   unemitted child like `.card__title` stays class-exact). pass
@@ -688,11 +688,35 @@ re-renders the dispatch session's page and ships the diff.
   `Button("Save").buttonStyle(active ? .primary : .secondary)` now infers via
   `ButtonStyleToken` (`.when(_:else:)` spells the conditional);
   `Binding.mutate { $0.count += 1 }` mutates in place.
+- **Post-remediation typed doors (round 2 / r3).** `HTMLEvent.keymap` is the
+  engine's keymap frame, declared with `Keymap([KeyBinding(...)])` —
+  `KeyBinding(KeyChord(key:mods:), action:, component:, ignoresEditable:)`,
+  `KeyChord(key:mods:)`/`(code:mods:)`, `Mod.primary` — in `RuntimeConfig.keymap`.
+  `MediaQuery` (`maxWidth`/`minWidth`/`.prefersColorSchemeDark`/
+  `.prefersReducedMotion`/`and`) with `StyleRuleBranch.media(_ query: MediaQuery)`;
+  `LiteralDOMTarget("notes")!` for a readable `id="notes"` region;
+  `Select(ariaLabel:)` emits `aria-label` on the `<select>`;
+  `LabeledField(_:labelClass:class:stacked:content:)` (and the `field:` door) names
+  the wrapper's own class list with `class:` — it lands after the literal `.field`
+  (`class="field row"`), and a flat pair (`stacked: false`) has no `.field`
+  wrapper so `class:` wraps the siblings in a bare `div` carrying only that class;
+  the lean `WebUIDocument(title:runtimeConfig:includeRuntime:body: ViewNode)`;
+  `WebUIServerConfig.renderFailure { … }` used as `onRenderFailure:`;
+  `WebUIServer.broadcast(patches:)` beside `broadcast(_:)`;
+  `UploadPolicy.allows(contentType:)` / `allows(_: MIMEType)`;
+  `UploadedFile.sha256`; `PasswordLoginCeremony.logoutToken(secret:lifetime:)`;
+  the declared-sheet memo's LRU cap of 64 entries (an evicted tag answers `nil`
+  from `sheet(tag:)`, so a stale link falls back to the full sheet); and for
+  islands `EmbeddedStyleDecl.padding(_:)` +
+  `ElementAttribute.inlineStyle(_:_:)` / `inlineStyle(_:)` (the embedded-visible
+  typed inline-style door, routing through `.custom(name: "style", value:)`).
 - **What a handler can answer** (`HandlerOutcome`): `.fragments([FragmentUpdate])`,
   `.refresh`, `.redirect(to:replace:)` (static `.redirect(to:)`),
   `.navigate(to:replace:)` (static `.navigate(to:)`: in-place navigation that
   updates history and keeps the socket and the session's registrations),
-  `.state(path:value:)`, `.reload`, `.response(HTTPResponse)`, and
+  `.state(path:value:)`, `.reload`, `.unchanged` (handled and silent — nothing
+  ships, and a wrapper's post-action such as the composer's clear-on-submit is
+  suppressed, so the draft stays), `.response(HTTPResponse)`, and
   `.fail(code:message:fallback:)` (static `.fail(code:message:)`). a thrown
   error is caught by the router and becomes `.fail`, shaped by
   `WebUIServerConfig.handlerFailurePolicy`.
@@ -734,7 +758,10 @@ re-renders the dispatch session's page and ships the diff.
 `HTMLEvent` is one vocabulary (plus `.custom(String)` for a name it does not
 model): base (`click`, `submit`, `input`, `change`), mouse (`mouseover` /
 `mouseout` / `mousedown` / `mouseup`), keyboard (`keydown` / `keyup` /
-`keypress`), focus (`focus` / `blur` / `focusin` / `focusout`), pointer
+`keypress`), `.keymap` (the engine's keymap frame: a `keydown` matched against the
+session's `Keymap` and dispatched under the binding's component — not a DOM
+event; `HTMLEvent(rawValue:)` is total, an unknown name decodes as `.custom`),
+focus (`focus` / `blur` / `focusin` / `focusout`), pointer
 (`pointerdown` / `pointermove` / `pointerup` / `pointercancel` / `pointerenter`
 / `pointerleave`), touch (`touchstart` / `touchmove` / `touchend`), drag & drop
 (`dragstart` / `drag` / `dragend` / `dragenter` / `dragover` / `dragleave` /
@@ -794,6 +821,10 @@ two doors opt out or stabilize:
   typed `FormField`'s minted `id` and wire `name`, so a
   `LabeledField(_:field:)` wraps it without a dangling `for=` and the control
   key is stable (the readable `name` is what the browser posts).
+- `Select(…, ariaLabel:)` (the string, `field:` and target doors all take it)
+  emits `aria-label="…"` on the `<select>`; `LabeledField(…, class:)` names the
+  wrapper's own class list — after the literal `.field` (`class="field row"`),
+  or around the siblings in a bare `div` when `stacked: false`.
 
 ```swift,body
 let material = FormField<String>("material")
@@ -1268,7 +1299,8 @@ migrating a 1.x host. the short version a 2.0 host writes against:
   `.colindex(2)`, …) and `AriaRole` (including the grid family `grid`,
   `gridcell`, `row`, `columnheader`, `rowheader`) replace hand-written
   `aria-*`/`role=` strings; `.role(_:)`/`.aria(_:)`/`.ariaLabel(_:)`/
-  `.ariaLive(_:)`/`.focusable()` attach them to any view. `A11yAudit.audit(_:)`
+  `.ariaLive(_:)`/`.focusable()` attach them to any view (`ariaLabel(_:)` is the
+  canonical `aria-label` spelling — the same bytes as `.aria(.label(…))`). `A11yAudit.audit(_:)`
   applies the same six rules the browser gate runs — the view door
   `A11yAudit.audit(someView)` renders through the arena walk (no `.markup.html`
   step) and `A11yAudit.audit(node)` takes a materialized `ViewNode`;

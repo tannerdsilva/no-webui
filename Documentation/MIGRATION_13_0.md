@@ -401,10 +401,11 @@ that carries branches — degrades the **whole scope** to
 **note**, never an error:
 
 ```
-note: @StyleScope 'CardStyle' takes the runtime style compiler: 'card' is not a closed Style literal
+note: @StyleScope 'CardStyle' takes the runtime style compiler: member 'card' could not fold 'decls(.display(.flex), .gap(2))'
 ```
 
-the fallback ships the **same bytes**; it costs one sheet compile at run time
+the note names the scope, the member and the exact sub-expression that stopped
+the fold, so the fix is where the note points. the fallback ships the **same bytes**; it costs one sheet compile at run time
 instead of an append of pre-folded bytes. so a note in the build log is a
 performance signal, not a correctness problem — and if the note matters, spell
 the member as the literal the fold can read.

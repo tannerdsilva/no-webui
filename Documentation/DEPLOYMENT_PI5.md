@@ -74,7 +74,7 @@ config.crossOriginIsolation = true  // only when the page needs COOP/COEP
 | `maxFrameSize` / `maxBinaryFrameSize` | `128 KiB` each | text and WUI2 binary share the same frame budget on this tier |
 | `maxOutboundBytesPerSocket` / `maxOutboundFramesPerSocket` | `256 KiB` / `64` | presence coalescing (one slot per peer) plus slow-consumer eviction keep the steady buffer under 16 KiB |
 | `maxRoomCacheBytes` | `64 MiB` | the ceiling `RoomDirectory` enforces when it evicts idle rooms to disk |
-| `maxBodyBytes` | `1 MiB` | the preset keeps the default; a chunked-upload route has its own per-chunk limit |
+| `maxBodyBytes` | `256 KiB` | 262,144 B — below the 1 MiB default; a larger file rides the chunked-upload route, which has its own per-chunk limit |
 
 the preset does **not** turn on cross-origin isolation. it pins
 `requireRenderToken: true` — the same value `WebUIServerConfig()` defaults to — so
@@ -111,7 +111,7 @@ privileged credentials or batch enrollment, never a 2 GB login path.
 
 ## uploads, Range, and disk
 
-buffered POSTs are bounded by `maxBodyBytes` (1 MiB in the preset). a file that
+buffered POSTs are bounded by `maxBodyBytes` (256 KiB in the preset). a file that
 needs more rides the chunked route, which never buffers the whole body:
 
 ```swift
@@ -189,7 +189,7 @@ shard**: the design-system sheet pruned to the classes that page's markup
 declares, plus the shared kernel and feature shards, i.e. what a first load
 transfers before compression. a shard is pinned to its own measured ceiling. a document can also prune at render time with `.styleSharding(.automatic)` or
 `.styleSharding(.automatic, declaring:)`
-(representative blocks dashboard: 39,263 raw against the 252,767 full sheet,
+(representative blocks dashboard: 39,376 raw against the 253,515 full sheet,
 84.5% pruned), and a sharded session is guarded server-side: a fragment naming a
 class the shard cannot style that the full sheet can carries one
 `<link rel="stylesheet" href="<Sheet.fallbackURL>" data-webui-shard-fallback>`
@@ -346,8 +346,8 @@ server {
     gzip_min_length 1024;
     gzip_types text/html text/css application/javascript application/json image/svg+xml;
 
-    # keep in step with WebUIServerConfig.maxBodyBytes (1 MiB in the preset)
-    client_max_body_size 1m;
+    # keep in step with WebUIServerConfig.maxBodyBytes (256 KiB in the preset)
+    client_max_body_size 256k;
 
     location / {
         proxy_pass http://127.0.0.1:9090;

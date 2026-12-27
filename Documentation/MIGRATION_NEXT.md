@@ -742,8 +742,13 @@ enum MigrationNextPeriodic {
   (default `[.custom(name: "style", value: "display:none")]`); `UploadZone`
   gains `onCompleteOutcome` on all three inits.
 - **`WebUIComposer.clearOnSubmit`.** `clearOnSubmit: Bool = false` on all three
-  inits emits `ClearOnSubmit()` on the textarea (a form descendant, never the
-  root) so a submit empties it in place.
+  inits is the server-side clear (WA-16): the submit handler is wrapped, and only a
+  `.fragments(...)` answer gets the clear patch appended — a re-render of the form
+  with a fresh box identity (`IDToken(seed: "webui-composer-cleared-<base>-<generation>")`,
+  a new token per submit) plus `data-focus-on-appear`, so the emptied box is never
+  restored and takes focus back. a handler that answers `HandlerOutcome.unchanged`
+  keeps the draft (`.unchanged` suppresses the wrapper's post-action); no
+  `data-clear-on-submit` marker ships and no client JS clears the box.
 - **`WebUIPanel`/`WebUIItem` actions, `WebUIInlineEdit`.** actions are
   `[ViewNode]`; `InlineEditSaveHandler = @Sendable (String) async throws -> HandlerOutcome`.
   `TableSortHandler`, select-all/row/expand handlers, `WebUITree.onToggle` and
@@ -1563,7 +1568,7 @@ sheet or called `minifyCSS`:
   is pure, deterministic and idempotent, and a page's inline `<style>` writer
   shares the same `package` byte door (`minifyCSSBytes`). code that parsed the old
   output expecting one declaration per line or a trailing `;` must not. the served
-  sheet is 252,767 raw bytes after the pass.
+  sheet is 253,515 raw bytes after the pass.
 - **one authored dark pass; the `@media` block carries the token rule only
   (D-C3, D-C3-fix).** the working sheet authors the explicit `[data-theme="dark"]`
   rules once — the `:root[data-theme="dark"]` token block and every component
@@ -1645,12 +1650,13 @@ sheet or called `minifyCSS`:
   stays pruned. the build-time page shards use the same derivation
   (`CSSRulePruner.runtimeUsedClasses(declaring:)`), so a shard carries the
   families its scope's witnesses name. re-pinned to measured truth: the
-  representative blocks-dashboard `.automatic` shard is 39,263 raw (84.5%
-  pruned; pin 39,700, +4,616 over H2: flat +2,004, keyed families +1,749, table
-  family growth +863); build-time page shards 37,561 raw max
-  (`blocks-sidebar-*`; pin 38,000) / 7,383 gz / 6,489 br (`blocks-dashboard`;
-  pins 7,500 / 6,600) and showcase 97,720 / 16,054 / 13,779 (pins 98,700 /
-  16,300 / 14,000). tests: the census asserts reachability of every literal
+  representative blocks-dashboard `.automatic` shard is 39,376 raw (84.5%
+  pruned; pin 39,800, +424; +4,729 over H2 — the H3 step added flat +2,004,
+  keyed families +1,749 and table family growth +863, and the later sheet pass
+  accounts for the remaining +113); build-time page shards 37,674 raw max
+  (`blocks-sidebar-*`; pin 38,100) / 7,398 gz / 6,499 br (`blocks-dashboard`;
+  pins 7,500 / 6,600) and showcase 97,833 / 16,069 / 13,741 (pins 98,900 /
+  16,300 / 13,900). tests: the census asserts reachability of every literal
   token, `ShardGuardTests.runtimeFamiliesAreZeroMiss` covers the re-probe misses
   (`button--success`, `stat__spark*`, `chart__area*`/`chart__line`,
   `badge--*`/`badge__dot`, `chart--empty*`, `wizard__step--completed`,

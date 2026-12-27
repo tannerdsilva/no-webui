@@ -4,10 +4,10 @@ The WebUI design system provides the nexus token set and styled components.
 the canonical token source is `designer/assets/design-system.css` — **176** css
 custom properties declared on `:root` (plus the dark token re-keying rules) —
 embedded in the binary as `WebUIAssets.css` (the working file, verbatim:
-314,033 bytes) and minified at build time into the content-addressed sheet
-`/__assets/css.<sha256>` (immutable for a year; 252,767 bytes served as raw /
-37,768 gzip / 30,294 brotli — `plugin budget` pins the served sheet at ceilings
-of 255,300 raw / 38,200 gzip / 30,600 brotli).
+314,842 bytes) and minified at build time into the content-addressed sheet
+`/__assets/css.<sha256>` (immutable for a year; 253,515 bytes served as raw /
+37,855 gzip / 30,351 brotli — `plugin budget` pins the served sheet at ceilings
+of 256,100 raw / 38,300 gzip / 30,700 brotli).
 a page gets a **pruned shard** instead of the full sheet — a build-time shard
 when it declares a `PageScope` to the build tool, or a render-time shard under
 `.styleSharding(.automatic)` (see `delivery: page-scoped shards` below). the
@@ -103,9 +103,9 @@ fragment branch renders without a first paint (a dialog pane, a drawer, a comman
 palette, an accordion body) — the typed overload takes the generated `SheetClass`
 tokens (`[SheetClass.modal, …]`), the `Set<String>` form stays for runtime names. the representative
 page — the blocks dashboard body under `.styleSharding(.automatic)` — is
-**39,263 raw** bytes against the full sheet's 252,767 (**84.5% prune**). the
+**39,376 raw** bytes against the full sheet's 253,515 (**84.5% prune**). the
 build-time page shards prune through the same class-exact pass and literal family
-table: showcase 97,720, the heaviest page shard `blocks-sidebar-*` 37,561 raw.
+table: showcase 97,833, the heaviest page shard `blocks-sidebar-*` 37,674 raw.
 
 the sheet record is `DesignSystemAssets.Sheet`: `tag` (the content address that
 rides the url), `name`, `css`, `gzip`, `brotli`, `url` (`/__assets/css.<tag>`),
@@ -830,6 +830,14 @@ and `WebUISheetTable.swift`; the core controls (`Button`, `TextField`, `Dialog`,
 (`.font()`, `.padding()`, …) since they conform to `View`. every parameter is
 validated in `Tests/WebUITests/` and every class below exists in the shipped css.
 
+accessible names are typed: `View.ariaLabel(_:)` is the canonical `aria-label`
+modifier (the same bytes as `.aria(.label(…))`), beside `.role(_:)`, `.aria(_:)`,
+`.ariaHidden(_:)`, `.ariaExpanded(_:)` and `.ariaCurrent(_:)`. a component that
+takes a caller-supplied accessible name spells the parameter `ariaLabel:`
+(`Select(ariaLabel:)`, `Toggle(ariaLabel:)`, `ProgressView(ariaLabel:)`,
+`WebUIComposer(ariaLabel:)`, `WebUIInlineEdit(ariaLabel:)`) and emits it on the
+element that carries the role.
+
 ### WebUIEngineStatus
 
 a truthful live-connection indicator. the engine drives any element carrying
@@ -886,6 +894,22 @@ CSS classes: `input` — the label, the wrapper and the help line are
 instead of the field guessing it. the retired duplicate input component's
 `input-wrapper` and `input__help` classes are orphan rules in the baseline now
 (see *the census that keeps the catalog honest* above).
+
+### Select / LabeledField — accessible name and wrapper class
+
+`Select(id:name:options:selected:class:ariaLabel:noRestore:onChange:)` renders a
+`<select>` over a fixed `[SelectOption]`; `ariaLabel:` emits `aria-label="…"` on
+the `<select>`, `noRestore: true` emits `data-no-restore`, and the typed
+`Select(field:options:…)` / `Select(id: some DOMTarget, …)` doors take the same
+`ariaLabel:` and `noRestore:` arguments.
+
+`LabeledField(_ label:labelClass:class:stacked:content:)` (and the typed
+`LabeledField(_:field:…)` door) pairs a label with its control; the label's `for=`
+is the control's id. `stacked: true` (the default) wraps the pair in the sheet's
+`div.field` column, `stacked: false` keeps the flat label-then-control siblings,
+and `class:` names the wrapper's own class list — it lands after the literal
+`.field` (`class="field row"`), while a flat pair has no `.field` wrapper, so a
+`class:` there wraps the siblings in a bare `div` carrying only that class.
 
 ### WebUICard
 
@@ -1442,6 +1466,17 @@ boot when `navigator.deviceMemory <= 2` or `hardwareConcurrency <= 4` — the
 sheet removes backdrop blur and the elevation shadow tokens, and drops the one
 `filter: drop-shadow`. the decision is exposed as `WebUIEngine.perfTier`.
 
+### WebUISegmentedControl
+
+`WebUISegmentedControl<ItemID: Hashable & Sendable>(items:selectedID:id:size:onSelect:)`
+is a single-select, tab-like control over `WebUISegmentedItem(id:label:count:)`
+values; `WebUISegmentedControlSize` is `.sm` / `.md` / `.lg`. every option renders
+under its own token region id (`renderedID(item.id)`) with `role="tab"` and
+`aria-selected`, the selected option carries `segmented__item--active` and a
+count badge when `count` is set, and one click binding on the root dispatches on
+`event.data["targetId"]` to the single `onSelect` handler. classes: `segmented`,
+`segmented__item` (`--active`), `segmented__label`, `segmented__count`.
+
 ### WebUIStat
 
 ```swift,illustrative="abridged-example"
@@ -1962,11 +1997,18 @@ children: `file-drop__icon`, `file-drop__title`, `file-drop__hint`.
 button is enabled by default and never auto-disabled — pass `disabled: true` to
 opt in; the attach tool is wired through `onAttach` when supplied, otherwise it
 renders disabled (`composer__tool--disabled` plus `disabled`/`aria-disabled`).
-`clearOnSubmit: Bool = false` puts the `ClearOnSubmit` behavior on the textarea
-(a form descendant, never the root), so the engine empties it in place on a
-successful submit and keeps focus; a failed submit keeps the text. the same
-behavior is available as the `.clearOnSubmit(_ active: Bool = true)` modifier on
-a control. the form's routing anchor is `id:` (or the typed target), while
+`clearOnSubmit: Bool = false` clears the box **server-side** (WA-16): the submit
+handler is wrapped, and only a `.fragments(...)` answer gets the clear patch
+appended — the form re-rendered with a fresh box identity
+(`IDToken(seed: "webui-composer-cleared-<base>-<generation>")`, a new token on
+every submit) and `data-focus-on-appear`, so the empty value lands on the focused
+box and the sent text cannot be restored into it. a handler that answers
+`HandlerOutcome.unchanged` keeps the draft (`.unchanged` suppresses the wrapper's
+post-action); any other outcome returns verbatim with no clear, and no
+`data-clear-on-submit` marker ships. the `.clearOnSubmit(_ active: Bool = true)`
+view modifier is the retired wire marker only — it still emits
+`data-clear-on-submit`, which no client JS reads. the form's routing anchor is
+`id:` (or the typed target), while
 `inputID` names the box — pass a fresh one per render so a sent message cannot
 be restored. classes: `composer`, `composer__input-row`, `composer__textarea`,
 `composer__tools`, `composer__tool`, `composer__tool--disabled`,
@@ -1980,6 +2022,19 @@ the accessible label is the catalog's `notifications` string plus the unread
 count. passing `id:` and an `onTap: OutcomeHandler?` wires a click through the
 stable id. (there is no separate notification-bell type — `WebUIBell` is the
 one bell in the module.)
+
+### `WebUIChatBubble` — the message bubble
+
+`WebUIChatBubble(_ text:side:time:receipt:reactions:id:)` is one message bubble.
+`BubbleSide` picks `.sent` (`chat__bubble--sent`, solid, right-aligned) or
+`.received` (`chat__bubble--received`, inset, left-aligned); `time` renders at the
+bubble's trailing edge, `receipt` (`Receipt`: `.sent` / `.delivered` / `.read`) is
+meaningful only for `.sent` and renders a glyph with an accessible name, and
+`reactions` (`Reaction(label:count:active:)`) renders the reaction pills. the sheet
+also carries a `--own` pair for the same idea; this component uses the side pair
+(the thread-level `WebUIMessage` uses `--own`). classes: `chat__bubble`
+(`--sent` / `--received`), `chat__time`, `chat__receipt` (`--read`),
+`chat__reactions`, `chat__reaction` (`--active`).
 
 ## CSS Class Naming Convention
 

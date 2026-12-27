@@ -1134,14 +1134,14 @@ the capability got bigger" — it judged the chart engine and the width probe by
 number — so the model is now **floor + allowance** (§12.7 is the bundle-facing
 reference; `Sources/WebUIBuild/IslandBudgetModel.swift` is the arithmetic):
 
-- the **floor** is the smallest shipped island — `WebUIWidthProbeIsland` at 310,602 B
+- the **floor** is the smallest shipped island — `WebUIWidthProbeIsland` at 310,652 B
   stripped at the WA-HR2-fix rebuild — and the floor *is* the definition: its ceiling is
-  `headroomPin(310,602)` = **313,800** (the smallest hundred at or above
+  `headroomPin(310,652)` = **313,800** (the smallest hundred at or above
   max(measured + 100, ceil(1% of measured))), so the width probe's computed ceiling
   equals the floor.
 - each non-shared capability module carries a pinned **allowance**: its measured delta
   over the floor, pinned with the same headroom rule (`WebUIChartSpec` 342,100,
-  `WebUIWorkspaces` 307,200, `WebUICanvaWorkspace` 205,300, `WebUISignaturePad` 84,000,
+  `WebUIWorkspaces` 307,200, `WebUICanvaWorkspace` 205,400, `WebUISignaturePad` 84,000,
   `WebUICounterIsland` 44,400, `WebUIValidateIsland` 43,000, `WebUIEditorIsland` 36,300,
   plus zero rows for `WebUIIslandFixtures`, `WebUISmokeFeatures` and the product
   modules so the table is fail-closed).
@@ -1152,10 +1152,12 @@ reference; `Sources/WebUIBuild/IslandBudgetModel.swift` is the arithmetic):
   override is an `UNPINNED` breach naming the module.
 - the per-artifact **overrides** (`islandCeilings`, including `WebUISmokeBundle.wasm`)
   are `headroomPin` of each measured artifact (WA-25, WA-HR3 L1): chart 655,800 ·
-  counter 358,100 · canva 519,000 · workspaces 620,900 · editor 657,100 · signature
-  397,700 · smoke bundle 478,800. each island override sits at or below its computed
-  floor + allowance ceiling (which rounds each allowance up independently): most are
-  exactly one hundred below, the editor two hundred below (657,100 vs 657,300). an
+  counter 358,200 · canva 519,100 · workspaces 620,900 · editor 657,200 · signature
+  397,800 · smoke bundle 478,800. each island override sits at or below its computed
+  floor + allowance ceiling (which rounds each allowance up independently): chart,
+  canva, workspaces and editor sit one hundred below (655,800 vs 655,900; 519,100 vs
+  519,200; 620,900 vs 621,000; 657,200 vs 657,300) and counter and signature sit
+  exactly at theirs (358,200; 397,800). an
   override wins over the computed ceiling. the pins are regression tripwires, not size
   targets.
 - every **Bundle** artifact is also capped by the **single-bundle ceiling** 1,346,331 B
@@ -1214,27 +1216,31 @@ because none of the eight shipped islands uses a dropped member.
 
 | API | host build | embedded build (`#if hasFeature(Embedded)`) |
 |---|---|---|
-| `StyleDecl` | `public enum StyleDecl` — 106 cases and 110 public factories | `public struct EmbeddedStyleDecl` behind `typealias StyleDecl`: a `property:value;` byte pair with **31** public factories — `background`, `color`, `fontSize`, `fontWeight`, `fontFamily`, `gap(_: Space)`, `gap(_: CSSLength)`, `padding(vertical:horizontal:)`, `marginInlineEnd`, `marginInlineStart`, `width`, `height`, `minWidth`, `minHeight`, `display`, `flex`, `flexDirection`, `flexWrap`, `alignItems`, `justifyContent`, `overflow`, `position`, `border`, `borderTop`, `borderBottom`, `cornerRadius`, `cursor`, `touchAction`, `outline`, `raw(.custom(…))`, `rawIfValid` — plus `names`/`namesSameProperty`/`writeHash`/`writeCSS` (the file's 141 `public static func` declarations are 110 host + 31 embedded) |
+| `StyleDecl` | `public enum StyleDecl` — 106 cases and 109 public factories | `public struct EmbeddedStyleDecl` behind `typealias StyleDecl`: a `property:value;` byte pair with **32** public factories — `background`, `color`, `fontSize`, `fontWeight`, `fontFamily`, `gap(_: Space)`, `gap(_: CSSLength)`, `padding(_: Space)`, `padding(vertical:horizontal:)`, `marginInlineEnd`, `marginInlineStart`, `width`, `height`, `minWidth`, `minHeight`, `display`, `flex`, `flexDirection`, `flexWrap`, `alignItems`, `justifyContent`, `overflow`, `position`, `border`, `borderTop`, `borderBottom`, `cornerRadius`, `cursor`, `touchAction`, `outline`, `raw(.custom(…))`, `rawIfValid` — plus `names`/`namesSameProperty`/`writeHash`/`writeCSS` (the file's 142 `public static func` declarations are 109 on the host enum plus `GridTemplate.adaptive`, and 32 embedded) |
 | `CSSProperty` | `public enum CSSProperty` (60 cases) | `public struct EmbeddedCSSProperty` behind `typealias CSSProperty`: `rawValue: String` and `static func custom(_:)` only |
 | `ElementAttribute.style` | `.style(CSSProperty, String)` — the inline single-declaration case | absent (a compile error in the wasm cross-build) |
 | `View.style(_:CSSLength)`, `.dynamicStyle(_:_:)`, `ViewNode.dynamicStyle` | present | absent |
 | `minifyCSS(_:)` | host build tooling (`WebUITool`, `WebUIBuild`, the asset emitter) | absent |
 | `DocumentManifest`, `IslandDescriptor`, the harvesting overloads (`render(into:harvesting:)`, `render(into:seedScope:harvesting:)`, `renderChunk(harvesting:)`) | present | absent — the embedded walk takes **no manifest at all** (the non-harvesting `render(into:)` / `renderChunk` doors) |
 | `HTMLBuffer.beginRegion` / `endRegion(_:from:)` / `renderDigest` | records region hashes for a differ | signatures kept; records **no regions**: `endRegion` keeps only the mark precondition (`precondition(mark >= 0 && mark <= storage.count)`), and `renderDigest` is `RenderDigest(regions: [:])` |
-| `CSSRule`/`CSSRuleBuilder`, `StyleCompiler`, `CSSColor`, `HexColor`, `GridTrack`'s `rem`/`em`/`length`/`repeated`, `Transition`/`FilterValue`/`CSSImage`, the `RawCSSValue` string literal, `Keymap`, the `WS*` codecs, `ProseGuard`, `DiffExclusion` | present | host-gated (compile error in an island that names one) |
+| `CSSRule`/`CSSRuleBuilder`, `StyleCompiler`, `CSSColor`, `HexColor`, `GridTrack`'s `rem`/`em`/`length`/`repeated`, `Transition`/`FilterValue`/`CSSImage`, the `RawCSSValue` string literal, the `WS*` codecs, `ProseGuard`, `DiffExclusion` | present | host-gated (compile error in an island that names one) |
+| `Keymap` / `KeyBinding` / `KeyChord` / `Mod` / `KeymapPlatform` | present | **embedded-clean** (the leaf is Foundation-free and compiles into an island build), but the lean-symbol audit's enforced `$e9WebUIWire6Keymap` row fails an island artifact that links it, so an island may not name one |
 
-the consequence for an island author: a style factory outside the 31 compiles in a
+the consequence for an island author: a style factory outside the 32 compiles in a
 host build of the island target but fails the wasm32 cross-build. the fix is to use
-one of the 31, or `StyleDecl.raw(.custom(…))` / `rawIfValid` (whose value the island
+one of the 32, or `StyleDecl.raw(.custom(…))` / `rawIfValid` (whose value the island
 already ships) — never to add a declaration to author an island. a typed style
 catalog built from `Style([...])` therefore stays inside the embedded vocabulary.
 the island's inline-style spelling is the audited `ElementAttribute` door
 `.custom(name: "style", value: "…")` (the `.custom(name:value:)` row in `API.md`) —
-the typed `ElementAttribute.style(CSSProperty, String)` case above is host-only —
-with the typed alternatives `padding(vertical:horizontal:)`, `gap(_:)`,
-`marginInlineStart`/`marginInlineEnd` and `StyleDecl.raw(.custom(…))` covering the
-common spacing; the embedded-visible subset table above is the complete list of
-what an island may name.
+the typed `ElementAttribute.style(CSSProperty, String)` case above is host-only — and
+its typed door is `ElementAttribute.inlineStyle(_ property: CSSProperty, _ length: CSSLength)`
+for one declaration, or `inlineStyle(_ pairs: [(CSSProperty, CSSLength)])` for several
+in one space-separated `style` attribute; both route through `.custom` and are the
+embedded-visible twin of the host-only `.style` case. the typed spacing alternatives
+are `padding(_: Space)`, `padding(vertical:horizontal:)`, `gap(_:)`,
+`marginInlineStart`/`marginInlineEnd` and `StyleDecl.raw(.custom(…))`; the
+embedded-visible subset table above is the complete list of what an island may name.
 
 ### the unicode-free opt-in
 
@@ -1735,13 +1741,13 @@ allowance** (§8 is the author-facing summary; `Plugins/WebUIBudgetPlugin` is th
 `Sources/WebUIBuild/IslandBudgetModel.swift` the arithmetic and the pin test asserts
 the two tables match entry for entry):
 
-- `islandFloorMeasured = 310_602` (the smallest island, `WebUIWidthProbeIsland`, at the
-  WA-HR2-fix rebuild), `islandFloorCeiling = 313_800` = `headroomPin(310_602)` — the
+- `islandFloorMeasured = 310_652` (the smallest island, `WebUIWidthProbeIsland`, at the
+  WA-HR2-fix rebuild), `islandFloorCeiling = 313_800` = `headroomPin(310_652)` — the
   smallest hundred at or above max(measured + 100, ceil(1% of measured)), so the width
   probe's computed ceiling equals the floor.
 - `islandModuleAllowances` — 14 rows, each a non-shared closure module's measured delta
   over the floor pinned with the same headroom rule: `WebUIChartSpec` 342,100 ·
-  `WebUIWorkspaces` 307,200 · `WebUICanvaWorkspace` 205,300 · `WebUISignaturePad` 84,000
+  `WebUIWorkspaces` 307,200 · `WebUICanvaWorkspace` 205,400 · `WebUISignaturePad` 84,000
   · `WebUICounterIsland` 44,400 · `WebUIValidateIsland` 43,000 · `WebUIEditorIsland`
   36,300 · zero rows for `WebUIIslandFixtures`, `WebUISmokeFeatures`,
   `WebUIWidthProbeIsland`, `WebUIChartIsland`, `WebUICanvaWorkspaceIsland`,
@@ -1752,12 +1758,14 @@ the two tables match entry for entry):
   module with no override is an **UNPINNED** breach naming the module (fail-closed).
 - `islandCeilings` — the per-artifact overrides (7 rows: the six heavy islands plus
   `WebUISmokeBundle.wasm`), each `headroomPin` of its measured artifact (WA-25, WA-HR3
-  L1): chart 655,800 · counter 358,100 · canva 519,000 · workspaces 620,900 · editor
-  657,100 · signature 397,700 — each at or below its computed floor + allowance ceiling,
-  which rounds both allowances up: most are exactly one hundred below, the editor is two
-  hundred below (657,100 vs computed 657,300) · `WebUISmokeBundle.wasm` 478,800 (the
-  in-repo bundle row: measured 474,041 B stripped / 195,254 B gz, `headroomPin(474,041)`
-  = 478,800, +4,759). validate 356,800 and width-probe 313,800 carry no override. an
+  L1): chart 655,800 · counter 358,200 · canva 519,100 · workspaces 620,900 · editor
+  657,200 · signature 397,800 — each at or below its computed floor + allowance ceiling,
+  which rounds both allowances up: chart, canva, workspaces and editor are one hundred
+  below (655,800 vs 655,900; 519,100 vs 519,200; 620,900 vs 621,000; 657,200 vs 657,300)
+  and counter and signature are exactly at theirs (358,200; 397,800) ·
+  `WebUISmokeBundle.wasm` 478,800 (the
+  in-repo bundle row: measured 474,024 B stripped / 195,116 B gz, `headroomPin(474,024)`
+  = 478,800, +4,776). validate 356,800 and width-probe 313,800 carry no override. an
   override wins over the computed ceiling.
 - **single-bundle ceiling** — `singleBundleCeiling = 1_346_331` B, the Wave C ratified
   single-bundle ceiling: wave-c journal §1.10/§4.2's measured-union ceiling for the

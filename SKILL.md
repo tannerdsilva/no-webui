@@ -140,8 +140,8 @@ grep -rnE '@Test[[:space:]]*(\(|[A-Za-z_])' Tests/ | wc -l   # @Test DECLARATION
 swift test 2>&1 | grep -oE 'Test run with [0-9]+ tests' | grep -oE '[0-9]+' | awk '{s+=$1} END {print s"s executed"}'
 ```
 
-the tree carried **5,504** `@Test` lines (`grep -rc '@Test' Tests/`) and **5,502**
-declarations when last counted (2026-12-25) — the raw grep also matches two prose comments
+the tree carried **5,604** `@Test` lines (`grep -rc '@Test' Tests/`) and **5,602**
+declarations when last counted (2026-12-26) — the raw grep also matches two prose comments
 (`StateTests.swift`, `CeremonyParityTests.swift`), so the recipe above excludes
 them. the suite runs across six bundles; Swift Testing prints one summary line
 per test target, so the second command sums six of them, and the executed count
@@ -171,7 +171,7 @@ dispatch from their first argument.
 | `gate fullstack-smoke` | `swift package --disable-sandbox plugin gate fullstack-smoke` | live WS round-trips (click/echo/redirect/optimistic) via a node driver |
 | `gate release` | `swift package --disable-sandbox plugin gate release [--scratch .build/release-gate] [--dry-run]` | the whole release rung list (wasm-island --all → release build → budget → kernel freeze → probes → smoke → fullstack-smoke) in its own scratch root; the budget rung passes `--build-root <scratch> --strict` |
 | `showcase` | `swift package plugin showcase --allow-writing-to-package-directory [--output <path>]` | regenerates `designer/previews/showcase.html` |
-| `budget` | `swift package plugin budget [--build-root <dir>] [--strict]` | fails when any shipped surface (kernel, anchor fallback, design-system sheet, shell, worker, island/bundle artifact) or the whole-js aggregate (15 members + installer, pinned 303,700 raw / 84,800 gz / 74,600 br) exceeds its pinned size ceiling; `--build-root`/`WEBUI_BUDGET_BUILD_ROOT` name the scratch the build used, `--strict`/`WEBUI_BUDGET_STRICT=1` breaches on a missing or stale manifest. read-only, no sandbox flag; every pinned row follows the headroom policy `smallest hundred at or above max(measured+100, ceil(1%))` (the single-bundle union ceiling is the one waived row, bounded by its round bound) and the plugin enforces the equality on every measured row |
+| `budget` | `swift package plugin budget [--build-root <dir>] [--strict]` | fails when any shipped surface (kernel, anchor fallback, design-system sheet, shell, worker, island/bundle artifact) or the whole-js aggregate (15 members + installer, pinned 304,100 raw / 84,800 gz / 74,600 br) exceeds its pinned size ceiling; `--build-root`/`WEBUI_BUDGET_BUILD_ROOT` name the scratch the build used, `--strict`/`WEBUI_BUDGET_STRICT=1` breaches on a missing or stale manifest. read-only, no sandbox flag; every pinned row follows the headroom policy `smallest hundred at or above max(measured+100, ceil(1%))` (the single-bundle union ceiling is the one waived row, bounded by its round bound) and the plugin enforces the equality on every measured row |
 | `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--bundle \| --no-bundles] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]... [--unicode-free <Product>]... [--no-unicode-free]` | cross-builds island products with the wasm SDK into `.build/wasm-island-scratch/<sdk>/<shape>`, pre-gzips each, audits the dependency graph / symbols / imports / exports, strips custom sections unless `--no-strip`, and writes `.build/out/Products/Release-webassembly-wasm32/<product>.wasm` (+ `.gz`) and `.build/wasm-islands/IslandsManifest.json` |
 
 - **`--disable-sandbox` is mandatory for anything that binds**
@@ -266,8 +266,8 @@ still contains the required css/js files.
   `webui-anchor-fallback.js` and the server behaviour own them).
 - **the kernel freeze** is the second size gate and the hard CI guard on every
   shipped js surface. `designer/assets/engine/kernel-freeze.json` is a *measured*
-  manifest (state `measured`, schema 2, **15 roles**, aggregate 299,822 served /
-  83,597 gzip / 73,530 brotli against ceilings 302,900 / 84,500 / 74,300,
+  manifest (state `measured`, schema 2, **15 roles**, aggregate 300,205 served /
+  83,671 gzip / 73,589 brotli against ceilings 303,300 / 84,600 / 74,400,
   minifier `jsmin/1` + `minifierSha256`, and the complete **9**-route `/ui/*.js`
   table). the five frozen drivers (`kernel`, `anchor-fallback`, `surface`,
   `link`, `worker`) must verify against disk; the four deferred feature shards
@@ -301,8 +301,8 @@ still contains the required css/js files.
   construction from the bytes) and `fallbackURL` (the full sheet's url) — and
   `DesignSystemAssets.sheet(tag:)` answers a `/__assets/css.<tag>` request (nil →
   the full sheet). `.automatic` suits a page whose declared-class shard stays at
-  or under 45,000 raw bytes: the representative dashboard page prunes to 39,263
-  raw of 252,767 (84.5%); the runtime table carries the flat set (31 tokens) and
+  or under 45,000 raw bytes: the representative dashboard page prunes to 39,376
+  raw of 253,515 (84.5%); the runtime table carries the flat set (31 tokens) and
   the keyed literal families (43 resting witnesses — `button`, `badge`, `chart`,
   `stat`, `wizard`, `table`, `avatar-stack`, …), so a conditional state/variant
   class is reachable when its component's resting class is declared while an
@@ -330,8 +330,27 @@ still contains the required css/js files.
   `.fragments([FragmentUpdate])`, `.refresh` (re-render the session's page and
   ship the diff to every socket it holds), `.redirect(to:replace:)` /
   `.navigate(to:replace:)` (plus the push-default `.redirect(to:)` /
-  `.navigate(to:)`), `.state(path:value:)`, `.reload`, `.response(HTTPResponse)`,
+  `.navigate(to:)`), `.state(path:value:)`, `.reload`, `.unchanged` (handled and
+  silent — the answer that keeps a draft, because a wrapper's post-action such as
+  the composer's clear-on-submit is suppressed), `.response(HTTPResponse)`,
   and `.fail(code:message:fallback:)` / `.fail(code:message:)`.
+- **the post-r2 typed doors.** `HTMLEvent.keymap` is the engine's keymap frame
+  (`keydown` matched against `RuntimeConfig.keymap` and dispatched under the
+  binding's component), declared with `Keymap([KeyBinding(...)])` —
+  `KeyBinding(KeyChord(key:mods:), action:, component:, ignoresEditable:)`,
+  `KeyChord(key:mods:)`/`(code:mods:)`, `Mod.primary`. `MediaQuery`
+  (`maxWidth`/`minWidth`/`.prefersColorSchemeDark`/`.prefersReducedMotion`/`and`)
+  with `StyleRuleBranch.media(_ query: MediaQuery)`; `LiteralDOMTarget("notes")!`
+  for a readable `id="notes"` region; `Select(ariaLabel:)`;
+  `LabeledField(…, class:)`; the lean
+  `WebUIDocument(title:runtimeConfig:includeRuntime:body: ViewNode)`;
+  `WebUIServerConfig.renderFailure { … }` used as `onRenderFailure:`;
+  `WebUIServer.broadcast(patches:)` beside `broadcast(_:)`;
+  `UploadPolicy.allows(contentType:)` / `allows(_: MIMEType)`;
+  `UploadedFile.sha256`; `PasswordLoginCeremony.logoutToken(secret:lifetime:)`;
+  and the embedded-visible `EmbeddedStyleDecl.padding(_:)` +
+  `ElementAttribute.inlineStyle(_:_:)` / `inlineStyle(_:)`. `.ariaLabel(_:)` is
+  the canonical `aria-label` modifier (`.role(_:)`/`.aria(_:)` attach the rest).
 - **typed wiring doors:** `.on(_:id:outcome:)` and `.on([HTMLEvent], id:outcome:)`
   over `HTMLEvent` / `HTMLEvent.custom(_:)`, the `.onClick` / `.onChange` /
   `.onInput` / `.onSubmit` pairs (`perform:` for a refresh, `outcome:` for a
@@ -356,8 +375,11 @@ still contains the required css/js files.
   the autogrow rows fallback and the native drawer invoker.
 - **form controls:** `Select(noRestore: true)` (or the `.noRestore()` view
   modifier on any element) emits `data-no-restore` — the clean morph's
-  form-restore opt-out; `LabeledField(_:field:)` pairs a typed `FormField` with
-  `Input(field:)` / `Select(field:options:selected:)`; `Route.dropZone(_:into:policy:)`
+  form-restore opt-out; `Select(ariaLabel:)` emits `aria-label` on the `<select>`;
+  `LabeledField(_:field:)` pairs a typed `FormField` with `Input(field:)` /
+  `Select(field:options:selected:)`, and `LabeledField(…, class:)` names the
+  wrapper's own class list (after the literal `.field`, `class="field row"`);
+  `Route.dropZone(_:into:policy:)`
   streams an upload under an `UploadPolicy` and answers an `UploadReceipt` JSON.
 - **hosted pages:** `WebUIHost` supplies `SessionPages` (per-session store +
   render loop + router), `HostedDocument` / `SessionPages.DocumentBuilder` (the
