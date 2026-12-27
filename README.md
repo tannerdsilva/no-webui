@@ -6,13 +6,12 @@ types, and a JS runtime for live UI updates.
 
 ## Modules
 
-the package ships **44 targets** — 17 regular, 13 executables, 1 macro,
-7 plugins and 6 test targets — and **12 pinned public modules**: eleven of the
-fourteen `.library` products plus the `WebUIChartSpec` target (re-exported by
-`WebUIChart`). `WebUICanvaWorkspace`, `WebUIWorkspaces` and `WebUIClientRuntime`
-are library products **outside** the frozen pin (the first two are the
-embedded-clean workspace leaves; the third is the wasi harness an island links).
-the consumer-facing ones:
+the package ships **46 targets** — 18 regular, 14 executables, 1 macro,
+7 plugins and 6 test targets — and **23 products** (15 libraries, 6 executables,
+2 plugins), with **13 pinned public modules**: thirteen of the fifteen `.library`
+products — every one except `WebUICanvaWorkspace` and `WebUIWorkspaces`, the two
+embedded-clean workspace leaves **outside** the frozen pin (`WebUIClientRuntime`,
+the wasi harness an island links, is pinned). the consumer-facing ones:
 
 | Module (import) | what it is | depends on |
 |---|---|---|
@@ -29,8 +28,9 @@ the consumer-facing ones:
 | `WebUIBlocks` | standalone page scaffolds — dashboard, login, signup, four sidebar variants, patterns — served one per process by `WebUIShowcase --block` | `WebUI`, `WebUIDesignSystem`, `WebUIChart` |
 
 `WebUICanvaWorkspace` is the CanvaLite workspace and `WebUIWorkspaces` the grid
-and document engines; `WebUIClientRuntime` is the wasi entry harness an island
-artifact links. none of the three is on the frozen-surface pin.
+and document engines; both sit outside the frozen-surface pin.
+`WebUIClientRuntime` is the wasi entry harness an island artifact links and is
+pinned with the other twelve modules.
 
 the remaining targets are the demo/gate hosts (`WebUIShowcase`, `WebUISmokeTest`,
 `WebUIProbe`), the eight `*Island` artifacts, and `WebUITool` (the merged
@@ -78,7 +78,7 @@ See `Sources/WebUIExample/main.swift` and `Documentation/GETTING_STARTED.md`.
 
 ```bash
 swift build          # WebUIBuildPlugin auto-generates Assets+Generated.swift + DesignTokens+Generated.swift + IconLibrary.swift
-swift test           # 5,158 tests / 5,160 @Test lines (5,158 declarations) across 6 test targets
+swift test           # 5,602 tests across 6 test target runs (5,604 @Test lines / 5,602 declarations)
 ```
 
 all project tooling is command plugins — no shell scripts. see
@@ -133,8 +133,8 @@ swift package plugin showcase --allow-writing-to-package-directory  # refresh de
 
 ```
 no-webui/
-├── Package.swift                  # one manifest: 44 targets, 7 plugins, 6 test targets
-├── Sources/                       # 31 target directories
+├── Package.swift                  # one manifest: 46 targets, 23 products, 7 plugins, 6 test targets
+├── Sources/                       # 33 target directories
 │   ├── WebUI/                     # framework entry: re-exports WebUIWire + embedded assets
 │   ├── WebUIWire/                 # the foundation-free leaf (markup, wire, island ABI, CSS pruner)
 │   ├── WebUIDesignSystem/         # components, themes, @Theme macro, documents, tokens
@@ -176,7 +176,7 @@ no-webui/
 │   ├── WebUIWorkspaceTests/       # canvas, sync, grid, document, a11y
 │   ├── WebUIBuildTests/           # rule pruning, content encoding
 │   └── WebUIDesignSystemMacroTests/
-├── Documentation/                 # 31 documentation files (see below)
+├── Documentation/                 # 35 documentation files (see below)
 ├── designer/                      # designer sandbox: css/js, icon manifest, node gates, previews
 ├── CHANGELOG.md
 └── AGENTS.md
@@ -205,28 +205,43 @@ See `designer/README.md` for the full designer guide.
 
 ## Documentation
 
+every `Documentation/*.md` (35 files), indexed:
+
+- `Documentation/README.md` — the docs index and module overview
 - `Documentation/ARCHITECTURE.md` — framework architecture and design decisions
 - `Documentation/STABILITY.md` — versioning policy, the frozen surface, the deprecation rule
 - `Documentation/API.md` — full API reference
 - `Documentation/DESIGN_SYSTEM.md` — design system component reference
-- `Documentation/CHARTS.md` — charting guide (marks, scales, axes, the responsive width contract)
 - `Documentation/LAYOUTS.md` — layout primitives reference
-- `Documentation/MIGRATION_2_0.md` — the 2.0 migration guide: every 1.x spelling that changed, wave by wave
-- `Documentation/MIGRATION_12_0.md` — the 12.0 retirement guide: every removed declaration and its replacement
-- `Documentation/MIGRATION_13_0.md` — the 13.0 guide: numeric `Space` (`px / 4`), the stacks' typed gap, typed `StyleDecl` declarations, `RawCSSValue`, `@StyleScope`, and the measured bench
-- `Documentation/MIGRATION_NEXT.md` — the 14.0 hardening-release guide: every breaking cut and its old → new spelling
-- `Documentation/DESIGN_NOTES.md` — decisions made on the strength of a measurement, with the measurement written down
-- `Documentation/GETTING_STARTED.md` — getting started guide
-- `Documentation/ASSEMBLY.md` — project tooling and the build/verification stage map
-- `Documentation/ASSETS.md` — the asset toolkit for hosts (`WebUIBuild`, embed plugin, budgets)
+- `Documentation/CHARTS.md` — charting guide (marks, scales, axes, the responsive width contract)
+- `Documentation/BEHAVIOUR.md` — the behaviour vocabulary every `data-*` the client engine reads or writes
+- `Documentation/ISLANDS.md` — capability islands: the authoring contract, ABI, bundles and size pins
+- `Documentation/KERNEL.md` — the kernel freeze: roles, routes and the re-freeze ceremony
+- `Documentation/OFFLINE_SYNC.md` — the offline/sync authoring and room-transport contract
+- `Documentation/WORKSPACES.md` — the workspace island family (grid, canvas, document) and `WebUISheetTable`
+- `Documentation/UPLOAD.md` — the upload contract (buffered + chunked, policy, receipts)
+- `Documentation/PASSKEYS.md` — WebAuthn passkey ceremonies in `WebUIAuth`
 - `Documentation/AUTH_SESSIONS.md` — authentication + sessions design and decisions
 - `Documentation/ICONS.md` — icon catalog, tooling and SVG sanitization
 - `Documentation/SHEETS_CLASS.md` — the emitted class vocabulary
+- `Documentation/ASSETS.md` — shipping assets from a consumer package (`WebUIBuild`, embed plugin, budgets)
+- `Documentation/ASSEMBLY.md` — project tooling and the build/verification stage map
+- `Documentation/DESIGN_NOTES.md` — decisions made on the strength of a measurement, with the measurement written down
+- `Documentation/GETTING_STARTED.md` — getting started guide
 - `Documentation/NEXT_ARCHITECTURE.md` — the engine + capability-island target architecture
 - `Documentation/DEPLOYMENT_PI5.md` — the 2 GB Raspberry Pi 5 deployment guide
+- `Documentation/PI5_2GB_BUDGETS.md` — the 2 GB Raspberry Pi 5 budget rows, enforcement and measurements
+- `Documentation/MIGRATION_2_0.md` — the 2.0 migration guide: every 1.x spelling that changed, wave by wave
+- `Documentation/MIGRATION_4_0.md` — the 4.0 element-layer migration guide
+- `Documentation/MIGRATION_5_0.md` — the 5.0 flat render arena (LP1) guide
+- `Documentation/MIGRATION_6_0.md` — the 6.0 retirement guide
+- `Documentation/MIGRATION_7_0.md` — the 7.0 unified chart engine guide
 - `Documentation/MIGRATION_8_0.md` — the 7.x → 8.0 migration checklist
-- `Documentation/MIGRATION_10_0.md` / `Documentation/MIGRATION_11_0.md` — the compile-time-surface and identity guides
-- `Documentation/README.md` — the docs index
+- `Documentation/MIGRATION_10_0.md` — the 9.x → 10.0 compile-time-surface guide
+- `Documentation/MIGRATION_11_0.md` — the 10.x → 11.0 identity guide
+- `Documentation/MIGRATION_12_0.md` — the 12.0 retirement guide: every removed declaration and its replacement
+- `Documentation/MIGRATION_13_0.md` — the 13.0 guide: numeric `Space` (`px / 4`), the stacks' typed gap, typed `StyleDecl` declarations, `RawCSSValue`, `@StyleScope`, and the measured bench
+- `Documentation/MIGRATION_NEXT.md` — the 14.0 hardening-release guide: every breaking cut and its old → new spelling
 - `CHANGELOG.md` (repo root) — all notable changes
 
 ## Requirements

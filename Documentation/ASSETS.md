@@ -301,8 +301,8 @@ carried in the manifest rather than read from disk).
   that comes up. a payload with no comment grammar (a font, an image, a wasm module) is
   not scanned.
 - **ceilings** are enforced by the embed step itself, so a payload that outgrows its pin
-  fails the build that would ship it. `swift package --disable-sandbox plugin budget` also
-  reports one row per consumer entry (labelled `<manifest basename>/<Type>` from the
+  fails the build that would ship it. `swift package plugin budget` (unsandboxed
+  since R1-D1; `--disable-sandbox` is still accepted) also reports one row per consumer entry (labelled `<manifest basename>/<Type>` from the
   `EmbedReceipt.json` the plugin writes, with the manifest's own pins) next to the
   framework's pinned surfaces.
 

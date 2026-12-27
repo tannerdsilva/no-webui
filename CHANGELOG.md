@@ -2,6 +2,83 @@
 
 all notable changes to this project are documented here.
 
+## [14.0.0] — 2026-12-27 — the hardening release
+
+14.0.0 is the release the hardening program lands in: `hardening-r1`,
+`hardening-r2` (tag `ddd0408e`) and the post-r2 Pi 5 efficiency and DX
+remediation (18 commits) since 13.0.0. 13.0.0 was the last changelog release —
+tags 7.0.0–13.0.0 were never cut. the guide is
+`Documentation/MIGRATION_NEXT.md` (Wave A–D cuts and new doors, §13–§15).
+
+- **round-2 hardening (`hardening-r2`, tag `ddd0408e`):** Wave A folds the
+  client engine into one kernel source (`designer/assets/webui-kernel.js`) plus
+  seven feature modules and deletes the `anchor.js`/`table.js`/`filter.js`/
+  `forms.js` shards; Wave B is the SwiftUI-grade core API (typed `StyleDecl`
+  vocabulary, lean `WebUIDocument` + fluent modifiers, native `<dialog>`
+  lightbox, `Route.dropZone`/`UploadPolicy`, `PasswordLoginCeremony`,
+  `WebUISheetTable` cell regions, seeded pages + `@Environment(\.principal)`);
+  Wave C is the single `IslandBundle` artifact and `ClientFeature` protocol;
+  Wave D is the whitespace-collapsing `minifyCSS` pass and the one-authored dark
+  pass with a derived token-only `@media` rule. the breaking cuts that rode with
+  it — `WebUIGantt.Bar(start:span:)` in percent of the track, `VStack`'s
+  `.stretch` default, `WebUIToast.milliseconds` now package, `WebUIToastStack`'s
+  `.topTrailing` default, `FormValues` moved to `WebUIWire`, and the
+  `data-theme`/`data-theme-mode` split — are indexed in
+  `Documentation/MIGRATION_NEXT.md`.
+- **Pi 5 efficiency (post-r2 remediation):** `DesignSystemAssets`'s
+  declared-sheet cache is an LRU capped at 64 entries (1,000 distinct 8-class
+  sets: 53.8 MB → 3.2 MB RSS delta); `ShardGuard`'s scan moves off the diff lock
+  and `broadcast` is grouped by shard; `WebUIServerConfig.pi5_2GB().maxBodyBytes`
+  is 256 KiB (262,144); `TableSort` keys are pre-extracted and `TableFilter` /
+  `FilterPanel` scans are hoisted and linearized (table ordering ~4.5–5× faster,
+  filter input 2.4× faster); `@StyleScope` compile-time folding covers the
+  round-2 `StyleDecl`/`ColorToken` tables (closed branch-free literals fold;
+  composed or branched scopes degrade to `StyleCompiler.write` with a note); the
+  constrained tier skips view transitions; `upload.js` forwards the file's
+  `sha256` on completion.
+- **typed doors (24 additive symbols):** `HandlerOutcome.unchanged`,
+  `HTMLEvent.keymap`, `MediaQuery`, `LiteralDOMTarget` (failable `init?(_:)`),
+  `Select(ariaLabel:)`, `LabeledField(class:)`, the lean
+  `WebUIDocument(title:runtimeConfig:includeRuntime:body: ViewNode)`,
+  `WebUIServerConfig.renderFailure(_:)` (used as
+  `onRenderFailure: WebUIServerConfig.renderFailure { … }`),
+  `WebUIServer.broadcast(patches:)`, `UploadPolicy.allows(contentType:)` /
+  `allows(_:)`, `UploadedFile.sha256`,
+  `PasswordLoginCeremony.logoutToken(secret:lifetime:)`,
+  `ElementAttribute.inlineStyle(_:_:)` / `inlineStyle(_:)`,
+  `EmbeddedStyleDecl.padding(_:)`, and the `PasskeyAutofill` input testHook.
+  **no source-breaking change in the post-r2 remediation; the frozen surface
+  grows by 24 additive symbols** (`12,456 → 12,480` across 13 modules).
+- **contrast and layout:** four WCAG AA contrast groups fixed (every audited
+  light and dark pair ≥ 4.5:1), plus the narrow-card inline-edit fix, the
+  vertical-wizard connector, the `.chart__svg` 92 % width floor kept as
+  `calc(var(--chart-w, 0px) * 0.92)` (no narrow shrink), and
+  `::view-transition { pointer-events: none }`.
+- **kernel freeze, budget and plugin:** the kernel freeze and budget rows are
+  re-pinned to the post-r2 measurements — kernel 155,116 → 114,222 / 29,422 /
+  25,578 (pin 115,400 / 29,800 / 25,900); `upload.js` 21,650 → 15,269 / 5,206 /
+  4,561 (pin 15,600 / 5,400 / 4,800); served sheet 253,515 / 37,855 / 30,351
+  (ceilings 256,100 / 38,300 / 30,700); consumer shard 39,376 (84.5 % prune,
+  ceiling 39,800); whole-JS aggregate 301,037 / 83,936 / 73,830 ≤ 304,100 /
+  84,800 / 74,600; kernel-freeze aggregate 300,205 / 83,671 / 73,589 ≤ 303,300 /
+  84,600 / 74,400. `WebUIBudgetPlugin` enumerates with POSIX calls and runs
+  unsandboxed since R1-D1; `@StyleScope` diagnostics name the scope, member and
+  sub-expression that failed to fold.
+- **measured:** **5,602 tests** across 6 target runs (5,604 `@Test`
+  declarations) / 0 failures; frozen surface **12,480 symbols across 13
+  modules** (`12,456 → 12,480`, +24; `11,278 → 12,480`, +1,202 since 13.0);
+  WASM islands — canva 513,923 · chart 649,305 · counter 354,565 · editor
+  650,610 · signature 393,790 · validate 353,145 · width-probe 310,652 (floor)
+  · workspaces 614,740 · smoke bundle 474,024; showcase page shard 97,833,
+  heaviest page shard `blocks-sidebar-*` 37,674; showcase artifact 181,995 bytes
+  (the in-process pin stays 172,736).
+- **docs:** `Documentation/API.md`, `MIGRATION_NEXT.md`, `DESIGN_SYSTEM.md`,
+  `ISLANDS.md`, `ARCHITECTURE.md`, `KERNEL.md`, `PI5_2GB_BUDGETS.md`,
+  `GETTING_STARTED.md`, `STABILITY.md`, `CHARTS.md`, `DEPLOYMENT_PI5.md`,
+  `README.md`, `SKILL.md`, `AGENTS.md` and the `webui-design-system` skill are
+  synced to the measured state; the doc-snippet gate compiles 72 snippets across
+  22 documents with 0 diagnostics.
+
 ## [13.0.0] — 2026-12-13 — the string-free release
 
 13.0 takes the strings out of the render path. a style declaration is a closed

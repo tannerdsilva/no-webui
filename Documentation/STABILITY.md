@@ -62,8 +62,8 @@ left the tree. the list is generated, not hand-maintained: intentionally
 moving the surface means regenerating it (`FROZEN_SURFACE_EMIT=1 swift test
 --filter FrozenSurfaceTests` rewrites the file in place) and committing the
 regeneration in the same commit as the api change that forced it, justified
-re-measured 2026-12-24: **12,452 symbols across 13 modules**. the 13.0 pin
-was 11,278; the step since is +1,174 symbol lines. the 13.0 string-free release
+re-measured 2026-12-27: **12,480 symbols across 13 modules**. the 13.0 pin
+was 11,278; the step since is +1,202 symbol lines. the 13.0 string-free release
 accounted for the move before it: the numeric `Space` and the
 typed style vocabulary added 219 symbol lines (**11,059 → 11,278**) and the
 retired spacing-token vocabulary and its members left the record. the 12.0
@@ -246,6 +246,21 @@ a `@_disfavoredOverload` bridge on `CSSRule` and retires with the pair;
 `px / 4` table in it is the one mechanical step a migrating call site needs. the
 surface record moved `11,059 → 11,278` (+219).
 
+**the hardening release (14.0).** the post-r2 remediation is additive: the frozen
+surface moved `12,456 → 12,480` (+24 symbols — `HandlerOutcome.unchanged`,
+`HTMLEvent.keymap`, `MediaQuery`, `LiteralDOMTarget`, `Select(ariaLabel:)`,
+`LabeledField(class:)`, the lean `WebUIDocument(title:runtimeConfig:includeRuntime:body: ViewNode)`,
+`WebUIServerConfig.renderFailure(_:)`, `WebUIServer.broadcast(patches:)`,
+`UploadPolicy.allows(contentType:)` / `allows(_:)`, `UploadedFile.sha256`,
+`PasswordLoginCeremony.logoutToken(secret:lifetime:)`,
+`ElementAttribute.inlineStyle(_:_:)` / `inlineStyle(_:)` and
+`EmbeddedStyleDecl.padding(_:)`), with no source-breaking change on top of
+`hardening-r2` (tag `ddd0408e`). **the 14.0.0 release baseline (measured
+2026-12-27):** `swift test` **5,602 tests** across 6 target runs (5,604 `@Test`
+declarations) / 0 failures; frozen surface **12,480 symbols across 13 modules**.
+`Documentation/MIGRATION_NEXT.md` is the guide; the 13.0 and 12.0 notes above stay
+as history.
+
 ### the 4.0.0 surface
 
 the element layer adds 128 symbols to the frozen surface and removes 2 — a net
@@ -344,7 +359,7 @@ internal target layout.
 ## the showcase byte pin
 
 the showcase artifact — the page `swift run WebUIShowcase --generate` writes —
-is **183,687 bytes** at this epoch (measured at the hardening round-2 epoch;
+is **181,995 bytes** at this epoch (regenerated at the post-r2 R3-PIN, `ce646c5c`;
 `renderShowcase()` adds `rawStyles`, `styleSheets` and `stylesheetURL` on top of
 the document). the in-process render the suite pins is **172,736 bytes**:
 `Tests/WebUITests/ShowcaseWiringTests.swift` renders

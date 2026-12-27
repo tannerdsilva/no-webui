@@ -548,7 +548,7 @@ plus the **byte pin**: the showcase byte-pin suite
 docs-only change must not move that pin. the committed
 `designer/previews/showcase.html` is a separate, regenerated artifact — the
 `showcase` verb renders it through `ShowcaseGenerate.renderShowcase()` with
-`rawStyles`/`styleSheets`/`stylesheetURL` the pin test omits (183,687 bytes at
+`rawStyles`/`styleSheets`/`stylesheetURL` the pin test omits (181,995 bytes at
 HEAD), so its byte count is not the pin. re-measure that file separately with
 `wc -c < designer/previews/showcase.html` after a `showcase` regeneration.
 

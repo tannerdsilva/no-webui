@@ -1125,7 +1125,7 @@ runnable by one human:
 | shell offline probe | `node designer/shell-offline-probe.mjs` | 30/0 (chromium + webkit) |
 | engine shard smoke | `node designer/engine-shard-smoke.mjs` | PASS — core-only + 7 feature modules install from host |
 | engine load smoke | `node designer/engine-load-smoke.mjs` | PASS — kernel source evaluates / init / destroy |
-| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | the pin is the in-process `WebUIDocument(title:body:includeRuntime:false)` render: exactly 172,736 bytes, asserted by `showcaseArtifactByteCountIsPinned` (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes). the `showcase` verb's committed `designer/previews/showcase.html` is a distinct artifact (it adds `rawStyles`/`styleSheets`/`stylesheetURL`; 183,687 bytes at HEAD) — re-measure it separately with `wc -c`, never conflate the two |
+| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | the pin is the in-process `WebUIDocument(title:body:includeRuntime:false)` render: exactly 172,736 bytes, asserted by `showcaseArtifactByteCountIsPinned` (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes). the `showcase` verb's committed `designer/previews/showcase.html` is a distinct artifact (it adds `rawStyles`/`styleSheets`/`stylesheetURL`; 181,995 bytes at HEAD) — re-measure it separately with `wc -c`, never conflate the two |
 
 `swift test` (the frozen surface + the byte pin) plus every gate above is run
 end-to-end before a wave commits; the byte pin and the frozen surface can each
