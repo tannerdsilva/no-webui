@@ -451,7 +451,7 @@ these must never be weakened:
 1. run `swift package plugin showcase --allow-writing-to-package-directory`
 2. review `designer/previews/showcase.html` in a browser
 
-`ShowcaseWiringTests` pins the runtime-less `ShowcasePage` snapshot at 172,697
+`ShowcaseWiringTests` pins the runtime-less `ShowcasePage` snapshot at 172,736
 bytes (`showcaseBytePin`, not the styled artifact): a page change updates the
 pin, a style-only change moves only `designer/previews/showcase.html`.
 
