@@ -69,10 +69,11 @@ defaults to `[.flag(.hidden)]` — the headless default differs from
 the handler doors:
 
 - `UploadZone(onComplete:)` receives an `UploadedFile` (`name`, `path`,
-  `bytes`) parsed from the `upload-complete` frame and answers `.refresh`; a
-  frame missing `name` or `path` answers `.fragments([])` and never runs the
-  handler. the frame's `bytes` is a string, parsed to `Int` (missing or
-  unparseable answers `0`).
+  `bytes`, `sha256`) parsed from the `upload-complete` frame and answers
+  `.refresh`; a frame missing `name` or `path` answers `.fragments([])` and never
+  runs the handler. the frame's `bytes` is a string, parsed to `Int` (missing or
+  unparseable answers `0`); `sha256` is the receipt's hex digest, `nil` when the
+  frame carries none (or an empty string).
 - `onCompleteOutcome:` (on `UploadZone`; on `WebUIDropZone` the same door is its
   `onComplete:`, which is already an `OutcomeHandler`) is an `OutcomeHandler`
   that reads the frame itself and returns its own `HandlerOutcome`. it is

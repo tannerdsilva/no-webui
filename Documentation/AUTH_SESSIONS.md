@@ -686,6 +686,7 @@ public struct PasswordLoginCeremony: Sendable {
     public init(accounts: [Account], verifier: BoundedPasswordVerifier, store: InMemoryAuthSessionStore, resolver: CookieSessionResolver, host: AuthenticatedHost, csrfSecret: String, loginPath: String = "/login", logoutPath: String = "/logout", sessionLifetime: TimeInterval = 8 * 3600)
     public func routes<Login: BufferRendering>(@ViewBuilder login: @escaping @Sendable (_ error: String?, _ csrfToken: String) -> Login) -> [Route]
     public func logoutToken() -> String
+    public static func logoutToken(secret: String, lifetime: TimeInterval) throws -> String
 }
 ```
 
@@ -711,6 +712,10 @@ public struct PasswordLoginCeremony: Sendable {
 - `Scope` is its own `CSRFScope` with raw values `"login"` / `"logout"`; a scope's
   wire identity is its raw value, so a token the app minted for its own
   `AuthCSRF.login` validates here byte for byte.
+- the sign-out form token has two doors: `logoutToken()` (the compatibility
+  door — the ceremony's own `Scope.logout` scope and secret, swallowing a mint
+  failure to `""`) and the static `logoutToken(secret:lifetime:) throws` — the
+  door a page renderer calls before any ceremony exists, with no silent swallow.
 - the login view's form posts `_csrf`, `username` (`PasswordLoginCeremony.usernameField`)
   and `password` (`PasswordLoginCeremony.passwordField`).
 

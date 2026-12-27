@@ -61,7 +61,7 @@ absent from the list fails the build, and so does a symbol in the list that
 left the tree. the list is generated, not hand-maintained: intentionally
 moving the surface means regenerating it (`FROZEN_SURFACE_EMIT=1 swift test
 --filter FrozenSurfaceTests` rewrites the file in place) and committing the
-regeneration in the same commit as the api change that forced it, justified;
+regeneration in the same commit as the api change that forced it, justified.
 re-measured 2026-12-27: **12,480 symbols across 13 modules**. the 13.0 pin
 was 11,278; the step since is +1,202 symbol lines. the 13.0 string-free release
 accounted for the move before it: the numeric `Space` and the
@@ -257,7 +257,7 @@ surface moved `12,456 → 12,480` (+24 symbols — `HandlerOutcome.unchanged`,
 `EmbeddedStyleDecl.padding(_:)`), with no source-breaking change on top of
 `hardening-r2` (tag `ddd0408e`). **the 14.0.0 release baseline (measured
 2026-12-27):** `swift test` **5,602 tests** across 6 target runs (5,604 `@Test`
-declarations) / 0 failures; frozen surface **12,480 symbols across 13 modules**.
+lines / 5,602 declarations) / 0 failures; frozen surface **12,480 symbols across 13 modules**.
 `Documentation/MIGRATION_NEXT.md` is the guide; the 13.0 and 12.0 notes above stay
 as history.
 

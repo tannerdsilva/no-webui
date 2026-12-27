@@ -65,7 +65,7 @@ tags 7.0.0–13.0.0 were never cut. the guide is
   unsandboxed since R1-D1; `@StyleScope` diagnostics name the scope, member and
   sub-expression that failed to fold.
 - **measured:** **5,602 tests** across 6 target runs (5,604 `@Test`
-  declarations) / 0 failures; frozen surface **12,480 symbols across 13
+  lines / 5,602 declarations) / 0 failures; frozen surface **12,480 symbols across 13
   modules** (`12,456 → 12,480`, +24; `11,278 → 12,480`, +1,202 since 13.0);
   WASM islands — canva 513,923 · chart 649,305 · counter 354,565 · editor
   650,610 · signature 393,790 · validate 353,145 · width-probe 310,652 (floor)

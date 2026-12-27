@@ -100,7 +100,8 @@ swift package plugin showcase --allow-writing-to-package-directory  # refresh de
 
 - the page is a swift `View` tree, rendered **on the server** into html; the
   shipped client is one framework-owned js kernel — the engine
-  (`designer/assets/webui-kernel.js`, served at `/ui/webui-engine.js`) plus its
+  (`designer/assets/webui-kernel.js`, served at `/ui/webui-kernel.js` with
+  `/ui/webui-engine.js` the compatibility alias) plus its
   client feature shards — which delegates DOM events back over
   a websocket and patches the fragments the server sends. live updates are a
   round trip to the server's `EventRouter`, never a client-side re-render;
