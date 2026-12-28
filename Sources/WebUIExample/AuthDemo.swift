@@ -1,7 +1,6 @@
 import Foundation
-import Logging
-import RAW
 import ServiceLifecycle
+import Synchronization
 import WebUI
 import WebUIDesignSystem
 import WebUIAuth
@@ -261,11 +260,25 @@ struct Dashboard: StatefulPage {
 		var count = 0
 	}
 
+	/// the demo's signing secret: the logout token is minted once, when the
+	/// session's store is seeded.
+	let secret: String
+
 	/// the handler a render outside a hosted pass gets: the same bytes, and
 	/// nothing to route to.
 	static let inert: OutcomeHandler = { _ in .fragments([]) }
 
 	func initialState() -> State { State() }
+
+	/// the state a fresh session starts from: the seeded principal and a logout
+	/// token minted once per session.
+	func initialState(for seed: PageSeed) -> State {
+		State(
+			identity: SubjectID(seed.identityID ?? ""),
+			roles: seed.identityID.map { _ in seed.roles.sorted().joined(separator: ", ") } ?? "none",
+			logoutToken: (try? CSRFProtection.token(for: AuthCSRF.logout, secret: secret, maxAge: 8 * 3600)) ?? ""
+		)
+	}
 
 	func body(_ state: State) -> some View {
 		let actions = self.actions
@@ -332,17 +345,13 @@ struct AuthDemo: Sendable {
 
 	let store: InMemoryAuthSessionStore
 	let resolver: CookieSessionResolver
-	let pages: SessionPages
-	let host: AuthenticatedHost
 	let secret: String
 	let passwordRecord: PasswordRecord
 	/// the thread pool's lifetime: the service starts and stops it inside
 	/// `run()`, so this type never calls start or shutdown itself.
 	let passwordService: PasswordThreadPoolService
-	/// the demo's passkey half: in-memory stores (a restart forgets every
-	/// credential) and the relying party that owns both ceremonies.
-	let passkeyCredentials: InMemoryPasskeyCredentialStore
-	let passkeyChallenges: InMemoryPasskeyChallengeStore
+	/// the demo's passkey half: the relying party that owns both ceremonies
+	/// over its in-memory stores (a restart forgets every credential).
 	let passkeys: PasskeyRelyingParty
 	/// the argon2 seam: one global permit cap in front of the service's pool.
 	let passwordVerifier: BoundedPasswordVerifier
@@ -351,6 +360,9 @@ struct AuthDemo: Sendable {
 	let pageThrottle = LoginThrottle(windowSeconds: 60, maxAttempts: 60)
 	let throttle = LoginThrottle(windowSeconds: 60, maxAttempts: 20)
 	let tokens = SingleUseTokenStore()
+	/// the built host, late-bound: the routes are handed to the service's
+	/// initializer before the host they route to exists.
+	let host = HostLink()
 
 	init(passwordService: PasswordThreadPoolService, port: Int, passkeyRPID: String) throws {
 		let salt = try PasswordVerifier.makeSalt()
@@ -358,14 +370,6 @@ struct AuthDemo: Sendable {
 		let resolver = CookieSessionResolver(store: store, identities: DictionaryIdentityDirectory([
 			Identity(subject: SubjectID(Self.username), roles: [Role.member, Role.admin])
 		]))
-		let table = RouterTable()
-		// one router for the demo: the pages render into it and the server
-		// dispatches through it, both taken from `pages.events`.
-		let events = EventRouter()
-		let pages = SessionPages(events: events, routers: table)
-		// one bus for the demo: the host revokes with it and the observer
-		// registers each socket with it, so a logout closes the live socket.
-		let bus = SocketRevocationBus()
 		let secret = try CSRFProtection.generateSecret()
 		let hash = try PasswordVerifier.hash(
 			password: [UInt8](Self.password.utf8), salt: salt, parameters: .interactive
@@ -388,91 +392,78 @@ struct AuthDemo: Sendable {
 		)
 		self.store = store
 		self.resolver = resolver
-		self.pages = pages
 		self.secret = secret
 		self.passwordService = passwordService
 		self.passwordVerifier = BoundedPasswordVerifier(permits: 4, executor: passwordService.executor)
 		self.passwordRecord = PasswordRecord(salt: salt, hash: hash, parameters: .interactive)
-		self.passkeyCredentials = passkeyCredentials
-		self.passkeyChallenges = passkeyChallenges
 		self.passkeys = passkeys
-		self.host = AuthenticatedHost(
-			resolver: resolver,
-			catalog: AuthenticatedCatalog(pages: [Self.dashboard(pages, secret: secret)], loginPath: "/login", table: table),
-			routers: table,
-			revocation: bus,
-			sessions: resolver,
-			secureCookies: false,
-			pages: pages
-		)
 	}
 
-	/// the dashboard's declaration. the framework seeds a session's store from
-	/// `initialState()`, which cannot see the principal — so this seeds it from the
-	/// request first, then lets the framework's own loop render it.
-	static func dashboard(_ pages: SessionPages, secret: String) -> Page {
-		Page(pattern: "/") { request in
-			let principal = request.principal
-			_ = try await pages.store(for: SessionKey(hash: principal.session.tokenHash)) {
-				Dashboard.State(
-					identity: principal.identity?.subjectID ?? SubjectID(principal.session.identityID),
-					roles: principal.identity?.roles.sorted().joined(separator: ", ") ?? "none",
-					logoutToken: (try? CSRFProtection.token(for: AuthCSRF.logout, secret: secret, maxAge: 8 * 3600)) ?? ""
-				)
-			}
-			return try await pages.render(Dashboard(), for: request, document: document)
-		}
-	}
-
-	/// the dashboard's document: the design sheet, and this pass's render token.
-	static func document(_ doc: HostedDocument) -> String {
-		WebUIDocument(
-			title: "Member Dashboard",
-			body: { Raw(.trusted(doc.body)) },
-			runtimeConfig: RuntimeConfig(renderToken: doc.renderToken.value)
-		).markup.html
-	}
-
-	/// this app's ceremony in front of the host's page.
-	var routes: Router {
-		Router {
-			Route.get("/login") { request in await loginPage(request) }
-			Route.post("/login") { request in await login(request) }
-			Route.post("/auth/passkey/finish") { request in await passkeySignIn(request) }
-			Route.get("/settings/passkeys") { request in await passkeySettings(request) }
-			Route.post("/me/passkeys/finish") { request in await passkeyEnroll(request) }
-			Route.post("/logout") { request in await logout(request) }
-			Route(method: .get, pattern: "/", responder: host)
-		}
-	}
-
-	/// the composition, as one `ServiceGroup`: the password pool, the server, the
-	/// host's four ports, the per-session state layer and the reaper. the group
-	/// owns every lifetime — the pool's start and stop included.
-	func run(port: Int, maxConnections: Int) async throws {
+	/// the composed service: ceremony routes beside the host's page route, the
+	/// four security seams installed by the composable initializer, and a
+	/// dashboard document built by `WebUIDocument(hosted:title:)`.
+	func makeService(port: Int, maxConnections: Int) -> AuthenticatedHostService {
 		var config = WebUIServerConfig(port: port, maxConnections: maxConnections, requireRenderToken: true)
-		config.authorizer = HostAuthorizer(resolver: resolver)
-		config.socketObserver = SessionLivenessObserver(stores: pages.stores, revocation: host.revocation)
 		// the browser half of both ceremonies. the views emit the tag; this is
 		// the one place the bytes are served from.
 		config.assets.append(WebUIAsset(PasskeysJS.self, path: PasskeyRuntime.scriptPath).registration)
+		let table = RouterTable()
 		let service = AuthenticatedHostService(
-			host: host,
-			// the host's own event router: a page rendered into a fresh one ships
-			// controls the server can never dispatch.
-			server: WebUIServer(router: routes, eventRouter: pages.events, config: config),
-			config: config
-		)
+			resolver: resolver,
+			routers: table,
+			revocation: SocketRevocationBus(),
+			sessions: resolver,
+			loginPath: "/login",
+			secureCookies: false,
+			config: config,
+			extraRoutes: routes,
+			unauthenticated: .redirectPreservingNext(to: "/login")
+		) { pages in
+			[pages.page(Dashboard(secret: secret), at: "/", title: "Member Dashboard") { doc in
+				WebUIDocument(hosted: doc, title: "Member Dashboard").markup.html
+			}]
+		}
+		host.set(service.host)
+		return service
+	}
+
+	/// the composition, as one `ServiceGroup`: the password pool and the
+	/// service the composable initializer builds — the server, the host's four
+	/// ports, the per-session state layer and the reaper. the group owns every
+	/// lifetime — the pool's start and stop included.
+	func run(port: Int, maxConnections: Int) async throws {
 		try await ServiceGroup(
-			services: [passwordService, service],
+			services: [passwordService, makeService(port: port, maxConnections: maxConnections)],
 			gracefulShutdownSignals: [.sigterm, .sigint]
 		).run()
 	}
 }
 
+/// the built host behind a late-bound handle, for the one ceremony route that
+/// has to sign a session out.
+final class HostLink: Sendable {
+	private let value = Mutex<AuthenticatedHost?>(nil)
+
+	func set(_ host: AuthenticatedHost) { value.withLock { $0 = host } }
+
+	var host: AuthenticatedHost? { value.withLock { $0 } }
+}
+
 // MARK: - ceremony
 
 extension AuthDemo {
+	/// this app's ceremony routes, riding alongside the host's page route.
+	var routes: [Route] {
+		[
+			Route.get("/login") { request in await loginPage(request) },
+			Route.post("/login") { request in await login(request) },
+			Route.post("/auth/passkey/finish") { request in await passkeySignIn(request) },
+			Route.get("/settings/passkeys") { request in await passkeySettings(request) },
+			Route.post("/me/passkeys/finish") { request in await passkeyEnroll(request) },
+			Route.post("/logout") { request in await logout(request) },
+		]
+	}
+
 	static var tooMany: HTTPResponse {
 		HTTPResponse(status: 429, headers: ["Retry-After": "60"], body: .text("too many requests — try again later"))
 	}
@@ -675,7 +666,8 @@ extension AuthDemo {
 		      let csrf = fields["_csrf"],
 		      CSRFProtection.validate(csrf, for: AuthCSRF.logout, secret: secret)
 		else { return HTTPResponse(status: 403, body: .text("invalid or expired form token")) }
-		return (try? await host.signOut(for: request)) ?? Self.tooMany
+		guard let built = host.host else { return Self.tooMany }
+		return (try? await built.signOut(for: request)) ?? Self.tooMany
 	}
 }
 

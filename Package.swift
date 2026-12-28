@@ -792,6 +792,9 @@ let package = Package(
                 "WebUIHost",
                 "WebUIServer",
                 "WebUIAuth",
+                // the auth-demo magnet drives the example target's own `AuthDemo`
+                // composition (config seams, redirect policy, hosted document).
+                "WebUIExample",
             ]
         ),
         .testTarget(
