@@ -281,11 +281,13 @@ try {
 
 	await must("password login redirects to the dashboard", async () => {
 		await page.goto(LOGIN, { waitUntil: "domcontentloaded" });
-		// by label, not by id: the login controls carry minted ids, and the
-		// label's `for=` and the input's `id=` come from one typed field — a
-		// resolved accessible name is the proof the pair still agrees.
-		await page.getByLabel("Username").fill("admin");
-		await page.getByLabel("Password").fill("password");
+		// by label, exact and case-sensitive: the login controls carry minted
+		// ids, and the label's `for=` and the input's `id=` come from one typed
+		// field — a resolved accessible name is the proof the pair still agrees.
+		// `exact: true` keeps the match to the visible `Username` label, since
+		// the passkey autofill input is now named after its `username` placeholder.
+		await page.getByLabel("Username", { exact: true }).fill("admin");
+		await page.getByLabel("Password", { exact: true }).fill("password");
 		await Promise.all([
 			page.waitForURL((url) => new URL(url).pathname === "/", { timeout: 15000 }),
 			page.click('[data-testid="login-submit"]'),

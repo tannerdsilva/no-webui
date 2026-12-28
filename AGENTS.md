@@ -59,7 +59,7 @@ inline comments explain code, markdown files explain architecture and APIs.
 
 ```bash
 swift build             # includes WebUIBuildPlugin (auto-generates Assets+Generated.swift, DesignTokens+Generated.swift, SheetClass+Generated.swift, PageScope+Generated.swift and IconLibrary.swift; WebUIEmbedPlugin for a target shipping its own Assets/webui-assets.json)
-swift test              # 5,604 @Test lines / 5,602 executed tests — re-count rather than trust: grep -rc '@Test' Tests/ | awk -F: '{s+=$2} END {print s}'
+swift test              # 5,678 @Test lines / 5,677 executed tests — re-count rather than trust: grep -rc '@Test' Tests/ | awk -F: '{s+=$2} END {print s}'
 swift run WebUIExample  # example server on :9090
 ```
 
@@ -124,14 +124,14 @@ for the designer workflow.
 | `showcase` | `swift package plugin showcase --allow-writing-to-package-directory` | regenerates `designer/previews/showcase.html` directly (declared `writeToPackageDirectory`). add `--output <path>` for ad-hoc targets. |
 | `dev showcase-serve` | `swift package --disable-sandbox plugin dev showcase-serve [--port 9092]` | hosts the live swift-generated showcase server on :9092. binds require the sandbox to be disabled. |
 | `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...` | cross-builds capability island products with the wasm SDK's embedded variant (`--all` is the default; `--product X` narrows to one), each sdk in its own scratch root `.build/wasm-island-scratch/<sdk>`, gates the artifact (dependency-graph shape, symbol provenance, export surface — any violation fails the build), strips custom sections (unless `--no-strip`), pre-gzips it and records every product in `.build/wasm-islands/IslandsManifest.json`; copies the artifact to `.build/out/Products/Release-webassembly-wasm32/<product>.wasm`. `--shared-module <Module>` (or a package-root `webui-islands.json` `{"schema": 1, "sharedModules": [...]}`) declares a consumer module shared with every island — see `Documentation/ISLANDS.md`. binds require the sandbox to be disabled. |
-| `budget` | `swift package plugin budget [--build-root <dir>] [--strict]` | fails when any shipped surface (kernel, anchor fallback, design-system sheet, shell, worker, island/bundle artifact) or the whole-js aggregate (15 members + installer, pinned 304,100 raw / 84,800 gz / 74,600 br) exceeds its pinned size ceiling. runs unsandboxed since R1-D1 (POSIX directory enumeration); `--disable-sandbox` is still accepted. `--build-root`/`WEBUI_BUDGET_BUILD_ROOT` name the scratch the build used, `--strict`/`WEBUI_BUDGET_STRICT=1` breaches on a missing or stale manifest; ceilings follow the headroom policy `smallest hundred at or above max(measured+100, ceil(1%))`. read-only. |
+| `budget` | `swift package plugin budget [--build-root <dir>] [--strict]` | fails when any shipped surface (kernel, anchor fallback, design-system sheet, shell, worker, island/bundle artifact) or the whole-js aggregate (15 members + installer, pinned 304,400 raw / 84,900 gz / 74,700 br) exceeds its pinned size ceiling. runs unsandboxed since R1-D1 (POSIX directory enumeration); `--disable-sandbox` is still accepted. `--build-root`/`WEBUI_BUDGET_BUILD_ROOT` name the scratch the build used, `--strict`/`WEBUI_BUDGET_STRICT=1` breaches on a missing or stale manifest; ceilings follow the headroom policy `smallest hundred at or above max(measured+100, ceil(1%))`. read-only. |
 
 the **kernel freeze** is the second size gate: `designer/assets/engine/kernel-freeze.json`
 (state `measured`, schema 2) records 15 roles — kernel, anchor-fallback, surface,
 link, worker, shell, dev-hud, the 7 feature shards (islands, extensions, upload,
 plus the deferred-live `feature-a11y-ext`/`feature-dnd`/`feature-selection`/
 `feature-split`) and passkeys — with served/source hashes, the aggregate
-(300,205 served / 83,671 gzip / 73,589 brotli ≤ 303,300 / 84,600 / 74,400), the
+(300,508 served / 83,775 gzip / 73,670 brotli ≤ 303,600 / 84,700 / 74,500), the
 minifier (`jsmin/1` + `minifierSha256`) and 9 `/ui/*.js` routes; the five frozen
 surfaces (kernel, anchor-fallback, surface, link, worker) must verify against
 disk. `swift test --filter KernelFreezeTests` refuses every drift (hash, bytes,
@@ -475,7 +475,7 @@ see `Documentation/ICONS.md` for the full guide.
 
 ```bash
 swift build
-swift test                                  # 5,604 @Test lines / 5,602 executed tests — read the run's own summary
+swift test                                  # 5,678 @Test lines / 5,677 executed tests — read the run's own summary
 swift package plugin budget                 # shipped-surface ceilings: kernel/sheet/shell/islands + whole-js aggregate
 swift package --disable-sandbox plugin gate smoke
 swift package --disable-sandbox plugin gate fullstack-smoke
@@ -511,7 +511,7 @@ node designer/bundle-probe.mjs              # island bundle loader + shadow reso
 node designer/shell-offline-probe.mjs       # offline shell/cache/stamp
 node designer/engine-shard-smoke.mjs        # core-only + core+shards install
 node designer/engine-load-smoke.mjs         # kernel evaluates, init + destroy
-swift run WebUIShowcase --generate /tmp/showcase.html && wc -c < /tmp/showcase.html   # 183540
+swift run WebUIShowcase --generate /tmp/showcase.html && wc -c < /tmp/showcase.html   # 181995
 ```
 
 the dispatch gate exists because the other gates cannot see this failure: `smoke`
@@ -591,16 +591,18 @@ are measuring, and make every probe assert its own preconditions.
   exceptions. a consumer package invokes the verb through the dependency graph;
   attaching a command plugin to a target via `plugins:` is planned as a build tool and
   fails.
-- **smoke pins the interactive count** — the smoke gate asserts exactly 16
+- **smoke pins the interactive count** — the smoke gate asserts exactly 22
   `data-component-id` attributes on the smoke page: 3 counter + 2 progress + 1
   echo, 1 column menu, 1 table root binding (the table dispatches its
   sorted/selected/expanded controls through the root), 6 routed chart bars, 1
-  upload form, and 1 island re-render control. that breakdown is a sentence and
+  upload form, 1 island re-render control, plus the glove-API section's 3
+  calendar nav buttons (prev/next/today), 1 tappable stat card, 1 styled
+  `.control` reset and 1 header-bearing drop zone. that breakdown is a sentence and
   sentences rot — count them off the served page before changing anything:
   `curl -s http://127.0.0.1:9123/ | grep -o 'data-component-id=' | wc -l`.
   adding or removing
   an interactive component there means updating the expected count in
-  `WebUISmokePlugin.swift` (the fullstack driver's `>=6` check is tolerant).
+  `WebUIGatePlugin.swift` (the fullstack driver's `>=6` check is tolerant).
   the same page is what `browser-smoke` drives for optimistic + scroll
   survival, so keep those probes' target ids consistent with the page.
 - **showcase permission** — the `showcase` verb declares
