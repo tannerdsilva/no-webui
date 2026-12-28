@@ -463,7 +463,9 @@ private func literal(_ bytes: StaticString?) -> String? {
 		let errorID = errorTokenID(id)
 		let expected = "<div class=\"passkey-autofill\">"
 			+ "<script type=\"application/json\" id=\"\(id)\">\(ceremony.optionsJSON)</script>"
-			+ "<input type=\"text\" autocomplete=\"username webauthn\" placeholder=\"username\""
+			// an unnamed input is never shipped without an accessible name
+			// (M-F8b): the bare door names it from the placeholder.
+			+ "<input type=\"text\" autocomplete=\"username webauthn\" placeholder=\"username\" aria-label=\"username\""
 			+ " data-webui-passkey-autofill=\"signin\" data-endpoint=\"/login/passkey/finish\""
 			+ " data-options=\"\(id)\" aria-describedby=\"\(errorID)\">"
 			+ "<p id=\"\(errorID)\" class=\"webui-passkey-error\" role=\"alert\" hidden></p>"

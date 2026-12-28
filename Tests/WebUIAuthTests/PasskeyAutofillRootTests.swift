@@ -51,7 +51,10 @@ struct PasskeyAutofillRootTests {
 		let optionsID = PasskeyMarkup.optionsID(for: ceremony.optionsJSON, kind: "autofill")
 		let errorID = PasskeyMarkup.errorToken(for: optionsID).domID
 		let children = "<script type=\"application/json\" id=\"\(optionsID)\">\(ceremony.optionsJSON)</script>"
-			+ "<input type=\"text\" autocomplete=\"username webauthn\" placeholder=\"username\""
+			// the bare door ships the placeholder as the input's accessible
+			// name (M-F8b): an anonymous sign-in form never renders an unnamed
+			// input, so the bare bytes carry `aria-label` after the placeholder.
+			+ "<input type=\"text\" autocomplete=\"username webauthn\" placeholder=\"username\" aria-label=\"username\""
 			+ " data-webui-passkey-autofill=\"signin\" data-endpoint=\"/login/passkey/finish\""
 			+ " data-options=\"\(optionsID)\" aria-describedby=\"\(errorID)\">"
 			+ "<p id=\"\(errorID)\" class=\"webui-passkey-error\" role=\"alert\" hidden></p>"

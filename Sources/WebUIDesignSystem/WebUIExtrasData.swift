@@ -38,6 +38,10 @@ struct DataIdentity: Sendable, Hashable {
 // MARK: WebUI Calendar
 /// a month grid calendar with selectable/today/event days.
 public struct WebUICalendar: View {
+    /// the header navigation a wired calendar dispatches to `onNavigate`.
+    public enum CalendarNav: String, Sendable, Equatable, CaseIterable {
+        case previous, next, today
+    }
     public struct Day: Sendable {
         public let num: Int
         public let muted: Bool
@@ -57,10 +61,18 @@ public struct WebUICalendar: View {
     /// stable component id — the routing anchor; also seeds the day ids.
     public let id: String?
     public let onChange: OutcomeHandler?
+    /// whether the header renders the previous/next/today nav buttons.
+    public let showNavigation: Bool
+    /// the wired header navigation; each pressed button hands `onNavigate` its
+    /// own ``CalendarNav`` case.
+    public let onNavigate: (@Sendable (CalendarNav) async throws -> HandlerOutcome)?
     public init(month: String, weekdays: [String] = ["S", "M", "T", "W", "T", "F", "S"], days: [Day],
-                id: String? = nil, onChange: OutcomeHandler? = nil) {
+                id: String? = nil, onChange: OutcomeHandler? = nil,
+                showNavigation: Bool = true,
+                onNavigate: (@Sendable (CalendarNav) async throws -> HandlerOutcome)? = nil) {
         self.month = month; self.weekdays = weekdays; self.days = days
         self.id = id; self.onChange = onChange
+        self.showNavigation = showNavigation; self.onNavigate = onNavigate
     }
 
     public var body: some View {
@@ -74,11 +86,22 @@ public struct WebUICalendar: View {
         return Element(.div, attributes) {
             Element(.div, [.sheetClass(SheetClass.calendarHeader)]) {
                 Element(.div, [.sheetClass(SheetClass.calendarMonth)]) { Text(month) }
-                Element(.div, [.sheetClass(SheetClass.calendarNav)]) {
-                    Element(.button, [.aria([.label(RenderContext.currentStrings.previous)])]) { Text("‹") }
-                    Element(.button, [.aria([.label(RenderContext.currentStrings.next)])]) { Text("›") }
-                    Element(.button, [.sheetClass(SheetClass.calendarToday)]) {
-                        Text(RenderContext.currentStrings.today)
+                if showNavigation {
+                    Element(.div, [.sheetClass(SheetClass.calendarNav)]) {
+                        Element(.button, navAttributes(
+                            base: [.aria([.label(RenderContext.currentStrings.previous)])],
+                            slot: "previous", nav: .previous, identity: identity
+                        )) { Text("‹") }
+                        Element(.button, navAttributes(
+                            base: [.aria([.label(RenderContext.currentStrings.next)])],
+                            slot: "next", nav: .next, identity: identity
+                        )) { Text("›") }
+                        Element(.button, navAttributes(
+                            base: [.sheetClass(SheetClass.calendarToday)],
+                            slot: "today", nav: .today, identity: identity
+                        )) {
+                            Text(RenderContext.currentStrings.today)
+                        }
                     }
                 }
             }
@@ -87,6 +110,21 @@ public struct WebUICalendar: View {
                 days.enumerated().map { dayNode($0.element, index: $0.offset, identity: identity) }
             }
         }
+    }
+
+    /// one header nav button: the inert default attributes, plus its own
+    /// routing pair (a child token of the calendar identity) when the calendar
+    /// was given a navigate handler.
+    private func navAttributes(
+        base: [ElementAttribute],
+        slot: StaticString,
+        nav: CalendarNav,
+        identity: DataIdentity
+    ) -> [ElementAttribute] {
+        guard let onNavigate else { return base }
+        let token = identity.token.child("calendar.nav").child(slot)
+        let outcome: OutcomeHandler = { _ in try await onNavigate(nav) }
+        return base + wiredControlAttributeList(token: token, event: .click, outcome: outcome)
     }
 
     /// one day cell: the modifier classes in the order the sheet appends them,
@@ -272,11 +310,16 @@ public struct WebUIKanban: View {
         public let meta: String
         public let tags: [String]
         public let wip: Bool
+        /// when set, the card title renders as a link `<a href>`.
+        public let href: String?
+        /// the wired click handler attached to the card root.
+        public let onSelect: OutcomeHandler?
         /// `id` is the card's rendered id (and the id reported in `Order.cards`);
         /// `nil` mints one from the board identity. note `id:` sits second, so
         /// the meta label is required when passing meta/tags/wip.
-        public init(_ title: String, id: String? = nil, meta: String = "", tags: [String] = [], wip: Bool = false) {
+        public init(_ title: String, id: String? = nil, meta: String = "", tags: [String] = [], wip: Bool = false, href: String? = nil, onSelect: OutcomeHandler? = nil) {
             self.id = id; self.title = title; self.meta = meta; self.tags = tags; self.wip = wip
+            self.href = href; self.onSelect = onSelect
         }
     }
     public struct Column: Sendable {
@@ -533,8 +576,21 @@ public struct WebUIKanban: View {
             attributes.append(.id(cardID))
             attributes.append(.draggable(true))
         }
+        if let onSelect = card.onSelect {
+            let caller = (card.id?.isEmpty ?? true) ? nil : card.id
+            if let caller {
+                attributes += wiredControlAttributeList(id: caller, event: .click, outcome: onSelect)
+            } else {
+                let token = board.identity.token.child("kanban.card").child(column).child(index)
+                attributes += wiredControlAttributeList(token: token, event: .click, outcome: onSelect)
+            }
+        }
         return Element(.div, attributes) {
-            Text(card.title)
+            if let href = card.href {
+                Element(.a, [.href(href)]) { Text(card.title) }
+            } else {
+                Text(card.title)
+            }
             if !card.tags.isEmpty {
                 Element(.div, [.sheetClass(SheetClass.kanbanCardTags)]) {
                     card.tags.enumerated().map { tagIndex, tag in

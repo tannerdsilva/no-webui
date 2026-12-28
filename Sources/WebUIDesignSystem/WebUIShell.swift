@@ -208,6 +208,10 @@ private func mintedRenderToken() -> IDToken? {
 public struct WebUISearchField: View {
 
     public let placeholder: String
+    /// the DOM id the `<input>` itself carries; the root's routing pair stays
+    /// on `id` / `target`, so a caller can name the box for a `<label for>`
+    /// without disturbing `data-component-id`.
+    public let inputID: String?
     /// the routing key the field wires under; `nil` with a handler mints one
     /// for the render, and `nil` without a handler emits no wiring at all.
     public let id: String?
@@ -219,12 +223,14 @@ public struct WebUISearchField: View {
 
     public init(
         placeholder: String,
+        inputID: String? = nil,
         id: String? = nil,
         value: String? = nil,
         ariaLabel: String? = nil,
         onInput: OutcomeHandler? = nil
     ) {
         self.placeholder = placeholder
+        self.inputID = inputID
         self.id = id
         self.target = nil
         self.value = value
@@ -236,11 +242,13 @@ public struct WebUISearchField: View {
     public init(
         placeholder: String,
         target: some DOMTarget,
+        inputID: String? = nil,
         value: String? = nil,
         ariaLabel: String? = nil,
         onInput: OutcomeHandler? = nil
     ) {
         self.placeholder = placeholder
+        self.inputID = inputID
         self.id = nil
         self.target = target.token
         self.value = value
@@ -261,7 +269,12 @@ public struct WebUISearchField: View {
             .sheetClass(SheetClass.searchFieldInput),
             .type("search"),
         ]
-        if let ariaLabel { input.append(.aria([.label(ariaLabel)])) }
+        if let inputID { input.append(.id(inputID)) }
+        // an unnamed search input ships no accessible name: fall back to the
+        // placeholder so the field is never announced as a bare edit box.
+        if let resolvedLabel = ariaLabel ?? (placeholder.isEmpty ? nil : placeholder) {
+            input.append(.aria([.label(resolvedLabel)]))
+        }
         input.append(.placeholder(placeholder))
         if let value, !value.isEmpty {
             input.append(.value(value))

@@ -477,20 +477,51 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 		self.testHook = testHook
 	}
 
+	/// the labelled door with a bare csrf string: the same label/input pair as
+	/// the scoped door, for a host whose endpoint takes an unpaired token.
+	///
+	/// `csrfToken` is required (not defaulted): with a nil default both
+	/// labelled doors would match a `label:`-only call, and the scoped door is
+	/// the one that names the no-token case.
+	public init(
+		ceremony: C,
+		endpoint: String,
+		placeholder: String = "username",
+		label: String,
+		csrfToken: String?,
+		class className: ClassName? = nil,
+		testHook: (any TestHook)? = nil
+	) {
+		self.ceremony = ceremony
+		self.endpoint = endpoint
+		self.placeholder = placeholder
+		self.csrfToken = csrfToken
+		self.label = label
+		self.fieldID = ElementID()
+		self.className = className
+		self.testHook = testHook
+	}
+
 	/// the field's attributes: `type`, the autofill hint, the placeholder, the
-	/// ceremony mode, then the shared pair with the opt-in test hook between
-	/// the data attributes and `aria-describedby` — in the pinned order.
-	private func attributes(optionsID: String, errorToken: IDToken) -> [ElementAttribute] {
+	/// accessible name (the bare door passes its placeholder so an unnamed
+	/// input is never announced without a name), the ceremony mode, then the
+	/// shared pair with the opt-in test hook between the data attributes and
+	/// `aria-describedby` — in the pinned order.
+	private func attributes(optionsID: String, errorToken: IDToken, accessibleName: String? = nil) -> [ElementAttribute] {
 		var between: [ElementAttribute] = []
 		if let testHook {
 			between.append(.testHook(testHook.testID))
 		}
-		return [
+		var field: [ElementAttribute] = [
 			.type("text"),
 			.autocomplete("username webauthn"),
 			.placeholder(placeholder),
-			.data(name: "webui-passkey-autofill", value: C.mode.rawValue),
-		] + PasskeyMarkup.controlAttributes(
+		]
+		if let accessibleName {
+			field.append(.aria([.label(accessibleName)]))
+		}
+		field.append(.data(name: "webui-passkey-autofill", value: C.mode.rawValue))
+		return field + PasskeyMarkup.controlAttributes(
 			endpoint: endpoint,
 			optionsID: optionsID,
 			csrfToken: csrfToken,
@@ -536,7 +567,8 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 				PasskeyErrorParagraph(token: errorToken)
 			} else {
 				let errorToken = PasskeyMarkup.errorToken(for: optionsID)
-				VoidElement(.input, attributes(optionsID: optionsID, errorToken: errorToken))
+				let name: String? = placeholder.isEmpty ? nil : placeholder
+				VoidElement(.input, attributes(optionsID: optionsID, errorToken: errorToken, accessibleName: name))
 				PasskeyErrorParagraph(token: errorToken)
 			}
 			PasskeyRuntimeScript()

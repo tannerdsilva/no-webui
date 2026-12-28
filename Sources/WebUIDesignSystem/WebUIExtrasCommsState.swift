@@ -304,28 +304,62 @@ public struct WebUIBell: View {
 
 // MARK: WebUI Stat Card
 /// a metric card with a delta.
+///
+/// the default render is the inert `<div>`; giving `onTap` turns the card into
+/// a `<button type="button">` carrying the same classes plus the click routing
+/// pair (`id` names the routing key, `nil` mints one for the render pass).
 public struct WebUIStatCard: View {
     public let label: String
     public let value: String
     public let delta: String?
     public let trend: String?
     public let accent: Bool
-    public init(_ label: String, value: String, delta: String? = nil, trend: String? = nil, accent: Bool = false) {
+    /// the routing key the interactive button wires under.
+    public let id: String?
+    public let onTap: OutcomeHandler?
+    public init(_ label: String, value: String, delta: String? = nil, trend: String? = nil, accent: Bool = false, id: String? = nil, onTap: OutcomeHandler? = nil) {
         self.label = label; self.value = value; self.delta = delta; self.trend = trend; self.accent = accent
+        self.id = id; self.onTap = onTap
     }
 
     public var body: some View {
-        Element(.div, [.class(ClassName(SheetClass.statCard.css + (accent ? " " + SheetClass.statCardAccent.css : "")))]) {
-            Element(.div, [.sheetClass(SheetClass.statCardLabel)]) { Text(label) }
-            Element(.div, [.sheetClass(SheetClass.statCardValue)]) { Text(value) }
-            if let delta {
-                let up = (trend ?? "") != "down"
-                Element(.div, [.class(ClassName(SheetClass.statCardDelta.css + " " + SheetClass.delta.css + " " + (up ? SheetClass.deltaUp.css : SheetClass.deltaDown.css)))]) {
-                    Text(delta)
-                }
+        let className = ClassName(SheetClass.statCard.css + (accent ? " " + SheetClass.statCardAccent.css : ""))
+        return statCardElement(className: className)
+    }
+
+    /// the labels, value and optional delta shared by both renders.
+    @ViewBuilder
+    private var cardContent: ViewNode {
+        Element(.div, [.sheetClass(SheetClass.statCardLabel)]) { Text(label) }
+        Element(.div, [.sheetClass(SheetClass.statCardValue)]) { Text(value) }
+        if let delta {
+            let up = (trend ?? "") != "down"
+            Element(.div, [.class(ClassName(SheetClass.statCardDelta.css + " " + SheetClass.delta.css + " " + (up ? SheetClass.deltaUp.css : SheetClass.deltaDown.css)))]) {
+                Text(delta)
             }
         }
     }
+
+    /// the interactive card is a button; the inert one keeps the div bytes.
+    private func statCardElement(className: ClassName) -> Element {
+        guard let onTap else {
+            return Element(.div, [.class(className)]) { cardContent }
+        }
+        var attributes: [ElementAttribute] = [.type("button"), .class(className)]
+        if let id {
+            attributes += wiredControlAttributeList(id: id, event: .click, outcome: onTap)
+        } else if let token = mintedStatToken() {
+            attributes += wiredControlAttributeList(token: token, event: .click, outcome: onTap)
+        }
+        return Element(.button, attributes) { cardContent }
+    }
+}
+
+/// one element id minted for this render pass, or `nil` outside a context —
+/// the same door `WebUISearchField` uses when a caller named no id.
+private func mintedStatToken() -> IDToken? {
+    guard var context = RenderContext.current else { return nil }
+    return context.nextElementID().token
 }
 
 // MARK: WebUI Delta
