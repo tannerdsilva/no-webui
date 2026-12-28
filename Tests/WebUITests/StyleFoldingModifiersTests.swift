@@ -391,6 +391,47 @@ struct StyleFoldingModifiersTests {
 		}
 		#expect(ColorToken.allCases.count == 30, "a ColorToken case was added or removed: update the macro's colour table")
 	}
+
+	// MARK: - the branch fold parity
+
+	@Test("a branched catalog's pre-folded bytes are StyleCompiler's bytes, byte for byte")
+	func branchCatalogBytesMatchTheRuntimeCompiler() {
+		var folded: [UInt8] = []
+		BranchScope.writeStyles(into: &folded)
+		var runtime: [UInt8] = []
+		StyleCompiler.write(BranchScope.allStyles, layer: .host, into: &runtime)
+		#expect(!folded.isEmpty, "the branched catalog shipped no bytes")
+		#expect(folded == runtime, "the macro-folded branched sheet diverged from StyleCompiler.write")
+		#expect(
+			String(decoding: folded, as: UTF8.self) == StyleCompiler.compile(BranchScope.allStyles).css,
+			"the macro-folded branched sheet diverged from StyleCompiler.compile"
+		)
+		#expect(BranchScope.allStyles.count == 7)
+		let css = String(decoding: folded, as: UTF8.self)
+		for style in BranchScope.allStyles {
+			#expect(css.contains("." + style.token.cssClass), "a declared style is missing: \(css)")
+		}
+	}
+
+	@Test("a mixed scope folds its closed members and compiles only the runtime one")
+	func mixedBranchScopePartitionsPerMember() {
+		var bytes: [UInt8] = []
+		MixedBranchScope.writeStyles(into: &bytes)
+		var expected: [UInt8] = []
+		StyleCompiler.write([MixedBranchScope.base, MixedBranchScope.hover], into: &expected)
+		StyleCompiler.write([MixedBranchScope.runtime], into: &expected)
+		#expect(!bytes.isEmpty, "the mixed scope shipped no bytes")
+		#expect(bytes == expected, "the partitioned sheet is not the folded sheet plus the runtime sheet")
+		let css = String(decoding: bytes, as: UTF8.self)
+		for style in MixedBranchScope.allStyles {
+			#expect(css.contains("." + style.token.cssClass), "a member's rule is missing: \(css)")
+		}
+		// a single `StyleCompiler.write(allStyles)` wraps every rule in one
+		// `@layer host` block under one order statement; the partitioned sheet
+		// is two complete sheets, so the wrapper repeats while the rules agree.
+		#expect(Self.count("@layer host{", in: css) == 2, "expected one block per partition: \(css)")
+		#expect(css.contains(":hover{"), "the folded branch rule is missing: \(css)")
+	}
 }
 
 // MARK: - the round-2 catalog
@@ -487,6 +528,36 @@ enum Round2Scope {
 	static let base = Style([.display(.flex), .gap(2)])
 	static let overridden = base.overriding(.gap(4))
 	static let inlineOverridden = Style([.padding(4), .gap(2)]).overriding(.color(.primaryStrong))
+}
+
+// MARK: - the branch catalog
+
+/// a `@StyleScope` catalog whose members ride every branch shape the fold
+/// mirrors: pseudo-class states, typed and raw media queries, and
+/// scope-carrying overrides.
+@StyleScope
+enum BranchScope {
+	static let hover = Style([.color(.text)], branches: [.state(.hover)])
+	static let focusVisible = Style([.outline(.solid(.hairline, .primary))], branches: [.state(.focusVisible)])
+	static let active = Style([.opacity(0.8)], branches: [.state(.active)])
+	static let responsive = Style([.padding(4)], branches: [.media(.maxWidth(.px(720)))])
+	static let printed = Style([.color(.text)], branches: [.media("print")])
+	static let override = Style([.padding(4)], branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(2)])])
+	static let combined = Style([.display(.flex), .gap(2)], branches: [
+		.state(.hover),
+		.media(.prefersColorSchemeDark),
+		.media(.and(.minWidth(.rem(30)), .maxWidth(.rem(48)))),
+		.scoped(.state(.focusVisible), declarations: [.outline(.none)]),
+	])
+}
+
+/// a `@StyleScope` that mixes two closed members with one the fold cannot
+/// read, so the static bytes and the runtime bytes are proven to partition.
+@StyleScope
+enum MixedBranchScope {
+	static let base = Style([.padding(4)])
+	static let hover = Style([.color(.text)], branches: [.state(.hover)])
+	static let runtime = Style([.filter(.blur(.px(2)))])
 }
 
 // MARK: - fixtures

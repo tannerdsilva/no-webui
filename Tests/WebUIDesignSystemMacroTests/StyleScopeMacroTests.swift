@@ -87,7 +87,13 @@ private func parseExpression(_ source: String) -> ExprSyntax? {
 /// the folded declarations of one `Style([...])` source, as `property:value` lines.
 private func folded(_ source: String) -> [String]? {
 	guard let expression = parseExpression(source) else { return nil }
-	return StyleDeclFold.styleLiteral(expression)?.map { "\($0.property):\($0.value)" }
+	return StyleDeclFold.styleLiteral(expression)?.declarations.map { "\($0.property):\($0.value)" }
+}
+
+/// the folded branches of one `Style([...])` source, as canonical texts.
+private func foldedBranches(_ source: String) -> [String]? {
+	guard let expression = parseExpression(source) else { return nil }
+	return StyleDeclFold.styleLiteral(expression)?.branches.map(\.canonicalText)
 }
 
 /// the same lines, from the real declarations.
@@ -183,6 +189,35 @@ struct StyleScopeMacroExpansionTests {
 			}
 
 			extension Card: StyleScope {
+			}
+			"""
+		)
+	}
+
+	@Test("@StyleScope folds a branched member into the same one-append body")
+	func branchedMemberFoldsToThePreFoldedAppend() {
+		let style = Style([.color(.text)], branches: [.state(.hover)])
+		assertExpansion(
+			"""
+			@StyleScope
+			enum Hovered {
+			    static let hover = Style([.color(.text)], branches: [.state(.hover)])
+			}
+			""",
+			expanded: """
+			enum Hovered {
+			    static let hover = Style([.color(.text)], branches: [.state(.hover)])
+
+			    static var allStyles: [Style] {
+			        [hover]
+			    }
+
+			    static func writeStyles(into buffer: inout [UInt8]) {
+			        buffer.append(contentsOf: "\(StyleCompiler.compile([style]).css)".utf8)
+			    }
+			}
+
+			extension Hovered: StyleScope {
 			}
 			"""
 		)
@@ -297,18 +332,118 @@ struct StyleScopeMacroExpansionTests {
 		#expect(foldedBytes(in: text) == nil)
 	}
 
-	@Test("@StyleScope falls back when a style carries branches")
-	func branchedStyleTakesTheFallback() {
-		let text = expandedSource(
-			"""
+	@Test("@StyleScope folds a style that carries branches")
+	func branchedStyleFolds() {
+		let style = Style([.color(.text)], branches: [.state(.hover)])
+		let source = """
 			@StyleScope
 			enum Branched {
 			    static let hover = Style([.color(.text)], branches: [.state(.hover)])
 			}
 			"""
-		)
-		#expect(text.contains("StyleCompiler.write(allStyles"))
-		#expect(foldedBytes(in: text) == nil)
+		let text = expandedSource(source)
+		#expect(foldedBytes(in: text) == StyleCompiler.compile([style]).css)
+		#expect(!text.contains("StyleCompiler.write(allStyles"))
+		#expect(diagnostics(source).isEmpty)
+	}
+
+	@Test("@StyleScope folds every branch case the mirror reads to StyleCompiler's bytes")
+	func branchCasesFoldToTheRuntimeSheet() {
+		let cases: [(source: String, style: Style)] = [
+			(
+				"Style([.color(.text)], branches: [.state(.hover)])",
+				Style([.color(.text)], branches: [.state(.hover)])
+			),
+			(
+				"Style([.outline(.solid(.hairline, .primary))], branches: [.state(.focusVisible)])",
+				Style([.outline(.solid(.hairline, .primary))], branches: [.state(.focusVisible)])
+			),
+			(
+				"Style([.opacity(0.8)], branches: [.state(.active)])",
+				Style([.opacity(0.8)], branches: [.state(.active)])
+			),
+			(
+				"Style([.padding(4)], branches: [.media(.maxWidth(.px(720)))])",
+				Style([.padding(4)], branches: [.media(.maxWidth(.px(720)))])
+			),
+			(
+				"Style([.padding(4)], branches: [.media(.minWidth(.rem(30)))])",
+				Style([.padding(4)], branches: [.media(.minWidth(.rem(30)))])
+			),
+			(
+				"Style([.color(.text)], branches: [.media(\"print\")])",
+				Style([.color(.text)], branches: [.media("print")])
+			),
+			(
+				"Style([.color(.text)], branches: [.media(.prefersColorSchemeDark)])",
+				Style([.color(.text)], branches: [.media(.prefersColorSchemeDark)])
+			),
+			(
+				"Style([.color(.text)], branches: [.media(.prefersReducedMotion)])",
+				Style([.color(.text)], branches: [.media(.prefersReducedMotion)])
+			),
+			(
+				"Style([.gap(2)], branches: [.media(.and(.minWidth(.rem(30)), .maxWidth(.rem(48))))])",
+				Style([.gap(2)], branches: [.media(.and(.minWidth(.rem(30)), .maxWidth(.rem(48))))])
+			),
+			(
+				"Style([.padding(4)], branches: [.scoped(.media(\"(max-width: 720px)\"), declarations: [.padding(2)])])",
+				Style([.padding(4)], branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(2)])])
+			),
+			(
+				"Style([.display(.flex)], branches: [.scoped(.state(.focusVisible), declarations: [.outline(.none)])])",
+				Style([.display(.flex)], branches: [.scoped(.state(.focusVisible), declarations: [.outline(.none)])])
+			),
+			(
+				"Style([.display(.flex), .gap(2)], branches: [.state(.hover), .media(.prefersColorSchemeDark), .scoped(.media(\"(max-width: 720px)\"), declarations: [.gap(4)])])",
+				Style(
+					[.display(.flex), .gap(2)],
+					branches: [
+						.state(.hover),
+						.media(.prefersColorSchemeDark),
+						.scoped(.media("(max-width: 720px)"), declarations: [.gap(4)]),
+					]
+				)
+			),
+			(
+				"Style([], branches: [.scoped(.media(\"(max-width: 720px)\"), declarations: [.padding(2)])])",
+				Style([], branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(2)])])
+			),
+		]
+		for testCase in cases {
+			let source = """
+				@StyleScope
+				enum Case {
+				    static let style = \(testCase.source)
+				}
+				"""
+			let text = expandedSource(source)
+			#expect(
+				foldedBytes(in: text) == StyleCompiler.compile([testCase.style]).css,
+				"the folded sheet diverged for \(testCase.source)"
+			)
+			#expect(diagnostics(source).isEmpty, "a branch style reported a note: \(testCase.source)")
+		}
+	}
+
+	@Test("@StyleScope folds the closed members and compiles only the dynamic one")
+	func mixedScopePartitionsPerMember() {
+		let source = """
+			@StyleScope
+			enum Mixed {
+			    static let base = Style([.display(.flex)])
+			    static let hover = Style([.color(.text)], branches: [.state(.hover)])
+			    static let dynamic = Style(decls(.gap(2)))
+			}
+			"""
+		let text = expandedSource(source)
+		let closed = StyleCompiler.compile([Style([.display(.flex)]), Style([.color(.text)], branches: [.state(.hover)])]).css
+		#expect(foldedBytes(in: text) == closed)
+		#expect(text.contains("_ = StyleCompiler.write([dynamic], into: &buffer)"))
+		#expect(!text.contains("StyleCompiler.write(allStyles"))
+		#expect(diagnostics(source) == [
+			"@StyleScope 'Mixed' takes the runtime style compiler: member 'dynamic' could not fold 'decls(.gap(2))'"
+		])
 	}
 
 	@Test("@StyleScope falls back to the runtime compiler for a factory outside the fold table")
@@ -326,7 +461,8 @@ struct StyleScopeMacroExpansionTests {
 		#expect(text.contains("_ = StyleCompiler.write(allStyles, into: &buffer)"))
 		#expect(foldedBytes(in: text) == nil)
 		#expect(diagnostics(source) == [
-			"@StyleScope 'C5Scope' takes the runtime style compiler: member 'accent' could not fold '.filter(.blur(.px(2)))'"
+			"@StyleScope 'C5Scope' takes the runtime style compiler: member 'accent' could not fold '.filter(.blur(.px(2)))'",
+			"@StyleScope 'C5Scope' takes the runtime style compiler: member 'fade' could not fold '.transition([Transition(property: .opacity, durationMs: 150)])'"
 		])
 		let accent = Style([.filter(.blur(.px(2)))])
 		let fade = Style([.transition([Transition(property: .opacity, durationMs: 150)])])
@@ -418,19 +554,33 @@ struct StyleScopeMacroNoteTests {
 		])
 	}
 
-	@Test("a branches list is named as the argument that stopped the fold")
-	func branchesListIsNamed() {
+	@Test("an unsupported branch case is named as the element that stopped the fold")
+	func unsupportedBranchIsNamed() {
 		let messages = diagnostics(
 			"""
 			@StyleScope
 			enum Branched {
-			    static let hover = Style([.color(.text)], branches: [.state(.hover)])
+			    static let child = Style([.color(.text)], branches: [.child(.any)])
 			}
 			"""
 		)
 		#expect(messages == [
-			"@StyleScope 'Branched' takes the runtime style compiler: member 'hover' could not fold 'branches: [.state(.hover)]'"
+			"@StyleScope 'Branched' takes the runtime style compiler: member 'child' could not fold '.child(.any)'"
 		])
+	}
+
+	@Test("a branched closed scope reports no fallback note at all")
+	func branchedScopeIsSilent() {
+		let source = """
+			@StyleScope
+			enum Hovered {
+			    static let hover = Style([.color(.text)], branches: [.state(.hover)])
+			    static let focus = Style([.outline(.solid(.hairline, .primary))], branches: [.state(.focusVisible)])
+			    static let responsive = Style([.padding(4)], branches: [.media(.maxWidth(.px(720)))])
+			    static let override = Style([.padding(4)], branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(2)])])
+			}
+			"""
+		#expect(diagnostics(source).isEmpty)
 	}
 
 	@Test("a computed member names the declaration that is not a literal")
@@ -683,6 +833,30 @@ struct StyleScopeFoldTests {
 		#expect(bytes == StyleCompiler.compile([style]).css)
 		#expect(bytes?.contains("." + style.token.cssClass) == true)
 		#expect(SheetFold.className(for: [("display", "flex"), ("gap", "var(--space-2)")]) == style.token.cssClass)
+	}
+
+	@Test("the folded branch token is Style's own token")
+	func foldedBranchTokenMatchesStyle() {
+		let hovered = Style([.color(.text)], branches: [.state(.hover)])
+		#expect(
+			SheetFold.className(for: [("color", "var(--color-text)")], branches: [.state("hover")])
+				== hovered.token.cssClass
+		)
+		let responsive = Style(
+			[.padding(4)],
+			branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(2)])]
+		)
+		#expect(
+			SheetFold.className(
+				for: [("padding", "var(--space-4)")],
+				branches: [.scoped(.media("(max-width: 720px)"), declarations: [("padding", "var(--space-2)")])]
+			) == responsive.token.cssClass
+		)
+		let printed = Style([.color(.text)], branches: [.media("print")])
+		#expect(
+			SheetFold.className(for: [("color", "var(--color-text)")], branches: [.media("print")])
+				== printed.token.cssClass
+		)
 	}
 
 	@Test("a duplicated style ships one rule")
@@ -962,10 +1136,46 @@ struct StyleScopeDeclarationFoldTests {
 		#expect(folded("Style([.display(someValue)])") == nil)
 	}
 
-	@Test("a branches list is never folded")
-	func branchesAreNeverFolded() {
-		#expect(folded("Style([.color(.text)], branches: [.state(.hover)])") == nil)
+	@Test("a branch the mirror names folds; one it does not degrades the member")
+	func branchCasesFold() {
+		#expect(folded("Style([.color(.text)], branches: [.state(.hover)])") == ["color:var(--color-text)"])
 		#expect(folded("Style([.color(.text)], branches: [])") != nil)
+		#expect(folded("Style([.color(.text)], branches: [.child(.any)])") == nil)
+		#expect(folded("Style([.color(.text)], branches: [.descendant(.any)])") == nil)
+		#expect(foldedBranches("Style([.color(.text)], branches: [.state(.hover)])") == [":hover"])
+		#expect(foldedBranches("Style([.color(.text)], branches: [.state(.focusVisible)])") == [":focus-visible"])
+		#expect(
+			foldedBranches("Style([.color(.text)], branches: [.media(.maxWidth(.px(720)))])")
+				== ["@media (max-width: 720px)"]
+		)
+		#expect(foldedBranches("Style([.color(.text)], branches: [.media(\"print\")])") == ["@media print"])
+		#expect(
+			foldedBranches("Style([.color(.text)], branches: [.media(.prefersColorSchemeDark)])")
+				== ["@media (prefers-color-scheme: dark)"]
+		)
+		#expect(
+			foldedBranches("Style([.color(.text)], branches: [.media(.prefersReducedMotion)])")
+				== ["@media (prefers-reduced-motion: reduce)"]
+		)
+		#expect(
+			foldedBranches("Style([.color(.text)], branches: [.media(.and(.minWidth(.rem(30)), .maxWidth(.rem(48))))])")
+				== ["@media (min-width: 30rem) and (max-width: 48rem)"]
+		)
+		#expect(
+			foldedBranches("Style([.padding(4)], branches: [.scoped(.media(\"(max-width: 720px)\"), declarations: [.padding(2)])])")
+				== ["@media (max-width: 720px){padding:var(--space-2);}"]
+		)
+	}
+
+	@Test("every StyleState case is in the macro's state table")
+	func styleStateTableMirrorsStyleState() {
+		for state in StyleState.allCases {
+			#expect(
+				StyleDeclFold.Tables.styleState[String(describing: state)] == state.rawValue,
+				"the state table diverged for .\(state)"
+			)
+		}
+		#expect(StyleState.allCases.count == StyleDeclFold.Tables.styleState.count)
 	}
 
 	// MARK: - overriding

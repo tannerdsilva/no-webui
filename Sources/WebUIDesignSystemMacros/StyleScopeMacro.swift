@@ -12,16 +12,18 @@ import SwiftSyntaxMacros
 /// - `allStyles`, the style members in declaration order;
 /// - `writeStyles(into:)`, the compiled `@layer` sheet as a byte sink.
 ///
-/// when every member is a closed `Style([...])` literal over the typed
-/// ``StyleDecl`` vocabulary, the member role folds the canonical css bytes and
-/// the fnv-1a class token at compile time and appends one pre-folded literal, so
-/// a document that ships a scope pays no declaration walk and no `Style`
-/// re-fold at run time. a member the fold cannot read (a helper call, a computed
-/// `static var`, a `Style` carrying branches, a factory or value the tables do
-/// not name) degrades the whole scope to the runtime compiler —
-/// ``StyleCompiler/compile(_:layer:)`` — and reports a compile-time note naming
-/// the exact sub-expression that stopped the fold, never an error: the fallback
-/// ships the same bytes, only slower.
+/// when a member is a closed `Style([...])` literal over the typed
+/// ``StyleDecl`` vocabulary — branches included, for the `:state`, `@media`,
+/// `@container` and `.scoped` cases the fold mirrors — the member role folds
+/// the canonical css bytes and the fnv-1a class token at compile time and
+/// appends them in one pre-folded literal, so a document that ships a scope
+/// pays no declaration walk and no `Style` re-fold at run time. a member the
+/// fold cannot read (a helper call, a computed `static var`, a branch case the
+/// mirror does not name, a factory or value the tables do not name) takes the
+/// runtime compiler — ``StyleCompiler/write(_:layer:into:)`` — on its own: the
+/// rest of the scope still folds, and a compile-time note names the exact
+/// sub-expression that stopped that member's fold, never an error: the runtime
+/// door ships the same rules, only slower.
 ///
 /// ```swift
 /// @StyleScope
@@ -67,37 +69,64 @@ public struct StyleScopeMacro: MemberMacro, ExtensionMacro {
 
 	/// the body of `writeStyles(into:)`, one indentation level deep.
 	///
-	/// the closed path appends the pre-folded sheet bytes once; the fallback
-	/// path compiles the catalog at run time and appends the compiler's own css.
-	/// both write the same bytes — the fold is a compile-time shortcut, not a
-	/// second dialect. the folded literal's bytes are static, so the append costs
-	/// the buffer's own growth and nothing else: no declaration walk, no `Style`
-	/// re-fold, no sheet `String`. (`StaticString` carries no `.utf8` view, so the
-	/// literal is read through the `String` literal's utf8 view — same bytes, no
+	/// the members partition by what folded: every closed member lands in one
+	/// static byte append, and only the members the fold could not read ride a
+	/// runtime `StyleCompiler.write` call. both doors write the same css — the
+	/// fold is a compile-time shortcut, not a second dialect. the folded
+	/// literal's bytes are static, so the append costs the buffer's own growth
+	/// and nothing else: no declaration walk, no `Style` re-fold, no sheet
+	/// `String`. (`StaticString` carries no `.utf8` view, so the literal is
+	/// read through the `String` literal's utf8 view — same bytes, no
 	/// allocation.)
+	///
+	/// a scope with no dynamic member emits no runtime call; one with no
+	/// folded member compiles `allStyles` wholesale, so a host-declared
+	/// catalog keeps its filtered view of the scope.
 	private static func writeBody(of scope: StyleScopeShape, in context: some MacroExpansionContext) -> String {
-		guard let css = SheetFold.sheet(scope) else {
-			reportFallback(of: scope, in: context)
-			return "    _ = StyleCompiler.write(allStyles, into: &buffer)\n"
+		var folded: [FoldedStyle] = []
+		var dynamic: [StyleScopeMember] = []
+		for member in scope.members {
+			if let style = member.style {
+				folded.append(style)
+			} else {
+				dynamic.append(member)
+			}
 		}
-		guard !css.isEmpty else { return "" }
-		return "    buffer.append(contentsOf: \"\(literalBody(css))\".utf8)\n"
+		var body = ""
+		let css = SheetFold.sheet(folded)
+		if !css.isEmpty {
+			body += "    buffer.append(contentsOf: \"\(literalBody(css))\".utf8)\n"
+		}
+		guard !dynamic.isEmpty else { return body }
+		reportFallback(of: scope, members: dynamic, in: context)
+		if folded.isEmpty {
+			body += "    _ = StyleCompiler.write(allStyles, into: &buffer)\n"
+		} else {
+			let names = dynamic.map(\.name).joined(separator: ", ")
+			body += "    _ = StyleCompiler.write([\(names)], into: &buffer)\n"
+		}
+		return body
 	}
 
-	/// the compile-time note a composed member earns: the scope still works, it
-	/// just pays the runtime compile.
-	private static func reportFallback(of scope: StyleScopeShape, in context: some MacroExpansionContext) {
-		guard let member = scope.members.first(where: { $0.declarations == nil }) else { return }
-		context.diagnose(
-			Diagnostic(
-				node: member.node,
-				message: StyleScopeFallbackNote(
-					scope: scope.name,
-					member: member.name,
-					reason: member.failure ?? "the member's declarations"
+	/// the compile-time note a composed member earns: the scope still works, that
+	/// member just pays the runtime compile.
+	private static func reportFallback(
+		of scope: StyleScopeShape,
+		members: [StyleScopeMember],
+		in context: some MacroExpansionContext
+	) {
+		for member in members {
+			context.diagnose(
+				Diagnostic(
+					node: member.node,
+					message: StyleScopeFallbackNote(
+						scope: scope.name,
+						member: member.name,
+						reason: member.failure ?? "the member's declarations"
+					)
 				)
 			)
-		)
+		}
 	}
 
 	// MARK: extension
@@ -127,8 +156,8 @@ public struct StyleScopeMacro: MemberMacro, ExtensionMacro {
 
 // MARK: - the note the fallback reports
 
-/// a compile-time note, never a warning or an error: a composed member degrades
-/// the scope to the runtime compiler, which compiles the same sheet.
+/// a compile-time note, never a warning or an error: a composed member takes
+/// the runtime compiler for itself — the rest of the scope still folds.
 ///
 /// `DiagnosticMessage` requires a `MessageID` carrying a domain and an id, so a
 /// standalone note cannot ride the library's `MacroExpansionNoteMessage` (a
@@ -161,9 +190,10 @@ struct StyleScopeMember {
 	let name: String
 	/// the declaring binding, so a fallback note lands on the member itself.
 	let node: Syntax
-	/// the declaration list when the member is a closed `Style([...])` literal of
-	/// typed declarations; `nil` when the member is composed at run time.
-	let declarations: [(property: String, value: String)]?
+	/// the folded style — its declarations and its branches — when the member is
+	/// a closed `Style([...])` literal; `nil` when the member is composed at run
+	/// time.
+	let style: FoldedStyle?
 	/// the sub-expression that stopped the fold, as source text; `nil` when the
 	/// member folded. this is what the fallback note names.
 	let failure: String?
@@ -263,31 +293,31 @@ struct StyleScopeShape {
 		// fold in declaration order, so a `.overriding(...)` receiver can name an
 		// earlier sibling's already-folded declarations; a forward reference is
 		// picked up by repeating the pass until no new member folds.
-		var foldedSiblings: [String: [(property: String, value: String)]] = [:]
+		var foldedSiblings: [String: FoldedStyle] = [:]
 		let styledEntries = bindingEntries.filter { styleNames.contains($0.name) }
 		var progressed = true
 		while progressed {
 			progressed = false
 			for entry in styledEntries where foldedSiblings[entry.name] == nil {
 				guard let initializer = entry.binding.initializer,
-				      let declarations = StyleDeclFold.styleLiteral(initializer.value, siblings: foldedSiblings)
+				      let style = StyleDeclFold.styleLiteral(initializer.value, siblings: foldedSiblings)
 				else { continue }
-				foldedSiblings[entry.name] = declarations
+				foldedSiblings[entry.name] = style
 				progressed = true
 			}
 		}
 
 		var members: [StyleScopeMember] = []
 		for entry in styledEntries {
-			let declarations = foldedSiblings[entry.name]
-			let failure = declarations == nil
+			let style = foldedSiblings[entry.name]
+			let failure = style == nil
 				? StyleScopeShape.failureReason(of: entry.binding, siblings: foldedSiblings)
 				: nil
 			members.append(
 				StyleScopeMember(
 					name: entry.name,
 					node: Syntax(entry.binding),
-					declarations: declarations,
+					style: style,
 					failure: failure
 				)
 			)
@@ -307,7 +337,7 @@ struct StyleScopeShape {
 	/// member, which carries no initializer — the accessor block as written.
 	private static func failureReason(
 		of binding: PatternBindingSyntax,
-		siblings: [String: [(property: String, value: String)]]
+		siblings: [String: FoldedStyle]
 	) -> String {
 		if let initializer = binding.initializer {
 			return StyleDeclFold.failureText(in: initializer.value, siblings: siblings)
@@ -372,7 +402,71 @@ struct StyleScopeShape {
 
 // MARK: - the compile-time sheet
 
-/// the sheet the member role folds when every style member is closed.
+/// one folded style member: its declaration list and its parsed branches.
+struct FoldedStyle {
+	/// the `property:value;` pairs, in emit order.
+	let declarations: [(property: String, value: String)]
+	/// the branch scopes the style rides, in emit order.
+	let branches: [FoldedBranch]
+}
+
+/// one folded branch: the compile-time mirror of a supported
+/// ``StyleRuleBranch`` case.
+///
+/// the mirror covers the branch shapes the fold reads — a pseudo-class
+/// (`.state`), an at-rule query (`.media`, `.container`) and a scope carrying
+/// its own declarations (`.scoped`). every case renders the canonical selector
+/// text `StyleRuleBranch/writeSelector(into:)` writes (so the style token
+/// matches) and the css `StyleCompiler/writeBranch` emits (so the sheet's
+/// bytes match).
+indirect enum FoldedBranch {
+	/// `:<state raw value>` — `&:hover`.
+	case state(String)
+	/// `@media <query>`.
+	case media(String)
+	/// `@container <query>`.
+	case container(String)
+	/// `<scope>{<declarations>}` — a branch carrying its own declaration list.
+	case scoped(FoldedBranch, declarations: [(property: String, value: String)])
+
+	/// the branch's canonical text, marker included — the bytes the style token
+	/// folds, mirrored from `StyleRuleBranch/canonicalText`.
+	var canonicalText: String {
+		switch self {
+		case .state(let rawValue):
+			return ":" + rawValue
+		case .media(let query):
+			return "@media " + query
+		case .container(let query):
+			return "@container " + query
+		case .scoped(let scope, let declarations):
+			var text = scope.canonicalText + "{"
+			for declaration in declarations {
+				text += declaration.property + ":" + declaration.value + ";"
+			}
+			return text + "}"
+		}
+	}
+
+	/// the css `StyleCompiler/writeBranch` emits for this branch under `token`,
+	/// or `nil` when the query is unsafe and the branch is dropped.
+	func emittedCSS(token: String, declarations: [(property: String, value: String)]) -> String? {
+		switch self {
+		case .state(let rawValue):
+			return "." + token + ":" + rawValue + SheetFold.block(declarations)
+		case .media(let query):
+			guard SheetFold.isSafeQuery(query) else { return nil }
+			return "@media " + query + "{." + token + SheetFold.block(declarations) + "}"
+		case .container(let query):
+			guard SheetFold.isSafeQuery(query) else { return nil }
+			return "@container " + query + "{." + token + SheetFold.block(declarations) + "}"
+		case .scoped(let scope, let own):
+			return scope.emittedCSS(token: token, declarations: own)
+		}
+	}
+}
+
+/// the sheet the member role folds over the scope members it could read.
 enum SheetFold {
 	/// the canonical document-wide layer order, mirrored from
 	/// `CascadeLayer/orderStatement`: framework first, utilities second, host last.
@@ -380,49 +474,74 @@ enum SheetFold {
 	/// the layer a host's own styles ride, mirrored from `CascadeLayer/host`.
 	static let hostLayer = "host"
 
-	/// the compiled sheet's bytes for `scope`, or `nil` when a member is composed.
+	/// the compiled sheet's bytes for `styles`, the scope's folded members.
 	///
-	/// the walk is `StyleCompiler/compile(_:layer:)`'s: dedupe by class token in
-	/// first-seen order, skip a style that declares nothing, and ship no bytes at
-	/// all when no rule survives.
-	static func sheet(_ scope: StyleScopeShape) -> String? {
-		var styles: [[(String, String)]] = []
-		styles.reserveCapacity(scope.members.count)
-		for member in scope.members {
-			guard let declarations = member.declarations else { return nil }
-			styles.append(declarations)
-		}
-
+	/// the walk is `StyleCompiler/write(_:layer:into:)`'s: dedupe by class
+	/// token in first-seen order, skip a style that declares nothing, emit the
+	/// base rule only when the style has declarations, then one rule per
+	/// branch, and ship no bytes at all when no rule survives.
+	static func sheet(_ styles: [FoldedStyle]) -> String {
 		var seen: Set<String> = []
 		var rules = ""
 		var ruleCount = 0
 		for style in styles {
-			let token = className(for: style)
+			let token = className(for: style.declarations, branches: style.branches)
 			guard seen.insert(token).inserted else { continue }
-			guard !style.isEmpty else { continue }
+			// an override-only style (a media-scoped delta) has no base
+			// declarations, and an empty `.<token>{}` rule is bytes that say
+			// nothing: the branch rules are the whole declaration.
+			guard !style.declarations.isEmpty || !style.branches.isEmpty else { continue }
 			ruleCount += 1
-			rules += "." + token + "{"
-			for declaration in style {
-				rules += declaration.0 + ":" + declaration.1 + ";"
+			if !style.declarations.isEmpty {
+				rules += "." + token + block(style.declarations)
 			}
-			rules += "}"
+			for branch in style.branches {
+				if let emitted = branch.emittedCSS(token: token, declarations: style.declarations) {
+					rules += emitted
+				}
+			}
 		}
 		guard ruleCount > 0 else { return "" }
 		return orderStatement + "@layer " + hostLayer + "{" + rules + "}"
 	}
 
-	/// the `w-<8 base36>` class token `Style/init(_:branches:)` mints for `style`.
-	///
-	/// the fold is the one `Style` performs: `property`, `:`, `value`, `;` per
-	/// declaration — each text closed by the `0xff` terminator — then the low 41
-	/// bits as base36.
-	static func className(for style: [(String, String)]) -> String {
+	/// `{property:value;…}` — one declaration block, in emit order.
+	static func block(_ declarations: [(String, String)]) -> String {
+		var text = "{"
+		for declaration in declarations {
+			text += declaration.0 + ":" + declaration.1 + ";"
+		}
+		return text + "}"
+	}
+
+	/// whether an at-rule prelude can ship, mirrored from
+	/// `StyleCompiler/isSafeQuery`: an empty query or one carrying `{`, `}`,
+	/// `;`, `/*` or `</style` drops its branch.
+	static func isSafeQuery(_ query: String) -> Bool {
+		guard !query.isEmpty else { return false }
+		for sequence in ["{", "}", ";", "/*", "</style"] where query.contains(sequence) {
+			return false
+		}
+		return true
+	}
+
+	/// the `w-<8 base36>` class token `Style/init(_:branches:)` mints for a
+	/// style: `property`, `:`, `value`, `;` per declaration — each text closed
+	/// by the `0xff` terminator — then each branch's canonical text, then the
+	/// low 41 bits as base36.
+	static func className(
+		for style: [(String, String)],
+		branches: [FoldedBranch] = []
+	) -> String {
 		var stream = FNV1a.Stream()
 		for declaration in style {
 			stream.combine(declaration.0)
 			stream.combine(":")
 			stream.combine(declaration.1)
 			stream.combine(";")
+		}
+		for branch in branches {
+			stream.combine(branch.canonicalText)
 		}
 		return "w-" + base36(stream.state)
 	}
@@ -461,22 +580,24 @@ enum StyleDeclFold {
 
 	// MARK: the style literal
 
-	/// the declaration list of a closed `Style([...])` initializer expression.
+	/// the folded style of a closed `Style([...])` initializer expression.
 	///
 	/// closed means: the `Style` initializer itself (or a `.overriding(...)`
-	/// chain over one), a declaration list the fold reads in full, and no
-	/// branches — a branch's canonical text is part of the style's token, so a
-	/// branched style is never folded here.
+	/// chain over one), a declaration list the fold reads in full, and a branch
+	/// list every element of which the branch mirror reads — the canonical text
+	/// of each branch is part of the style's token, so a branch the mirror
+	/// cannot spell sends the member to the runtime compiler.
 	///
 	/// `siblings` carries the already-folded members of the same `@StyleScope`,
 	/// so `base.overriding(.color(.primary))` folds when `base` is one of them.
 	static func styleLiteral(
 		_ expr: ExprSyntax,
-		siblings: [String: [(property: String, value: String)]] = [:]
-	) -> [(property: String, value: String)]? {
+		siblings: [String: FoldedStyle] = [:]
+	) -> FoldedStyle? {
 		let expression = expr
 		// `.overriding(_:)` is `Style`'s in-place declaration replace, so its
-		// fold composes the receiver's list with the one replaced declaration.
+		// fold composes the receiver's list with the one replaced declaration
+		// and keeps the receiver's branches.
 		if let call = expression.as(FunctionCallExprSyntax.self),
 		   let member = call.calledExpression.as(MemberAccessExprSyntax.self),
 		   member.declName.baseName.text == "overriding",
@@ -485,13 +606,13 @@ enum StyleDeclFold {
 			      let parent = styleLiteral(base, siblings: siblings),
 			      let replacement = declaration(of: only.expression)
 			else { return nil }
-			var updated = parent
+			var updated = parent.declarations
 			if let index = updated.firstIndex(where: { $0.property == replacement.property }) {
 				updated[index] = replacement
 			} else {
 				updated.append(replacement)
 			}
-			return updated
+			return FoldedStyle(declarations: updated, branches: parent.branches)
 		}
 		// a bare sibling reference is a style, but not a closed literal: the
 		// fold only reads one whose declarations it already has.
@@ -502,19 +623,110 @@ enum StyleDeclFold {
 		guard let callee = call.calledExpression.as(DeclReferenceExprSyntax.self),
 		      callee.baseName.text == "Style" else { return nil }
 		var declarations: [(property: String, value: String)]? = nil
+		var branches: [FoldedBranch] = []
 		for argument in call.arguments {
 			switch argument.label?.text {
 			case .none:
 				guard declarations == nil, let folded = declarationList(argument.expression) else { return nil }
 				declarations = folded
 			case .some("branches"):
-				// an empty branch list is the closed case spelled out.
-				guard let array = argument.expression.as(ArrayExprSyntax.self), array.elements.isEmpty else { return nil }
+				guard let array = argument.expression.as(ArrayExprSyntax.self) else { return nil }
+				var parsed: [FoldedBranch] = []
+				parsed.reserveCapacity(array.elements.count)
+				for element in array.elements {
+					guard let branch = branch(of: element.expression) else { return nil }
+					parsed.append(branch)
+				}
+				branches = parsed
 			default:
 				return nil
 			}
 		}
-		return declarations
+		guard let declarations else { return nil }
+		return FoldedStyle(declarations: declarations, branches: branches)
+	}
+
+	// MARK: the branch fold
+
+	/// one `StyleRuleBranch` element of a `branches: [...]` list, folded, or
+	/// `nil` when the mirror cannot read it.
+	///
+	/// the supported shapes are the ones the mirror names: `.state(.<case>)`,
+	/// `.media(<query>)`, `.container(<query>)` and `.scoped(<scope>,
+	/// declarations: [...])`. a `.child`/`.descendant` target or a query the
+	/// factories cannot spell sends the whole member to the runtime compiler.
+	private static func branch(of element: ExprSyntax) -> FoldedBranch? {
+		guard let call = element.as(FunctionCallExprSyntax.self),
+		      let callee = call.calledExpression.as(MemberAccessExprSyntax.self)
+		else { return nil }
+		if let base = callee.base {
+			guard let reference = base.as(DeclReferenceExprSyntax.self),
+			      reference.baseName.text == "StyleRuleBranch"
+			else { return nil }
+		}
+		let arguments = call.arguments.map { (label: $0.label?.text, value: $0.expression) }
+		switch callee.declName.baseName.text {
+		case "state":
+			guard arguments.count == 1, arguments[0].label == nil,
+			      let name = memberCase(arguments[0].value),
+			      let rawValue = Tables.styleState[name]
+			else { return nil }
+			return .state(rawValue)
+		case "media":
+			guard arguments.count == 1, arguments[0].label == nil,
+			      let query = mediaQuery(arguments[0].value)
+			else { return nil }
+			return .media(query)
+		case "container":
+			guard arguments.count == 1, arguments[0].label == nil,
+			      let query = stringLiteral(arguments[0].value)
+			else { return nil }
+			return .container(query)
+		case "scoped":
+			guard arguments.count == 2,
+			      arguments[0].label == nil,
+			      arguments[1].label == "declarations",
+			      let scope = branch(of: arguments[0].value),
+			      let declarations = declarationList(arguments[1].value)
+			else { return nil }
+			return .scoped(scope, declarations: declarations)
+		default:
+			return nil
+		}
+	}
+
+	/// one `StyleRuleBranch/media` argument's query text, or `nil` when the
+	/// mirror cannot spell it.
+	///
+	/// a string literal is the string door verbatim; the typed ``MediaQuery``
+	/// factories fold to the canonical text `MediaQuery/cssText` spells, and
+	/// `.and(_:_:)` joins two with ` and `.
+	private static func mediaQuery(_ expr: ExprSyntax) -> String? {
+		if let text = stringLiteral(expr) { return text }
+		guard let call = memberCall(expr) else { return nil }
+		switch call.name {
+		case "maxWidth":
+			guard call.arguments.count == 1, call.arguments[0].label == nil,
+			      let text = length(call.arguments[0].value) else { return nil }
+			return "(max-width: " + text + ")"
+		case "minWidth":
+			guard call.arguments.count == 1, call.arguments[0].label == nil,
+			      let text = length(call.arguments[0].value) else { return nil }
+			return "(min-width: " + text + ")"
+		case "prefersColorSchemeDark":
+			guard call.arguments.isEmpty else { return nil }
+			return "(prefers-color-scheme: dark)"
+		case "prefersReducedMotion":
+			guard call.arguments.isEmpty else { return nil }
+			return "(prefers-reduced-motion: reduce)"
+		case "and":
+			guard call.arguments.count == 2, call.arguments[0].label == nil, call.arguments[1].label == nil,
+			      let lhs = mediaQuery(call.arguments[0].value),
+			      let rhs = mediaQuery(call.arguments[1].value) else { return nil }
+			return lhs + " and " + rhs
+		default:
+			return nil
+		}
 	}
 
 	/// the declarations of `[...]`, or of `[...].compactMap { $0 }` — the
@@ -566,11 +778,11 @@ enum StyleDeclFold {
 	///
 	/// the walk mirrors ``styleLiteral(_:siblings:)``: the offender is the
 	/// offending argument of a `Style(...)` call, the offending declaration
-	/// element of a list, the offending `.overriding(_:)` argument (or its
-	/// receiver), and the expression itself for anything else.
+	/// element or branch element of a list, the offending `.overriding(_:)`
+	/// argument (or its receiver), and the expression itself for anything else.
 	static func failureText(
 		in expr: ExprSyntax,
-		siblings: [String: [(property: String, value: String)]] = [:]
+		siblings: [String: FoldedStyle] = [:]
 	) -> String {
 		guard let call = expr.as(FunctionCallExprSyntax.self) else { return singleLine(expr) }
 		if let member = call.calledExpression.as(MemberAccessExprSyntax.self),
@@ -593,11 +805,24 @@ enum StyleDeclFold {
 			switch argument.label?.text {
 			case .none:
 				if declarationList(argument.expression) == nil { return offendingElement(of: argument.expression) }
+			case .some("branches"):
+				if let offender = offendingBranch(of: argument.expression) { return offender }
+				return "branches: " + singleLine(argument.expression)
 			case .some(let label):
 				return label + ": " + singleLine(argument.expression)
 			}
 		}
 		return singleLine(expr)
+	}
+
+	/// the first element of a branch list the branch mirror cannot read, or
+	/// `nil` when the argument's shape is not an array literal the fold reads.
+	private static func offendingBranch(of expr: ExprSyntax) -> String? {
+		guard let array = expr.as(ArrayExprSyntax.self) else { return nil }
+		for element in array.elements where branch(of: element.expression) == nil {
+			return singleLine(element.expression)
+		}
+		return nil
 	}
 
 	/// the first element of a declaration list that does not fold, or the list
@@ -1519,6 +1744,21 @@ enum StyleDeclFold {
 	/// the value vocabularies, mirrored from `WebUIWire`: `StyleDecl.swift`'s
 	/// closed enums, `Tokens.swift`'s design tokens, and `Style.swift`'s scales.
 	enum Tables {
+	/// `StyleState`'s case spellings, mirrored from the enum's raw values.
+	static let styleState: [String: String] = [
+		"hover": "hover",
+		"focus": "focus",
+		"focusWithin": "focus-within",
+		"focusVisible": "focus-visible",
+		"active": "active",
+		"disabled": "disabled",
+		"checked": "checked",
+		"invalid": "invalid",
+		"placeholderShown": "placeholder-shown",
+		"firstChild": "first-child",
+		"lastChild": "last-child"
+	]
+
 	static let displayValue: [String: String] = [
 		"block": "block",
 		"flex": "flex",
