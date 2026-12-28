@@ -52,7 +52,8 @@ islands: data-island-action data-island-input data-webui-island-resize
 extensions: data-ext-capabilities data-ext-id data-webui-extension data-webui-extension-output
   data-webui-extension-status
 upload: data-no-upload-pick data-open-into data-save-from data-save-name data-upload-chunk
-  data-upload-into data-upload-name-template data-upload-to data-webui-open data-webui-save
+  data-upload-headers data-upload-into data-upload-name-template data-upload-to data-webui-open
+  data-webui-save
 # retired: anchor (bit 4 kept; shard deleted — the native css anchor path and the frozen webui-anchor-fallback.js own placement)
 anchor: data-anchor data-anchor-to data-overlay-context data-overlay-hover
   data-overlay-open-class data-overlay-trigger data-submenu-for

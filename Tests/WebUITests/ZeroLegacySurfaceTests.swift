@@ -314,11 +314,6 @@ struct ZeroLegacySurfaceTests {
 					why: "the whitespace-pinned inline style described in the door note."
 				),
 				Allowance(
-					path: "Sources/WebUIDesignSystem/WebUIExtrasForm.swift",
-					count: 1,
-					why: "the whitespace-pinned inline style described in the door note."
-				),
-				Allowance(
 					path: "Sources/WebUIDesignSystem/WebUISplitView.swift",
 					count: 1,
 					why: "the whitespace-pinned inline style described in the door note."

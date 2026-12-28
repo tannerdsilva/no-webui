@@ -360,6 +360,10 @@ extension ClientAttribute {
 	@inlinable public static var uploadChunk: ClientAttribute {
 		ClientAttribute(name: "data-upload-chunk", feature: .upload)
 	}
+	/// the `data-upload-headers` token.
+	@inlinable public static var uploadHeaders: ClientAttribute {
+		ClientAttribute(name: "data-upload-headers", feature: .upload)
+	}
 	/// the `data-upload-into` token.
 	@inlinable public static var uploadInto: ClientAttribute {
 		ClientAttribute(name: "data-upload-into", feature: .upload)

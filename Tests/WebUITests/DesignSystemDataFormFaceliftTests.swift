@@ -23,7 +23,7 @@ private let sheetRoot = IDToken.root.child("data-sheet").domID
 /// the board's `cards` input is minted by a declaration-site `ElementID` inside
 /// `WebUIKanban.body`, so its 8-byte identity is the call site's: the pin names
 /// the minted spelling, and moving that declaration re-mints it.
-private let cardsInput = "i-irdnztgy"
+private let cardsInput = "i-0l3ya1cl"
 
 /// the month grid: nav buttons, the weekday row, the day modifier ladder and the routed day ids
 @Test("WebUICalendar keeps its pinned bytes")
@@ -151,7 +151,7 @@ func validationBytes() {
 @Test("WebUIDropZone keeps its pinned bytes")
 func dropZoneBytes() {
     let html = WebUIDropZone("Drop & here", hint: "png", hover: true, destination: .folder(path: "docs"), route: "/up", id: "dz", nameTemplate: .init(template: "{name}-{seq}")).markup.html
-    #expect(html == "<div class=\"dropzone dropzone--hover\" id=\"dz\" role=\"button\" tabindex=\"0\" data-upload-into=\"docs\" data-upload-name-template=\"{name}-{seq}\" data-upload-to=\"/up\" data-component-id=\"\(ComponentID(seed: "dz").value)\" data-event=\"upload-complete\"><div class=\"file-drop__icon\" aria-hidden=\"true\">⇪</div><div class=\"file-drop__title\">Drop &amp; here</div><div class=\"file-drop__hint\">png</div><input type=\"file\" style=\"display:none\"></div>")
+    #expect(html == "<div class=\"dropzone dropzone--hover\" id=\"dz\" role=\"button\" tabindex=\"0\" data-upload-into=\"docs\" data-upload-name-template=\"{name}-{seq}\" data-upload-to=\"/up\" data-component-id=\"\(ComponentID(seed: "dz").value)\" data-event=\"upload-complete\"><div class=\"file-drop__icon\" aria-hidden=\"true\">⇪</div><div class=\"file-drop__title\">Drop &amp; here</div><div class=\"file-drop__hint\">png</div><input type=\"file\" hidden></div>")
 }
 
 /// the canvas gfx attributes, the img role label and the two shim buttons

@@ -130,6 +130,7 @@ extension ClientFeatureTable {
 		"data-save-from": .upload,
 		"data-save-name": .upload,
 		"data-upload-chunk": .upload,
+		"data-upload-headers": .upload,
 		"data-upload-into": .upload,
 		"data-upload-name-template": .upload,
 		"data-upload-to": .upload,
