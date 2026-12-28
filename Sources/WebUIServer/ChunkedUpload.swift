@@ -518,9 +518,14 @@ public actor ChunkedUploadStore {
 	private static func readChunk(_ handle: FileHandle, limit: Int) throws -> Data {
 		var data: Data?
 		var failure: Error?
+		#if canImport(Darwin)
 		autoreleasepool {
 			do { data = try handle.read(upToCount: limit) } catch { failure = error }
 		}
+		#else
+		// no autorelease pool on linux: the read returns a managed `Data`
+		do { data = try handle.read(upToCount: limit) } catch { failure = error }
+		#endif
 		if let failure { throw ChunkedUploadError.io("\(failure)") }
 		return data ?? Data()
 	}

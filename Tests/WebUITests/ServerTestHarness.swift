@@ -286,7 +286,12 @@ private func claimNextTestPort() -> Int? {
 /// a candidate bind settles it. the descriptor is closed on every path — a
 /// leaked socket would itself be the next run's occupied port.
 private func testPortIsBindable(_ port: Int) -> Bool {
+	#if os(Linux)
+	// glibc imports `SOCK_STREAM` as the `__socket_type` enum (rawValue UInt32)
+	let descriptor = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+	#else
 	let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+	#endif
 	guard descriptor >= 0 else { return false }
 	defer { _ = close(descriptor) }
 

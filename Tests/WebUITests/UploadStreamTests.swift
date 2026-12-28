@@ -239,8 +239,9 @@ final class ChunkedUploadClient {
 		}
 		guard fd >= 0 else { return }
 		// a full shutdown, not just a close: the test's "the client went away"
-		// has to reach the server as an end of input.
-		shutdown(fd, SHUT_RDWR)
+		// has to reach the server as an end of input. glibc types SHUT_RDWR as
+		// Int; the Darwin constant is already Int32 — the coercion fits both.
+		shutdown(fd, Int32(SHUT_RDWR))
 		close(fd)
 		log.add("closed")
 	}
@@ -320,7 +321,8 @@ final class ChunkedUploadClient {
 	/// `SO_NOSIGPIPE` at connect.
 	private static let sendFlags: Int32 = {
 		#if os(Linux)
-		return MSG_NOSIGNAL
+		// glibc imports MSG_NOSIGNAL as `Int`
+		return Int32(MSG_NOSIGNAL)
 		#else
 		return 0
 		#endif

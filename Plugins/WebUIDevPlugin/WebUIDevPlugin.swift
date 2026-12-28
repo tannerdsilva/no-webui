@@ -252,9 +252,12 @@ struct WebUIDevPlugin: CommandPlugin {
 	/// stdout is block-buffered when the invocation is piped (the audit gate
 	/// reads these lines live), so an unflushed print would sit in a 4 KB
 	/// buffer until exit — a watcher that looks hung while it is serving.
+	/// `fflush(nil)` flushes every open output stream: glibc's `stdout` is a
+	/// mutable global (a swift 6 strict concurrency error on linux), and
+	/// naming no stream avoids it on both platforms.
 	private func watchLog(_ text: String) {
 		print(text)
-		fflush(stdout)
+		fflush(nil)
 	}
 
 	/// append one machine-readable event to `<scratch>/watch.log`.

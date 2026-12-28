@@ -10,6 +10,16 @@ import WebUIWire
 import Darwin
 #endif
 
+/// the current thread's identity as a `UInt`.
+/// darwin's `pthread_self()` is a pointer, glibc's is already an integer.
+private func currentThreadIdentity() -> UInt {
+	#if canImport(Darwin)
+	return UInt(bitPattern: UnsafeRawPointer(pthread_self()))
+	#else
+	return UInt(pthread_self())
+	#endif
+}
+
 // MARK: - the WAL's two failure modes
 //
 // the store writes `u32 length | u32 crc32 | bytes` records. a crash can leave
@@ -215,13 +225,13 @@ struct DiskWALRecoveryTests {
 		let group = ServiceGroup(services: [service], logger: hostedTestLogger)
 		let running = Task { try await group.run() }
 
-		let caller = UInt(bitPattern: UnsafeRawPointer(pthread_self()))
+		let caller = currentThreadIdentity()
 		// the group starts the service asynchronously, so the first dispatch can
 		// race the pool's `start()`: retry inside one bounded wait.
 		let offThread = try await hostRun(bounded: .seconds(10), "the WAL pool to accept a job") {
 			for _ in 0..<400 {
 				if let same = try? await service.executor.perform({
-					UInt(bitPattern: UnsafeRawPointer(pthread_self())) == caller
+					currentThreadIdentity() == caller
 				}) {
 					return same
 				}

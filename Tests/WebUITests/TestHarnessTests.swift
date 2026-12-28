@@ -72,7 +72,12 @@ private final class SilentListener: Sendable {
 	let port: Int
 
 	init(port: Int) throws {
+		#if os(Linux)
+		// glibc imports `SOCK_STREAM` as the `__socket_type` enum (rawValue UInt32)
+		let descriptor = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+		#else
 		let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+		#endif
 		guard descriptor >= 0 else { throw SeamTestError.notReady }
 		var reuse: Int32 = 1
 		_ = setsockopt(

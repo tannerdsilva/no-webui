@@ -141,12 +141,14 @@ private func allocationsPerRender(iterations: Int, render: () -> String) -> Int?
 /// the process's peak resident set size, in bytes.
 private func peakResidentBytes() -> UInt64 {
 	var usage = rusage()
-	getrusage(RUSAGE_SELF, &usage)
 	#if canImport(Darwin)
+	getrusage(RUSAGE_SELF, &usage)
 	// darwin reports bytes
 	return UInt64(max(0, usage.ru_maxrss))
 	#else
-	// linux reports kibibytes
+	// glibc 2.41: `RUSAGE_SELF` is a `__rusage_who` enum, the parameter takes
+	// `__rusage_who_t` (Int32) — and linux reports kibibytes
+	getrusage(Int32(RUSAGE_SELF.rawValue), &usage)
 	return UInt64(max(0, usage.ru_maxrss)) * 1024
 	#endif
 }

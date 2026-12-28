@@ -199,6 +199,7 @@ struct RefreshAllTests {
 #endif
 }
 
+#if !os(Linux)
 /// send a token-bearing ping and wait for its pong, binding the socket to the
 /// render session.
 private func bindSocket(_ socket: HostSocket, token: String) async throws {
@@ -206,3 +207,4 @@ private func bindSocket(_ socket: HostSocket, token: String) async throws {
 	let pong = try await socket.receiveText(bounded: .seconds(5))
 	#expect(hostFrameType(pong) == "pong", "a bound ping must answer a pong; got \(pong.prefix(120))")
 }
+#endif

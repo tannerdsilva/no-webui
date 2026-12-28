@@ -97,10 +97,13 @@ private func nowNs() -> UInt64 {
 /// darwin reports bytes in `ru_maxrss`; linux reports kibibytes.
 private func peakResidentBytes() -> UInt64 {
 	var usage = rusage()
-	getrusage(RUSAGE_SELF, &usage)
 	#if canImport(Darwin)
+	getrusage(RUSAGE_SELF, &usage)
 	return UInt64(max(0, usage.ru_maxrss))
 	#else
+	// glibc 2.41: `RUSAGE_SELF` is a `__rusage_who` enum, the parameter takes
+	// `__rusage_who_t` (Int32)
+	getrusage(Int32(RUSAGE_SELF.rawValue), &usage)
 	return UInt64(max(0, usage.ru_maxrss)) * 1024
 	#endif
 }
