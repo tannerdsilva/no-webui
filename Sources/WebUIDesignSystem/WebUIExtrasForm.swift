@@ -437,10 +437,13 @@ public struct WebUIDropZone: View {
     /// stable id; when set the zone carries `data-component-id` and declares
     /// `data-event="upload-complete"` — the one event it accepts.
     public let id: String?
-    /// the hidden file input's attributes; the default keeps the input out of
-    /// the page flow, and a caller can replace the bag outright (`[]` yields a
-    /// bare `<input type="file">`).
+    /// the hidden file input's attributes; the default is the `hidden`
+    /// attribute (no inline style), and a caller can replace the bag outright
+    /// (`[]` yields a bare `<input type="file">`).
     public let inputAttributes: [ElementAttribute]
+    /// custom request headers forwarded to the engine as `data-upload-headers`;
+    /// an empty bag emits nothing at all.
+    public let headers: [String: String]
     /// the outcome a finished upload answers with; when set, the zone routes its
     /// `upload-complete` event through this handler instead of the declared pair.
     public let onComplete: OutcomeHandler?
@@ -453,7 +456,8 @@ public struct WebUIDropZone: View {
         route: String = "/upload",
         id: String? = nil,
         nameTemplate: UploadNameTemplate? = nil,
-        inputAttributes: [ElementAttribute] = [.custom(name: "style", value: "display:none")],
+        headers: [String: String] = [:],
+        inputAttributes: [ElementAttribute] = [.flag(.hidden)],
         onComplete: OutcomeHandler? = nil
     ) {
         self.title = title
@@ -463,6 +467,7 @@ public struct WebUIDropZone: View {
         self.route = route
         self.id = id
         self.nameTemplate = nameTemplate
+        self.headers = headers
         self.inputAttributes = inputAttributes
         self.onComplete = onComplete
     }
@@ -486,6 +491,7 @@ public struct WebUIDropZone: View {
             route: route,
             nameTemplate: nameTemplate,
             declaredRouting: onComplete == nil ? id.map { ($0, HTMLEvent.custom("upload-complete")) } : nil,
+            headers: headers,
             inputAttributes: inputAttributes,
             onCompleteOutcome: onComplete
         ) {

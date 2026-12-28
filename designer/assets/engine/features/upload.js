@@ -1,4 +1,4 @@
-// attrs: data-upload-into data-upload-name-template data-upload-to data-upload-chunk data-upload-active data-no-upload-pick data-webui-upload-tray data-webui-upload-state data-webui-upload-id data-webui-upload-paused data-webui-upload-sha256 data-component-id
+// attrs: data-upload-into data-upload-name-template data-upload-to data-upload-headers data-upload-chunk data-upload-active data-no-upload-pick data-webui-upload-tray data-webui-upload-state data-webui-upload-id data-webui-upload-paused data-webui-upload-sha256 data-component-id
     var BEHAVIORS = {};
     var uploadTray = null;
     var uploadZones = [];
@@ -8,6 +8,10 @@
       var live = liveEngine();
       return live && live.config ? live.config.renderToken : null;
     }
+
+    function hdr(el) { try { return JSON.parse(el.getAttribute('data-upload-headers') || '{}') || {}; } catch (e) { return {}; } }
+
+    function mix(a, b) { for (var k in a) { b[k] = a[k]; } return b; }
 
     function sendTyped(el, name, data) {
       var id = el.getAttribute('data-component-id');
@@ -103,6 +107,7 @@
       xhr.setRequestHeader('X-Upload-Path', path);
       var token = uploadToken();
       if (token) { xhr.setRequestHeader('X-Render-Token', token); }
+      var xh = hdr(el); try { for (var hk in xh) { xhr.setRequestHeader(hk, xh[hk]); } } catch (e) { }
       xhr.upload.onprogress = function (event) {
         if (!event.lengthComputable || !event.total) { return; }
         entry.bar.style.width = Math.round((event.loaded / event.total) * 100) + '%';
@@ -342,10 +347,10 @@
       return res ? 'HTTP ' + res.status : 'network error';
     }
 
-    function sendChunk(base, id, offset, slice) {
+    function sendChunk(base, id, offset, slice, xh) {
       return fetch(base + '/' + id, {
         method: 'PATCH',
-        headers: { 'X-Upload-Offset': String(offset), 'Content-Type': 'application/octet-stream' },
+        headers: mix(xh, { 'X-Upload-Offset': String(offset), 'Content-Type': 'application/octet-stream' }),
         body: slice,
         credentials: 'same-origin'
       }).then(function (res) {
@@ -359,13 +364,13 @@
       });
     }
 
-    function openSession(base, name, file) {
+    function openSession(base, name, file, xh) {
       return fetch(base + '/init', {
         method: 'POST',
-        headers: {
+        headers: mix(xh, {
           'X-Upload-Name': name,
           'X-Upload-Total-Bytes': String(file.size)
-        },
+        }),
         credentials: 'same-origin'
       }).then(function (res) {
         return res.text().then(function (text) {
@@ -381,6 +386,7 @@
       var into = el.getAttribute('data-upload-into') || '';
       var name = uploadName(el, file.name || 'file');
       var path = into ? into + '/' + name : name;
+      var xh = hdr(el);
       var entry = trayRow(name);
       var pause = document.createElement('button');
       pause.type = 'button';
@@ -420,7 +426,7 @@
       }
 
       function run() {
-        return openSession(base, name, file).then(function (answer) {
+        return openSession(base, name, file, xh).then(function (answer) {
           state.session = String(answer.upload);
           state.received = Number(answer.received) || 0;
           var chunk = Number(answer.chunk) || size;
@@ -437,7 +443,7 @@
               var offset = state.received;
               var attempts = 0;
               function attempt() {
-                return sendChunk(base, state.session, offset, slice).then(function (received) {
+                return sendChunk(base, state.session, offset, slice, xh).then(function (received) {
                   state.received = received;
                   progress((received / total) * 100);
                   entry.status.textContent = Math.round((received / total) * 100) + '%';
@@ -449,7 +455,7 @@
                     return new Promise(function (resolve) { setTimeout(resolve, 150 * attempts); })
                       .then(attempt);
                   }
-                  return openSession(base, name, file).then(function (answer) {
+                  return openSession(base, name, file, xh).then(function (answer) {
                     var known = Number(answer.received) || 0;
                     if (known > offset) { state.received = known; progress((known / total) * 100); return next(); }
                     throw error;
@@ -466,7 +472,7 @@
               entry.status.textContent = 'verifying\u2026';
               return fetch(base + '/' + state.session + '/complete', {
                 method: 'POST',
-                headers: { 'X-Upload-SHA256': digest },
+                headers: mix(xh, { 'X-Upload-SHA256': digest }),
                 credentials: 'same-origin'
               }).then(function (res) {
                 return res.text().then(function (text) {

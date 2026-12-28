@@ -15,7 +15,8 @@ import WebUI
 //
 // the emit order is fixed because a class-based zone reads it: `class`, `id`,
 // `role`, `tabindex`, `data-upload-into`, `data-upload-name-template`,
-// `data-upload-to`, and the arena appends the routing pair last.
+// `data-upload-to`, `data-upload-headers` when present, and the arena appends
+// the routing pair last.
 //
 // the decode side is the trap: the engine sends `bytes` as a *string*
 // (`String(answer.bytes)`), so `EventData.int("bytes")` — which only reads a
@@ -289,5 +290,63 @@ struct HeadlessUploadZoneTests {
 			html == "<div role=\"button\" tabindex=\"0\" data-upload-into=\"docs&quot; onload=&quot;x\" data-upload-to=\"/upload\">body<input type=\"file\" hidden></div>",
 			"the destination did not escape: \(html)"
 		)
+	}
+
+	// MARK: - custom headers
+
+	@Test("custom headers emit sorted as one data-upload-headers object after data-upload-to")
+	func headersEmitSorted() {
+		let html = UploadZone(
+			destination: .attachments,
+			route: "/upload",
+			headers: ["X-B": "two", "X-A": "one"]
+		) {
+			Text("body")
+		}.markup.html
+		#expect(
+			html == "<div role=\"button\" tabindex=\"0\" data-upload-into=\"attachments\" data-upload-to=\"/upload\" data-upload-headers=\"{&quot;X-A&quot;:&quot;one&quot;,&quot;X-B&quot;:&quot;two&quot;}\">body<input type=\"file\" hidden></div>",
+			"the headers did not emit: \(html)"
+		)
+	}
+
+	@Test("headers precede the routing pair")
+	func headersPrecedeRouting() {
+		let html = UploadZone(
+			id: "u1",
+			destination: .attachments,
+			route: "/upload",
+			declaredRouting: (component: "u1", event: .custom("upload-complete")),
+			headers: ["X-A": "1"]
+		) {
+			Text("body")
+		}.markup.html
+		#expect(
+			html.contains("data-upload-to=\"/upload\" data-upload-headers=\"{&quot;X-A&quot;:&quot;1&quot;}\" data-component-id=\""),
+			"the routing pair moved: \(html)"
+		)
+	}
+
+	@Test("an empty header bag emits no data-upload-headers")
+	func emptyHeadersEmitNothing() {
+		let html = UploadZone(destination: .attachments, route: "/upload") {
+			Text("body")
+		}.markup.html
+		#expect(!html.contains("data-upload-headers"), "got: \(html)")
+	}
+
+	@Test("a hostile header value escapes inside data-upload-headers")
+	func hostileHeadersEscape() {
+		let html = UploadZone(
+			destination: .attachments,
+			route: "/upload",
+			headers: ["X-A": "a\"b&c<d"]
+		) {
+			Text("body")
+		}.markup.html
+		#expect(
+			html.contains("data-upload-headers=\"{&quot;X-A&quot;:&quot;a\\&quot;b&amp;c&lt;d&quot;}\""),
+			"the header value did not escape: \(html)"
+		)
+		#expect(!html.contains("<script>"), "got: \(html)")
 	}
 }

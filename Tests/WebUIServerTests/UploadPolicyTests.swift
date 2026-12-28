@@ -1,4 +1,5 @@
 import Foundation
+import Logging
 import Testing
 import struct NIOHTTP1.HTTPHeaders
 @testable import WebUIServer
@@ -98,6 +99,42 @@ private func entries(in root: URL) -> [String] {
 
 private func sha256Hex(_ text: String) -> String {
 	SHA256Digest.hexEncoded(SHA256Digest.hash(Array(text.utf8)))
+}
+
+/// boot a live server whose drop zone refuses over `maxBytes`, run `body`,
+/// and always stop it. the wire response is what the server's 413 branch
+/// writes, which the route's own `respond` cannot observe.
+private func withUploadLimitServer<T: Sendable>(
+	maxBytes: Int,
+	_ body: @Sendable (Int) async throws -> T
+) async throws -> T {
+	let root = makeRoot()
+	defer { removeRoot(root) }
+	let port = try await hostFreePort()
+	let route = Route.dropZone("/upload", into: root, policy: UploadPolicy(maxBytes: maxBytes))
+	let router = Router {
+		Route.get("/") { _ in HTTPResponse(body: .text("ok")) }
+		route
+	}
+	let config = WebUIServerConfig(host: "127.0.0.1", port: port)
+	let server = WebUIServer(
+		router: router,
+		config: config,
+		logger: Logger(label: "upload.policy.413") { _ in SwiftLogNoOpLogHandler() }
+	)
+	let task = Task { try await server.start() }
+	do {
+		try await hostWaitForListening(port: port)
+		let value = try await body(port)
+		await server.stop()
+		task.cancel()
+		_ = try? await hostRun(bounded: .seconds(10), "the server to stop") { try await task.value }
+		return value
+	} catch {
+		await server.stop()
+		task.cancel()
+		throw error
+	}
 }
 
 // MARK: - suites
@@ -521,6 +558,68 @@ struct UploadPolicyTests {
 		#expect(refusal["ok"] as? Bool == false)
 		#expect(response.headers["Content-Type"] == "application/json")
 		#expect(entries(in: root).isEmpty, "leftover: \(entries(in: root))")
+	}
+
+	// MARK: - the server's over-limit 413 shape
+
+	@Test("an over-limit upload asking for json gets the JSON 413 refusal")
+	func overLimitJSONAccept() async throws {
+		try await withUploadLimitServer(maxBytes: 8) { port in
+			let reply = try await RawWireClient.send(
+				port: port,
+				method: "POST",
+				path: "/upload",
+				headers: [
+					("Origin", "http://127.0.0.1:\(port)"),
+					("Accept", "application/json"),
+					("X-Upload-Path", "big.txt"),
+				],
+				body: Array("123456789".utf8)
+			)
+			#expect(reply.status == 413)
+			#expect(reply.header("Content-Type") == "application/json; charset=utf-8")
+			#expect(reply.bodyText == "{\"ok\":false,\"error\":\"File exceeds the 8 byte limit.\"}", "body: \(reply.bodyText)")
+		}
+	}
+
+	@Test("an over-limit xhr upload identified by X-Upload-Name gets the JSON 413 refusal")
+	func overLimitUploadName() async throws {
+		try await withUploadLimitServer(maxBytes: 8) { port in
+			let reply = try await RawWireClient.send(
+				port: port,
+				method: "POST",
+				path: "/upload",
+				headers: [
+					("Origin", "http://127.0.0.1:\(port)"),
+					("X-Upload-Name", "big.txt"),
+				],
+				body: Array("123456789".utf8)
+			)
+			#expect(reply.status == 413)
+			#expect(reply.header("Content-Type") == "application/json; charset=utf-8")
+			#expect(reply.bodyText == "{\"ok\":false,\"error\":\"File exceeds the 8 byte limit.\"}", "body: \(reply.bodyText)")
+		}
+	}
+
+	@Test("a raw over-limit upload with no json hint keeps the plain-text 413")
+	func overLimitPlainText() async throws {
+		try await withUploadLimitServer(maxBytes: 8) { port in
+			let reply = try await RawWireClient.send(
+				port: port,
+				method: "POST",
+				path: "/upload",
+				headers: [
+					("Origin", "http://127.0.0.1:\(port)"),
+					("Accept", "text/plain"),
+					("X-Upload-Path", "big.txt"),
+				],
+				body: Array("123456789".utf8)
+			)
+			#expect(reply.status == 413)
+			#expect(reply.header("Content-Type") == "text/plain; charset=utf-8")
+			#expect(reply.bodyText.contains("413 — request body too large"), "body: \(reply.bodyText)")
+			#expect(reply.bodyText.contains("8 bytes"), "body: \(reply.bodyText)")
+		}
 	}
 
 	@Test("a streamed body exactly at maxBytes lands")

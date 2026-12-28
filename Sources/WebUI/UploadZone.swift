@@ -13,7 +13,8 @@
 //
 // the emit order is fixed because a class-based zone reads it: `class`, `id`,
 // `role`, `tabindex`, `data-upload-into`, `data-upload-name-template` when
-// present, `data-upload-to`, then the routing pair last.
+// present, `data-upload-to`, `data-upload-headers` when present, then the
+// routing pair last.
 //
 // two opt-in slots default to this file's own bytes: `inputAttributes` is the
 // hidden input's bag (the default is `hidden`; a zone whose bytes predate the
@@ -90,6 +91,7 @@ public struct UploadZone: ArenaBackedView {
 	private let route: String
 	private let nameTemplate: UploadNameTemplate?
 	private let declaredRouting: (component: String, event: HTMLEvent)?
+	private let headers: [String: String]
 	private let inputAttributes: [ElementAttribute]
 	private let onComplete: (@Sendable (UploadedFile) async throws -> Void)?
 	private let onCompleteOutcome: OutcomeHandler?
@@ -102,6 +104,7 @@ public struct UploadZone: ArenaBackedView {
 		route: String,
 		nameTemplate: UploadNameTemplate? = nil,
 		declaredRouting: (component: String, event: HTMLEvent)? = nil,
+		headers: [String: String] = [:],
 		inputAttributes: [ElementAttribute] = [.flag(.hidden)],
 		onComplete: (@Sendable (UploadedFile) async throws -> Void)? = nil,
 		onCompleteOutcome: OutcomeHandler? = nil,
@@ -114,6 +117,7 @@ public struct UploadZone: ArenaBackedView {
 		self.route = route
 		self.nameTemplate = nameTemplate
 		self.declaredRouting = declaredRouting
+		self.headers = headers
 		self.inputAttributes = inputAttributes
 		self.onComplete = onComplete
 		self.onCompleteOutcome = onCompleteOutcome
@@ -129,6 +133,7 @@ public struct UploadZone: ArenaBackedView {
 		route: String,
 		nameTemplate: UploadNameTemplate? = nil,
 		declaredRouting: (component: String, event: HTMLEvent)? = nil,
+		headers: [String: String] = [:],
 		inputAttributes: [ElementAttribute] = [.flag(.hidden)],
 		onComplete: (@Sendable (UploadedFile) async throws -> Void)? = nil,
 		onCompleteOutcome: OutcomeHandler? = nil,
@@ -142,6 +147,7 @@ public struct UploadZone: ArenaBackedView {
 			route: route,
 			nameTemplate: nameTemplate,
 			declaredRouting: declaredRouting,
+			headers: headers,
 			inputAttributes: inputAttributes,
 			onComplete: onComplete,
 			onCompleteOutcome: onCompleteOutcome,
@@ -161,6 +167,7 @@ public struct UploadZone: ArenaBackedView {
 		route: String,
 		nameTemplate: UploadNameTemplate? = nil,
 		declaredRouting: (component: String, event: HTMLEvent)? = nil,
+		headers: [String: String] = [:],
 		inputAttributes: [ElementAttribute] = [.flag(.hidden)],
 		onComplete: (@Sendable (UploadedFile) async throws -> Void)? = nil,
 		onCompleteOutcome: OutcomeHandler? = nil,
@@ -174,6 +181,7 @@ public struct UploadZone: ArenaBackedView {
 			route: route,
 			nameTemplate: nameTemplate,
 			declaredRouting: declaredRouting,
+			headers: headers,
 			inputAttributes: inputAttributes,
 			onComplete: onComplete,
 			onCompleteOutcome: onCompleteOutcome,
@@ -189,6 +197,7 @@ public struct UploadZone: ArenaBackedView {
 		route: String,
 		nameTemplate: UploadNameTemplate?,
 		declaredRouting: (component: String, event: HTMLEvent)?,
+		headers: [String: String],
 		inputAttributes: [ElementAttribute],
 		onComplete: (@Sendable (UploadedFile) async throws -> Void)?,
 		onCompleteOutcome: OutcomeHandler?,
@@ -201,6 +210,7 @@ public struct UploadZone: ArenaBackedView {
 		self.route = route
 		self.nameTemplate = nameTemplate
 		self.declaredRouting = declaredRouting
+		self.headers = headers
 		self.inputAttributes = inputAttributes
 		self.onComplete = onComplete
 		self.onCompleteOutcome = onCompleteOutcome
@@ -235,6 +245,43 @@ public struct UploadZone: ArenaBackedView {
 		}
 	}
 
+	/// the `data-upload-headers` payload: a compact json object with its keys
+	/// sorted, so two zones carrying the same bag render the same bytes. the
+	/// attribute door escapes the quotes and ampersands; the browser decodes
+	/// them back to a string that still parses as json.
+	private static func headersJSON(_ headers: [String: String]) -> String {
+		var out = "{"
+		var first = true
+		for key in headers.keys.sorted() {
+			if !first { out += "," }
+			first = false
+			out += jsonString(key) + ":" + jsonString(headers[key] ?? "")
+		}
+		return out + "}"
+	}
+
+	/// one json string literal: quotes, backslashes and control scalars become
+	/// escapes so a header name or value round-trips through `JSON.parse`.
+	private static func jsonString(_ value: String) -> String {
+		var out = "\""
+		for scalar in value.unicodeScalars {
+			switch scalar.value {
+			case 0x22: out += "\\\""
+			case 0x5C: out += "\\\\"
+			case 0x0A: out += "\\n"
+			case 0x0D: out += "\\r"
+			default:
+				if scalar.value < 0x20 {
+					let hex = String(scalar.value, radix: 16)
+					out += "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
+				} else {
+					out.unicodeScalars.append(scalar)
+				}
+			}
+		}
+		return out + "\""
+	}
+
 	public var viewNode: ViewNode {
 		var attributes: [ElementAttribute] = []
 		if let `class` { attributes.append(.class(`class`)) }
@@ -244,6 +291,9 @@ public struct UploadZone: ArenaBackedView {
 		attributes.append(.attribute(destination))
 		if let nameTemplate { attributes.append(.attribute(nameTemplate)) }
 		attributes.append(.data(name: "upload-to", value: route))
+		if !headers.isEmpty {
+			attributes.append(.data(name: "upload-headers", value: Self.headersJSON(headers)))
+		}
 		// a zone that declares an event without a handler ships the routing pair
 		// as pure data — the same pair `wireControls` would fold in last, so the
 		// position matches the arena's. a handler's own binding owns the pair.

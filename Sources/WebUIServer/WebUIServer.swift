@@ -2625,12 +2625,28 @@ final class Runner: Sendable {
 							// answer. neither belongs in the 500 below.
 							switch failure {
 							case .overLimit(let limit, let received):
-								try await respond(
-									channel: channel.channel,
-									body: "413 — request body too large: Route.upload(limit:) is \(limit) bytes; received \(received)",
-									contentType: "text/plain; charset=utf-8",
-									status: .payloadTooLarge
-								)
+								// the upload transport asks with `Accept: application/json`
+								// or carries `X-Upload-Name` (every xhr from upload.js);
+								// it gets the refusal shape it parses, and a raw http
+								// caller keeps the plain-text line it always got.
+								let accept = uploadHead.headers.first(name: "Accept")?.lowercased() ?? ""
+								let wantsJSON = accept.contains("application/json")
+									|| uploadHead.headers.first(name: "X-Upload-Name") != nil
+								if wantsJSON {
+									try await respond(
+										channel: channel.channel,
+										body: "{\"ok\":false,\"error\":\"File exceeds the \(limit) byte limit.\"}",
+										contentType: "application/json; charset=utf-8",
+										status: .payloadTooLarge
+									)
+								} else {
+									try await respond(
+										channel: channel.channel,
+										body: "413 — request body too large: Route.upload(limit:) is \(limit) bytes; received \(received)",
+										contentType: "text/plain; charset=utf-8",
+										status: .payloadTooLarge
+									)
+								}
 							case .cancelled(let reason):
 								// the handler has already seen the body fail, and
 								// the peer is gone: there is no one to answer.
