@@ -192,10 +192,11 @@ struct AuthServerCeremonyTests {
 	@Test("login issues a session cookie, and logout closes the live socket")
 	func fullCeremony() async throws {
 		try await withServer { server in
-			// no session, no socket that can do anything. the framework's server
-			// upgrades `/ws` before it authenticates — the handshake carries no
-			// render token — so the refusal lands on the first frame instead of
-			// on the handshake. see `socketWithoutSessionIsRefused`.
+			// no session, no socket that can do anything. the host's
+			// accept-time gate refuses the `/ws` upgrade itself (403) — the
+			// composable `AuthenticatedHostService` installs
+			// `requireSessionAtUpgrade = true`, so an anonymous upgrade never
+			// opens a socket. see `socketWithoutSessionIsRefused`.
 			#expect(try socketWithoutSessionIsRefused(port: server.port, cookie: nil))
 			#expect(try socketWithoutSessionIsRefused(port: server.port, cookie: "auth=nonsense"))
 
@@ -644,22 +645,19 @@ private func socketRejected(_ socket: RawSocket, timeout: TimeInterval) throws -
 	return sawRefusal
 }
 
-/// true when a socket opened with `cookie` cannot drive anything: the handshake
-/// is admitted, the first frame is refused, and the connection ends.
-///
-/// the framework's server upgrades `/ws` before it authenticates, because the
-/// handshake is a bare `GET` carrying no render token — identity is settled on
-/// the first frame, where the token names the render. so "not signed in" is not
-/// a `403` on the upgrade; it is a refusal the moment the socket speaks.
+/// true when a socket opened with `cookie` cannot drive anything: the upgrade
+/// itself is refused with `403` — `AuthDemo` wires the composable
+/// `AuthenticatedHostService`, whose accept-time gate
+/// (`requireSessionAtUpgrade = true`) declines an unauthenticated `GET /ws`
+/// before a socket ever opens. no handshake is admitted, no frame is read.
 private func socketWithoutSessionIsRefused(port: Int, cookie: String?) throws -> Bool {
 	let upgraded = try wsUpgrade(port: port, cookie: cookie)
-	guard upgraded.code == 101, let socket = upgraded.socket else { return false }
-	defer { socket.closeSocket() }
-	try wsSendText(
-		socket,
-		#"{"type":"event","component":"\#(ComponentID(seed: "counter-value").value)","event":"click","data":{},"token":"no-session"}"#
-	)
-	return try socketRejected(socket, timeout: 3)
+	if let socket = upgraded.socket {
+		// an admitted socket is a failure of the accept-time gate.
+		socket.closeSocket()
+		return false
+	}
+	return upgraded.code == 403
 }
 
 /// the status code on the wire, from a socket the caller already wrote to.
