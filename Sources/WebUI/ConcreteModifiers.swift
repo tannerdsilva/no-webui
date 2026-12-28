@@ -240,7 +240,11 @@ extension View {
         on event: HTMLEvent = .click,
         perform handler: @escaping OutcomeHandler
     ) -> ViewNode {
-        decorating(with: ControlModifier(componentID: id, event: event, handler: handler))
+        let resolved = ComponentID(seed: id)
+        return viewNode.adding(
+            attributes: [],
+            controls: [ControlBinding(id: resolved, event: event, outcome: handler)]
+        )
     }
 
     // MARK: typed identity doors
@@ -255,7 +259,11 @@ extension View {
         on event: HTMLEvent = .click,
         perform handler: @escaping OutcomeHandler
     ) -> ViewNode {
-        decorating(with: ControlModifier(id: ComponentID(target), event: event, handler: handler))
+        let resolved = ComponentID(target)
+        return viewNode.adding(
+            attributes: [],
+            controls: [ControlBinding(id: resolved, event: event, outcome: handler)]
+        )
     }
 
     /// Wire this control under its 8-byte identity.
@@ -264,7 +272,11 @@ extension View {
         on event: HTMLEvent = .click,
         perform handler: @escaping OutcomeHandler
     ) -> ViewNode {
-        decorating(with: ControlModifier(id: ComponentID(token), event: event, handler: handler))
+        let resolved = ComponentID(token)
+        return viewNode.adding(
+            attributes: [],
+            controls: [ControlBinding(id: resolved, event: event, outcome: handler)]
+        )
     }
 
     /// Wire this control under a declaration-site element id.
@@ -273,7 +285,11 @@ extension View {
         on event: HTMLEvent = .click,
         perform handler: @escaping OutcomeHandler
     ) -> ViewNode {
-        decorating(with: ControlModifier(id: ComponentID(elementID.token), event: event, handler: handler))
+        let resolved = ComponentID(elementID.token)
+        return viewNode.adding(
+            attributes: [],
+            controls: [ControlBinding(id: resolved, event: event, outcome: handler)]
+        )
     }
 
 }

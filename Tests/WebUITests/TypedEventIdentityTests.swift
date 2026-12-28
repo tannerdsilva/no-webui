@@ -235,6 +235,33 @@ struct TypedEventIdentityTests {
 
 	// MARK: - 6. the modifier doors
 
+	@Test("a typed control door folds onto the element and keeps its styled rule")
+	func typedControlDoorFoldsOntoTheElement() throws {
+		let router = EventRouter()
+		let session = RenderSessionID("typed-control-fold")
+		let context = RenderContext(router: router, session: session)
+		let target = EventRegion.panel
+		let style = Style([.padding(4)])
+
+		var manifest: DocumentManifest? = DocumentManifest()
+		var buffer = HTMLBuffer()
+		RenderContext.$current.withValue(context) {
+			Div { Text("x") }
+				.styled(style)
+				.control(target: target) { _ in .fragments([]) }
+				.render(into: &buffer, harvesting: &manifest)
+		}
+
+		let html = String(decoding: buffer.bytes, as: UTF8.self)
+		#expect(
+			html == "<div class=\"\(style.token.cssClass)\" data-component-id=\"\(target.idToken)\" data-event=\"click\">x</div>",
+			"emitted: \(html)"
+		)
+		let harvested = try #require(manifest)
+		#expect(harvested.styles.contains { $0.token == style.token }, "the typed door's element stopped harvesting its rule")
+		#expect(router.handlerCount(in: session) == 1)
+	}
+
 	@Test("a token door's fallback answers a throwing handler")
 	func tokenFallbackAnswers() async throws {
 		let router = EventRouter()

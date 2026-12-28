@@ -17,6 +17,10 @@ import WebUIWire
 // (attributes, no registration, no crash), inside one (both), and a fragment
 // re-rendered outside after a page-build registration (the pair survives and
 // the handler is still reachable).
+//
+// `.control` settles one `ControlBinding` onto the view's own arena element, so
+// the pair merges with the element's own attributes in caller order and the
+// content stays harvestable (see `ArenaControlFoldTests`).
 
 @Suite("control modifier")
 struct ControlModifierTests {
@@ -56,6 +60,17 @@ struct ControlModifierTests {
 			.control(id: "fx-save", on: .submit) { _ in .refresh }
 			.markup.html
 		#expect(html == "<div data-component-id=\"\(ComponentID(seed: "fx-save").value)\" data-event=\"submit\">x</div>")
+	}
+
+	@Test("the pair folds onto the element's own attribute bag in caller order")
+	func controlFoldsOntoTheElementBag() {
+		let html = Element(.button, [.id("row"), .class(ClassName("probe"))]) { Text("x") }
+			.control(id: "fx-go") { _ in .refresh }
+			.markup.html
+		#expect(
+			html == "<button id=\"row\" class=\"probe\" data-component-id=\"\(ComponentID(seed: "fx-go").value)\" data-event=\"click\">x</button>",
+			"got: \(html)"
+		)
 	}
 
 	// MARK: inside a pass

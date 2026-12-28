@@ -110,7 +110,10 @@ public final class Store<State: Sendable>: StateStore, Sendable {
 	/// it commits through this store's own door, so a control's mutation bumps
 	/// the revision and notifies exactly like any other write.
 	public var binding: StateBinding<State> {
-		StateBinding(revision: revision) { body in
+		StateBinding(
+			revision: revision,
+			currentRevision: { self.revision }
+		) { body in
 			_ = self.commit(body)
 		}
 	}

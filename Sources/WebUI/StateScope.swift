@@ -17,6 +17,8 @@
 // door at all; and "the handler awaits" — `mutate` is synchronous by signature,
 // which is the same constraint `StateStore` states (a render body cannot await).
 
+import Synchronization
+
 /// the type-erased shape of a binding: enough for a task-local to carry one
 /// without naming the state it is bound to.
 public protocol AnyStateBinding: Sendable {
@@ -44,15 +46,22 @@ public struct StateBinding<State: Sendable>: AnyStateBinding {
 	/// the store's committed state, when this binding was made with a reader.
 	public let read: (@Sendable () -> State)?
 
+	/// the store's live revision, when this binding can read one — what a
+	/// handler compares to tell whether its mutation landed. unlike ``revision``,
+	/// which is the snapshot a render saw, this reads the counter at call time.
+	public let currentRevision: (@Sendable () -> UInt64)?
+
 	private let commit: @Sendable (@Sendable (inout State) -> Void) -> Void
 
 	public init(
 		revision: UInt64,
 		read: (@Sendable () -> State)? = nil,
+		currentRevision: (@Sendable () -> UInt64)? = nil,
 		commit: @escaping @Sendable (@Sendable (inout State) -> Void) -> Void
 	) {
 		self.revision = revision
 		self.read = read
+		self.currentRevision = currentRevision
 		self.commit = commit
 	}
 
@@ -64,6 +73,20 @@ public struct StateBinding<State: Sendable>: AnyStateBinding {
 	/// rejectable.
 	public func mutate(_ body: @Sendable (inout State) -> Void) {
 		commit(body)
+	}
+
+	/// apply a value-returning `body` to the live state, commit the result and
+	/// hand back what the body returned.
+	///
+	/// the same single `commit` door as the `Void` overload: the body's result
+	/// is carried out through the store's own commit path, so a caller reads an
+	/// acceptance flag without boxing a lock of its own.
+	public func mutate<R: Sendable>(_ body: @Sendable (inout State) -> R) -> R {
+		let result = Mutex<R?>(nil)
+		commit { state in
+			result.withLock { $0 = body(&state) }
+		}
+		return result.withLock { $0! }
 	}
 }
 
