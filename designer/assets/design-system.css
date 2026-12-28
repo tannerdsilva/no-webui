@@ -6297,6 +6297,28 @@ main { min-width: 0; }
   padding: var(--space-4) var(--space-5);
   border-top: var(--border-width) solid var(--color-border);
 }
+/* the sidebar layout: the root keeps its column while a rail and the main
+   column share body row in a grid. below 768px the rail stacks on top. */
+.app-shell--sidebar {
+  display: flex;
+  flex-direction: column;
+}
+.app-shell__body {
+  display: grid;
+  grid-template-columns: minmax(14rem, 16rem) minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.app-shell__sidebar {
+  border-inline-end: var(--border-width) solid var(--color-border);
+  background: var(--color-bg-raised);
+  padding: var(--space-4);
+  min-width: 0;
+}
+@media (max-width: 768px) {
+  .app-shell__body { grid-template-columns: minmax(0, 1fr); }
+  .app-shell__sidebar { border-inline-end: none; border-bottom: var(--border-width) solid var(--color-border); padding: var(--space-3); }
+}
 .skip-link {
   position: fixed;
   top: var(--space-2);

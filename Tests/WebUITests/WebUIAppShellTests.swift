@@ -166,4 +166,69 @@ struct WebUIAppShellTests {
 		#expect(html.contains(#"<header class="app-shell__header"><span class="app-shell__brand">Acme</span><button type="button">Theme</button><span class="tagline">studio</span><nav class="app-shell__nav" aria-label="Primary">"#), "header slot order: \(html)")
 		#expect(A11yAudit.audit(WebUIAppShell("Acme", header: { Element(.button, [.type("button")]) { Text("Theme") } }) { Text("Body") }).isEmpty)
 	}
+
+	// MARK: - sidebar slot (G1-SHELL-SIDEBAR)
+
+	@Test("a sidebar renders as a named aside in a grid body beside main, never inside the header")
+	func sidebarRendersAsideBesideMain() {
+		let html = WebUIAppShell(
+			"Acme",
+			navigation: { Element(.a, [.href("/docs")]) { Text("Docs") } },
+			footer: { Text("© Acme") },
+			sidebar: { Element(.a, [.href("/inbox")]) { Text("Inbox") } }
+		) {
+			Text("Body")
+		}.markup.html
+		let aside = html.range(of: #"<aside class="app-shell__sidebar" aria-label="Sidebar">"#)
+		let body = html.range(of: #"<div class="app-shell__body">"#)
+		let main = html.range(of: #"<main id="main" class="app-shell__main" tabindex="-1">"#)
+		let footer = html.range(of: #"<footer class="app-shell__footer">"#)
+		let header = html.range(of: #"<header class="app-shell__header">"#)
+		#expect(aside != nil, "missing the named aside: \(html)")
+		#expect(body != nil, "missing the body grid: \(html)")
+		#expect(main != nil, "missing main#main: \(html)")
+		#expect(html.hasPrefix(#"<div class="app-shell app-shell--sidebar">"#), "root carries the sidebar modifier: \(html)")
+		if let header, let body, let aside, let main, let footer {
+			#expect(header.lowerBound < body.lowerBound, "the body grid follows the header: \(html)")
+			#expect(body.lowerBound < aside.lowerBound, "the aside lives inside the body grid: \(html)")
+			#expect(aside.lowerBound < main.lowerBound, "the rail precedes main: \(html)")
+			#expect(main.lowerBound < footer.lowerBound, "main precedes the footer: \(html)")
+			#expect(html[header.upperBound..<body.lowerBound].range(of: "Inbox") == nil, "the sidebar must not render inside the header: \(html)")
+		}
+		#expect(html.components(separatedBy: "<main").count == 2, "exactly one main landmark: \(html)")
+	}
+
+	@Test("the sidebar layout pins exact bytes")
+	func sidebarLayoutExactBytes() {
+		let html = WebUIAppShell(
+			"Acme",
+			sidebar: { Element(.a, [.href("/inbox")]) { Text("Inbox") } }
+		) {
+			Text("Body")
+		}.markup.html
+		#expect(html == ##"<div class="app-shell app-shell--sidebar"><a class="skip-link" href="#main">Skip to content</a><header class="app-shell__header"><span class="app-shell__brand">Acme</span></header><div class="app-shell__body"><aside class="app-shell__sidebar" aria-label="Sidebar"><a href="/inbox">Inbox</a></aside><main id="main" class="app-shell__main" tabindex="-1">Body</main></div></div>"##, "got: \(html)")
+	}
+
+	@Test("the sheet carries the sidebar grid and the mobile collapse rule")
+	func sheetCarriesTheSidebarRules() throws {
+		let css = try appShellSheet()
+		let compact = css.filter { !$0.isWhitespace }
+		#expect(compact.contains(".app-shell--sidebar{"), "missing the sidebar modifier")
+		#expect(compact.contains(".app-shell__body{display:grid;grid-template-columns:minmax(14rem,16rem)minmax(0,1fr);flex:11auto;min-height:0;}"), "missing the body grid")
+		#expect(compact.contains(".app-shell__sidebar{border-inline-end:var(--border-width)solidvar(--color-border);background:var(--color-bg-raised);padding:var(--space-4);min-width:0;}"), "missing the rail rule")
+		#expect(compact.contains("@media(max-width:768px){.app-shell__body{grid-template-columns:minmax(0,1fr);}.app-shell__sidebar{border-inline-end:none;border-bottom:var(--border-width)solidvar(--color-border);padding:var(--space-3);}}"), "missing the mobile collapse rule")
+	}
+
+	@Test("a sidebar shell audits clean")
+	func sidebarShellAuditsClean() {
+		let findings = A11yAudit.audit(WebUIAppShell(
+			"Acme",
+			navigation: { Element(.a, [.href("/docs")]) { Text("Docs") } },
+			footer: { Text("© Acme") },
+			sidebar: { Element(.a, [.href("/inbox")]) { Text("Inbox") } }
+		) {
+			Text("Body")
+		})
+		#expect(findings.isEmpty, "findings: \(findings)")
+	}
 }

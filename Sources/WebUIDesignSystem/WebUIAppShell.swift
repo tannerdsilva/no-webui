@@ -37,29 +37,41 @@ public struct WebUIAppShell: View {
     public let navigation: ViewNode
     /// the footer nodes; empty means no `<footer>` landmark renders.
     public let footer: ViewNode
+    /// the left rail nodes; empty keeps the bare shell layout (no body grid,
+    /// no `<aside>`), non-empty places the rail beside `main`.
+    public let sidebar: ViewNode
     /// the page body, wrapped in `<main id="main">`.
     public let content: ViewNode
 
-    /// the journal's signature names `navigation` and `content`; `header` and
-    /// `footer` are defaulted ahead of `content` so the trailing closure stays
-    /// the content and a two-argument call is unchanged.
+    /// the journal's signature names `navigation` and `content`; `header`,
+    /// `footer` and `sidebar` are defaulted ahead of `content` so the trailing
+    /// closure stays the content and a two-argument call is unchanged.
     public init(
         _ brand: String,
         @ViewBuilder navigation: () -> ViewNode = { .empty },
         @ViewBuilder header: () -> ViewNode = { .empty },
         @ViewBuilder footer: () -> ViewNode = { .empty },
+        @ViewBuilder sidebar: () -> ViewNode = { .empty },
         @ViewBuilder content: () -> ViewNode
     ) {
         self.brand = brand
         self.header = header()
         self.navigation = navigation()
         self.footer = footer()
+        self.sidebar = sidebar()
         self.content = content()
     }
 
     public var body: some View {
         let strings = RenderContext.currentStrings
-        return Element(.div, [.sheetClass(SheetClass.appShell)]) {
+        // `.app-shell--sidebar` and `.app-shell__sidebar` both flatten to
+        // `appShellSidebar`; the modifier appears first in the sheet, so it
+        // takes the unsuffixed identifier and the rail element gets the `2`.
+        var rootAttributes: [ElementAttribute] = [.sheetClass(SheetClass.appShell)]
+        if !sidebar.isEmpty {
+            rootAttributes.append(.sheetClass(SheetClass.appShellSidebar))
+        }
+        return Element(.div, rootAttributes) {
             Element(.a, [.sheetClass(SheetClass.skipLink), .href("#main")]) {
                 Text(strings.skipToContent)
             }
@@ -76,17 +88,31 @@ public struct WebUIAppShell: View {
                     }
                 }
             }
-            // the typed anchor door spells `id="main"` verbatim (the string
-            // `.id("main")` is the retired legacy door); the skip link's
-            // `#main` fragment names it.
-            Element(.main, [.anchor(AnchorTarget("main")), .sheetClass(SheetClass.appShellMain), .tabindex(-1)]) {
-                content
+            if sidebar.isEmpty {
+                mainLandmark
+            } else {
+                Element(.div, [.sheetClass(SheetClass.appShellBody)]) {
+                    Element(.aside, [.sheetClass(SheetClass.appShellSidebar2), .aria([.label("Sidebar")])]) {
+                        sidebar
+                    }
+                    mainLandmark
+                }
             }
             if !footer.isEmpty {
                 Element(.footer, [.sheetClass(SheetClass.appShellFooter)]) {
                     footer
                 }
             }
+        }
+    }
+
+    /// the one `<main>` landmark, shared by the bare shell and the sidebar grid.
+    private var mainLandmark: Element {
+        // the typed anchor door spells `id="main"` verbatim (the string
+        // `.id("main")` is the retired legacy door); the skip link's
+        // `#main` fragment names it.
+        Element(.main, [.anchor(AnchorTarget("main")), .sheetClass(SheetClass.appShellMain), .tabindex(-1)]) {
+            content
         }
     }
 }
