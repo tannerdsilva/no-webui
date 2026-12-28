@@ -319,11 +319,13 @@ struct WebUIGatePlugin: CommandPlugin {
 		// 3 counter + 2 progress + 1 echo + 1 column menu + 1 table root
 		// (the table dispatches its sorted/selected/expanded controls through
 		// the root binding) + 6 chart bars + 1 upload form + 1 island
-		// re-render control = 16 routed components.
-		if interactiveCount == 16 {
-			ok("served page exposes 16 interactive components, incl. table root routing (handler wiring intact)")
+		// re-render control + 3 glove calendar header nav buttons + 1 tappable
+		// stat card + 1 glove reset control + 1 header-bearing drop zone
+		// = 22 routed components.
+		if interactiveCount == 22 {
+			ok("served page exposes 22 interactive components, incl. table root routing (handler wiring intact)")
 		} else {
-			bad("expected 16 data-component-id attributes, found \(interactiveCount)")
+			bad("expected 22 data-component-id attributes, found \(interactiveCount)")
 		}
 
 		if html.contains("http-equiv=\"Content-Security-Policy\"") {

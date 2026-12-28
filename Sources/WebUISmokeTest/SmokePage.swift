@@ -72,6 +72,18 @@ enum SmokeRegion {
 	case smokeCarousel
 	/// the menubar demo.
 	case smokeMenubar
+	/// the glove showcase's calendar region (the anchor its nav patches).
+	case gloveCalendar
+	/// the glove showcase's stat-card region (the anchor a tap patches).
+	case gloveStatCard
+	/// the tappable stat card's routing key.
+	case gloveStatTap
+	/// the glove showcase's reset control.
+	case gloveReset
+	/// the glove showcase's drop-zone region.
+	case gloveDropZone
+	/// the drop zone's routing key.
+	case gloveUpload
 }
 
 /// the readable `data-testid` names the smoke and full-stack gates address.
@@ -128,6 +140,14 @@ enum SmokeHook: String, TestHook {
 	case smokeCarousel = "smoke-carousel"
 	/// the menubar demo.
 	case smokeMenubar = "smoke-menubar"
+	/// the glove showcase's calendar region.
+	case gloveCalendar = "glove-calendar"
+	/// the glove showcase's stat-card region.
+	case gloveStatCard = "glove-stat-card"
+	/// the glove showcase's reset control.
+	case gloveReset = "glove-reset"
+	/// the glove showcase's drop-zone region.
+	case gloveDropZone = "glove-drop-zone"
 }
 
 // MARK: - Shared state
@@ -149,6 +169,10 @@ struct SmokeState: Sendable {
 	/// interactive chart demo (chart selection: click a bar → server re-renders)
 	var hiddenColumns: Set<SmokeColumn> = []
 	var chartSelected: String? = nil
+	/// glove showcase: months from the demo's today month (december 2026).
+	var gloveMonthOffset = 0
+	/// glove showcase: how many times the stat card has been tapped.
+	var gloveTaps = 0
 }
 
 // MARK: - Interactive table demo data
@@ -370,15 +394,97 @@ func smokeChartHTML(_ state: Binding<SmokeState>) -> String {
 		.markup.html
 }
 
-// MARK: - The page's own style catalog
+// MARK: - The glove showcase's live surfaces
+//
+// the four Wave 1 doors on one compact card: the shell's sidebar slot, a wired
+// calendar header nav, a tappable stat card and a drop zone carrying its own
+// request headers. each handler answers with the region it owns, rendered by
+// the same helper the page body renders, so the loaded bytes and the patched
+// bytes cannot drift.
 
-/// the declarations a ``Style`` carries, with a rejected `raw` value dropped.
-///
-/// the file-local collector the style catalog is written in, so a rule reads as
-/// the declaration list it is. `raw` answers `nil` for a value that would end the
-/// declaration or escape the style element; the render check on this page counts
-/// the compiled declarations, so a dropped one is a failure, never a silent loss.
-private func decls(_ entries: StyleDecl?...) -> [StyleDecl] { entries.compactMap { $0 } }
+/// the month labels the glove calendar walks through.
+let smokeGloveMonths = [
+	"January", "February", "March", "April", "May", "June",
+	"July", "August", "September", "October", "November", "December",
+]
+
+/// the calendar's label and day grid at `offset` months from december 2026 —
+/// the month its `today` button answers with.
+func smokeGloveMonth(_ offset: Int) -> (label: String, days: [WebUICalendar.Day]) {
+	let december2026 = 2026 * 12 + 11
+	let total = december2026 + offset
+	let year = total >= 0 ? total / 12 : (total - 11) / 12
+	let month = total - year * 12
+	let days = (1...28).map { day in
+		WebUICalendar.Day(day, today: offset == 0 && day == 27)
+	}
+	return ("\(smokeGloveMonths[month]) \(year)", days)
+}
+
+/// the glove calendar's markup: a `WebUICalendar(onNavigate:)` whose header nav
+/// is live — previous, next and today each route back here, move the month and
+/// re-render the region the page anchors.
+func gloveCalendarHTML(_ state: Binding<SmokeState>) -> String {
+	let month = smokeGloveMonth(state.gloveMonthOffset.wrappedValue)
+	return WebUICalendar(
+		month: month.label,
+		days: month.days,
+		onNavigate: { nav in
+			var offset = state.gloveMonthOffset.wrappedValue
+			switch nav {
+			case .previous: offset -= 1
+			case .next: offset += 1
+			case .today: offset = 0
+			}
+			state.gloveMonthOffset.wrappedValue = offset
+			return .fragments([FragmentUpdate(FragmentPatch.replace(SmokeRegion.gloveCalendar) {
+				Div(id: SmokeRegion.gloveCalendar.idToken) {
+					Raw(.trusted(gloveCalendarHTML(state)))
+				}
+				.testHook(SmokeHook.gloveCalendar)
+			})])
+		}
+	).markup.html
+}
+
+/// the glove stat card's markup: a `WebUIStatCard(onTap:)` that counts its own
+/// taps — the click routes under `gloveStatTap` and re-renders the region.
+func gloveStatCardHTML(_ state: Binding<SmokeState>) -> String {
+	let taps = state.gloveTaps.wrappedValue
+	return WebUIStatCard(
+		"Glove taps",
+		value: "\(taps)",
+		delta: "+1 per tap",
+		trend: "up",
+		id: SmokeRegion.gloveStatTap.idToken,
+		onTap: { _ in
+			state.gloveTaps.wrappedValue = taps + 1
+			return .fragments([FragmentUpdate(FragmentPatch.replace(SmokeRegion.gloveStatCard) {
+				Div(id: SmokeRegion.gloveStatCard.idToken) {
+					Raw(.trusted(gloveStatCardHTML(state)))
+				}
+				.testHook(SmokeHook.gloveStatCard)
+			})])
+		}
+	).markup.html
+}
+
+/// the glove drop zone's markup: a `WebUIDropZone(headers:)` whose custom header
+/// bag rides `data-upload-headers`, wired under `gloveUpload` for the engine's
+/// `upload-complete` event.
+func gloveDropZoneHTML() -> String {
+	WebUIDropZone(
+		"Drop a file here",
+		hint: "The custom headers ride the upload request.",
+		destination: .attachments,
+		route: "/upload",
+		id: SmokeRegion.gloveUpload.idToken,
+		headers: ["X-WebUI-Showcase": "glove", "X-WebUI-Tier": "smoke"],
+		onComplete: { _ in .refresh }
+	).markup.html
+}
+
+// MARK: - The page's own style catalog
 
 /// the smoke page's own class vocabulary: the tokens the shipped sheet does not
 /// declare.
@@ -425,18 +531,19 @@ enum SmokeClass: String, Sendable, CSSClass, SheetClassToken {
 /// conformance and catalog both come from `@StyleScope`: the macro emits
 /// `allStyles` as this enum's members in declaration order — the order the old
 /// page-scoped block listed them — plus the ``StyleScope/writeStyles(into:)``
-/// byte door. `pageNarrow` carries a `@media` branch, which the macro's
-/// compile-time fold cannot read, so the scope takes the runtime
-/// ``StyleCompiler`` path; that is the same body the hand-written conformer
-/// spelled, so the served sheet's bytes do not move.
+/// byte door. every member is a closed `Style([...])` literal — `pageNarrow`'s
+/// `@media` branch and `gloveControl`'s `:hover`/`:focus-visible`/`@media`
+/// branches included — so the macro folds the whole sheet at compile time and
+/// the scope emits no fallback note; the folded bytes are the ones the runtime
+/// ``StyleCompiler`` writes, so the served sheet does not move.
 @StyleScope
 enum SmokeStyle {
 	/// the page frame: one centred column, bounded and spaced by tokens.
-	static let page = Style(decls(
+	static let page = Style([
 		.maxWidth(.rem(56)),
 		.raw(.margin, "0 auto"),
 		.raw(.padding, "var(--space-8) var(--space-6) var(--space-10)")
-	))
+	])
 
 	/// the page frame at phone width: the narrower gutter, as a media-only
 	/// override.
@@ -450,39 +557,39 @@ enum SmokeStyle {
 	/// without restating the desktop frame at every other width.
 	static let pageNarrow = Style(
 		[],
-		branches: [.scoped(.media("(max-width: 720px)"), declarations: decls(.raw(.padding, "var(--space-6) var(--space-4) var(--space-8)")))]
+		branches: [.scoped(.media("(max-width: 720px)"), declarations: [.raw(.padding, "var(--space-6) var(--space-4) var(--space-8)")])]
 	)
 
 	/// the banner above the cards.
-	static let header = Style(decls(
+	static let header = Style([
 		.margin(.bottom, 6)
-	))
+	])
 
 	/// the banner's title.
-	static let headerTitle = Style(decls(
+	static let headerTitle = Style([
 		.fontSize(.xxl),
 		.raw(.fontWeight, "700"),
 		.raw(.custom("letter-spacing"), "-0.02em"),
 		.raw(.custom("line-height"), "1.15")
-	))
+	])
 
 	/// the banner's caption.
-	static let subtitle = Style(decls(
+	static let subtitle = Style([
 		.margin(.top, 2),
 		.color(.textMuted),
 		.fontSize(.sm)
-	))
+	])
 
 	/// the content column: one grid of cards.
-	static let content = Style(decls(
+	static let content = Style([
 		.display(.grid),
 		.raw(.gap, "var(--space-5)")
-	))
+	])
 
 	/// one card's own padding, on the card element the grid spaces.
-	static let card = Style(decls(
+	static let card = Style([
 		.padding(5)
-	))
+	])
 
 	/// a card's title.
 	///
@@ -491,62 +598,80 @@ enum SmokeStyle {
 	/// grew its `card__body` wrapper, so these headings have always rendered with
 	/// the sheet's own `h3` rule. keeping the declarations preserves what the
 	/// block shipped; naming a token would style the page for the first time.
-	static let cardHeading = Style(decls(
+	static let cardHeading = Style([
 		.fontSize(.sm),
 		.raw(.fontWeight, "600"),
 		.color(.textMuted),
 		.raw(.custom("text-transform"), "uppercase"),
 		.raw(.custom("letter-spacing"), "0.04em"),
 		.margin(.bottom, 4)
-	))
+	])
 
 	/// a row of controls.
-	static let actions = Style(decls(
+	static let actions = Style([
 		.display(.flex),
 		.raw(.gap, "var(--space-2)"),
 		.margin(.top, 4)
-	))
+	])
 
 	/// the live count: digits that do not shimmy as they change.
-	static let counterValue = Style(decls(
+	static let counterValue = Style([
 		.fontSize(.xxxl),
 		.raw(.fontWeight, "700"),
 		.raw(.custom("font-variant-numeric"), "tabular-nums"),
 		.raw(.custom("line-height"), "1.1"),
 		.margin(.bottom, 1)
-	))
+	])
 
 	/// the echoed input line.
-	static let echoOut = Style(decls(
+	static let echoOut = Style([
 		.margin(.top, 3),
 		.fontSize(.sm),
 		.color(.textMuted),
 		.minHeight(.em(1.4))
-	))
+	])
 
 	/// the echoed text itself.
-	static let echoText = Style(decls(
+	static let echoText = Style([
 		.color(.text),
 		.fontFamily(.mono)
-	))
+	])
 
 	/// the interactive table's scroll wrap: the sheet's own class plus the one
 	/// offset the page adds.
-	static let tableWrap = Style(decls(
+	static let tableWrap = Style([
 		.margin(.top, 2)
-	))
+	])
 
 	/// the routed chart's region.
-	static let chart = Style(decls(
+	static let chart = Style([
 		.margin(.top, 1)
-	))
+	])
 
 	/// a card's caption line.
-	static let hint = Style(decls(
+	static let hint = Style([
 		.margin(.top, 3),
 		.fontSize(.xs),
 		.color(.textFaint)
-	))
+	])
+
+	/// the glove showcase's control: the hover lift, the focus-visible ring and
+	/// the phone-width delta the macro folds from its branches at compile time.
+	///
+	/// a `.styled(…)` chain ending in `.control(id:)` settles on the arena node
+	/// itself, so the rule is harvested and no raw-render site is opened.
+	static let gloveControl = Style(
+		[
+			.display(.inlineFlex),
+			.raw(.custom("cursor"), "pointer"),
+			.raw(.custom("user-select"), "none")
+		],
+		branches: [
+			.scoped(.state(.hover), declarations: [.raw(.custom("text-decoration"), "underline")]),
+			.scoped(.state(.focusVisible), declarations: [.raw(.custom("outline"), "2px solid var(--color-primary)")]),
+			.scoped(.media("(max-width: 720px)"), declarations: [.raw(.custom("font-size"), "0.9em")])
+		]
+	)
 }
 
 // MARK: - Capability islands
@@ -1013,6 +1138,58 @@ struct SmokePage: SceneStatefulPage {
 						.styled(SmokeStyle.actions)
 					}
 					.on(.submit) { _ in .fragments([]) }
+				}
+					.styled(SmokeStyle.card)
+				// Glove showcase card — the Wave 1 public doors on one compact
+				// surface: the shell's sidebar slot, a live calendar header nav,
+				// a tappable stat card, a styled `.control` reset and a
+				// header-bearing drop zone. each handler answers with the region
+				// it owns, so every one of them is wired on the served page.
+				WebUICard(elevation: .elevated) {
+					Heading("Glove showcase (shell · calendar · stat card · drop zone)", level: .h3)
+					WebUIAppShell(
+						"Glove showcase",
+						sidebar: {
+							VStack(alignment: .leading, spacing: 2) {
+								Heading("Sidebar", level: .h3)
+								Text("The shell's sidebar slot.")
+							}
+						},
+						content: {
+							VStack(alignment: .leading, spacing: 3) {
+								Div {
+									Text("Prev / next / today move the month — the server owns it.")
+								}
+								.styled(SmokeStyle.hint)
+								Div(id: SmokeRegion.gloveCalendar) {
+									Raw(.trusted(gloveCalendarHTML(state)))
+								}
+								.testHook(SmokeHook.gloveCalendar)
+								Div(id: SmokeRegion.gloveStatCard) {
+									Raw(.trusted(gloveStatCardHTML(state)))
+								}
+								.testHook(SmokeHook.gloveStatCard)
+								Div {
+									Text("Reset tap count")
+								}
+								.styled(SmokeStyle.gloveControl)
+								.control(id: SmokeRegion.gloveReset.idToken) { _ in
+									state.gloveTaps.wrappedValue = 0
+									return .fragments([FragmentUpdate(FragmentPatch.replace(SmokeRegion.gloveStatCard) {
+										Div(id: SmokeRegion.gloveStatCard.idToken) {
+											Raw(.trusted(gloveStatCardHTML(state)))
+										}
+										.testHook(SmokeHook.gloveStatCard)
+									})])
+								}
+								.testHook(SmokeHook.gloveReset)
+								Div(id: SmokeRegion.gloveDropZone) {
+									Raw(.trusted(gloveDropZoneHTML()))
+								}
+								.testHook(SmokeHook.gloveDropZone)
+							}
+						}
+					)
 				}
 					.styled(SmokeStyle.card)
 			}
