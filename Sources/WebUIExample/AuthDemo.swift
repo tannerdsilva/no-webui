@@ -403,7 +403,14 @@ struct AuthDemo: Sendable {
 	/// four security seams installed by the composable initializer, and a
 	/// dashboard document built by `WebUIDocument(hosted:title:)`.
 	func makeService(port: Int, maxConnections: Int) -> AuthenticatedHostService {
-		var config = WebUIServerConfig(port: port, maxConnections: maxConnections, requireRenderToken: true)
+		// `--host` picks the bind address (default `0.0.0.0`; `::` binds both
+		// address families on linux where net.ipv6.bindv6only is off).
+		var config = WebUIServerConfig(
+			host: stringFlag("--host", fallback: "0.0.0.0"),
+			port: port,
+			maxConnections: maxConnections,
+			requireRenderToken: true
+		)
 		// the browser half of both ceremonies. the views emit the tag; this is
 		// the one place the bytes are served from.
 		config.assets.append(WebUIAsset(PasskeysJS.self, path: PasskeyRuntime.scriptPath).registration)
