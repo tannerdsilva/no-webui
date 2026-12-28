@@ -18,7 +18,8 @@ by the engine to every `event`/`ping` frame (unknown or missing tokens are
 answered with `{type:"error",code:"token"}` and the socket closes; no
 `hello` auth handshake), per-session state via `SessionPages` / `SessionStores`
 with `IdleSessionReaper` (60 s tick), the `AuthenticatedHost` composition and
-`AuthenticatedHostService` (`broadcast(_:)`, `refresh(session:)`), the
+the composable `AuthenticatedHostService` (`broadcast(_:)`, `refresh(session:)`,
+`extraRoutes:`, `unauthenticated:` / `forbidden:` / `notFound:` policies), the
 `SessionRouterTable` (`RouterTable`) with an LRU window per session and
 forwarding on token eviction, the `RevocationBus` (`SocketRevocationBus`) with
 logout teardown, `SingleUseTokenStore` with a per-key outstanding budget, an
@@ -31,8 +32,10 @@ insertion.
 
 still designed but **not yet implemented**: session-bound CSRF
 (`AuthenticatedSession.csrfSeed` is stored but unused), AD-4 (secret
-persistence + rotation), a durable audit trail, password reset/recovery, the
-`next` login allowlist, and a dedicated `auth-smoke` gate. the earlier
+persistence + rotation), a durable audit trail, password reset/recovery, and a
+dedicated `auth-smoke` gate. a login redirect's `?next=` is preserved now, but
+as a **same-origin validated** path (`SameOriginPath`), not a host allowlist.
+the earlier
 framework-manager / LMDB-store sketch is superseded by the shipped
 `AuthenticatedHost` + `RevocationBus` + `SessionRevocation` +
 `SessionRouterTable` composition and a backend-provided `AuthSessionStore`
@@ -326,12 +329,12 @@ protocols in `WebUIServer` (`Sources/WebUIServer/Hosting.swift`): `RequestAuthor
   same two values. `AuthenticatedHostService`'s primary init sets
   `serverConfig.authorizer = HostAuthorizer(resolver:)`,
   `serverConfig.socketObserver = SessionLivenessObserver(stores:revocation:)`,
+  `serverConfig.renderTokenAuthorizer = HostRenderTokenAuthorizer(routers:)`
   and `serverConfig.requireSessionAtUpgrade = true`; its secondary init hosts a
-  config as supplied. `AuthDemo` (the `--auth` example) builds its own
-  `WebUIServer` through the secondary init with `authorizer` + `socketObserver`
-  + `requireRenderToken: true` and leaves `requireSessionAtUpgrade` off;
-  `WebUISmokeTest` sets `requireRenderToken: true` with no authorizer. **no
-  `Origin`/`Host` comparison is performed by `WebUIServer`** — the shipped
+  config as supplied. `AuthDemo` (the `--auth` example) rides the primary init
+  with `extraRoutes:` for its ceremony routes, so it carries all four seams
+  too; `WebUISmokeTest` sets `requireRenderToken: true` with no authorizer.
+  **no `Origin`/`Host` comparison is performed by `WebUIServer`** — the shipped
   cross-site defense is the `SameSite=Lax` session cookie plus the render-token
   binding; an operator that wants an origin gate can supply an authorizer that
   inspects `request.header("origin")` and `request.header("host")`.
@@ -425,9 +428,13 @@ and per-session state (`Sources/WebUIHost/`).
   "no page here or not admitted" — deliberately not distinguished) and an
   anonymous `responder(for:)` door (default `nil`). `AuthenticatedCatalog`
   resolves the most specific matching `Page` whose `admits(principal)` passes,
-  answers `LoginRedirect` (`303` to `loginPath`) for a known path when
-  anonymous, and `nil` otherwise; `StaticCatalog` is a path → responder table
-  that ignores the principal.
+  answers the catalog's `unauthenticated: UnauthenticatedPolicy`
+  (`.redirect(to:)`, `.redirectPreservingNext(to:)` or `.custom(...)`; default
+  `.redirect(to: loginPath)`) for a known path when anonymous, answers its
+  `forbidden: ForbiddenPolicy` (default `.notFound`; `.respond(...)` is the
+  app's own 403 page) when an authenticated principal fails the role guard, and
+  `nil` otherwise; `StaticCatalog` is a path → responder table that ignores the
+  principal.
 - `Page` (`pattern: PathPattern`, `requiresRole: String?`, `render:
   @Sendable (PageRequest) async throws -> RenderedPage`, `admits(_
   principal:)` via `hasRole`). `PageRequest` carries `path`, `query`,
@@ -456,6 +463,19 @@ and per-session state (`Sources/WebUIHost/`).
   deliberately not `__Host-`; pass `__Host-auth` when the deployment owns TLS.
   `identities: (any IdentityDirectory)?` resolves roles (`DictionaryIdentityDirectory`);
   nil yields `Identity(id: identityID)` with no roles. `now` is injectable.
+  `principal(for:)` resolves a presented cookie first; a request that presents
+  **no** cookie of its name falls back to `HTTPRequest.principal` (the session
+  key the server already authorized on a synthetic refresh), and the store
+  lookup still decides whether that session is live. a request that does
+  present a cookie — valid or not — never falls back, so a stale cookie still
+  fails closed.
+- `SameOriginPath`: `validate(_ raw: String) -> String?` (the safe same-origin
+  path, else `nil` — one leading slash, no `//` / `/\`, no backslash, no ASCII
+  control byte) and `loginRedirect(loginPath:path:query:) -> String` (the login
+  path alone for an invalid or self target, else `?next=<percent-encoded
+  path+query>`). the one gate an app's login redirect should call when it echoes
+  where a visitor was going (`UnauthenticatedPolicy.redirectPreservingNext`
+  already does).
 - `IdentityDirectory.identity(for:) async throws -> Identity?` plus a typed
   `identity(for: SubjectID)` door.
 
@@ -470,10 +490,18 @@ and per-session state (`Sources/WebUIHost/`).
   resolves the session's store by `SessionKey(hash: request.principal.session.tokenHash)`,
   takes that session's render loop (`HostedPage`), installs `PageActions`
   inside the pass (`PageScope.$current`), renders/diffs, and wraps the result
-  in the document builder. a reaped store's loop and router table entry are
-  dropped (`routers.drop(session:)`). errors: `SessionPageError.stateTypeConflict`
+  in the document builder. the pass also **binds its render token into the
+  router table itself** (`routers.bind(context.router, session: key,
+  renderToken:)`) — `RouterTable.bind` is idempotent for the same triple, so a
+  caller that bypasses `AuthenticatedCatalog` still lands a live entry in the
+  table the socket dispatches through and an unbound render is impossible. a
+  reaped store's loop and router table entry are dropped
+  (`routers.drop(session:)`). errors: `SessionPageError.stateTypeConflict`
   (session already holds another state type), `.renderBusy` (a pass coalesced
-  into one in flight).
+  into one in flight). the hosted loop swaps the page value a later request
+  rebuilds with `StatefulPageSession.updatePage(_:)` — the session's `Store`
+  state and its `RenderBaseline` stay, so a per-request page value never resets
+  the diff baseline.
 - `public typealias DocumentBuilder = @Sendable (HostedDocument) -> String`.
   `HostedDocument` carries `body: String`, `renderToken: RenderToken`,
   `manifest: DocumentManifest` (the style catalogs, islands and framework
@@ -486,9 +514,10 @@ and per-session state (`Sources/WebUIHost/`).
   `RuntimeConfig(renderToken: doc.renderToken.value)`; `styleSharding: StyleSharding = .full`
   is defaulted, so an existing caller's bytes do not move and `.automatic` opts
   the hosted page into the render-time pruned shard. a custom builder that
-  wants the design system sheet uses `WebUIDocument` (as `AuthDemo` does) and
-  hands it `doc.renderedBody` — or re-emits `doc.manifest.compiledStyles.css`
-  by hand — or page-declared styles are dropped.
+  wants the design system sheet uses `WebUIDocument(hosted:title:includeRuntime:)`
+  — the manifest-safe door: it keeps `doc.renderedBody`'s manifest, the render
+  token and `doc.localized` — or re-emits `doc.manifest.compiledStyles.css` by
+  hand; otherwise page-declared styles are dropped.
 - `store<State>(for:initial:) async throws -> Store<State>` reaches a session's
   state without rendering; `SessionStores` (`maxSessions` default 1 024) is
   **idle-only** eviction — `markLive`/`markClosed` track open sockets, a live
@@ -526,22 +555,41 @@ and per-session state (`Sources/WebUIHost/`).
 
 - a `Service` composing the whole product. primary init:
   `init(resolver:routers:revocation:sessions:stores:loginPath:cookieName:
-  secureCookies:config:shutdownGrace:logger:routes:)` (`stores: SessionStores =
-  SessionStores()`, `shutdownGrace: Duration = .seconds(5)`,
+  secureCookies:config:shutdownGrace:logger:extraRoutes:unauthenticated:forbidden:notFound:routes:)`
+  (`stores: SessionStores = SessionStores()`, `loginPath: String = "/login"`,
+  `cookieName: String = CookieSessionResolver.defaultCookieName`,
+  `secureCookies: Bool = true`, `config: WebUIServerConfig = WebUIServerConfig()`,
+  `shutdownGrace: Duration = .seconds(5)`,
+  `logger: Logger = Logger(label: "webui.host")`, `extraRoutes: [Route] = []`,
+  `unauthenticated: UnauthenticatedPolicy? = nil`,
+  `forbidden: ForbiddenPolicy = .notFound`,
+  `notFound: (@Sendable (HTTPRequest, AuthContext?) async throws -> HTTPResponse)? = nil`,
   `routes: @Sendable (SessionPages) -> [Page]`). it builds `SessionPages`
   with `EventRouter(maxHandlers: config.maxHandlers, maxSessions:
   config.maxSessions)`, calls `routes(pages)`, builds `AuthenticatedCatalog`
-  and `AuthenticatedHost`, then a `WebUIServer(router: routeTable, eventRouter:
-  pages.events, config: serverConfig)` where `serverConfig.authorizer =
-  HostAuthorizer(resolver:)`, `serverConfig.socketObserver =
-  SessionLivenessObserver(stores:revocation:)`, and
-  `serverConfig.requireSessionAtUpgrade = true`. `requireRenderToken` stays
+  (with `unauthenticated` and `forbidden`) and `AuthenticatedHost`, then a
+  `WebUIServer(router: routeTable, eventRouter: pages.events, config:
+  serverConfig)` where `serverConfig.authorizer = HostAuthorizer(resolver:)`,
+  `serverConfig.socketObserver = SessionLivenessObserver(stores:revocation:)`,
+  `serverConfig.renderTokenAuthorizer = HostRenderTokenAuthorizer(routers:)`,
+  and `serverConfig.requireSessionAtUpgrade = true`. the convenience init
+  installs all four security seams unconditionally; `requireRenderToken` stays
   the config's value (default `true`).
+- `extraRoutes:` ride **alongside** the page routes, after them — so a wildcard
+  catch-all an app passes never shadows a declared page. it is the door an app
+  uses to serve its login form, logout route and any other route in the same
+  table as the host's pages. `notFound:` adds the friendly-404 catch-all pair
+  (`/*rest` and `/`, matched after the extra routes) with the request's
+  optional `AuthContext`.
+- the two policy doors: `unauthenticated: UnauthenticatedPolicy?` — `nil`
+  defaults to `.redirect(to: loginPath)`; `.redirectPreservingNext(to:)` answers
+  `303` to the login path with a same-origin `?next=` built by
+  `SameOriginPath.loginRedirect`; `.custom(...)` lets the app answer; and
+  `forbidden: ForbiddenPolicy` — `.notFound` (default) or `.respond(...)`.
 - secondary init `init(host:server:config:shutdownGrace:logger:extras:)` hosts
-  a composition assembled elsewhere (a host with its own routes — `AuthDemo`
-  uses this to serve `/login`, `/logout` and passkey routes beside the host's
-  pages); it does not alter `requireSessionAtUpgrade`. `extras: [any Service]`
-  are composed into the same group.
+  a composition assembled elsewhere (a host with its own catalog); it does not
+  alter `requireSessionAtUpgrade`. `extras: [any Service]` are composed into the
+  same group.
 - public properties `host: AuthenticatedHost`, `server: WebUIServer`, `config:
   WebUIServerConfig`, `shutdownGrace: Duration`, `extras: [any Service]`.
 - `broadcast(_ patches: [FragmentPatch]) async` forwards to

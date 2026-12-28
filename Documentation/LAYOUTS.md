@@ -220,6 +220,57 @@ Grid(columns: .fraction(3), spacing: 16) {
 | `.autoFill(n)` / `.autoFit(n)` | `repeat(auto-fill, minmax(npx, 1fr))` — n is the minimum track size in px |
 | `.custom(String)` | passthrough |
 
+## App shell — the sidebar layout
+
+`WebUIAppShell` (`WebUIDesignSystem`) is the page-level layout frame; its
+`sidebar:` slot is the rail beside the main column. the layout is a two-column
+css grid on `.app-shell__body`:
+
+```swift,illustrative="abridged-example"
+WebUIAppShell(
+    "Acme",
+    navigation: { Link("Home", to: HomePath.self) },
+    sidebar: { Link("Inbox", href: "/inbox") }
+) {
+    VStack(spacing: 4) { Text("body") }
+}
+```
+
+**Signature:** `WebUIAppShell(_ brand: String, navigation:header:footer:sidebar:content:)`
+— all five slots are defaulted `@ViewBuilder` closures except `_ brand` and
+`content`; `sidebar:` is defaulted to `.empty`, so an existing four-slot call
+compiles unchanged.
+
+**HTML output** — with an empty `sidebar:` the body is the bare `<main>` (the
+14.0.0 bytes); a non-empty `sidebar:` adds `app-shell--sidebar` to the root and
+wraps the rail and the main column in the grid:
+
+```html
+<div class="app-shell app-shell--sidebar">
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="app-shell__header">…</header>
+<div class="app-shell__body">
+<aside class="app-shell__sidebar" aria-label="Sidebar">…</aside>
+<main id="main" class="app-shell__main" tabindex="-1">…</main>
+</div>
+</div>
+```
+
+**CSS:** `.app-shell--sidebar` keeps the column flow (`display: flex;
+flex-direction: column`); `.app-shell__body` is `display: grid;
+grid-template-columns: minmax(14rem, 16rem) minmax(0, 1fr); flex: 1 1 auto;
+min-height: 0`, so the rail is a fixed-width track and the main column takes the
+rest. `.app-shell__sidebar` is the raised surface with an inline-end border and
+`padding: var(--space-4)`. below **768px** the body collapses to one column
+(`minmax(0, 1fr)`) and the rail stacks above the main column with a bottom
+border.
+
+the generated `SheetClass` ids are `SheetClass.appShellSidebar`
+(`app-shell--sidebar`), `SheetClass.appShellBody` (`app-shell__body`) and
+`SheetClass.appShellSidebar2` (`app-shell__sidebar` — its BEM name flattens to
+the same identifier as the modifier, so the sheet's first appearance keeps the
+unsuffixed spelling and the rail element takes the `2`).
+
 ## Nesting
 
 Layouts nest arbitrarily:

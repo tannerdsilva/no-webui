@@ -391,6 +391,34 @@ still contains the required css/js files.
   with `403` before the `101`); `refreshPolicy` defaults to `RegionPolicy.default`
   (`.elementID` identity, `.coarse` coverage, `.nearestTrackedAncestor`
   escalation); `.finest` opts into per-region patches.
+- **the 14.1.0 doors.** `AuthenticatedHostService`'s primary init is composable
+  — `extraRoutes:` (after the page routes), `unauthenticated:`
+  (`UnauthenticatedPolicy?`, default `.redirect(to: loginPath)`), `forbidden:`
+  (`ForbiddenPolicy`, default `.notFound`), `notFound:` (a friendly-404 pair) —
+  and installs all four seams (`authorizer`, `socketObserver`,
+  `renderTokenAuthorizer`, `requireSessionAtUpgrade = true`) unconditionally;
+  `AuthDemo` rides it with `extraRoutes:`. `WebUIDocument(hosted:title:includeRuntime:)`
+  is the manifest-safe hosted document (a `Raw(.trusted(…))` body that names
+  `w-*` classes with an empty manifest earns a once-per-process warning).
+  `.control(id:on:perform:)` folds onto the node's render arena (no raw-render
+  hop, so a `.styled(…)` chain stays harvestable); `StateBinding.mutate` has a
+  value-returning overload and `currentRevision`; `StateMutationTally` (the
+  `StateMutationScope` task-local) lets `WebUIServer` warn once per component
+  when a handler mutates state and still returns `.unchanged`.
+  `@StyleScope` folds closed `branches:` (`.state`, `.media`, `.container`,
+  `.scoped`) per member. `WebUIAppShell(sidebar:)` adds the rail
+  (`.app-shell--sidebar` / `.app-shell__body` / `.app-shell__sidebar`).
+  `SameOriginPath.validate(_:)` / `.loginRedirect(loginPath:path:query:)`;
+  `SessionPages.render` binds its render token itself;
+  `StatefulPageSession.updatePage(_:)` swaps the page value and keeps the state
+  and baseline; `CookieSessionResolver.principal(for:)` falls back to
+  `HTTPRequest.principal` only when no cookie of its name is presented. the
+  interactive doors (`WebUISearchField` `inputID`/default aria-label,
+  `PasskeyAutofill` labelled doors, `WebUIStatCard(onTap:)` → `<button>`,
+  `WebUICalendar(onNavigate:)` + `CalendarNav`, `WebUIKanban.Card(href:onSelect:)`)
+  and the upload headers (`WebUIDropZone` / `UploadZone` `headers:` →
+  `data-upload-headers`, hidden input default `[.flag(.hidden)]`, JSON `413`
+  for XHR over-limit) are `Documentation/MIGRATION_14_1.md`.
 
 ## Security invariants (never weaken)
 
@@ -458,12 +486,14 @@ build on prose in served payloads. the detailed table is in
   server keeps serving the old page until restarted after a full `swift build`.
 - **`Logger` methods take `Logger.Message`**, not `String`; prefer unconditional
   `Logger.warning()` over `#if DEBUG` for security-relevant warnings.
-- **The smoke gate pins the interactive count with `==`.** `WebUIGatePlugin`
-  asserts exactly **16** `data-component-id` attributes on the smoke page
+- **the smoke gate pins the interactive count with `==`.** `WebUIGatePlugin`
+  asserts exactly **22** `data-component-id` attributes on the smoke page
   (3 counter + 2 progress + 1 echo + the column menu + **1** table root binding
   — the table dispatches its sorted/selected/expanded controls through the
-  root binding — plus 6 chart bars, the upload form and the island re-render
-  control). add or remove an interactive component there and you must update
+  root binding — plus 6 chart bars, the upload form, the island re-render
+  control, 3 glove calendar header nav buttons, the tappable stat card, the
+  glove reset control and the header-bearing drop zone). add or remove an
+  interactive component there and you must update
   the pin in `Plugins/WebUIGatePlugin/WebUIGatePlugin.swift`. count it off the
   served page rather than trusting this sentence:
   `curl -s http://127.0.0.1:9123/ | grep -o 'data-component-id=' | wc -l`.
@@ -500,7 +530,7 @@ verbs table).
    `PageScope+Generated.swift`).
 2. `swift test` — the unit/contract gate (see *Build & test* for the re-count).
 3. `swift package --disable-sandbox plugin gate smoke` — served bytes, page
-   signatures, CSP, and the **16** pinned interactive components.
+   signatures, CSP, and the **22** pinned interactive components.
 4. `swift package --disable-sandbox plugin gate fullstack-smoke` — live WS
    round-trips (click/echo/redirect/optimistic).
 5. `node designer/browser-smoke.mjs` — real-DOM layout gate, headless
@@ -556,6 +586,7 @@ HEAD), so its byte count is not the pin. re-measure that file separately with
 covers `ASSEMBLY.md` (stage map), `API.md`, `DESIGN_SYSTEM.md`, `CHARTS.md`,
 `ICONS.md`, `ISLANDS.md`, `KERNEL.md` (the kernel-freeze ceremony),
 `WORKSPACES.md`, `ARCHITECTURE.md`, `AUTH_SESSIONS.md`, `BEHAVIOUR.md`,
-`GETTING_STARTED.md`, `UPLOAD.md`, `PASSKEYS.md`, `OFFLINE_SYNC.md`, and
-`MIGRATION_NEXT.md` (Wave A–D cuts and new doors). **Consumers**
+`GETTING_STARTED.md`, `UPLOAD.md`, `PASSKEYS.md`, `OFFLINE_SYNC.md`,
+`MIGRATION_NEXT.md` (Wave A–D cuts and new doors) and `MIGRATION_14_1.md`
+(before → after for the 14.1.0 doors). **Consumers**
 of the public API → `webui-design-system`.

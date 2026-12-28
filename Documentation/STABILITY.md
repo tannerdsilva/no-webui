@@ -595,7 +595,7 @@ deletions are the consumer's workstream, not a framework change.
 nine executables / 0 failures; frozen surface 5,546 symbols across 11 modules;
 `budget` PASS with engine 79,587 raw / 18,446 gz (pin 79,600 / 18,500),
 extension 28,558 / 6,935 (pin 28,600 / 7,000), sheet 325,766 / 45,622 (pin
-335,000 / 49,500), shell 1,514 / 539 (pin 1,700 / 650); `behaviour-probe` 128/128, `browser-smoke` 84/84, `smoke` 22/22 (27 interactive components — measured at 3.0.0; the served count is 16 at HEAD today),
+335,000 / 49,500), shell 1,514 / 539 (pin 1,700 / 650); `behaviour-probe` 128/128, `browser-smoke` 84/84, `smoke` 22/22 (27 interactive components — measured at 3.0.0; the served count is 22 at HEAD today),
 `fullstack-smoke` 24/24, `showcase-ws-smoke` 10/10, `fragment-restore-probe`
 4/4. The byte-diff proof recorded at `2.7.0` (strip every `data-*` → fixture
 byte-identical) has no committed pre-wiring capture to diff against at this

@@ -124,7 +124,9 @@ grep -rhoE '^public struct WebUI[A-Za-z]+' Sources/WebUIDesignSystem/*.swift | s
 
 **Shell / app frame** (`WebUIShell.swift`, `WebUISplitView.swift`, `WebUIAppShell.swift`):
 `WebUIAppShell` (the page-level landmark frame: skip link, `header` with an
-optional `header:` slot and primary `nav`, `main#main`, optional `footer`),
+optional `header:` slot and primary `nav`, `main#main`, optional `footer`, and
+an optional `sidebar:` rail that turns the body into a two-column grid and
+collapses below 768px),
 `WebUISidebar` (`WebUISidebarItem`), `WebUISegmentedControl`
 (`WebUISegmentedItem`), `WebUISearchField`, `WebUIListItem`, `WebUIComposer`,
 `WebUIPanel`, `WebUIEngineStatus`, `WebUIThemeToggle`, `WebUIItem`,
@@ -1019,7 +1021,9 @@ struct SkillApp: WebApp {
   app — rather than hand-wiring NIO. For an authenticated multi-session host
   (`WebUIAuth` + `WebUIHost`), `AuthenticatedHostService` composes the server,
   resolver, per-session state layer and idle-session reaper as one `Service`
-  in a `ServiceGroup`.
+  in a `ServiceGroup` — the primary init takes the ports plus `extraRoutes:`,
+  `unauthenticated:`, `forbidden:` and `notFound:` and installs the four
+  security seams itself (see *The 14.1.0 doors* below).
 - Render the page per request to reflect current Swift source (each render
   mints a fresh CSP nonce). see `references/live-server-and-showcase.md`.
 
@@ -1037,10 +1041,12 @@ struct SkillApp: WebApp {
 - **`PasskeyAutofill`** (`WebUIAuth`) is the conditional-UI passkey input: one
   `<div class="passkey-autofill">` root around the inert options block, the
   `autocomplete="username webauthn"` control and the runtime script. the bare
-  door is `PasskeyAutofill(ceremony:endpoint:placeholder:csrfToken:class:testHook:)`;
-  the labelled door takes `label:` (the input's post name) and
-  `csrf: PasskeyCSRF?` instead of a raw token string. the ceremony type
-  parameter is `PasskeyCeremonyKind`; the flow is `Documentation/PASSKEYS.md`.
+  door is `PasskeyAutofill(ceremony:endpoint:placeholder:csrfToken:class:testHook:)`
+  and now always names its input (`aria-label` defaults to `placeholder`); the
+  labelled doors take `label:` (the input's post name): `csrf: PasskeyCSRF?`
+  (`init(ceremony:endpoint:placeholder:label:csrf:class:testHook:)`) or the
+  raw-string twin `csrfToken: String?` (required, non-defaulted). the ceremony
+  type parameter is `PasskeyCeremonyKind`; the flow is `Documentation/PASSKEYS.md`.
 - **seeded pages + the principal.** `StatefulPage.initialState(for: PageSeed)`
   receives `sessionKey`, `identityID` and `roles`; `localization(for:)` returns
   the `WebUILocalization?` the loop installs **before** the body renders; a
@@ -1065,6 +1071,94 @@ struct SkillApp: WebApp {
   until the in-flight render releases and returns its `PagePatch?`;
   `HLC.next(peer:now:)` steps a hybrid-logical-clock stamp against wall-clock
   seconds.
+
+## The 14.1.0 doors — composable host, hosted document, arena controls, sidebar shell
+
+`Documentation/MIGRATION_14_1.md` in the package checkout is the before → after
+guide; the short list:
+
+- **composable `AuthenticatedHostService`** (`WebUIHost`). the primary init
+  now takes the whole composition:
+  `init(resolver:routers:revocation:sessions:stores:loginPath:cookieName:secureCookies:config:shutdownGrace:logger:extraRoutes:unauthenticated:forbidden:notFound:routes:)`.
+  `extraRoutes: [Route]` ride beside the page routes (after them) — pass your
+  login/logout/passkey routes there instead of assembling a `WebUIServer`
+  yourself; `unauthenticated: UnauthenticatedPolicy?` (`.redirect(to:)`,
+  `.redirectPreservingNext(to:)`, `.custom(...)`; `nil` = `.redirect(to: loginPath)`);
+  `forbidden: ForbiddenPolicy` (`.notFound` or `.respond(...)`); `notFound:`
+  mounts a friendly-404 catch-all. the convenience init installs all four
+  security seams unconditionally (`authorizer`, `socketObserver`,
+  `renderTokenAuthorizer`, `requireSessionAtUpgrade = true`).
+- **same-origin `?next=` helpers.** `SameOriginPath.validate(_:)` answers the
+  safe same-origin path (or `nil`); `SameOriginPath.loginRedirect(loginPath:path:query:)`
+  builds `loginPath?next=<percent-encoded>` and never redirects to itself.
+- **render binding is automatic.** `SessionPages.render` binds its render token
+  into the router table itself (an unbound render is impossible);
+  `StatefulPageSession.updatePage(_:)` swaps a rebuilt page value while keeping
+  the session's `Store` and `RenderBaseline`; `CookieSessionResolver.principal(for:)`
+  falls back to `HTTPRequest.principal` only when no cookie of its name is
+  presented (a stale cookie still fails closed).
+- **`WebUIDocument(hosted:title:includeRuntime:)`** (`WebUIHost`) is the
+  manifest-safe document for a hosted page: it keeps the harvested manifest,
+  the render token and the page's `WebUILocalization`. a pre-rendered body that
+  names `w-*` classes with an empty manifest earns a once-per-process warning
+  (the `Raw(.trusted(…))` seam) — prefer the typed body or the hosted door.
+- **`.control(id:on:perform:)` folds onto the render arena** — no raw-render
+  hop, so a `.styled(…)` chain ending in `.control(id:)` keeps its rule
+  harvestable. **`StateBinding.mutate<R: Sendable>(_:) -> R`** returns a value
+  (the acceptance-flag shape) beside the `Void` overload; `StateBinding.currentRevision`
+  reads the live store revision (`Store.binding` wires it). the server's
+  `StateMutationTally` warns once per component when a handler mutates state
+  and still answers `.unchanged` (`.unchanged` still ships 0 frames).
+- **branched `@StyleScope`.** closed `branches:` fold at compile time —
+  `.state(<StyleState>)`, `.media(<MediaQuery>)` (or a raw query string),
+  `.container(<query>)`, `.scoped(<scope>, declarations:)` — byte-identical to
+  the runtime `StyleCompiler`. the partition is per member: a dynamic member
+  (a helper call, a `.child`/`.descendant` branch) takes the runtime compiler
+  with one compile-time note, and the rest of the scope still folds; a fully
+  closed scope emits zero notes.
+- **`WebUIAppShell(sidebar:)`** — a defaulted slot; empty renders the 14.0.0
+  bytes, non-empty renders `.app-shell--sidebar` on the root with
+  `<aside class="app-shell__sidebar" aria-label="Sidebar">` beside `<main>`
+  inside `<div class="app-shell__body">` (two-column grid, collapses below
+  768px).
+- **interactive components.** `WebUISearchField(placeholder:inputID:id:value:ariaLabel:onInput:)`
+  (`inputID` names the `<input id>`, `aria-label` defaults to `placeholder`),
+  `PasskeyAutofill` labelled doors, `WebUIStatCard(…:id:onTap:)` renders a
+  `<button type="button">` when `onTap` is set,
+  `WebUICalendar(…:showNavigation:onNavigate:)` with `WebUICalendar.CalendarNav`
+  (`.previous`/`.next`/`.today`), `WebUIKanban.Card(…:href:onSelect:)` (`href`
+  renders the title as `<a href>`, `onSelect` wires the card click).
+- **upload.** `WebUIDropZone` / `UploadZone` take `headers: [String: String] = [:]`
+  → `data-upload-headers="<json>"` (sorted keys; forwarded on the single-shot
+  XHR and the chunked init/complete calls); the drop zone's hidden input
+  defaults to `[.flag(.hidden)]` (no inline `style="display:none"`); an
+  over-limit upload answers a JSON `413` when the request carries
+  `Accept: application/json` or `X-Upload-Name` (plain text otherwise).
+
+```swift,illustrative="abridged-example — a composable auth host, 14.1.0"
+import WebUI
+import WebUIHost
+import WebUIServer
+
+func makeService(port: Int) -> AuthenticatedHostService {
+    let resolver = CookieSessionResolver(store: InMemoryAuthSessionStore())
+    let config = WebUIServerConfig(port: port, requireRenderToken: true)
+    return AuthenticatedHostService(
+        resolver: resolver,
+        routers: RouterTable(),
+        revocation: SocketRevocationBus(),
+        sessions: resolver,
+        secureCookies: false,
+        config: config,
+        extraRoutes: loginRoutes,                      // GET /login, POST /login, POST /logout
+        unauthenticated: .redirectPreservingNext(to: "/login")
+    ) { pages in
+        [pages.page(Dashboard(), at: "/", title: "Member") { doc in
+            WebUIDocument(hosted: doc, title: "Member").markup.html
+        }]
+    }
+}
+```
 
 ## Sync & collaboration (offline)
 
@@ -1146,6 +1240,7 @@ Serve the page and check it in a browser before shipping:
 | WCAG contrast audit + guardrail tests | `references/contrast-audit.md` |
 | Pitfalls & debugging (CSS cascade, Swift escape/arg-order) | `references/pitfalls-and-debugging.md` |
 | Sync, rooms & offline collaboration | this file's *Sync & collaboration (offline)* section + `Documentation/OFFLINE_SYNC.md` |
+| 14.1.0 before → after (composable host, hosted document, arena controls, sidebar shell) | `Documentation/MIGRATION_14_1.md` |
 
 Everything else — **maintaining the no-webui package itself**: the designer
 assets, the icon pipeline, class-namespace/type-scale/design-consistency
@@ -1341,9 +1436,12 @@ migrating a 1.x host. the short version a 2.0 host writes against:
   `onToggleExpand`), `WebUIPagination` (`onPageChange`/`onRowsPerPageChange`),
   `WebUISheetTable` (`onSelect`) and `WebUIJsonTree` (`onToggle`) hand you an
   `ElementRef` plus a typed payload. the rest are pure display (badges, tags,
-  avatars, skeletons, stat/celebrate/countdown, …) or drag/edit widgets whose
-  interaction contract is not wired yet (kanban, transfer, datasheet,
-  signature) — those stay modifier-drivable via `.on(_:id:outcome:)`.
+  avatars, skeletons, celebrate/countdown, …) or drag/edit widgets whose
+  interaction contract is not wired yet (transfer, datasheet, signature,
+  kanban *reorder* — a `WebUIKanban.Card` now takes `onSelect:`/`href:` and the
+  board keeps `.onReorder`; `WebUIStatCard(onTap:)` and
+  `WebUICalendar(onNavigate:)` are wired too) — the rest stay modifier-drivable
+  via `.on(_:id:outcome:)`.
 - **`Text` emits a bare text node, not an element.** it frames no element at
   all, so a grid/flex container that renders texts directly has no items to
   lay out (shared by the chart-width trap above). wrap text content in

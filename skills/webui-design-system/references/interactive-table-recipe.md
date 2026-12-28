@@ -211,12 +211,14 @@ behaviour value is what the rows are sorted and filtered with.
 ## Gate bookkeeping when you touch the smoke page
 
 - **`Plugins/WebUIGatePlugin/WebUIGatePlugin.swift` pins the EXACT
-  interactive count** (`interactiveCount == 16`, asserted by `==`). Adding
+  interactive count** (`interactiveCount == 22`, asserted by `==`). Adding
   or removing a `data-component-id` on the smoke page REQUIRES updating
-  that number or the `gate smoke` rung fails. The 16 are: 3 counter controls +
+  that number or the `gate smoke` rung fails. The 22 are: 3 counter controls +
   2 progress controls + 1 echo input + 1 column menu + 1 table root binding
   (the table dispatches its sort/select/expand controls through the root) +
-  6 chart bars + 1 upload form + 1 island re-render button. Count it off the
+  6 chart bars + 1 upload form + 1 island re-render button + 3 glove calendar
+  header nav buttons + 1 tappable stat card + 1 glove reset control + 1
+  header-bearing drop zone. Count it off the
   served page rather than trusting this paragraph:
   `curl -s http://127.0.0.1:9123/ | grep -o 'data-component-id=' | wc -l`.
 - **`AGENTS.md`** has a pitfall note "smoke pins the interactive count" that

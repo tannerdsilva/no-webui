@@ -518,6 +518,14 @@ id, else the id the markup already ships (`ViewNode.stableID`), else the render
 pass mints one **at render time**. nothing mints at modifier-build time, so a
 `Div(id: "btn") { … }.onClick { … }` needs no second spelling of `"btn"`.
 
+`.control(id:on:perform:)` (and its `target:` / `token:` / `elementID:` twins)
+folds one `ControlBinding` onto the view node's own render-arena element (the
+flat arena in `Sources/WebUIWire/RenderArena.swift`) instead of wrapping the
+content in a raw-render closure. the routed element is therefore the element
+the view rendered — a `.styled(…)` chain ending in `.control(id:)` keeps its
+rule harvestable and opens no raw-render site. the routing pair ships on every
+render; the handler registers when a `RenderContext` is in force.
+
 `Button` has four inits: a builder label with an inline `action:` (a
 `RefreshAction`), a title with an `action:`, a title with no action (the
 pre-5.0 submit spelling), and a builder label with no action. `routing:
@@ -720,6 +728,24 @@ through one fused walk (`ViewNode.render(into:harvesting:)`) that writes the
 bytes and fills a `DocumentManifest`: the style catalogs it passed, the island
 mounts it recorded and the framework-class flags. a pre-rendered body has no
 walk and therefore no manifest; it is passed through verbatim.
+
+**the hosted door: `WebUIDocument(hosted:title:includeRuntime:)`** (`WebUIHost`)
+builds the design-system document for a `HostedDocument` — what a
+`SessionPages.DocumentBuilder` receives. it keeps the manifest its render walk
+harvested (`renderedBody`), the render token the socket binds with
+(`RuntimeConfig(renderToken:)`) and the page's `WebUILocalization` (emitted as
+`<html lang dir>` + the catalog), and `includeRuntime: false` ships neither the
+client runtime nor a runtime config. a custom builder composes the usual
+modifiers on top:
+`{ doc in WebUIDocument(hosted: doc, title: "Member").theme(MyTheme.theme).styleSharding(.automatic).markup.html }`.
+`WebUIDocument.harvestedManifest` reads the manifest back off an assembled
+document.
+
+a pre-rendered body that names a compiled `w-<8 base36>` style class while its
+manifest records no styles lost its harvest (the `Raw(.trusted(…))` seam) and
+ships unstyled rules: `WebUIDocument` answers that shape with a warning, issued
+**once per process**, naming the missing manifest. a typed body or the hosted
+door never triggers it — the manifest travels with the bytes.
 
 `HTMLDocument` also takes `typedContentSecurityPolicy: ContentSecurityPolicy?`
 (the twin of the string parameter, and the slot that wins when both are set) and
@@ -926,7 +952,7 @@ seeding); this section is the reference for the landed spelling.
 | `SelectorTarget` | `.any`, `.tag(Tag)`, `.style(Style)`, `.sheet(_ token: some SheetClassToken)`, `.attribute(AttributeSelector)` | what a branch selects, as a value |
 | `AttributeSelector` | `.present`, `.equals`, `.includes`, `.prefix`, `.suffix`, `.substring`, `.dashMatch`; `cssText` | one `[attr…]` selector |
 | `MediaQuery` | `cssText`; `maxWidth(_ length: CSSLength)`, `minWidth(_ length: CSSLength)`, `.prefersColorSchemeDark`, `.prefersReducedMotion`, `and(_:_:)` | one media query as a typed value: the factories render the one spelling each condition has (`(max-width: 48rem)`, `(prefers-color-scheme: dark)`, two conditions joined with ` and `), so a breakpoint is a `CSSLength` and a hand-typed string cannot drop the rule on a typo. `StyleRuleBranch.media(_ query: MediaQuery)` forwards to the string case with `cssText`, so a branch built from a `MediaQuery` and one built from the same text are the same value; `.media(String)` stays for a query the factories do not name |
-| `StyleScope` | `static var allStyles: [Style] { get }`, `static func writeStyles(into: inout [UInt8])` | a component, page or island's closed catalog — every style it can render across all its branches. the byte door has a default that compiles the catalog at run time; the `@StyleScope` macro (declared here, implemented in `WebUIDesignSystemMacros`) synthesizes both witnesses for an enum of `static let` styles and, when every member is a closed branch-free `Style([...])` literal, folds the sheet to bytes at compile time; a composed or branched scope degrades to `StyleCompiler.write` with one compile-time note |
+| `StyleScope` | `static var allStyles: [Style] { get }`, `static func writeStyles(into: inout [UInt8])` | a component, page or island's closed catalog — every style it can render across all its branches. the byte door has a default that compiles the catalog at run time; the `@StyleScope` macro (declared here, implemented in `WebUIDesignSystemMacros`) synthesizes both witnesses for an enum of `static let` styles and, for a member that is a closed `Style([...])` literal, folds the canonical css bytes and the `w-<8 base36>` class token at compile time — `branches:` included, for the `.state`, `.media`, `.container` and `.scoped` cases the fold mirrors (see **the `@StyleScope` fold** below). a member the fold cannot read (a helper call, a computed `static var`, a `.child`/`.descendant` branch, a factory the tables do not name) takes `StyleCompiler.write(_:layer:into:)` on its own with one compile-time note; the rest of the scope still folds |
 | `EmptyStyleScope` | `allStyles == []` | the "no styles of my own" spelling, and an island's default |
 | `RawCSSValue` | `bytes`, `isValid`, `authored(_:)`, `init?(validating:)` | the one raw escape hatch: an authored door that stores text unchanged (host **and** embedded), a validating door that returns `nil` on `;`, `{`, `}`, `/*`-style escapes or `</style`, and an `ExpressibleByStringLiteral` conformance that is **host-only** (`#if !hasFeature(Embedded)`) |
 | `StyleCompiler` | `compile(_ styles: [Style], layer: CascadeLayer = .host) -> CompiledStyleSheet` | dedupes by `StyleToken`, keeps first-seen order, emits the layer order statement and one `@layer` block; empty input yields `.empty` |
@@ -1013,11 +1039,39 @@ longhands, `.opacity`, `.fontWeight`, `.bold`, `.italic`, `.monospaced` and
 (`.region`/`.anchor` write `.id(target)`, and `.dynamicStyle` writes
 `.style(_:_:)`).
 
+### the `@StyleScope` fold
+
+`@StyleScope` folds a member's sheet bytes at compile time when the member is a
+closed `Style([...])` literal — declarations **and** a closed `branches:` list.
+the fold mirrors `StyleCompiler.write(_:layer:into:)` byte for byte, so a folded
+scope and a runtime-compiled one ship identical css and the same
+`w-<8 base36>` class token:
+
+| branch | folds |
+|---|---|
+| `.state(.hover)` / `.state(.focusVisible)` / any `StyleState` case | yes |
+| `.media(MediaQuery.maxWidth(_:))` / `.minWidth(_:)` / `.prefersColorSchemeDark` / `.prefersReducedMotion` / `.and(_:_:)` | yes |
+| `.media("…")` / `.container("…")` raw strings | yes (the query must be safe: no `{`, `}`, `;`, `/*`, `</style`, non-empty) |
+| `.scoped(scope, declarations:)` (nested to any depth) | yes — the scope folds through the same table |
+| `.child(_:)` / `.descendant(_:)` | no — the whole member falls back to the runtime compiler |
+
+the partition is per member: every folded member lands in one static byte
+append, and only the members the fold could not read emit
+`_ = StyleCompiler.write([names], into: &buffer)` — so a scope of ten literals
+and one helper call still folds ten. a scope whose members are all closed emits
+no runtime call and **zero** compile-time notes; each dynamic member earns one
+note naming the exact sub-expression that stopped its fold (never an error — the
+runtime door ships the same rules, only slower).
+
 ### the generated class catalog
 
 `SheetClass` is generated into `WebUIDesignSystem` from
-`designer/assets/design-system.css`: **1,500** class selectors, one
-`@inlinable public static var` each, in first-appearance order.
+`designer/assets/design-system.css`: **1,503** class selectors, one
+`@inlinable public static var` each, in first-appearance order. the served
+class set (`DesignSystemAssets.Sheet.classes`) is 1,515 — those 1,503 tokens
+plus the 12 layout utility classes `LayoutStyles.complete` adds that the sheet
+does not declare (9 `spacing-*` steps, `align-flex-start`, `scrollview`,
+`spacer`).
 
 | Type | Shape | Description |
 |---|---|---|
@@ -2011,7 +2065,11 @@ unguessable but is not an ACL.
 zone's `data-upload-to` route with `X-Upload-Name`, `X-Upload-Path`
 (`into + "/" + name`) and `X-Render-Token`, and this route validates it,
 streams the body into the root while hashing SHA-256, and answers the receipt
-the engine's tray reads.
+the engine's tray reads. a zone (or a bare `UploadZone`) may also carry
+`headers: [String: String]` — the component emits `data-upload-headers="<json>"`
+(sorted keys; nothing at all when empty) and the engine forwards each entry on
+the single-shot `POST` and merges them into the chunked path's `init`/`complete`
+header objects (`Documentation/BEHAVIOUR.md` owns the attribute contract).
 
 | Type | Members | Description |
 |---|---|---|
@@ -2043,7 +2101,12 @@ validation order and answers:
 - **size** — a declared `Content-Length` over `maxBytes` is refused by the
   route's own limit (`413`, as a `UploadStreamError.overLimit` the server
   answers with `413`); the handler also counts the streamed bytes and refuses
-  at the boundary with a `413` JSON refusal, never writing past `maxBytes`.
+  at the boundary with a `413`, never writing past `maxBytes`. the server's
+  over-limit answer is `{"ok":false,"error":"File exceeds the <limit> byte limit."}`
+  (`application/json; charset=utf-8`) when the request carries
+  `Accept: application/json` or `X-Upload-Name` — every xhr from `upload.js`
+  does — and the plain-text `413 — request body too large…` line for a raw
+  http caller.
 - **write** — the body streams into a `.part` file in the root while
   `SHA256Digest.Hasher` runs, is `fsync`ed and closed, then atomically moved to
   `<root>/<path>` (replacing an existing file of the same name). intermediate
@@ -2361,10 +2424,11 @@ mutates that state, and the host re-renders — no handler authors a fragment.
 | `StatefulPage` | `associatedtype State: Sendable`, `associatedtype Body: View`, `initialState()`, `initialState(for: PageSeed)` (defaults to `initialState()`; a page that seeds from the principal reads `seed.identityID` / `seed.roles`), `localization(for: State) -> WebUILocalization?` (defaults to nil; the loop reads the state it is about to render and installs the catalog **before** the body renders, so the first render already speaks the locale), `body(_ state: State) -> Body` **or** `body(_ state: Binding<State>) -> Body` (implement one; each default forwards to the other, and the render loop calls the binding door). `binding` / `stateBinding` read the pass's bound store; the body receives the only state it may see |
 | `PageSeed` | who a page's store is seeded for, as auth-free strings: `sessionKey: SessionKey`, `identityID: String?`, `roles: Set<String>` (`init(sessionKey:identityID:roles:)`). `SessionPages.render` builds it from the request's principal (`PageSeed(from: AuthContext)` in `WebUIHost`, plus `seed.principal: PagePrincipal`); a `WebApp` stateful scene seeds with `PageSeed(sessionKey:)` — the token's session key, no identity |
 | `PagePrincipal` | the view-facing principal (`identityID: String?`, `roles: Set<String>`, `init(identityID:roles:)`, `.anonymous`) — in `WebUI`, auth-free. `RenderContext.principal` carries it and `EnvironmentValues.principal` exposes it, so a body reads it with `@Environment(\.principal) var principal` |
-| `StatefulPageSession<Page>` | the render loop (`init(_ page:store:maxRenderPasses: Int = 3, policy: RegionPolicy = .default)`). `render(in:)` and `patch(in:)` take a `RenderContext` and return the package `PageRender` / a public `PagePatch?`. `patch` renders, settles against the store's revision (`maxRenderPasses`, default 3), and diffs the region digest under `policy`. `patchWhenIdle(in:) async -> PagePatch?` is the waiting door: it parks on a Mutex-guarded waiter list (resumed when the in-flight pass releases its claim) instead of coalescing to nil — the scene observation's busy path uses it, with no `Task.yield()` retry loop and no exhausted-retry warning. every rendered body is wrapped in `Div(id: WebUIServer.pageRegion)` (the page's own wrapper is kept — one wrapper, never two), and the diff is derived from the body inside that wrapper, so the coarse default policy keeps its per-control granularity. it begins the router session itself — never wrap it in `EventRouter.begin` |
+| `StatefulPageSession<Page>` | the render loop (`init(_ page:store:maxRenderPasses: Int = 3, policy: RegionPolicy = .default)`). `render(in:)` and `patch(in:)` take a `RenderContext` and return the package `PageRender` / a public `PagePatch?`. `patch` renders, settles against the store's revision (`maxRenderPasses`, default 3), and diffs the region digest under `policy`. `patchWhenIdle(in:) async -> PagePatch?` is the waiting door: it parks on a Mutex-guarded waiter list (resumed when the in-flight pass releases its claim) instead of coalescing to nil — the scene observation's busy path uses it, with no `Task.yield()` retry loop and no exhausted-retry warning. every rendered body is wrapped in `Div(id: WebUIServer.pageRegion)` (the page's own wrapper is kept — one wrapper, never two), and the diff is derived from the body inside that wrapper, so the coarse default policy keeps its per-control granularity. it begins the router session itself — never wrap it in `EventRouter.begin`. `updatePage(_:)` swaps the page value the loop renders while keeping the session's `Store` (its state) and the `RenderBaseline` (its diff baseline) — a page rebuilt per request (a new value each render) drops into the existing loop instead of starting a fresh baseline |
 | `PagePatch` | `html`, `revision`, `changedRegions: [RegionID]`, `fragments: [FragmentUpdate]`, `isFullPage`, `passes`. `html` is always the whole page at that revision; `fragments` is the per-control bytes that moved — one entry per `data-component-id` element whose bytes changed, and empty when the wire cannot express the change (a first render, a value outside every control, a control that appeared or vanished). the fragment verdict is `fragments.isEmpty`, not `isFullPage` |
 | `SessionStores` | one `Store` per `(page, session)`. `resolve(for:initial:)` returns the store plus the idle sessions the insert reaped (callers end those router sessions); `markLive` / `markClosed` / `isLive`; eviction is idle-only, so a live page is never reaped. `sessions` returns keys sorted lexicographically by hash bytes (not insertion order) |
-| `StateBinding<State>` | the typed door a render hands its controls: `revision` + `mutate(_:)` (and `AnyStateBinding`) — a binding has no html door |
+| `StateBinding<State>` | the typed door a render hands its controls: `revision` (the snapshot the render saw), `currentRevision` (the store's live revision, wired by `Store.binding`), `read` (the two-way half when a reader was handed over), `mutate(_:)` for an `inout` write and `mutate<R: Sendable>(_:) -> R` for a value-returning write (the result rides out through the same single commit door), and `AnyStateBinding` — a binding has no html door |
+| `StateMutationTally` / `StateMutationScope` | the record a dispatch installs (`StateMutationScope.tally`, a `@TaskLocal`) so every `StateBinding.mutate` in that task reports the revision span it moved: `count`, `lastRevision`, `revisions` (`(from:to:)`), `record(from:to:)`. `WebUIServer` reads it after a handler answers `.unchanged`: a handler that **mutated** the store and still returned `.unchanged` earns a once-per-component warning — `handler for <id> mutated session state (rev X → Y) but returned .unchanged …` — and `.unchanged` still ships 0 frames |
 | `StateRenderScope` | `@TaskLocal` binding the current render pass. `StatefulPage.binding` reads it; nil outside a state-bound render |
 | `PageActions<State>` / `PageScope` (in `WebUIHost`) | the *hosted* door: `handler(_ mutation: (inout State) -> Void)` and `handler(_ mutation: (EventData, inout State) -> Void)` return an `OutcomeHandler` that commits and then renders the same session loop, so the answer to a click is the patch the mutation caused. `AnyPageActions` is the erased shape (`revision`); `PageScope.current` / `PageScope.actions(of:)` is the task-local the pass installs; `StatefulPage.actions` reads it, and it is nil outside a render the host drove — which is what lets a page that also renders standalone degrade visibly instead of shipping dead controls |
 | `.onClick(binding)` `.onSubmit(binding)` `.onInput(binding)` `.onChange(binding)` `.on(_:binding)` | handler sugars: `(StateBinding<State>) -> Void`. the handler mutates and returns nothing. the markup is byte-identical to `.onClick(id:perform:)` / `.on(_:outcome:)` — only the handler body differs |
@@ -2398,8 +2462,8 @@ not the transport's job.
 |---|---|
 | `AuthenticatedHost` | `struct` façade over resolver + catalog + table + revocation + sessions + the per-session state layer (`pages`, and `stores` as its registry). a `Responder` (so it drops into a `Router` route); `dispatch(_:session:renderToken:) -> EventDispatch`; `store(for:initial:)`; `signOut(_:)` / `signOut(for:)`; `sessionCookie(token:maxAge:)`; `activeSessions: [SessionKey]` (the store registry's keys in its sorted order). `secureCookies` defaults `true`; the loopback demo opts out with `false` |
 | `EventDispatch` | `outcome: HandlerOutcome` + `refreshedToken: RenderKey?`. `isRefused` is the `.fail(code: "token")` case — the transport closes the socket on it |
-| `CookieSessionResolver` | `PrincipalResolver` + `SessionRevocation`: cookie (base64url, 32 bytes) → `SessionToken.hash` → store → `AuthContext`. also `sessionCookie(...)` / `clearingCookie(...)` |
-| `AuthenticatedCatalog` | `[Page]` + `loginPath` + the table every render binds into. matching is `PathPattern` specificity; an anonymous request for a known page gets a `303` to the login path |
+| `CookieSessionResolver` | `PrincipalResolver` + `SessionRevocation`: cookie (base64url, 32 bytes) → `SessionToken.hash` → store → `AuthContext`. also `sessionCookie(...)` / `clearingCookie(...)`. `principal(for:)` falls back to `HTTPRequest.principal` when the request presents no cookie of its name (a synthetic refresh carries the session key the server already authorized instead of a cookie) — a request that **does** present a cookie, valid or not, never falls back, so a stale cookie still fails closed |
+| `AuthenticatedCatalog` | `[Page]` + `loginPath` + the table every render binds into + `unauthenticated: UnauthenticatedPolicy` (default `.redirect(to: loginPath)`) + `forbidden: ForbiddenPolicy` (default `.notFound`). matching is `PathPattern` specificity; an anonymous request for a known page gets the `unauthenticated` answer |
 | `StaticCatalog` | exact-path table that ignores the principal — the public-page half |
 | `Page` / `PageRequest` / `RenderedPage` | the declared/resolved split. `Page` is `Sendable` and holds no router, token or identity; `PageRequest.render(on:_:)` renders one pass under the right `RenderContext` and returns the `RenderedPage` the catalog binds |
 | `RouterTable` | `final class` + `Mutex`. per session, `maxRendersPerSession` recent render tokens (default 8) each bound to the router its pass registered into, plus a bounded forward chain: an evicted token resolves to the token that replaced it and reports `needsRefresh` |
@@ -2407,9 +2471,12 @@ not the transport's job.
 | `ConnectionToken` | `id` + `close: @Sendable () -> Void`; `next(close:)` draws a process-unique id |
 | `SessionKey` / `RenderKey` | the two routing keys (in `WebUI`): a session's token hash and one render token |
 | `SessionCookie` | `typealias` for `HTTPCookie` |
-| `AuthenticatedHostService` | the whole product as a `Service`: the server, the host's four ports, the per-session state layer and an `IdleSessionReaper` in one `ServiceGroup`, started and stopped together. the primary init takes the ports (`resolver:routers:revocation:sessions:stores:loginPath:cookieName:secureCookies:config:shutdownGrace:logger:routes:`) and builds the host, the catalog and the server — `routes` receives the `SessionPages` so a page value is never built before the store it renders is reachable — and wires `HostAuthorizer` + `SessionLivenessObserver` into the server config, with `requireRenderToken` default `true` and **`requireSessionAtUpgrade = true`** (an unauthenticated `/ws` upgrade is refused `403` before the `101`). `init(host:server:config:shutdownGrace:logger:extras:)` hosts a composition assembled elsewhere, which is the door an app needs when it serves routes of its own (a login form) beside the host's pages. producer doors: `broadcast(_ patches:)`, `refresh(session:)`, and `refreshAllSessions()` — re-renders every live session's loop (`SessionPages.refreshAll()`) and pushes each session's diff to that session's own render sessions through `WebUIServer.push(_:to:)`, so no session's bytes reach another session's socket |
-| `HostedDocument` | what a `DocumentBuilder` receives: `body: String` (the rendered page body, verbatim), `renderedBody: RenderedBody` (the typed door: the same bytes with `manifest`), `renderToken: RenderToken`, `manifest: DocumentManifest` (the styles, islands and framework markup the render walk harvested), `localized: WebUILocalization?` (the catalog the page named for the state it rendered — the builder runs under `RenderContext.$documentLocalized` with it, so a `WebUIDocument` that declares no locale still emits `<html lang dir>` from it; `plainDocument` also applies it with `.locale(...)`). a custom builder passes `doc.renderedBody` to `WebUIDocument(rendered:)` — or re-emits `doc.manifest.compiledStyles.css` (and the manifest's islands) by hand — or the page ships with its declared styles missing |
-| `SessionPages` | the per-session render table: one `Store` per session (via `SessionStores`), one `HostedPage` (loop, and therefore the `RenderBaseline`) per session and page, and the `EventRouter` every pass registers into. `page(_:at:title:requiresRole:document:)` declares a page (`document: DocumentBuilder? = nil`, defaulting to `plainDocument(title:)`); `plainDocument(title:styleSharding:)` is the default document — a `WebUIDocument(rendered:)` that adds the `WebUIServer.pageRegion` wrapper only when the body carries none (the loop already wraps every stateful body, so a delivered page ships exactly one page region), folds the manifest and links the design-system sheet, no `Raw`; `styleSharding: StyleSharding = .full` is defaulted, so an existing caller's bytes do not move and `.automatic` opts the hosted page into the render-time pruned shard (registered per content address, linked alone); `render(_:for:document:)` seeds the store from the request's principal (`page.initialState(for: PageSeed(from: request.principal))`), sets the pass's `RenderContext.principal` so `@Environment(\.principal)` reads it, and renders the session's own store; `store(for:initial:)` is the door a test or a background job reaches a session's state through. `refreshAll() async -> [(SessionKey, [FragmentUpdate])]` re-renders every live loop against its own store, router and baseline and answers the moved fragments per session (a session whose page did not move, or whose loop is busy, is absent). `DocumentBuilder` is `@Sendable (HostedDocument) -> String`; `SessionPageError` is `.stateTypeConflict` / `.renderBusy`. the server must be handed `events` (`WebUIServer.init(router:eventRouter:…)`), or a rendered page's controls are unreachable from its socket |
+| `AuthenticatedHostService` | the whole product as a `Service`: the server, the host's four ports, the per-session state layer and an `IdleSessionReaper` in one `ServiceGroup`, started and stopped together. the primary init takes the ports and the composition knobs — `init(resolver:routers:revocation:sessions:stores:loginPath:cookieName:secureCookies:config:shutdownGrace:logger:extraRoutes:unauthenticated:forbidden:notFound:routes:)` — and builds the host, the catalog and the server: `routes` receives the `SessionPages` so a page value is never built before the store it renders is reachable; `extraRoutes: [Route]` ride alongside the page routes (after them, so a wildcard catch-all never shadows a declared page) — the door a host uses to serve its login form and logout route in the same table; `unauthenticated: UnauthenticatedPolicy?` (`nil` defaults to `.redirect(to: loginPath)`), `forbidden: ForbiddenPolicy` (default `.notFound`), and `notFound: (@Sendable (HTTPRequest, AuthContext?) async throws -> HTTPResponse)?` mounts a friendly-404 catch-all (`/*rest` and `/`, after the extra routes). the convenience init installs all four security seams unconditionally: `authorizer` (`HostAuthorizer`), `socketObserver` (`SessionLivenessObserver`), `renderTokenAuthorizer` (`HostRenderTokenAuthorizer`), and **`requireSessionAtUpgrade = true`** (an unauthenticated `/ws` upgrade is refused `403` before the `101`); `requireRenderToken` stays the config's value (default `true`). `init(host:server:config:shutdownGrace:logger:extras:)` hosts a composition assembled elsewhere and does not alter the seams. producer doors: `broadcast(_ patches:)`, `refresh(session:)`, and `refreshAllSessions()` — re-renders every live session's loop (`SessionPages.refreshAll()`) and pushes each session's diff to that session's own render sessions through `WebUIServer.push(_:to:)`, so no session's bytes reach another session's socket |
+| `UnauthenticatedPolicy` | `.redirect(to: String)` (a `303` to a fixed destination), `.redirectPreservingNext(to: String)` (a `303` carrying a same-origin `?next=<path+query>` through `SameOriginPath.loginRedirect(loginPath:path:query:)`), `.custom(@Sendable (HTTPRequest) async throws -> HTTPResponse)` (the app answers). what an anonymous request to a known guarded path gets; the `AuthenticatedCatalog` default is `.redirect(to: loginPath)` |
+| `ForbiddenPolicy` | `.notFound` (default — an authenticated principal the page's role guard refuses is not told the page exists) or `.respond(@Sendable (HTTPRequest, AuthContext) async throws -> HTTPResponse)` (the app's own 403 page) |
+| `SameOriginPath` | `validate(_ raw: String) -> String?` (the safe same-origin path, or `nil`: one leading slash, no `//`, no backslash, no control byte) and `loginRedirect(loginPath:path:query:) -> String` (`loginPath` alone for an invalid or self-target, else `?next=<percent-encoded path+query>`). the same-origin `?next=` helpers `UnauthenticatedPolicy.redirectPreservingNext` and a login page share |
+| `HostedDocument` | what a `DocumentBuilder` receives: `body: String` (the rendered page body, verbatim), `renderedBody: RenderedBody` (the typed door: the same bytes with `manifest`), `renderToken: RenderToken`, `manifest: DocumentManifest` (the styles, islands and framework markup the render walk harvested), `localized: WebUILocalization?` (the catalog the page named for the state it rendered — the builder runs under `RenderContext.$documentLocalized` with it, so a `WebUIDocument` that declares no locale still emits `<html lang dir>` from it; `plainDocument` also applies it with `.locale(...)`). a custom builder passes `doc.renderedBody` to `WebUIDocument(rendered:)` — or the manifest-safe `WebUIDocument(hosted:title:includeRuntime:)`, which keeps the manifest, the render token and `localized` — or re-emits `doc.manifest.compiledStyles.css` (and the manifest's islands) by hand; otherwise the page ships with its declared styles missing |
+| `SessionPages` | the per-session render table: one `Store` per session (via `SessionStores`), one `HostedPage` (loop, and therefore the `RenderBaseline`) per session and page, and the `EventRouter` every pass registers into. `page(_:at:title:requiresRole:document:)` declares a page (`document: DocumentBuilder? = nil`, defaulting to `plainDocument(title:)`); `plainDocument(title:styleSharding:)` is the default document — a `WebUIDocument(rendered:)` that adds the `WebUIServer.pageRegion` wrapper only when the body carries none (the loop already wraps every stateful body, so a delivered page ships exactly one page region), folds the manifest and links the design-system sheet, no `Raw`; `styleSharding: StyleSharding = .full` is defaulted, so an existing caller's bytes do not move and `.automatic` opts the hosted page into the render-time pruned shard (registered per content address, linked alone); `render(_:for:document:)` seeds the store from the request's principal (`page.initialState(for: PageSeed(from: request.principal))`), sets the pass's `RenderContext.principal` so `@Environment(\.principal)` reads it, renders the session's own store, and binds the render token into the router table itself (`routers.bind(context.router, session: key, renderToken:)`) — `RouterTable.bind` is idempotent for the same triple, so a render is never unbound even when a caller bypasses `AuthenticatedCatalog`, and its controls are never silently dead; `store(for:initial:)` is the door a test or a background job reaches a session's state through. `refreshAll() async -> [(SessionKey, [FragmentUpdate])]` re-renders every live loop against its own store, router and baseline and answers the moved fragments per session (a session whose page did not move, or whose loop is busy, is absent). `DocumentBuilder` is `@Sendable (HostedDocument) -> String`; `SessionPageError` is `.stateTypeConflict` / `.renderBusy`. the server must be handed `events` (`WebUIServer.init(router:eventRouter:…)`), or a rendered page's controls are unreachable from its socket |
 | `PasswordLoginCeremony` | the composed password sign-in ceremony (see `Documentation/AUTH_SESSIONS.md` § PasswordLoginCeremony): `Account(identityID:username:roles:record:)`, `Scope: String, CSRFScope` (`login`/`logout`), `init(accounts:verifier:store:resolver:host:csrfSecret:loginPath:logoutPath:sessionLifetime:)` (`loginPath` defaults `/login`, `logoutPath` `/logout`), `routes(login:)` → `[Route]` (`GET login`, `POST login`, `POST logout`), `logoutToken()` (the compatibility door, `try? … ?? ""`) and the static `logoutToken(secret: String, lifetime: TimeInterval) throws -> String` — the sign-out form token a page renderer mints before any ceremony exists, same scope and secret, no silent swallow. preserves consume-before-KDF, the dummy verify for an unknown username (at the strongest parameters any account declares, so an unknown user never costs less than a wrong password), the 60/min mint throttle (page loads AND failure tokens) and the 20/min per-account throttle, 429 + `Retry-After`, and the host's httpOnly cookie; each page load's token is reserved under its own per-render key, so unsubmitted forms never spend another visitor's outstanding budget |
 | `IdleSessionReaper` / `LifecycleClock` | a `Service` that ticks `SessionStores.reapIdle()` and drops each reaped session's routers. the interval is a dependency and the *sleeping* is one (`LifecycleClock`, production conformer `ContinuousLifecycleClock`), so a test drives the same loop with no real time. cleanup is the last thing `run()` does |
 
@@ -2419,9 +2486,12 @@ a login-gated interactive demo on :9091 (sign in with `admin` / `password`),
 built on `WebUIHost` + `WebUIServer`. it is the framework's worked
 case for **the composition**: an authenticated, multi-tenant, stateful app is a
 `StatefulPage` per screen plus one `AuthenticatedHostService`, and the app owns
-its login ceremony and nothing else. **718 lines**, down from 741 — and the 309
+its login ceremony and nothing else. **710 lines**, down from 741 — and the 309
 lines of hand-rolled NIO transport the 741 still carried are gone, along with
-the hand-rolled cookie parsing and `Set-Cookie` writing.
+the hand-rolled cookie parsing and `Set-Cookie` writing. the app now builds one
+composable `AuthenticatedHostService` with `extraRoutes:` for its ceremony
+routes, an `unauthenticated: .redirectPreservingNext(to: "/login")` policy, and
+a dashboard document built by `WebUIDocument(hosted:title:)`.
 
 demonstrates: a runtime-free login page (native POST, synchronizer CSRF,
 hardened CSP), single-use login CSRF tokens with a per-issuer outstanding
@@ -2432,10 +2502,11 @@ authenticated page, `SessionPages` (one `Store` and one render loop per session,
 so two signed-in people patch independently), a `StatefulPage` dashboard whose
 controls are mutations shipped as fragments — the counter's value lives *inside*
 the `data-component-id` element, so a click ships that control's bytes and not
-the page — `HostAuthorizer` and `SessionLivenessObserver` wired by the service,
-`AuthenticatedHost.signOut` (sockets, handler table, page state, session record,
-cleared cookie), `IdleSessionReaper` on its own clock, an accept-time connection
-gate (`--max-connections`, answered `503` + `Retry-After` at capacity), and
+the page — `HostAuthorizer`, `SessionLivenessObserver` and
+`HostRenderTokenAuthorizer` wired by the service, `AuthenticatedHost.signOut`
+(sockets, handler table, page state, session record, cleared cookie),
+`IdleSessionReaper` on its own clock, an accept-time connection gate
+(`--max-connections`, answered `503` + `Retry-After` at capacity), and
 `Cache-Control: no-store` + `nosniff` + `X-Frame-Options` on every response —
 the last four all the server's, not the app's.
 
@@ -2460,16 +2531,13 @@ ceremony (`PasswordLoginCeremony`, whose `routes(login:)` returns the
 `GET login` / `POST login` / `POST logout` routes) and the principal-aware seed
 (`PageSeed(from: AuthContext)` / `StatefulPage.initialState(for:)`), with
 `RenderContext.principal` carrying the identity to `@Environment(\.principal)`.
-the demo keeps its own worked ceremony as the composition example; the seams it
-still pays for by hand:
+the demo keeps its own worked ceremony (password + passkey) as the composition
+example and now rides it on the composable init: `extraRoutes:` carries its six
+ceremony routes beside the host's page, and `WebUIDocument(hosted:title:)`
+builds the dashboard (the init also hands the server `pages.events`, so the
+page's controls dispatch on the socket the server opened). the seams it still
+pays for by hand:
 
-- **no extra-route door on `AuthenticatedHostService`.** its primary init builds
-  the route table from the declared pages, so an app that also serves a login
-  form assembles the host and the server itself and uses
-  `init(host:server:config:)` (passing `PasswordLoginCeremony.routes(login:)`
-  into that assembly). the demo does exactly that, and hands the server
-  `pages.events` — a page rendered into a fresh `EventRouter` ships controls the
-  server can never dispatch.
 - **no transport peer on `HTTPRequest`.** the server stamps no remote address,
   so an app-level per-IP throttle is impossible without the client choosing its
   own key (the auth demo keys its submit throttle per account and its mint

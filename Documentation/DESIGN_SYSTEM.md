@@ -148,9 +148,12 @@ every class selector the shipped sheet declares is a generated Swift value. the
 asset tool parses `designer/assets/design-system.css` and emits
 `SheetClass+Generated.swift` into `WebUIDesignSystem`:
 
-- **1,500** class selectors (pinned by `SheetClassCodegenTests`), one
+- **1,503** class selectors (pinned by `SheetClassCodegenTests`), one
   `@inlinable public static var` each, in first-appearance order, so the file is
-  byte-stable across builds;
+  byte-stable across builds. the server's served class set
+  (`DesignSystemAssets.Sheet.classes`) is 1,515 — those 1,503 plus the 12
+  layout utility classes `LayoutStyles.complete` adds (9 `spacing-*` steps,
+  `align-flex-start`, `scrollview`, `spacer`);
 - a BEM name flattens predictably (`card__header` → `cardHeader`,
   `button--sm` → `buttonSm`), and a residual collision (`button--icon` and
   `button__icon` both flatten to `buttonIcon`) gets a stable numeric suffix;
@@ -213,9 +216,18 @@ public enum CanvaStyle {
 ```
 
 `@StyleScope` synthesizes `allStyles` and `writeStyles(into:)`; a catalog with no
-styles at all is `EmptyStyleScope`. a scope written by hand (`enum X: StyleScope
-{ static var allStyles: [Style] { … } }`) still compiles and takes the runtime
-compiler for its sheet — the macro's fold is an optimization, not a requirement.
+styles at all is `EmptyStyleScope`. a closed `Style([...])` literal member —
+`branches:` included — folds its sheet bytes and class token at compile time;
+the closed branch shapes are `.state(<StyleState>)`, `.media(<MediaQuery>)` (or
+a raw query string), `.container(<query>)` and `.scoped(<scope>, declarations:)`.
+the partition is per member: a member the fold cannot read (a helper call, a
+computed `static var`, a `.child`/`.descendant` branch) takes the runtime
+`StyleCompiler.write` on its own with one compile-time note, and the rest of the
+scope still folds — a scope whose members are all closed emits no runtime call
+and zero notes. a scope written by hand (`enum X: StyleScope { static var
+allStyles: [Style] { … } }`) still compiles and takes the runtime compiler for
+its sheet — the macro's fold is an optimization, not a requirement. the full
+branch table is `Documentation/API.md` § the `@StyleScope` fold.
 
 the "one generated catalog" story is therefore true for `WebUI`, `WebUIBlocks`,
 `WebUIExample` and their siblings, not for those three targets. a file-local
@@ -936,7 +948,7 @@ so a screen reader can jump to it by name; `WebUISidebar` is a
 so a panel with an empty title and an untitled card add no label.
 
 `WebUIAppShell` is the page-level frame that gives a page all four landmarks
-without hand-written markup. `WebUIAppShell("Acme", navigation: { … }, header: { … }, footer: { … }) { … }`
+without hand-written markup. `WebUIAppShell("Acme", navigation: { … }, header: { … }, footer: { … }, sidebar: { … }) { … }`
 renders `<div class="app-shell">` containing, in order:
 
 - `<a class="skip-link" href="#main">` — the first focusable element,
@@ -948,15 +960,32 @@ renders `<div class="app-shell">` containing, in order:
   theme toggle, a locale switch), and, only when `navigation` renders a
   non-empty node, `<nav class="app-shell__nav" aria-label="…">` named
   `WebUIStrings.primaryNavigation` (default "Primary").
-- `<main id="main" class="app-shell__main" tabindex="-1">` wrapping the
-  content, with a visible `:focus-visible` ring for programmatic focus.
+- the body: with an **empty `sidebar:`** (the default) the bare
+  `<main id="main" class="app-shell__main" tabindex="-1">` — byte-identical to
+  14.0.0; with a **non-empty `sidebar:`** the root also carries
+  `app-shell--sidebar` and the body becomes
+  `<div class="app-shell__body">` holding
+  `<aside class="app-shell__sidebar" aria-label="Sidebar">…</aside>` beside the
+  same `<main>` — a two-column css grid
+  (`grid-template-columns: minmax(14rem, 16rem) minmax(0, 1fr)`), collapsing to
+  one column below 768px (the rail stacks on top with a bottom border).
 - `<footer class="app-shell__footer">` only when `footer` renders a non-empty
   node.
 
-CSS classes: `app-shell`, `app-shell__header`, `app-shell__brand`,
-`app-shell__nav`, `app-shell__main`, `app-shell__footer`, `skip-link` (the
-shell is a viewport-height column: `min-height: 100vh`, header/footer on the
-raised surface with border rules, `main` filling the remainder).
+the sidebar slot has a defaulted trailing closure ahead of `content:`, so an
+existing four-slot call compiles unchanged.
+`WebUIAppShell.init(_:navigation:header:footer:sidebar:content:)` is the only
+door; its generated `SheetClass` ids are `SheetClass.appShellSidebar`
+(`app-shell--sidebar`), `SheetClass.appShellBody` (`app-shell__body`) and
+`SheetClass.appShellSidebar2` (`app-shell__sidebar` — `.app-shell__sidebar` and
+`.app-shell--sidebar` both flatten to `appShellSidebar`, so the rail element
+takes the `2` suffix).
+
+CSS classes: `app-shell`, `app-shell--sidebar`, `app-shell__header`,
+`app-shell__brand`, `app-shell__nav`, `app-shell__body`, `app-shell__sidebar`,
+`app-shell__main`, `app-shell__footer`, `skip-link` (the shell is a
+viewport-height column: `min-height: 100vh`, header/footer on the raised
+surface with border rules, `main` filling the remainder).
 
 ### WebUIIcon
 
@@ -1706,11 +1735,45 @@ notes:
   `WebUITree.onToggle`, `WebUIDropZone.onComplete` (or `id` declared routing),
   `WebUIComposer.onSubmit` / `.onAttach`, `WebUIBell.onTap`,
   `WebUIDropdown.onSelect`, `WebUISheetTable.onSelect`,
-  `WebUIPagination.onPageChange` / `.onRowsPerPageChange`, `TabView.onSelect`
+  `WebUIPagination.onPageChange` / `.onRowsPerPageChange`, `TabView.onSelect`,
+  `WebUISearchField.onInput`, `WebUIStatCard.onTap`,
+  `WebUICalendar.onChange` / `.onNavigate`, `WebUIKanban.Card.onSelect`
   and the `Dismissible` `.onDismiss` doors; for any other action path use an
   existing `wiredControlAttributes(...)`-backed control, or extend the
   component.
 - render-contract tests live in `Tests/WebUITests/WebUIExtrasTests.swift`.
+
+### the interactive doors (14.1.0) — accessible names and tappable cards
+
+every door here is additive: the existing call sites keep their bytes, and each
+new argument names something the markup previously could not express.
+
+- **`WebUISearchField(placeholder:inputID:id:value:ariaLabel:onInput:)`** —
+  `inputID` sets the DOM `id=` on the `<input>` itself (the root's routing pair
+  stays on `id:` / `target:`, so a `<label for>` can name the box without
+  touching `data-component-id`). `aria-label` defaults to
+  `ariaLabel ?? placeholder`, so an unnamed search input is never announced as
+  a bare edit box.
+- **`PasskeyAutofill`** — the labelled doors take `label:` and pair the label's
+  `for=` with the input's `id=` through one declaration-site `ElementID`:
+  `init(ceremony:endpoint:placeholder:label:csrf:class:testHook:)` takes a
+  `PasskeyCSRF?`, and the raw-string twin
+  `init(ceremony:endpoint:placeholder:label:csrfToken:class:testHook:)` takes a
+  **required** `csrfToken: String?` (non-defaulted, so a `label:`-only call
+  resolves to the scoped door). the bare door now always names its input —
+  `aria-label` defaults to `placeholder`.
+- **`WebUIStatCard(_:value:delta:trend:accent:id:onTap:)`** — with `onTap` set
+  the card renders an interactive `<button type="button">` (wired under `id:`,
+  or a render-minted token when `id` is nil); the inert card keeps its `<div>`
+  bytes unchanged.
+- **`WebUICalendar(month:weekdays:days:id:onChange:showNavigation:onNavigate:)`** —
+  `showNavigation: Bool = true` renders the previous / next / today header
+  buttons; with `onNavigate` each pressed button hands its own
+  `WebUICalendar.CalendarNav` case (`.previous`, `.next`, `.today`) to the
+  handler, wired under a child token of the calendar identity.
+- **`WebUIKanban.Card(_:id:meta:tags:wip:href:onSelect:)`** — `href` renders
+  the card title as an `<a href>`; `onSelect: OutcomeHandler?` wires the card
+  root's click (the card self-wires like every interactive extra).
 
 ### `DisclosureGroup` — a thin layer over the headless `Details`
 
@@ -1970,13 +2033,18 @@ classes: `json-tree`, `json-tree__node` (`--open`), `json-tree__row`,
 
 ### `WebUIDropZone` — input attributes and completion
 
-`WebUIDropZone(_ title:hint:hover:destination:route:id:nameTemplate:inputAttributes:onComplete:)`
+`WebUIDropZone(_ title:hint:hover:destination:route:id:nameTemplate:headers:inputAttributes:onComplete:)`
 renders the upload zone (`dropzone`, plus `dropzone--hover` when `hover`; the
 `UploadZone` machinery prefixes the filename via `destination`, default
 `.attachments`, and posts to `route`, default `/upload`, with an optional
 `nameTemplate`). `inputAttributes` is the hidden file input's full attribute bag
-— default `[.custom(name: "style", value: "display:none")]`, and `[]` yields a
-bare `<input type="file">`. `onComplete: OutcomeHandler?` routes the
+— default `[.flag(.hidden)]` (the `hidden` attribute, no inline `style=`), and
+`[]` yields a bare `<input type="file">`. `headers: [String: String] = [:]`
+forwards custom request headers: a non-empty bag emits
+`data-upload-headers="<json>"` (sorted keys; empty emits nothing at all) and the
+engine applies each entry to the single-shot `POST` and to the chunked path's
+`init`/`complete` calls (`UploadZone` takes the same `headers:` and emits the
+same attribute). `onComplete: OutcomeHandler?` routes the
 `upload-complete` event through that handler; when it is nil and `id:` is set,
 the zone instead emits the declared routing pair `(id, HTMLEvent.custom("upload-complete"))`
 so the engine delivers the `upload-complete` event under that component id.
@@ -1984,6 +2052,11 @@ so the engine delivers the `upload-complete` event under that component id.
 component id is the caller's `id` (never a minted one) and the root keeps
 `id="<id>"`.
 children: `file-drop__icon`, `file-drop__title`, `file-drop__hint`.
+
+an over-limit upload the server's own limit refuses answers a JSON `413`
+(`{"ok":false,"error":"File exceeds the <limit> byte limit."}`) when the request
+carries `Accept: application/json` or `X-Upload-Name` — every xhr from
+`upload.js` does — and the plain-text line otherwise.
 
 ### `WebUIComposer` — `clearOnSubmit`
 
