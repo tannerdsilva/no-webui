@@ -1286,6 +1286,14 @@ final class Runner: Sendable {
 	private let binaryAccepted = Mutex(Int(0))
 	/// how many binary frames it refused as oversized or malformed.
 	private let binaryRefused = Mutex(Int(0))
+	/// the (session, component) pairs the unchanged-after-mutate diagnostic has
+	/// already named. bounded: the latch is a log dedupe, not bookkeeping, so
+	/// reaching the cap clears it rather than letting a long-lived host grow it
+	/// without limit.
+	private let unchangedMutationWarned = Mutex<Set<String>>([])
+	/// how many `(session, component)` keys ``unchangedMutationWarned`` holds
+	/// before it clears.
+	private static let unchangedMutationWarnCap = 512
 
 	var servedRequestCount: Int {
 		requestCount.withLock { $0 }
@@ -2010,6 +2018,30 @@ final class Runner: Sendable {
 		}
 	}
 
+	/// the one warning for a handler that commits state and still answers
+	/// `.unchanged`: the mutation is real and stored, but `.unchanged` ships no
+	/// frame — nothing renders until the next refresh, so the page silently
+	/// disagrees with its store. `.unchanged`'s wire semantics are kept exactly
+	/// (no frame, the wrapper's post-actions stay suppressed); the line names the
+	/// mistake once per `(session, component)` so a repeating handler cannot
+	/// flood the log.
+	private func warnUnchangedAfterMutation(
+		component: ComponentID,
+		session: RenderSessionID,
+		from: UInt64,
+		to: UInt64
+	) {
+		let key = "\(session.rawValue)\u{1}\(component.value)"
+		let isFirst = unchangedMutationWarned.withLock { seen -> Bool in
+			if seen.count >= Self.unchangedMutationWarnCap { seen.removeAll() }
+			return seen.insert(key).inserted
+		}
+		guard isFirst else { return }
+		logger.warning(
+			"WebUIServer: handler for \(component.value) mutated session state (rev \(from) → \(to)) but returned .unchanged — mutations will not render until the next refresh; return .refresh to ship the diff"
+		)
+	}
+
 	private func dispatch(
 		eventText payload: String,
 		outbound: NIOAsyncChannelOutboundWriter<WebSocketFrame>,
@@ -2051,10 +2083,27 @@ final class Runner: Sendable {
 				}
 				let eventData = EventData(component: componentID, event: event, data: data)
 				let context = RenderContext.resuming(router, session: session)
+				// the dispatch's mutation tally: a handler that mutates through
+				// its binding records the revision span here, so `.unchanged`
+				// can be told apart from a handler that truly changed nothing.
+				let tally = StateMutationTally()
 				let outcome = await RenderContext.$current.withValue(context) {
-					await router.dispatch(eventData, in: session)
+					await StateMutationScope.$tally.withValue(tally) {
+						await router.dispatch(eventData, in: session)
+					}
 				}
 				auditEmittedControls(in: outcome, router: router, session: session)
+				if case .unchanged = outcome, let moved = tally.revisions {
+					// the wire stays untouched: `.unchanged` ships no frame and
+					// keeps the wrapper post-actions suppressed. the diagnostic
+					// is the whole change.
+					warnUnchangedAfterMutation(
+						component: componentID,
+						session: session,
+						from: moved.from,
+						to: moved.to
+					)
+				}
 				if case .refresh = outcome {
 					// the outcome carries no session: it is applied to the one
 					// this event was dispatched in, and that is also the one

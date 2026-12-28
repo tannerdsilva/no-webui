@@ -71,8 +71,19 @@ public struct StateBinding<State: Sendable>: AnyStateBinding {
 	/// `inout` write, and a handler that could throw would need an error page the
 	/// modifier has no way to render. use `Store.mutate` when the write must be
 	/// rejectable.
+	///
+	/// a dispatch that installed a ``StateMutationTally`` also hears about the
+	/// revision the mutation moved the store from and to — that is how a server
+	/// tells a handler that mutated state from one that truly changed nothing.
+	/// outside a dispatch the scope is nil and this is the bare `commit`.
 	public func mutate(_ body: @Sendable (inout State) -> Void) {
+		guard let tally = StateMutationScope.tally else {
+			commit(body)
+			return
+		}
+		let before = currentRevision?() ?? max(revision, tally.lastRevision ?? 0)
 		commit(body)
+		tally.record(from: before, to: currentRevision?() ?? (before &+ 1))
 	}
 
 	/// apply a value-returning `body` to the live state, commit the result and
@@ -80,12 +91,21 @@ public struct StateBinding<State: Sendable>: AnyStateBinding {
 	///
 	/// the same single `commit` door as the `Void` overload: the body's result
 	/// is carried out through the store's own commit path, so a caller reads an
-	/// acceptance flag without boxing a lock of its own.
+	/// acceptance flag without boxing a lock of its own. the tally records it
+	/// exactly as the `Void` overload does.
 	public func mutate<R: Sendable>(_ body: @Sendable (inout State) -> R) -> R {
 		let result = Mutex<R?>(nil)
+		guard let tally = StateMutationScope.tally else {
+			commit { state in
+				result.withLock { $0 = body(&state) }
+			}
+			return result.withLock { $0! }
+		}
+		let before = currentRevision?() ?? max(revision, tally.lastRevision ?? 0)
 		commit { state in
 			result.withLock { $0 = body(&state) }
 		}
+		tally.record(from: before, to: currentRevision?() ?? (before &+ 1))
 		return result.withLock { $0! }
 	}
 }
@@ -101,6 +121,72 @@ public enum StateRenderScope {
 	public static func binding<State: Sendable>(of _: State.Type) -> StateBinding<State>? {
 		current as? StateBinding<State>
 	}
+}
+
+// MARK: - The mutation tally
+//
+// the seam an event dispatch uses to learn that a handler mutated state: the
+// binding already carries the writer, so the dispatch installs one box in a
+// task-local and every `mutate` in that task records the revision it moved the
+// store from and to. it is a task-local for the same reason the render scope
+// is — the handler closure captured its binding at render time, not the
+// dispatch that runs it later — and reading it outside a dispatch is nil, so a
+// render-time write pays one task-local read and nothing else.
+
+/// the mutations one event dispatch committed, as its handlers saw them.
+///
+/// a dispatch that installs a tally around `EventRouter.dispatch` learns the
+/// revision span its handler's binding moved the store through. that is what
+/// lets a server tell "the handler truly changed nothing" from "the handler
+/// mutated state and still answered `.unchanged`" without the binding growing a
+/// second observer door.
+public final class StateMutationTally: Sendable {
+	private struct Values: Sendable {
+		var mutations = 0
+		var from: UInt64?
+		var to: UInt64?
+	}
+
+	private let values = Mutex(Values())
+
+	public init() {}
+
+	/// record one committed mutation that moved the store `before` → `after`.
+	///
+	/// the first mutation's starting revision and the last one's ending revision
+	/// are kept, so the reported span covers every mutation this dispatch made.
+	public func record(from before: UInt64, to after: UInt64) {
+		values.withLock { values in
+			values.mutations += 1
+			if values.from == nil { values.from = before }
+			values.to = after
+		}
+	}
+
+	/// how many mutations the tally was told about.
+	public var count: Int { values.withLock { $0.mutations } }
+
+	/// the last revision a recorded mutation reached, or nil when none was
+	/// recorded yet — what a binding with no live revision reader counts from.
+	public var lastRevision: UInt64? { values.withLock { $0.to } }
+
+	/// the first revision a mutation started from and the last one it reached,
+	/// or nil when no mutation was recorded.
+	public var revisions: (from: UInt64, to: UInt64)? {
+		return values.withLock { values in
+			guard let from = values.from, let to = values.to else { return nil }
+			return (from, to)
+		}
+	}
+}
+
+/// the mutation tally the current event dispatch installed.
+///
+/// `nil` outside a dispatch — a render-time write is the page's own and has no
+/// dispatch to report to.
+public enum StateMutationScope {
+	/// the tally the current dispatch is recording into, or nil outside one.
+	@TaskLocal public static var tally: StateMutationTally?
 }
 
 // MARK: - The page-state binding
