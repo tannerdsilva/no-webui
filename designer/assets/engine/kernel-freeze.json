@@ -1,11 +1,11 @@
 {
   "aggregate": {
-    "brotliBytes": 73589,
-    "ceilingBrotliBytes": 74400,
-    "ceilingBytes": 303300,
-    "ceilingGzipBytes": 84600,
-    "gzipBytes": 83671,
-    "servedBytes": 300205
+    "brotliBytes": 73670,
+    "ceilingBrotliBytes": 74500,
+    "ceilingBytes": 303600,
+    "ceilingGzipBytes": 84700,
+    "gzipBytes": 83775,
+    "servedBytes": 300508
   },
   "files": [
     {
@@ -93,16 +93,16 @@
       "sourceSha256": "7e8f09fd9c0083db17e27d29d0196cd83894e759b1612fa8c4f2770fbc672c8a"
     },
     {
-      "brotliBytes": 4561,
+      "brotliBytes": 4642,
       "exports": [],
       "frozen": false,
-      "gzipBytes": 5206,
+      "gzipBytes": 5310,
       "path": "designer/assets/engine/features/upload.js",
       "role": "feature-upload",
-      "servedBytes": 15269,
-      "servedSha256": "c1d491e6ed0644f1ea94891d8a9fdc073d92813ed6974572542a3d02db288e88",
-      "sourceBytes": 21650,
-      "sourceSha256": "06ffffc2b9b5573cf045acffa4b04d5d22c83cf2b411b9d5966a915225cda3f9"
+      "servedBytes": 15572,
+      "servedSha256": "944f432c3021ea557c4df35bf181f63a9f40634a9627c1c4c22499a14901c99f",
+      "sourceBytes": 22048,
+      "sourceSha256": "641dca3395d1e88ac3f41c192628c6ab19dde086cf1e49ef920c7d076c85e85d"
     },
     {
       "brotliBytes": 3974,

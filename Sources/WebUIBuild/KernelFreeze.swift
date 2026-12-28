@@ -97,9 +97,14 @@ public enum KernelFreeze {
 	/// +59 br to 300,205 / 83,671 / 73,589. re-pinned with the same WA-HR3 L1 policy:
 	/// `headroomPin(300,205 / 83,671 / 73,589)` = 303,300 (+3,095) / 84,600 (+929) /
 	/// 74,400 (+811).
-	public static let ceilingBytes = 303_300
-	public static let ceilingGzipBytes = 84_600
-	public static let ceilingBrotliBytes = 74_400
+	/// re-measured 2026-12-27 (14.1.0 API fit, G1-UPLOAD): M-F8's upload-shard
+	/// custom-header forwarding (`data-upload-headers`) moved the fold +303 raw /
+	/// +104 gz / +81 br to 300,508 / 83,775 / 73,670. re-pinned with the same
+	/// WA-HR3 L1 policy: `headroomPin(300,508 / 83,775 / 73,670)` = 303,600 (+300)
+	/// / 84,700 (+100) / 74,500 (+100).
+	public static let ceilingBytes = 303_600
+	public static let ceilingGzipBytes = 84_700
+	public static let ceilingBrotliBytes = 74_500
 
 	/// the WA-HR3 L1 headroom policy: the smallest hundred at or above
 	/// `max(measured + 100, ceil(1% of measured))`. internal — the policy the
