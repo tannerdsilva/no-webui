@@ -73,6 +73,9 @@ private let probeSheet = StyleSheet(name: "modifier-probe") {
 	CSSRule(".modifier-probe", [.padding(.px(2))])
 }
 
+/// one declared style, so its compiled `w-…` class token is observable.
+private let probeStyle = Style([StyleDecl.padding(.px(4))])
+
 // MARK: - the suite
 
 @Suite("WebUIDocument modifiers")
@@ -576,5 +579,52 @@ struct WebUIDocumentModifierTests {
 		// a repeat of the same modifier is idempotent
 		let twice = base.theme(probeTheme).theme(probeTheme)
 		#expect(scrubbed(twice.markup.html) == scrubbed(base.theme(probeTheme).markup.html))
+	}
+
+	// MARK: - empty-manifest w-* diagnostic
+
+	@Test("hasUnharvestedStyleClasses flags a Raw body that lost its manifest and clears a harvested body")
+	func unharvestedStyleClassesDiagnostic() {
+		let classToken = probeStyle.token.cssClass
+		#expect(classToken.hasPrefix("w-"))
+		let html = "<div class=\"\(classToken)\">styled</div>"
+
+		// wrapping a .w-* body in Raw(.trusted(…)) drops the harvest: the helper fires
+		let rawDocument = WebUIDocument(title: "t") { Raw(.trusted(html)) }
+		let rawManifest = rawDocument.harvestedManifest
+		#expect(rawManifest.styles.isEmpty)
+		#expect(WebUIDocument.hasUnharvestedStyleClasses(in: html, manifest: rawManifest))
+		// and the rendered page carries the class with no compiled rule behind it
+		let rawHTML = rawDocument.markup.html
+		#expect(rawHTML.contains(classToken))
+		#expect(!rawHTML.contains("@layer host{"))
+
+		// the rendered door with an empty manifest is the bodyNode == nil path
+		// the once-per-process warning fires on
+		let stripped = WebUIDocument(title: "t", rendered: RenderedBody(markup: .trusted(html)))
+		#expect(stripped.harvestedManifest.styles.isEmpty)
+		#expect(stripped.harvestedManifest.compiledStyles.css.isEmpty)
+		#expect(!stripped.markup.html.contains("@layer host{"))
+
+		// a body whose manifest carries styles answers false: nothing is unharvested
+		var manifest = DocumentManifest()
+		manifest.record(styles: [probeStyle])
+		manifest.compileStyles()
+		let kept = RenderedBody(markup: .trusted(html), manifest: manifest)
+		#expect(!WebUIDocument.hasUnharvestedStyleClasses(in: html, manifest: kept.manifest))
+		let keptHTML = WebUIDocument(title: "t", rendered: kept).markup.html
+		#expect(keptHTML.contains("@layer host{"))
+		#expect(keptHTML.contains(".\(classToken){padding:4px;}"))
+
+		// plain markup with no w- token stays quiet even with an empty manifest
+		#expect(!WebUIDocument.hasUnharvestedStyleClasses(
+			in: "<div class=\"banner\">x</div>",
+			manifest: DocumentManifest()
+		))
+		// a w- token outside a class attribute is not a style class
+		#expect(!WebUIDocument.hasUnharvestedStyleClasses(
+			in: "<p>w-01234567</p>",
+			manifest: DocumentManifest()
+		))
 	}
 }

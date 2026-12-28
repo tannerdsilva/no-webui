@@ -205,4 +205,78 @@ struct RenderedBodyHostTests {
 		#expect(hostScrubbedNonces(bareUnfolded) == hostScrubbedNonces(barePrior))
 		#expect(bare.contains("id=\"\(WebUIServer.pageRegion.idToken)\""))
 	}
+
+	// MARK: - WebUIDocument(hosted:)
+
+	@Test("WebUIDocument(hosted:title:) folds the manifest, the render token and the page locale")
+	func hostedDocumentFoldsManifestTokenAndLocale() throws {
+		let token = RenderToken("hosted-door")
+		let walked = try hostWalk(hostFixtureBody())
+		let localized = WebUILocalization(strings: .arabic, locale: "ar-SA", direction: .rtl)
+		let hosted = HostedDocument(
+			body: walked.bytes,
+			renderToken: token,
+			manifest: walked.manifest,
+			localized: localized
+		)
+
+		let doc = WebUIDocument(hosted: hosted, title: "Demo").styleSharding(.automatic)
+		#expect(doc.title == "Demo")
+		#expect(doc.runtimeConfig?.renderToken == token.value)
+		#expect(doc.includeRuntime)
+		#expect(doc.locale == "ar-SA")
+		#expect(doc.dir == "rtl")
+		#expect(doc.direction == .rtl)
+		#expect(doc.harvestedManifest.styles == walked.manifest.styles)
+
+		let html = doc.markup.html
+		#expect(html.contains("<title>Demo</title>"))
+		#expect(html.contains(walked.bytes))
+		// the manifest's compiled @layer host .w-* rules ride the page
+		#expect(html.contains("@layer host{"))
+		#expect(html.contains(hostFixtureRule))
+		#expect(html.contains(hostFixtureStyle.token.cssClass))
+		// the render token rides the client config
+		#expect(html.contains(token.value))
+		// the page's WebUILocalization lands on <html lang dir>
+		let tag = hostOpenTag(html)
+		#expect(tag.contains("lang=\"ar-SA\""))
+		#expect(tag.contains("dir=\"rtl\""))
+
+		// includeRuntime false ships no runtime config, like the rendered door
+		let quiet = WebUIDocument(hosted: hosted, title: "Demo", includeRuntime: false)
+		#expect(!quiet.includeRuntime)
+		#expect(quiet.runtimeConfig == nil)
+		let quietHTML = quiet.markup.html
+		// the manifest fold and locale still land without the runtime flag (the
+		// manifest's island mount still grants its config, as the rendered door does)
+		#expect(quietHTML.contains(hostFixtureRule))
+		#expect(hostOpenTag(quietHTML).contains("lang=\"ar-SA\""))
+
+		// a hosted body with no island mount ships no client runtime at all
+		let plain = WebUIDocument(
+			hosted: HostedDocument(body: "<p>x</p>", renderToken: token),
+			title: "Demo",
+			includeRuntime: false
+		)
+		let plainHTML = plain.markup.html
+		#expect(!plainHTML.contains("webui-engine.js"))
+		#expect(!plainHTML.contains("webui-config"))
+
+		// no catalog leaves the document's default lang untouched
+		let bare = WebUIDocument(
+			hosted: HostedDocument(body: "<p>x</p>", renderToken: token, manifest: walked.manifest),
+			title: "Demo"
+		)
+		#expect(bare.locale == nil)
+		#expect(!hostOpenTag(bare.markup.html).contains("dir="))
+	}
+}
+
+/// the `<html …>` open tag of a rendered document.
+private func hostOpenTag(_ html: String) -> String {
+	guard let start = html.range(of: "<html"),
+	      let end = html.range(of: ">", range: start.upperBound..<html.endIndex)
+	else { return "" }
+	return String(html[start.lowerBound..<end.upperBound])
 }

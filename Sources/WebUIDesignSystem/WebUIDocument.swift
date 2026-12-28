@@ -1,5 +1,16 @@
 import Foundation
+import Logging
+import Synchronization
 import WebUI
+
+// MARK: - diagnostics
+
+/// the document's log line: one label for the render diagnostics this target
+/// emits.
+private let documentLog = Logger(label: "webui.document")
+
+/// whether the once-per-process unharvested style-class warning has fired.
+private let unharvestedStyleWarningIssued = Mutex<Bool>(false)
 
 // MARK: - StyleSharding
 
@@ -441,7 +452,18 @@ public struct WebUIDocument: View {
 	/// to walk and carries no manifest: it carries the caller's bytes and an
 	/// empty manifest, and those bytes are the ones it always emitted.
 	private func resolvedBody() -> (markup: UnsafeMarkup, manifest: DocumentManifest) {
-		guard let bodyNode else { return (body, renderedManifest ?? DocumentManifest()) }
+		guard let bodyNode else {
+			let manifest = renderedManifest ?? DocumentManifest()
+			// the empty-manifest diagnostic: a pre-rendered body whose bytes
+			// name `w-*` style classes but whose manifest records none lost its
+			// harvest (the `Raw(.trusted(…))` seam). the non-empty-manifest
+			// path never reads the body's text.
+			if manifest.styles.isEmpty,
+			   Self.hasUnharvestedStyleClasses(in: body.html, manifest: manifest) {
+				Self.warnUnharvestedStyleClassesOnce()
+			}
+			return (body, manifest)
+		}
 		var harvest: DocumentManifest? = DocumentManifest()
 		var bodyBuffer = HTMLBuffer()
 		if let override = localizedOverride {
@@ -456,6 +478,31 @@ public struct WebUIDocument: View {
 			bodyNode.render(into: &bodyBuffer, harvesting: &harvest)
 		}
 		return (.rendered(bodyBuffer.finish()), harvest ?? DocumentManifest())
+	}
+
+	/// whether `html` names a compiled `w-<8 base36>` style class token while
+	/// `manifest` records no styles.
+	///
+	/// the signature of a pre-rendered body that lost its `DocumentManifest`
+	/// through `Raw(.trusted(…))`: the bytes still carry a style class, but no
+	/// `@layer host` rule can reach it because the harvest never travelled with
+	/// the markup. the check is package-visible so tests can pin both arms.
+	package static func hasUnharvestedStyleClasses(in html: String, manifest: DocumentManifest) -> Bool {
+		guard manifest.styles.isEmpty else { return false }
+		return html.firstMatch(of: /class="[^"]*w-[0-9a-z]{8}/) != nil
+	}
+
+	/// emit the unharvested style-class warning once per process.
+	private static func warnUnharvestedStyleClassesOnce() {
+		let alreadyIssued = unharvestedStyleWarningIssued.withLock { issued -> Bool in
+			if issued { return true }
+			issued = true
+			return false
+		}
+		guard !alreadyIssued else { return }
+		documentLog.warning(
+			"WebUIDocument body carries w-* style classes with an empty DocumentManifest — the sheet rules were stripped; build the document through WebUIDocument(hosted:title:) or WebUIDocument(rendered:) so the harvested manifest travels with the bytes"
+		)
 	}
 
 	/// what this document's body declares, harvested from one render walk.
