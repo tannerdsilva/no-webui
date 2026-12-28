@@ -187,6 +187,12 @@ final class HostedPage<P: StatefulPage>: Sendable {
 		return PageScope.$current.withValue(actions(in: context), operation: { loop.render(in: context) })
 	}
 
+	/// swap the page value this session's loop renders, keeping its store and
+	/// diff baseline.
+	func updatePage(_ page: P) {
+		loop.updatePage(page)
+	}
+
 	/// re-render this session's page under its own router and answer the bytes
 	/// that moved — the same diff `patch(in:)` produces, as the fragment updates
 	/// a socket takes. a full-page patch becomes the page-region fragment the
@@ -506,6 +512,16 @@ public final class SessionPages: Sendable {
 		// a custom builder that still wraps the loop's body in its own page-region
 		// element ships one page-region id, not two.
 		let html = WebUIServer.strippingDuplicatePageRegion(in: markup)
+		// bind the render token here, not only in the catalog: a caller that
+		// bypasses `AuthenticatedCatalog` still lands a live entry in the table
+		// the socket dispatches through, so its controls are never silently
+		// dead. `RouterTable.bind` is idempotent for the same triple, so the
+		// catalog's later bind is harmless.
+		await routers.bind(
+			context.router,
+			session: key,
+			renderToken: RenderKey(value: request.renderToken.value)
+		)
 		return RenderedPage(html: .trusted(html), router: context.router, renderToken: request.renderToken)
 	}
 
@@ -575,6 +591,7 @@ public final class SessionPages: Sendable {
 	) -> HostedPage<P> {
 		live.withLock { table in
 			if let existing = table[key] as? HostedPage<P>, existing.store === store {
+				existing.updatePage(page)
 				return existing
 			}
 			let fresh = HostedPage(page: page, store: store)

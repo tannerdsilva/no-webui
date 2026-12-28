@@ -60,8 +60,22 @@ public struct CookieSessionResolver: PrincipalResolver, SessionRevocation {
 	// MARK: reading
 
 	public func principal(for request: HTTPRequest) async throws -> AuthContext? {
-		guard let token = self.token(in: request) else { return nil }
-		guard let hash = try? SessionToken.hash(token) else { return nil }
+		let hash: [UInt8]
+		if let token = self.token(in: request) {
+			guard let digested = try? SessionToken.hash(token) else { return nil }
+			hash = digested
+		} else if !self.presentsCookie(in: request),
+			let key = request.principal,
+			!key.hash.isEmpty {
+			// a synthetic refresh carries the session key the server already
+			// authorized instead of a cookie; the store lookup below still
+			// decides whether that session is live. a request that presents a
+			// cookie — valid or not — never falls back to `principal`, so a
+			// stale cookie still fails closed.
+			hash = key.hash
+		} else {
+			return nil
+		}
 		guard let stored = try await store.find(tokenHash: hash) else { return nil }
 
 		// absolute expiry, checked against the injected clock rather than the
@@ -85,6 +99,19 @@ public struct CookieSessionResolver: PrincipalResolver, SessionRevocation {
 		}
 
 		return AuthContext(session: seen, identity: try await identity(for: seen.identityID))
+	}
+
+	/// whether the request presents this resolver's cookie at all — even an
+	/// empty or malformed value. separate from ``token(in:)`` because "no
+	/// cookie" and "a cookie that does not parse" must not agree when a
+	/// synthetic `principal` is also present.
+	private func presentsCookie(in request: HTTPRequest) -> Bool {
+		if request.cookies[cookieName] != nil { return true }
+		if let header = request.headers.first(name: "cookie"),
+			WebUIWire.CookieParser.requestCookies(header)[cookieName] != nil {
+			return true
+		}
+		return false
 	}
 
 	/// the decoded token a request presents, or nil when it presents nothing

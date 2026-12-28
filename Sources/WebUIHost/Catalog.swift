@@ -145,6 +145,102 @@ public struct Page: Sendable {
 	}
 }
 
+// MARK: - Catalog policies
+
+/// the same-origin path gate and the `?next=` redirect builder.
+///
+/// a login redirect echoes where the visitor was going, which makes the
+/// requested path attacker-controlled. validating it here — one leading
+/// slash, no protocol-relative `//`, no backslash, no control byte — keeps the
+/// answer on the same origin; the builder percent-encodes the whole target so
+/// the `next` value is one opaque token.
+public enum SameOriginPath: Sendable {
+	/// `raw` when it is a safe same-origin path, `nil` otherwise.
+	///
+	/// rejects anything that is not rooted at `/`, `//` and `/\` (browsers
+	/// normalize the backslash to a second slash, turning them into a host),
+	/// backslashes anywhere, and ASCII control bytes (which could split the
+	/// `Location` header).
+	public static func validate(_ raw: String) -> String? {
+		guard raw.hasPrefix("/") else { return nil }
+		guard !raw.hasPrefix("//") else { return nil }
+		guard !raw.hasPrefix("/\\") else { return nil }
+		guard !raw.contains("\\") else { return nil }
+		for byte in raw.utf8 where byte < 0x20 || byte == 0x7f {
+			return nil
+		}
+		return raw
+	}
+
+	/// the login redirect for an anonymous request to `path`+`query`.
+	///
+	/// returns `loginPath` alone when the target is invalid or already the
+	/// login page (a self-redirect would loop); otherwise appends
+	/// `?next=<percent-encoded target>`.
+	public static func loginRedirect(
+		loginPath: String,
+		path: String,
+		query: [String: String] = [:]
+	) -> String {
+		let base = validate(loginPath) ?? "/login"
+		guard let safePath = validate(path), safePath != base else { return base }
+		var target = safePath
+		if !query.isEmpty {
+			let pairs = query.keys.sorted().map { key in
+				"\(encode(key))=\(encode(query[key] ?? ""))"
+			}
+			target += "?" + pairs.joined(separator: "&")
+		}
+		return base + "?next=" + encode(target)
+	}
+
+	/// percent-encode `text` with only the unreserved characters left literal.
+	private static func encode(_ text: String) -> String {
+		var out = ""
+		out.reserveCapacity(text.utf8.count * 3)
+		for byte in text.utf8 {
+			if isUnreserved(byte) {
+				out.append(Character(UnicodeScalar(byte)))
+			} else {
+				out.append("%")
+				out.append(hex(byte >> 4))
+				out.append(hex(byte & 0x0f))
+			}
+		}
+		return out
+	}
+
+	private static func isUnreserved(_ byte: UInt8) -> Bool {
+		(byte >= 0x41 && byte <= 0x5a)
+			|| (byte >= 0x61 && byte <= 0x7a)
+			|| (byte >= 0x30 && byte <= 0x39)
+			|| byte == 0x2d || byte == 0x2e || byte == 0x5f || byte == 0x7e
+	}
+
+	private static func hex(_ nibble: UInt8) -> Character {
+		Character(UnicodeScalar(nibble < 10 ? 0x30 + nibble : 0x41 + nibble - 10))
+	}
+}
+
+/// what an anonymous request to a known guarded path gets.
+public enum UnauthenticatedPolicy: Sendable {
+	/// 303 to a fixed destination.
+	case redirect(to: String)
+	/// 303 to `to` with a same-origin `?next=` carrying the requested
+	/// path+query.
+	case redirectPreservingNext(to: String)
+	/// the app answers the request itself.
+	case custom(@Sendable (HTTPRequest) async throws -> HTTPResponse)
+}
+
+/// what an authenticated principal the page's role guard refuses gets.
+public enum ForbiddenPolicy: Sendable {
+	/// 404, so an unauthorised principal is not told the page exists.
+	case notFound
+	/// the app answers with its own response (a 403 page, for example).
+	case respond(@Sendable (HTTPRequest, AuthContext) async throws -> HTTPResponse)
+}
+
 // MARK: - AuthenticatedCatalog
 
 /// the multi-tenant page table: every page requires a principal, and every
@@ -165,15 +261,23 @@ public struct AuthenticatedCatalog: PageCatalog {
 	/// one step: a resolved page that was never bound would serve a page whose
 	/// controls are all dead.
 	public let table: any SessionRouterTable
+	/// the answer an anonymous request to a known guarded path gets.
+	public let unauthenticated: UnauthenticatedPolicy
+	/// the answer an authenticated principal the page's role guard refuses gets.
+	public let forbidden: ForbiddenPolicy
 
 	public init(
 		pages: [Page],
 		loginPath: String = "/login",
-		table: any SessionRouterTable
+		table: any SessionRouterTable,
+		unauthenticated: UnauthenticatedPolicy? = nil,
+		forbidden: ForbiddenPolicy = .notFound
 	) {
 		self.pages = pages
 		self.loginPath = loginPath
 		self.table = table
+		self.unauthenticated = unauthenticated ?? .redirect(to: loginPath)
+		self.forbidden = forbidden
 	}
 
 	// MARK: matching
@@ -197,13 +301,49 @@ public struct AuthenticatedCatalog: PageCatalog {
 	// MARK: PageCatalog
 
 	public func responder(for path: String, principal: AuthContext) async throws -> Responder? {
-		guard let page = page(for: path), page.admits(principal) else { return nil }
+		guard let page = page(for: path) else { return nil }
+		guard page.admits(principal) else {
+			switch forbidden {
+			case .notFound:
+				return nil
+			case .respond(let respond):
+				return PolicyResponder { request in
+					try await respond(request, principal)
+				}
+			}
+		}
 		return CatalogPageResponder(page: page, principal: principal, table: table)
 	}
 
 	public func responder(for path: String) async throws -> Responder? {
 		guard page(for: path) != nil else { return nil }
-		return LoginRedirect(loginPath: loginPath)
+		let policy = unauthenticated
+		return PolicyResponder { request in
+			switch policy {
+			case .redirect(let to):
+				return HTTPResponse(status: .redirect, body: .redirect(to: to))
+			case .redirectPreservingNext(let to):
+				let target = SameOriginPath.loginRedirect(
+					loginPath: to,
+					path: request.path,
+					query: request.query
+				)
+				return HTTPResponse(status: .redirect, body: .redirect(to: target))
+			case .custom(let respond):
+				return try await respond(request)
+			}
+		}
+	}
+}
+
+// MARK: - PolicyResponder
+
+/// adapts a policy closure to the ``Responder`` port.
+private struct PolicyResponder: Responder {
+	let run: @Sendable (HTTPRequest) async throws -> HTTPResponse
+
+	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
+		try await run(request)
 	}
 }
 
@@ -215,12 +355,18 @@ public struct AuthenticatedCatalog: PageCatalog {
 /// is rendered against it, and only then is the router bound. a render that
 /// throws leaves nothing bound, so a failed render cannot leave a live entry
 /// pointing at a half-registered router.
-struct CatalogPageResponder: Responder {
-	let page: Page
-	let principal: AuthContext
-	let table: any SessionRouterTable
+public struct CatalogPageResponder: Responder {
+	public let page: Page
+	public let principal: AuthContext
+	public let table: any SessionRouterTable
 
-	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
+	public init(page: Page, principal: AuthContext, table: any SessionRouterTable) {
+		self.page = page
+		self.principal = principal
+		self.table = table
+	}
+
+	public func respond(to request: HTTPRequest) async throws -> HTTPResponse {
 		let token = try Self.renderToken(for: request)
 		let rendered = try await page.render(
 			PageRequest(
@@ -258,17 +404,6 @@ struct CatalogPageResponder: Responder {
 			throw WebUIFailure.entropyUnavailable
 		}
 		return minted
-	}
-}
-
-// MARK: - LoginRedirect
-
-/// 303 to the login path — the anonymous answer for a guarded page that exists.
-struct LoginRedirect: Responder {
-	let loginPath: String
-
-	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
-		HTTPResponse(status: .redirect, body: .redirect(to: loginPath))
 	}
 }
 

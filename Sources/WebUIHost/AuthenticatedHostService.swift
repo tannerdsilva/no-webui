@@ -208,6 +208,10 @@ public struct AuthenticatedHostService: Service, Sendable {
 		config: WebUIServerConfig = WebUIServerConfig(),
 		shutdownGrace: Duration = .seconds(5),
 		logger: Logger = Logger(label: "webui.host"),
+		extraRoutes: [Route] = [],
+		unauthenticated: UnauthenticatedPolicy? = nil,
+		forbidden: ForbiddenPolicy = .notFound,
+		notFound: (@Sendable (HTTPRequest, AuthContext?) async throws -> HTTPResponse)? = nil,
 		routes: @Sendable (SessionPages) -> [Page]
 	) {
 		let pages = SessionPages(
@@ -218,7 +222,13 @@ public struct AuthenticatedHostService: Service, Sendable {
 			routers: routers
 		)
 		let declarations = routes(pages)
-		let catalog = AuthenticatedCatalog(pages: declarations, loginPath: loginPath, table: routers)
+		let catalog = AuthenticatedCatalog(
+			pages: declarations,
+			loginPath: loginPath,
+			table: routers,
+			unauthenticated: unauthenticated,
+			forbidden: forbidden
+		)
 		let host = AuthenticatedHost(
 			resolver: resolver,
 			catalog: catalog,
@@ -244,7 +254,13 @@ public struct AuthenticatedHostService: Service, Sendable {
 			// reachable, and the pass keeps the render and the socket on one
 			// table even when a page wraps a context of its own.
 			server: WebUIServer(
-				router: Self.routeTable(declarations, host: host),
+				router: Self.routeTable(
+					declarations,
+					host: host,
+					extraRoutes: extraRoutes,
+					notFound: notFound,
+					resolver: resolver
+				),
 				eventRouter: pages.events,
 				config: serverConfig,
 				logger: logger
@@ -282,12 +298,28 @@ public struct AuthenticatedHostService: Service, Sendable {
 	/// business; the host re-decides, against the *same* path, who may see them.
 	/// a path the table does not carry is the server's 404 before a principal is
 	/// ever resolved — the cheapest refusal there is.
-	private static func routeTable(_ declarations: [Page], host: AuthenticatedHost) -> Router {
-		Router {
-			for declaration in declarations {
-				Route(method: .get, pattern: declaration.pattern, responder: host)
-			}
+	///
+	/// `extraRoutes` ride alongside the page routes (after them, so a wildcard
+	/// catch-all never shadows a declared page), and `notFound` adds a
+	/// catch-all pair covering every non-root path and the root itself.
+	private static func routeTable(
+		_ declarations: [Page],
+		host: AuthenticatedHost,
+		extraRoutes: [Route],
+		notFound: (@Sendable (HTTPRequest, AuthContext?) async throws -> HTTPResponse)?,
+		resolver: any PrincipalResolver
+	) -> Router {
+		var routes: [Route] = []
+		for declaration in declarations {
+			routes.append(Route(method: .get, pattern: declaration.pattern, responder: host))
 		}
+		routes.append(contentsOf: extraRoutes)
+		if let notFound {
+			let responder = NotFoundResponder(resolver: resolver, handler: notFound)
+			routes.append(Route(method: .get, pattern: "/*rest", responder: responder))
+			routes.append(Route(method: .get, pattern: "/", responder: responder))
+		}
+		return Router(routes)
 	}
 
 	// MARK: broadcast / refresh
@@ -371,5 +403,19 @@ public struct AuthenticatedHostService: Service, Sendable {
 			host.pages.forget(key)
 			host.stores.remove(key)
 		}
+	}
+}
+
+// MARK: - NotFoundResponder
+
+/// the catch-all route's responder: resolve the optional principal through the
+/// service's resolver, then hand the app's `notFound` closure the request.
+private struct NotFoundResponder: Responder {
+	let resolver: any PrincipalResolver
+	let handler: @Sendable (HTTPRequest, AuthContext?) async throws -> HTTPResponse
+
+	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
+		let principal = try? await resolver.principal(for: request)
+		return try await handler(request, principal)
 	}
 }

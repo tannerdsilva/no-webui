@@ -230,7 +230,6 @@ public struct PagePatch: Sendable {
 /// is the only thing that registers, and a re-render re-registers it under the
 /// same ids.
 public final class StatefulPageSession<Page: StatefulPage>: Sendable {
-	public let page: Page
 	public let store: Store<Page.State>
 	/// how many render passes the loop may spend settling one render. a mutation
 	/// that keeps racing the render (a hot background writer) is bounded here
@@ -242,6 +241,10 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 	public let policy: RegionPolicy
 
 	private struct Loop: Sendable {
+		/// the live page value this loop renders. mutable so a host can swap
+		/// the declaration (a different captured payload) without dropping the
+		/// store or the diff baseline.
+		var page: Page
 		var previous: PageRender?
 		/// what the next patch's fragment diff compares against: one hash per
 		/// region plus the residue hash. never the page's bytes — a session's
@@ -260,7 +263,7 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 		var nextWaiter: UInt64 = 0
 	}
 
-	private let loop = Mutex(Loop())
+	private let loop: Mutex<Loop>
 
 	/// the coarse mark the render buffer records around the whole body.
 	///
@@ -304,10 +307,22 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 		maxRenderPasses: Int = 3,
 		policy: RegionPolicy = .default
 	) {
-		self.page = page
+		self.loop = Mutex(Loop(page: page))
 		self.store = store
 		self.maxRenderPasses = maxRenderPasses
 		self.policy = policy
+	}
+
+	/// the page value this loop currently renders.
+	public var page: Page {
+		loop.withLock { $0.page }
+	}
+
+	/// swap the page declaration this loop renders, keeping the store and the
+	/// diff baseline. the next pass reads the new value; nothing about
+	/// `previous` or `baseline` is reset.
+	public func updatePage(_ next: Page) {
+		loop.withLock { $0.page = next }
 	}
 
 	/// a session whose store is seeded from ``StatefulPage/initialState()``.
@@ -455,10 +470,12 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 		// one local: the closures below are `@Sendable` and escaping, so they
 		// capture the store itself rather than reaching for `self.store`.
 		let store = self.store
-		let page = self.page
 		var passes = 0
 		while true {
 			passes += 1
+			// read the live page each pass: a host may swap the declaration
+			// between renders without dropping the store or the baseline.
+			let page = self.page
 			// restart the session's mint counters so a re-render of the same page
 			// reuses the ids the first pass registered. that is what keeps a
 			// patch's controls routing to the handlers the page built, and it is
