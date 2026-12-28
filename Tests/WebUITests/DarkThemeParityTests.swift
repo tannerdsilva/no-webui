@@ -545,7 +545,7 @@ struct DarkThemeParityTests {
 
 	@Test("the SheetClass catalog is unchanged: 1,500 classes")
 	func sheetClassCatalogIsUnchanged() {
-		#expect(SheetClass.allCount == 1_500)
+		#expect(SheetClass.allCount == 1_503)
 	}
 
 	// MARK: determinism, idempotence, no-op surfaces

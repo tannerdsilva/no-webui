@@ -45,7 +45,7 @@ struct SheetClassCodegenTests {
 	func shippedSheetCount() throws {
 		let css = try #require(Self.sheet.isEmpty ? nil : Self.sheet)
 		let tokens = WebUIAssetTool.sheetClassTokens(in: css)
-		#expect(tokens.count == 1_500)
+		#expect(tokens.count == 1_503)
 		// a class name is collected once no matter how many rules use it.
 		#expect(Set(tokens).count == tokens.count)
 	}
@@ -124,17 +124,17 @@ struct SheetClassCodegenTests {
 		// spelling while `cssClass` is the protocol member.
 		#expect(source.contains("import WebUI\n"))
 		#expect(source.contains("public struct SheetClass: SheetClassToken, Sendable, Hashable {"))
-		#expect(source.contains("package static let allCount = 1500"))
+		#expect(source.contains("package static let allCount = 1503"))
 		#expect(source.contains("package static func allTokens() -> [String]"))
 
 		let emitted = source.components(separatedBy: "@inlinable public static var").count - 1
-		#expect(emitted == 1_500)
+		#expect(emitted == 1_503)
 		// the raw token list is the same 1,500 names, one per line.
 		let listed = source
 			.split(separator: "\n", omittingEmptySubsequences: false)
 			.filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix(String(UnicodeScalar(34))) }
 			.count
-		#expect(listed == 1_500)
+		#expect(listed == 1_503)
 		#expect(source.hasSuffix("}\n"))
 	}
 
@@ -195,8 +195,8 @@ struct SheetClassCodegenTests {
 		let tokens = Set(WebUIAssetTool.sheetClassTokens(in: css))
 		let utilityClasses = classes.subtracting(tokens)
 		print("served class set: \(classes.count) (SheetClass tokens \(tokens.count), extra \(utilityClasses.sorted()))")
-		#expect(tokens.count == 1_500)
-		#expect(classes.count == 1_512)
+		#expect(tokens.count == 1_503)
+		#expect(classes.count == 1_515)
 		#expect(utilityClasses == Set([
 			"align-flex-start", "scrollview", "spacer",
 			"spacing-0", "spacing-2", "spacing-4", "spacing-8", "spacing-12",

@@ -17,7 +17,7 @@
 # out, so those WASI-only seams are outside the host pin; they are
 # runtime-installed, never consumer-assigned.
 #
-# re-measured 2026-12-27: 12480 symbols across 13 modules.
+# re-measured 2026-12-28: 12529 symbols across 13 modules.
 
 ## WebUIWire
 
@@ -1006,6 +1006,7 @@ ClientAttribute.toastExpire
 ClientAttribute.tone
 ClientAttribute.uploadActive
 ClientAttribute.uploadChunk
+ClientAttribute.uploadHeaders
 ClientAttribute.uploadInto
 ClientAttribute.uploadNameTemplate
 ClientAttribute.uploadTo
@@ -6698,10 +6699,20 @@ State.init(wrappedValue:)
 State.projectedValue
 State.wrappedValue
 StateBinding
-StateBinding.init(revision:read:commit:)
+StateBinding.currentRevision
+StateBinding.init(revision:read:currentRevision:commit:)
 StateBinding.mutate(_:)
 StateBinding.read
 StateBinding.revision
+StateMutationScope
+StateMutationScope.$tally
+StateMutationScope.tally
+StateMutationTally
+StateMutationTally.count
+StateMutationTally.init()
+StateMutationTally.lastRevision
+StateMutationTally.record(from:to:)
+StateMutationTally.revisions
 StateRenderScope
 StateRenderScope.$current
 StateRenderScope.binding(of:)
@@ -6797,8 +6808,8 @@ TrackKind.init(rawValue:)
 TrackKind.metadata
 TrackKind.subtitles
 UploadZone
-UploadZone.init(id:class:destination:route:nameTemplate:declaredRouting:inputAttributes:onComplete:onCompleteOutcome:content:)
-UploadZone.init(root:class:destination:route:nameTemplate:declaredRouting:inputAttributes:onComplete:onCompleteOutcome:content:)
+UploadZone.init(id:class:destination:route:nameTemplate:declaredRouting:headers:inputAttributes:onComplete:onCompleteOutcome:content:)
+UploadZone.init(root:class:destination:route:nameTemplate:declaredRouting:headers:inputAttributes:onComplete:onCompleteOutcome:content:)
 UploadZone.viewNode
 UploadedFile
 UploadedFile.bytes
@@ -7721,11 +7732,14 @@ SheetClass.alignCenter
 SheetClass.alignFlexEnd
 SheetClass.alignStretch
 SheetClass.appShell
+SheetClass.appShellBody
 SheetClass.appShellBrand
 SheetClass.appShellFooter
 SheetClass.appShellHeader
 SheetClass.appShellMain
 SheetClass.appShellNav
+SheetClass.appShellSidebar
+SheetClass.appShellSidebar2
 SheetClass.aspect
 SheetClass.aspect11
 SheetClass.aspect169
@@ -9468,8 +9482,9 @@ WebUIAppShell.brand
 WebUIAppShell.content
 WebUIAppShell.footer
 WebUIAppShell.header
-WebUIAppShell.init(_:navigation:header:footer:content:)
+WebUIAppShell.init(_:navigation:header:footer:sidebar:content:)
 WebUIAppShell.navigation
+WebUIAppShell.sidebar
 WebUIAspectRatio
 WebUIAspectRatio.Ratio
 WebUIAspectRatio.Ratio.init(rawValue:)
@@ -9576,6 +9591,11 @@ WebUIBreadcrumb.items
 WebUIBreadcrumb.maxItems
 WebUIBreadcrumb.slash
 WebUICalendar
+WebUICalendar.CalendarNav
+WebUICalendar.CalendarNav.init(rawValue:)
+WebUICalendar.CalendarNav.next
+WebUICalendar.CalendarNav.previous
+WebUICalendar.CalendarNav.today
 WebUICalendar.Day
 WebUICalendar.Day.events
 WebUICalendar.Day.inRange
@@ -9587,9 +9607,11 @@ WebUICalendar.Day.today
 WebUICalendar.body
 WebUICalendar.days
 WebUICalendar.id
-WebUICalendar.init(month:weekdays:days:id:onChange:)
+WebUICalendar.init(month:weekdays:days:id:onChange:showNavigation:onNavigate:)
 WebUICalendar.month
 WebUICalendar.onChange
+WebUICalendar.onNavigate
+WebUICalendar.showNavigation
 WebUICalendar.weekdays
 WebUICard
 WebUICard.actions
@@ -9835,10 +9857,11 @@ WebUIDocument.typedContentSecurityPolicy
 WebUIDropZone
 WebUIDropZone.body
 WebUIDropZone.destination
+WebUIDropZone.headers
 WebUIDropZone.hint
 WebUIDropZone.hover
 WebUIDropZone.id
-WebUIDropZone.init(_:hint:hover:destination:route:id:nameTemplate:inputAttributes:onComplete:)
+WebUIDropZone.init(_:hint:hover:destination:route:id:nameTemplate:headers:inputAttributes:onComplete:)
 WebUIDropZone.inputAttributes
 WebUIDropZone.nameTemplate
 WebUIDropZone.onComplete
@@ -9951,9 +9974,11 @@ WebUIJsonTree.onToggle
 WebUIJsonTree.onToggle(_:)
 WebUIKanban
 WebUIKanban.Card
+WebUIKanban.Card.href
 WebUIKanban.Card.id
-WebUIKanban.Card.init(_:id:meta:tags:wip:)
+WebUIKanban.Card.init(_:id:meta:tags:wip:href:onSelect:)
 WebUIKanban.Card.meta
+WebUIKanban.Card.onSelect
 WebUIKanban.Card.tags
 WebUIKanban.Card.title
 WebUIKanban.Card.wip
@@ -10174,8 +10199,9 @@ WebUISearchField
 WebUISearchField.ariaLabel
 WebUISearchField.body
 WebUISearchField.id
-WebUISearchField.init(placeholder:id:value:ariaLabel:onInput:)
-WebUISearchField.init(placeholder:target:value:ariaLabel:onInput:)
+WebUISearchField.init(placeholder:inputID:id:value:ariaLabel:onInput:)
+WebUISearchField.init(placeholder:target:inputID:value:ariaLabel:onInput:)
+WebUISearchField.inputID
 WebUISearchField.onInput
 WebUISearchField.placeholder
 WebUISearchField.target
@@ -10293,8 +10319,10 @@ WebUIStatCard
 WebUIStatCard.accent
 WebUIStatCard.body
 WebUIStatCard.delta
-WebUIStatCard.init(_:value:delta:trend:accent:)
+WebUIStatCard.id
+WebUIStatCard.init(_:value:delta:trend:accent:id:onTap:)
 WebUIStatCard.label
+WebUIStatCard.onTap
 WebUIStatCard.trend
 WebUIStatCard.value
 WebUIStatusBar
@@ -10789,6 +10817,7 @@ PasskeyAutofill
 PasskeyAutofill.body
 PasskeyAutofill.init(ceremony:endpoint:placeholder:csrfToken:class:testHook:)
 PasskeyAutofill.init(ceremony:endpoint:placeholder:label:csrf:class:testHook:)
+PasskeyAutofill.init(ceremony:endpoint:placeholder:label:csrfToken:class:testHook:)
 PasskeyButton
 PasskeyButton.body
 PasskeyButton.init(_:ceremony:endpoint:csrf:class:variant:testHook:)
@@ -11639,6 +11668,7 @@ StatefulPageSession.patch(in:)
 StatefulPageSession.patchWhenIdle(in:)
 StatefulPageSession.policy
 StatefulPageSession.store
+StatefulPageSession.updatePage(_:)
 StaticRoomAuthorizer
 StaticRoomAuthorizer.Grant
 StaticRoomAuthorizer.Grant.init(sessionID:room:role:)
@@ -11855,13 +11885,15 @@ entityTag(_:)
 AnyPageActions
 AnyPageActions.revision
 AuthenticatedCatalog
-AuthenticatedCatalog.init(pages:loginPath:table:)
+AuthenticatedCatalog.forbidden
+AuthenticatedCatalog.init(pages:loginPath:table:unauthenticated:forbidden:)
 AuthenticatedCatalog.loginPath
 AuthenticatedCatalog.page(for:)
 AuthenticatedCatalog.pages
 AuthenticatedCatalog.responder(for:)
 AuthenticatedCatalog.responder(for:principal:)
 AuthenticatedCatalog.table
+AuthenticatedCatalog.unauthenticated
 AuthenticatedHost
 AuthenticatedHost.activeSessions
 AuthenticatedHost.catalog
@@ -11888,12 +11920,18 @@ AuthenticatedHostService.config
 AuthenticatedHostService.extras
 AuthenticatedHostService.host
 AuthenticatedHostService.init(host:server:config:shutdownGrace:logger:extras:)
-AuthenticatedHostService.init(resolver:routers:revocation:sessions:stores:loginPath:cookieName:secureCookies:config:shutdownGrace:logger:routes:)
+AuthenticatedHostService.init(resolver:routers:revocation:sessions:stores:loginPath:cookieName:secureCookies:config:shutdownGrace:logger:extraRoutes:unauthenticated:forbidden:notFound:routes:)
 AuthenticatedHostService.refresh(session:)
 AuthenticatedHostService.refreshAllSessions()
 AuthenticatedHostService.run()
 AuthenticatedHostService.server
 AuthenticatedHostService.shutdownGrace
+CatalogPageResponder
+CatalogPageResponder.init(page:principal:table:)
+CatalogPageResponder.page
+CatalogPageResponder.principal
+CatalogPageResponder.respond(to:)
+CatalogPageResponder.table
 ConnectionToken
 ConnectionToken.==(_:_:)
 ConnectionToken.close
@@ -11924,6 +11962,9 @@ EventDispatch.isRefused
 EventDispatch.outcome
 EventDispatch.refreshedToken
 EventDispatch.tokenRefusalCode
+ForbiddenPolicy
+ForbiddenPolicy.notFound
+ForbiddenPolicy.respond(_:)
 HostAuthorizer
 HostAuthorizer.authorize(_:)
 HostAuthorizer.init(resolver:)
@@ -12033,6 +12074,9 @@ RouterTable.maxRendersPerSession
 RouterTable.renderTokens(for:)
 RouterTable.router(for:renderToken:)
 RouterTable.sessionCount
+SameOriginPath
+SameOriginPath.loginRedirect(loginPath:path:query:)
+SameOriginPath.validate(_:)
 SessionCookie
 SessionLivenessObserver
 SessionLivenessObserver.init(stores:revocation:)
@@ -12071,6 +12115,11 @@ StaticCatalog.init(pages:fallback:)
 StaticCatalog.pages
 StaticCatalog.responder(for:)
 StaticCatalog.responder(for:principal:)
+UnauthenticatedPolicy
+UnauthenticatedPolicy.custom(_:)
+UnauthenticatedPolicy.redirect(to:)
+UnauthenticatedPolicy.redirectPreservingNext(to:)
+WebUIDocument.init(hosted:title:includeRuntime:)
 
 ## WebUIBuild
 

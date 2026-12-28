@@ -825,7 +825,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // and whole-js fold are unchanged because no page scope declares `.modal`);
         // measured 252,767 raw / 37,768 gz / 30,294 br -> headroomPin 255,300 /
         // 38,200 / 30,600.
-        Ceiling(surface: "sheet", label: "design-system.css", raw: 256_100, gz: 38_300, br: 30_700, measuredRaw: 253_515, measuredGz: 37_855, measuredBr: 30_351),
+        // re-measured 2026-12-27 (14.1.0 API fit, G3-PIN — the three app-shell
+        // sidebar classes from G1-SHELL-SIDEBAR): measured 254,041 raw /
+        // 37,948 gz / 30,420 br -> headroomPin 256,600 / 38,400 / 30,800.
+        Ceiling(surface: "sheet", label: "design-system.css", raw: 256_600, gz: 38_400, br: 30_800, measuredRaw: 254_041, measuredGz: 37_948, measuredBr: 30_420),
         // re-pinned 2026-12-24 (round 2, D-B5-2): the served measurement is
         // 3,560 raw / 1,172 gz / 1,018 br (the old pin was taken from the 4,434 B
         // source file) -> headroomPin 3,700 / 1,300 / 1,200.
@@ -945,13 +948,16 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// re-measured 2026-12-24 (round 2, D-C9-fix, the kernel's fallback-link hoist
     /// to document.head): fold 300,654 raw / 83,863 gz / 73,772 br -> headroomPin
     /// 303,700 (+3,046) / 84,800 (+937 gz) / 74,600 (+828).
-    private static let jsAggregateRaw = 304_100
-    private static let jsAggregateGzip = 84_800
-    private static let jsAggregateBrotli = 74_600
+    /// re-measured 2026-12-27 (14.1.0 API fit, G3-PIN — the upload shard's
+    /// custom-header forwarding): fold 301,340 raw / 84,040 gz / 73,906 br ->
+    /// headroomPin 304,400 (+3,060) / 84,900 (+860 gz) / 74,700 (+794).
+    private static let jsAggregateRaw = 304_400
+    private static let jsAggregateGzip = 84_900
+    private static let jsAggregateBrotli = 74_700
     /// the measured whole-js fold the three aggregate ceilings are `headroomPin` of
     /// (D-B5-5: the row-policy check compares the pinned columns against it; D-B5-6
     /// added the gzip column's ceiling and breach path).
-    private static let jsAggregateMeasured = (raw: 301_037, gz: 83_936, br: 73_830)
+    private static let jsAggregateMeasured = (raw: 301_340, gz: 84_040, br: 73_906)
     /// the fold's member count: 7 surfaces + 7 non-retired client modules + passkeys.
     private static let jsAggregateMembers = 15
     /// the shard installer's overhead (`KernelFreeze.installerOverhead*`), held here so
@@ -1061,7 +1067,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // as an explicit zero so the fragment cannot reappear silently (the
         // server behaviour owns the sort and the row filter).
         ClientModuleCeiling(name: "table", raw: 0, gz: 0, br: 0, measuredRaw: 0, measuredGz: 0, measuredBr: 0),
-        ClientModuleCeiling(name: "upload", raw: 15_600, gz: 5_400, br: 4_800, measuredRaw: 15_387, measuredGz: 5_250, measuredBr: 4_603),
+        ClientModuleCeiling(name: "upload", raw: 15_800, gz: 5_500, br: 4_800, measuredRaw: 15_572, measuredGz: 5_310, measuredBr: 4_642),
     ]
 
     /// a capability island is a per-capability artifact; the ceiling is per file, and a
@@ -1808,10 +1814,15 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// (7,383 / 6,489): the carried measurement is the per-column maximum
     /// (37,561 raw / 7,383 gz / 6,489 br) -> headroomPin 38,000 / 7,500 / 6,600,
     /// and every page row stays under each column ceiling.
-    private static let showcaseShardMeasured = (raw: 97_833, gz: 16_069, br: 13_741)
-    private static let pageShardMeasured = (raw: 37_674, gz: 7_398, br: 6_499)
-    private static let showcaseShardCeiling = (raw: 98_900, gz: 16_300, br: 13_900)
-    private static let pageShardCeiling = (raw: 38_100, gz: 7_500, br: 6_600)
+    /// re-measured 2026-12-27 (14.1.0 API fit, G3-PIN): the app-shell sidebar
+    /// classes moved showcase to 97,862 / 16,076 / 13,768 -> headroomPin 98,900 /
+    /// 16,300 / 14,000, and the page maxima (blocks-sidebar-* raw,
+    /// blocks-dashboard gz/br) to 37,703 / 7,404 / 6,509 -> 38,100 / 7,600 /
+    /// 6,700.
+    private static let showcaseShardMeasured = (raw: 97_862, gz: 16_076, br: 13_768)
+    private static let pageShardMeasured = (raw: 37_703, gz: 7_404, br: 6_509)
+    private static let showcaseShardCeiling = (raw: 98_900, gz: 16_300, br: 14_000)
+    private static let pageShardCeiling = (raw: 38_100, gz: 7_600, br: 6_700)
 
     /// the ceiling that applies to one page shard, by scope name.
     private static func shardCeiling(for scope: String) -> (raw: Int, gz: Int, br: Int) {
@@ -1868,7 +1879,9 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// rules): the consumer shard is unchanged at 39,263 raw (the dashboard
     /// declares no `.modal`), against the 252,767 full sheet (84.5% pruned).
     private static let consumerShardName = "consumer-shard"
-    private static let consumerShardMeasured = 39_376
+    /// re-measured 2026-12-27 (14.1.0 API fit, G3-PIN): the sheet growth moved
+    /// the representative dashboard shard 39,376 -> 39,405 -> headroomPin 39,800.
+    private static let consumerShardMeasured = 39_405
     private static let consumerShardCeiling = 39_800
 
     // MARK: - the row-policy check (D-B5-5)

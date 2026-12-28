@@ -751,8 +751,8 @@ struct JSMinifyTests {
 		// the multi-event focus normalisation; upload.js forwards sha256. kernel source
 		// 154,726 -> 155,116 B, minified 113,885 -> 114,222 B; raw 388,867 -> 389,321,
 		// minified 299,305 -> 299,688, shipped 300,146 -> 300,529.
-		#expect(rawTotal == 389_321, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 299_688, "assembled minified payload bytes: \(minifiedTotal)")
-		#expect(shippedTotal == 300_529, "shipped payload bytes (passkeys served == source): \(shippedTotal)")
+		#expect(rawTotal == 389_699, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 299_991, "assembled minified payload bytes: \(minifiedTotal)")
+		#expect(shippedTotal == 300_832, "shipped payload bytes (passkeys served == source): \(shippedTotal)")
 	}
 }
