@@ -1,0 +1,295 @@
+# the promised surface — the semver promise, machine-checked.
+#
+# `Documentation/STABILITY.md` splits two lists that both wear the word
+# "frozen": the *record* (`Documentation/frozen-surface.symbols` — a census of
+# every public symbol of the thirteen pinned modules) and the *promise* (the
+# exercised subset the semver policy actually binds a release to — the bullets
+# under "the frozen surface is:" plus the components a shipped page renders).
+# the record moves freely; the promise does not.
+#
+# this manifest is the promise, named as bare top-level public type symbols.
+# one symbol per line, `#` comments and blank lines ignored. every entry is
+# asserted by `Tests/WebUITests/PromisedSurfaceTests.swift` to exist in the
+# record (`Documentation/frozen-surface.symbols`), which proves the promise is
+# a verified subset of the frozen record and that no promised name has silently
+# left it. every one of the thirteen pinned modules must be covered by at least
+# one entry.
+#
+# a name enters the promise when something real exercises it (a library target
+# or a shipped page), never merely because it is in the record. retired or
+# demoted names (the `*Attribute` behavior twins, the dead server seams, the
+# deleted `TypedIslandEntry`/`HMACSHA256`, the internal-only block/build/
+# workspace helpers) are deliberately absent.
+
+# --- WebUIWire — the wire leaf: render protocol, render tree, primitives, element layer, modifier vocabulary, wire contract
+BufferRendering
+UnsafeMarkup
+ViewNode
+ArenaBackedView
+ControlBinding
+View
+ViewBuilder
+Text
+Raw
+Div
+Span
+Button
+Input
+TextArea
+Image
+Form
+Label
+Heading
+Link
+Paragraph
+Section
+Navigation
+Header
+Main
+Footer
+UnorderedList
+OrderedList
+ForEach
+Spacer
+EmptyView
+ZStack
+VStack
+HStack
+ScrollView
+Grid
+Tag
+ElementAttribute
+TableScope
+Element
+VoidElement
+Space
+Edge
+ColorToken
+CSSLength
+CSSProperty
+RadiusToken
+Style
+StyleDecl
+CSSRule
+CSSStylesheet
+ClassName
+Island
+InteractiveIsland
+IslandEnvelope
+IslandWriter
+IslandReader
+JSONValue
+HTTPCookie
+CookieParser
+HTTPResponse
+ContentSecurityPolicy
+HTMLEvent
+WSIncoming
+WSOutgoing
+FragmentUpdate
+FragmentPatch
+HandlerOutcome
+MediaQuery
+LiteralDOMTarget
+Behavior
+BehaviorModifier
+
+# --- WebUICanvas — the 2d canvas leaf
+CanvaScene
+CanvasCamera
+CanvaRenderer
+CanvaSVG
+CanvaShape
+CanvaChrome
+CanvaTool
+GraphicsContext
+SVGContext
+DisplayListEncoder
+
+# --- WebUISync — the crdt engine and collaborative undo
+LWWMap
+CycleFreeTree
+FugueSequence
+StateVector
+EditHistory
+UndoableDocument
+EditRecord
+FractionalKey
+
+# --- WebUIChartSpec — the chart grammar (the island payload reference)
+ChartSpec
+ChartMark
+ChartConfig
+ChartAxis
+ChartAnnotation
+ChartColor
+ChartGradient
+ChartIsland
+ChartLineStyle
+ChartConfigurable
+Plottable
+PlottableValue
+BarMarkSpec
+LineMarkSpec
+PointMarkSpec
+AreaMarkSpec
+SectorMarkSpec
+RuleMarkSpec
+RadialMarkSpec
+LegendConfig
+LegendPosition
+
+# --- WebUI — the core: document assembly, controls, theme doors, localization, errors
+HTMLDocument
+RuntimeConfig
+ClientBoot
+CSRFProtection
+ErrorBoundary
+WebUIStrings
+TextStyle
+EventRouter
+IslandView
+IslandMount
+StyleSheet
+TextField
+SecureField
+Slider
+Toggle
+Dialog
+Drawer
+Popover
+Menu
+MenuItem
+Divider
+Iframe
+HeadContent
+
+# --- WebUIDesignSystem — the design system: components, theming, tokens, document
+WebUIBadge
+WebUIAvatar
+WebUICard
+WebUITree
+WebUITable
+WebUIEmptyState
+WebUISkeleton
+WebUIToast
+WebUITimeline
+WebUIBreadcrumb
+WebUIStat
+WebUIPagination
+WebUIDescriptionList
+WebUISidebar
+WebUISegmentedControl
+WebUISearchField
+WebUIListItem
+WebUIComposer
+WebUIPanel
+WebUISidebarItem
+WebUIMenubar
+WebUIActivityFeed
+WebUIAspectRatio
+WebUIBanner
+WebUIKbd
+WebUIInputGroup
+WebUIMarker
+WebUIAttachment
+WebUIItem
+WebUITheme
+WebUIThemeProvider
+ThemeMode
+ThemePalette
+ThemeScope
+TokenAlias
+ThemeCatalog
+ThemeEntry
+DesignToken
+DesignTheme
+TokenOverrides
+WebUIDocument
+DesignSystemAssets
+LazyVStack
+Stepper
+ProgressView
+TabView
+DisclosureGroup
+ControlGroup
+NavigationStack
+LabeledContent
+List
+DatePicker
+
+# --- WebUIAuth — the authentication and session surface
+SessionToken
+PasswordVerifier
+Argon2Parameters
+PasswordRecord
+LoginThrottle
+SingleUseTokenStore
+AsyncSemaphore
+Identity
+Role
+AuthContext
+AuthenticatedSession
+AuthSessionStore
+
+# --- WebUIChart — the declarative chart surface
+Chart
+ChartSelectHandler
+ChartMarkSelectHandler
+
+# --- WebUIServer — the server: config, routing, hosting, streaming, uploads
+WebUIServer
+WebUIServerConfig
+WebUIServerService
+WebUIServerRequest
+HTTPRequest
+WebApp
+StatefulPage
+Router
+Route
+Responder
+UploadPolicy
+UploadReceipt
+BinaryFrameIngress
+RenderPatch
+RenderSnapshot
+
+# --- WebUIHost — the host product: authenticated hosting and page catalog
+AuthenticatedHost
+SessionPages
+CookieSessionResolver
+HostAuthorizer
+PageCatalog
+PageRequest
+RenderedPage
+SessionCookie
+HostedDocument
+PasswordLoginCeremony
+IdentityDirectory
+RouterTable
+
+# --- WebUIBuild — the host-side build library: assets, manifest, kernel freeze
+WebUIAssetBuilder
+WebUIAssetManifest
+IslandsManifest
+JSMinify
+KernelFreeze
+WebUIBuildError
+ProsePolicy
+
+# --- WebUIBlocks — the standalone page scaffolds
+Block
+BlockRoute
+ShowcaseStyles
+WebUIBlocks
+
+# --- WebUIClientRuntime — the island runtime and app-bundle leaf
+IslandEntry
+IslandBundle
+IslandBundleBuilder
+BundleRegistry
+ClientFeature
+FeatureEvent
+FeatureOutcome
+IslandList
+IslandMember

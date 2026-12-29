@@ -68,13 +68,13 @@ enum FrozenSurface {
 		// `.library` product a bundle target depends on, so its public surface is
 		// pinned like every other product's. it builds and links on the host
 		// (`IslandEntry.run` installs nothing there); the host extraction sees
-		// every unconditionally-declared symbol, while the `#if os(WASI)` public
-		// statics (`IslandEntry.render`/`dispatch`/`bundleRender`/`framePointer`/
-		// `inputPointer`/`frameLength`/`decode`/`writeFrame` and all of
-		// `TypedIslandEntry`) are compiled out of a host build and are therefore
-		// outside the host pin — see the header note. it used to be omitted on
-		// the stale belief that a host build extracted zero symbols; wave C's
-		// bundle/feature API moved it in (C6-C nit N1).
+		// every unconditionally-declared symbol, while the `#if os(WASI)` seams
+		// (`IslandEntry.render`/`dispatch`/`bundleRender`/`framePointer`/
+		// `inputPointer`/`frameLength` — the six `package` hooks installed through
+		// `IslandEntry.run` — plus `decode`/`writeFrame`) are compiled out of a
+		// host build and are therefore outside the host pin — see the header note.
+		// it used to be omitted on the stale belief that a host build extracted
+		// zero symbols; wave C's bundle/feature API moved it in (C6-C nit N1).
 		"WebUIClientRuntime",
 	]
 
@@ -314,10 +314,10 @@ enum FrozenSurface {
 		lines.append("#")
 		lines.append("# note: the host extraction omits `#if os(WASI)` public statics — the")
 		lines.append("# `IslandEntry` wasm seams (`render`, `dispatch`, `bundleRender`,")
-		lines.append("# `framePointer`, `inputPointer`, `frameLength`, `decode`, `writeFrame`) and")
-		lines.append("# all of `TypedIslandEntry` (4 statics). a host build compiles their bodies")
-		lines.append("# out, so those WASI-only seams are outside the host pin; they are")
-		lines.append("# runtime-installed, never consumer-assigned.")
+		lines.append("# `framePointer`, `inputPointer`, `frameLength`, `decode`, `writeFrame`).")
+		lines.append("# the six hooks are `package` and installed through `IslandEntry.run`; a")
+		lines.append("# host build compiles their bodies out, so those WASI-only seams are")
+		lines.append("# outside the host pin; they are runtime-installed, never consumer-assigned.")
 		lines.append("#")
 		lines.append("# re-measured \(remeasuredOn()): \(surface.total) symbols across \(FrozenSurface.modules.count) modules.")
 		lines.append("")
@@ -364,6 +364,118 @@ enum FrozenSurface {
 	static func committedURL(root: URL) -> URL {
 		root.appendingPathComponent(fileName)
 	}
+
+	// MARK: - committed-file integrity
+
+	/// the `# re-measured <date>: <N> symbols across <M> modules.` header: the
+	/// counts the file claims about the body beneath it.
+	struct Header: Equatable {
+		var date: String
+		var symbolCount: Int
+		var moduleCount: Int
+	}
+
+	static let headerPrefix = "# re-measured "
+
+	/// the raw `# re-measured` header line, so a failure can name it verbatim.
+	static func headerLine(_ text: String) -> String? {
+		text.components(separatedBy: "\n")
+			.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+			.first { $0.hasPrefix(headerPrefix) }
+	}
+
+	/// parse the `# re-measured <date>: <N> symbols across <M> modules.` header.
+	/// returns `nil` when the line is absent or does not carry two integers;
+	/// `headerLine(_:)` names the offending line for the failure message.
+	static func parseHeader(_ text: String) -> Header? {
+		guard let line = headerLine(text) else { return nil }
+		let rest = line.dropFirst(headerPrefix.count)
+		guard let colon = rest.range(of: ": ") else { return nil }
+		let date = String(rest[..<colon.lowerBound]).trimmingCharacters(in: .whitespaces)
+		guard !date.isEmpty else { return nil }
+		// "<N> symbols across <M> modules."
+		let fields = rest[colon.upperBound...].split(separator: " ").map(String.init)
+		guard fields.count == 5, fields[1] == "symbols", fields[2] == "across", fields[4] == "modules.",
+			let symbolCount = Int(fields[0]), let moduleCount = Int(fields[3])
+		else { return nil }
+		return Header(date: date, symbolCount: symbolCount, moduleCount: moduleCount)
+	}
+
+	/// duplicate symbol lines in a surface text, keyed by module section, in
+	/// file order. `parse` collapses a repeated line in its `Set`; this reads
+	/// the raw lines so a duplicate is named instead of silently absorbed.
+	///
+	/// scoped per module: a name may legitimately live in two modules — four
+	/// do today (`Directionality`, `ControlSize`, `PageScope`,
+	/// `View.padding(_:_:)`).
+	static func duplicates(_ text: String) -> [String: [String]] {
+		var seen: [String: Set<String>] = [:]
+		var repeated: [String: [String]] = [:]
+		var current: String? = nil
+		for rawLine in text.components(separatedBy: "\n") {
+			let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+			if line.isEmpty { continue }
+			if line.hasPrefix("## ") {
+				current = String(line.dropFirst(3))
+				continue
+			}
+			if line.hasPrefix("#") { continue }
+			guard let current else { continue }
+			if !seen[current, default: []].contains(line) {
+				seen[current, default: []].insert(line)
+			} else if !repeated[current, default: []].contains(line) {
+				repeated[current, default: []].append(line)
+			}
+		}
+		return repeated
+	}
+
+	/// symbol lines that stand before any `## <module>` section — `parse`
+	/// silently drops them, so the integrity check names them instead.
+	static func orphans(_ text: String) -> [String] {
+		var found: [String] = []
+		var inSection = false
+		for rawLine in text.components(separatedBy: "\n") {
+			let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+			if line.isEmpty { continue }
+			if line.hasPrefix("## ") {
+				inSection = true
+				continue
+			}
+			if line.hasPrefix("#") { continue }
+			if !inSection { found.append(line) }
+		}
+		return found
+	}
+
+	/// the committed list's own integrity, independent of any extraction: no
+	/// duplicate symbol lines (which `parse` would collapse in a `Set`), no
+	/// symbol lines outside a module section, and a `# re-measured` header
+	/// whose symbol and module counts match the body beneath it. empty means
+	/// the file is internally sound.
+	static func integrityIssues(_ text: String) -> [String] {
+		var issues: [String] = []
+		for (module, symbols) in duplicates(text).sorted(by: { $0.key < $1.key }) {
+			issues.append("duplicate symbol lines in `\(module)` (parse would collapse them): \(symbols.joined(separator: ", "))")
+		}
+		let stray = orphans(text)
+		if !stray.isEmpty {
+			issues.append("symbol lines outside any `## <module>` section: \(stray.joined(separator: ", "))")
+		}
+		guard let header = parseHeader(text) else {
+			issues.append("missing or malformed `\(headerPrefix)` header line: \(headerLine(text) ?? "(absent)")")
+			return issues
+		}
+		let line = headerLine(text) ?? ""
+		let surface = parse(text)
+		if header.symbolCount != surface.total {
+			issues.append("stale header count: `\(line)` claims \(header.symbolCount) symbols, the body parses to \(surface.total)")
+		}
+		if header.moduleCount != modules.count {
+			issues.append("stale header count: `\(line)` claims \(header.moduleCount) modules, the pin lists \(modules.count)")
+		}
+		return issues
+	}
 }
 
 enum FrozenSurfaceError: Error, CustomStringConvertible {
@@ -388,24 +500,35 @@ enum FrozenSurfaceError: Error, CustomStringConvertible {
 	// the committed list and a fresh toolchain extraction diverge, naming the
 	// added and removed symbols. to move the surface, run with
 	// `FROZEN_SURFACE_EMIT=1` and commit the rewritten file with the change.
+	//
+	// before anything is extracted the committed file is audited against
+	// itself: a duplicate symbol line (which `parse` would collapse in a `Set`)
+	// and a stale `# re-measured` header count (which would claim a total the
+	// body no longer holds) both fail loudly, naming the module, the symbols
+	// and the header line.
 	@Test func frozenSurfaceIsGeneratedAndComplete() async throws {
 		let root = FrozenSurface.packageRoot()
-		let live = try await FrozenSurface.extractAll(root: root)
 
 		if ProcessInfo.processInfo.environment["FROZEN_SURFACE_EMIT"] == "1" {
+			let live = try await FrozenSurface.extractAll(root: root)
 			let text = FrozenSurface.render(live)
 			try text.write(to: FrozenSurface.committedURL(root: root), atomically: true, encoding: .utf8)
 			return
 		}
 
-		let committed: FrozenSurface.Surface
+		let committedText: String
 		do {
-			let text = try String(contentsOf: FrozenSurface.committedURL(root: root), encoding: .utf8)
-			committed = FrozenSurface.parse(text)
+			committedText = try String(contentsOf: FrozenSurface.committedURL(root: root), encoding: .utf8)
 		} catch {
 			Issue.record(Comment(rawValue: "missing \(FrozenSurface.fileName) — run `FROZEN_SURFACE_EMIT=1 swift test --filter FrozenSurfaceTests` to generate it"))
 			return
 		}
+		for issue in FrozenSurface.integrityIssues(committedText) {
+			Issue.record(Comment(rawValue: issue))
+		}
+
+		let live = try await FrozenSurface.extractAll(root: root)
+		let committed = FrozenSurface.parse(committedText)
 
 		var added: [String] = []
 		var removed: [String] = []
@@ -429,5 +552,44 @@ enum FrozenSurfaceError: Error, CustomStringConvertible {
 			}
 			Issue.record(Comment(rawValue: message))
 		}
+	}
+
+	// the integrity checkers are pure over text, so their non-vacuity is pinned
+	// here instead of by perturbing the committed file: a sound body passes, a
+	// repeated symbol line is named with its module, a header whose counts
+	// disagree with the body fails naming the line, and a symbol line outside
+	// any section is caught rather than dropped.
+	@Test func frozenSurfaceIntegrityCheckersAreNotVacuous() throws {
+		let pinnedModules = FrozenSurface.modules.count
+		let clean = [
+			"# generated — do not hand-edit.",
+			"# re-measured 2026-12-29: 3 symbols across \(pinnedModules) modules.",
+			"",
+			"## WebUI",
+			"",
+			"Alpha",
+			"Beta",
+			"Gamma",
+			"",
+		].joined(separator: "\n")
+		#expect(FrozenSurface.integrityIssues(clean).isEmpty)
+
+		let duplicated = clean.replacingOccurrences(of: "Beta\n", with: "Beta\nBeta\n")
+		let duplicateIssues = FrozenSurface.integrityIssues(duplicated)
+		#expect(duplicateIssues.contains { $0.contains("duplicate symbol lines in `WebUI`") && $0.contains("Beta") })
+
+		let staleSymbols = clean.replacingOccurrences(of: "-29: 3 symbols", with: "-29: 4 symbols")
+		#expect(FrozenSurface.integrityIssues(staleSymbols).contains { $0.contains("claims 4 symbols") && $0.contains("parses to 3") })
+
+		let staleModules = clean.replacingOccurrences(of: "across \(pinnedModules) modules", with: "across \(pinnedModules + 1) modules")
+		let moduleIssues = FrozenSurface.integrityIssues(staleModules)
+		#expect(moduleIssues.contains { $0.contains("claims \(pinnedModules + 1) modules") })
+		#expect(moduleIssues.contains { $0.contains("3 symbols across \(pinnedModules + 1) modules") })
+
+		let malformed = clean.replacingOccurrences(of: "-29: 3 symbols", with: "-29: three symbols")
+		#expect(FrozenSurface.integrityIssues(malformed).contains { $0.contains("malformed") && $0.contains("three symbols") })
+
+		let orphaned = clean.replacingOccurrences(of: "## WebUI\n", with: "")
+		#expect(FrozenSurface.integrityIssues(orphaned).contains { $0.contains("outside any") && $0.contains("Alpha") })
 	}
 }
