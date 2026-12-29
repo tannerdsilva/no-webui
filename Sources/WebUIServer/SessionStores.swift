@@ -40,16 +40,30 @@ public final class SessionStores: Sendable {
 		var entries: [SessionKey: Entry] = [:]
 		var order: [Row] = []
 		var live: Set<SessionKey> = []
+		var idleTicks: [SessionKey: Int] = [:]
 		var clock: UInt64 = 0
 	}
 
 	/// the cap on **idle** stores. live sessions are never reaped to honour it.
 	public let maxSessions: Int
 
+	/// how many reaper ticks a closed session stays alive before `reapIdle()`
+	/// drops it.
+	///
+	/// a transient socket drop — an iOS tab suspended in the background, a
+	/// network flap, a sleeping laptop — must not immediately turn a page that
+	/// is still open into a dead tab: the client reconnects with its render
+	/// token and its queued events, and the store and router entry have to
+	/// still be there when it does. the reaper ticks every 60 s by default, so
+	/// the default 15 keeps a closed session for about fifteen minutes. `0`
+	/// restores immediate reaping.
+	public let idleGraceTicks: Int
+
 	private let values: Mutex<Values>
 
-	public init(maxSessions: Int = 1_024) {
+	public init(maxSessions: Int = 1_024, idleGraceTicks: Int = 15) {
 		self.maxSessions = maxSessions
+		self.idleGraceTicks = max(0, idleGraceTicks)
 		self.values = Mutex(Values())
 	}
 
@@ -83,12 +97,14 @@ public final class SessionStores: Sendable {
 				}
 				values.entries[session] = Entry(tick: values.clock, store: existing)
 				values.order.append(Row(key: session, tick: values.clock))
+				values.idleTicks.removeValue(forKey: session)
 				return Resolution(store: existing, evicted: [])
 			}
 			let fresh = Store(initial())
 			values.entries[session] = Entry(tick: values.clock, store: fresh)
 			values.order.append(Row(key: session, tick: values.clock))
-			return Resolution(store: fresh, evicted: Self.reapIdle(&values, cap: maxSessions))
+			values.idleTicks.removeValue(forKey: session)
+			return Resolution(store: fresh, evicted: Self.reapIdleUnderPressure(&values, cap: maxSessions))
 		}
 	}
 
@@ -109,7 +125,10 @@ public final class SessionStores: Sendable {
 	/// mark `session`'s socket open: eviction must not reap a page still on
 	/// screen.
 	public func markLive(_ session: SessionKey) {
-		values.withLock { _ = $0.live.insert(session) }
+		values.withLock {
+			_ = $0.live.insert(session)
+			$0.idleTicks.removeValue(forKey: session)
+		}
 	}
 
 	/// mark `session`'s last socket closed, so it becomes reapable again.
@@ -117,7 +136,10 @@ public final class SessionStores: Sendable {
 	/// the store is not dropped here — ending a session is a lifecycle decision
 	/// (``remove(_:)``), not a liveness one.
 	public func markClosed(_ session: SessionKey) {
-		values.withLock { _ = $0.live.remove(session) }
+		values.withLock {
+			_ = $0.live.remove(session)
+			$0.idleTicks[session] = 0
+		}
 	}
 
 	public func isLive(_ session: SessionKey) -> Bool {
@@ -150,19 +172,28 @@ public final class SessionStores: Sendable {
 	public func remove(_ session: SessionKey) -> Bool {
 		values.withLock { values in
 			values.live.remove(session)
+			values.idleTicks.removeValue(forKey: session)
 			return values.entries.removeValue(forKey: session) != nil
 		}
 	}
 
-	/// drop every store whose last socket has closed. returns the keys it
-	/// dropped so the caller can end those router sessions too.
+	/// advance every closed session one reaper tick and drop the ones that have
+	/// outlived ``idleGraceTicks``. returns the keys it dropped so the caller
+	/// can end those router sessions too.
 	///
 	/// this is the clock's door, and it is deliberately not cap-gated: an
 	/// abandoned session's store is garbage whether or not the table is at
 	/// ``maxSessions``, and a reaper that only ran under pressure would leave a
 	/// long-lived host leaking one store per abandoned session. the pressure
-	/// reaper on `resolve` keeps its own rule (evict only what the cap demands),
-	/// so the two policies cannot drift into each other.
+	/// reaper on `resolve` keeps its own rule (evict idle only under pressure,
+	/// grace ignored), so the two policies cannot drift into each other.
+	///
+	/// the grace is what makes a reconnect after a transient socket drop work:
+	/// a suspended iOS tab or a network flap closes the socket, and the client
+	/// reconnects with the same render token a few seconds or minutes later.
+	/// with `idleGraceTicks == 0` the first tick drops the store (the old
+	/// behaviour); with the default 15 the store, its state and its router
+	/// entry survive fifteen 60 s ticks and the reconnect is served.
 	///
 	/// cheap when nothing is idle: the guard is one scan of the live set that
 	/// allocates nothing and touches no recency row, so a tick that finds every
@@ -179,27 +210,36 @@ public final class SessionStores: Sendable {
 		values.withLock { values in
 			let live = values.live
 			guard values.entries.contains(where: { !live.contains($0.key) }) else { return [] }
-			return Self.reapEveryIdle(&values)
+			return Self.reapIdleAfterGrace(&values, graceTicks: idleGraceTicks)
 		}
 	}
 
 	// MARK: the reaper
 
-	/// drop every idle store, oldest first, and rebuild the recency list around
-	/// the survivors. one walk; a stale row is skipped because the newer row
-	/// speaks for it, exactly as the pressure reaper below does.
-	private static func reapEveryIdle(_ values: inout Values) -> [SessionKey] {
+	/// advance each closed store one tick and drop the ones past `graceTicks`,
+	/// rebuilding the recency list around the survivors. one walk; a stale row
+	/// is skipped because the newer row speaks for it, exactly as the pressure
+	/// reaper below does.
+	private static func reapIdleAfterGrace(_ values: inout Values, graceTicks: Int) -> [SessionKey] {
 		var evicted: [SessionKey] = []
 		var kept: [Row] = []
 		kept.reserveCapacity(values.order.count)
 		for row in values.order {
 			guard let entry = values.entries[row.key], entry.tick == row.tick else { continue }
 			if values.live.contains(row.key) {
+				values.idleTicks.removeValue(forKey: row.key)
 				kept.append(row)
 				continue
 			}
-			values.entries.removeValue(forKey: row.key)
-			evicted.append(row.key)
+			let age = (values.idleTicks[row.key] ?? 0) + 1
+			if age > graceTicks {
+				values.entries.removeValue(forKey: row.key)
+				values.idleTicks.removeValue(forKey: row.key)
+				evicted.append(row.key)
+			} else {
+				values.idleTicks[row.key] = age
+				kept.append(row)
+			}
 		}
 		values.order = kept
 		return evicted
@@ -210,7 +250,7 @@ public final class SessionStores: Sendable {
 	/// the walk is `EventRouter.evict`'s, for the same reasons: a stale row (the
 	/// session was used again after this row was appended) is skipped because the
 	/// newer row speaks for it, and a live session is kept however old it is.
-	private static func reapIdle(_ values: inout Values, cap: Int) -> [SessionKey] {
+	private static func reapIdleUnderPressure(_ values: inout Values, cap: Int) -> [SessionKey] {
 		guard values.entries.count > cap else { return [] }
 		var evicted: [SessionKey] = []
 		var kept: [Row] = []

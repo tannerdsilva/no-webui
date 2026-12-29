@@ -59,13 +59,19 @@ public struct ContinuousLifecycleClock: LifecycleClock {
 /// those render sessions. sockets are deliberately not its business: a session
 /// is only idle once its last socket has closed (`markClosed`), so there is
 /// nothing left to close.
+///
+/// a closed session is not dropped on the first tick: ``SessionStores`` keeps it
+/// for ``SessionStores/idleGraceTicks`` ticks (15 by default, ~15 minutes at
+/// this 60 s cadence) so a transient socket drop — an iOS tab suspended in the
+/// background, a network flap — can reconnect with the same render token and
+/// resume instead of turning into a dead tab.
 public struct IdleSessionReaper: Service, Sendable {
 	/// the registry whose idle stores this service drops.
 	public let stores: SessionStores
 
 	/// how long one tick waits. 60 s by default: long enough that the walk is
-	/// noise beside a render, short enough that an abandoned session's store is
-	/// gone within a minute of its last socket.
+	/// noise beside a render, and one unit of ``SessionStores/idleGraceTicks``
+	/// (so the default fifteen-tick grace is fifteen minutes).
 	public let interval: Duration
 
 	/// where the handler tables live, or `nil` for a host without one (a static

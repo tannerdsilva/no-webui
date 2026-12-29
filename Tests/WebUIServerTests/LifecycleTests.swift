@@ -194,7 +194,7 @@ struct LifecycleTests {
 
 	@Test("a tick reaps the idle store and keeps the live one")
 	func tickReapsIdleKeepsLive() async throws {
-		let stores = SessionStores()
+		let stores = SessionStores(idleGraceTicks: 0)
 		// an idle store: resolved, never marked live (the shape of a session
 		// whose last socket closed).
 		_ = stores.resolve(for: idleKey, initial: { 0 })
@@ -233,7 +233,7 @@ struct LifecycleTests {
 
 	@Test("a live store survives a tick untouched")
 	func liveStoreSurvivesTick() async throws {
-		let stores = SessionStores()
+		let stores = SessionStores(idleGraceTicks: 0)
 		let live = try #require(stores.resolve(for: liveKey, initial: { 0 }).store)
 		stores.markLive(liveKey)
 
@@ -263,7 +263,7 @@ struct LifecycleTests {
 
 	@Test("cancelling the task ends the loop cleanly and sweeps what is idle")
 	func cancellationReturnsCleanly() async throws {
-		let stores = SessionStores()
+		let stores = SessionStores(idleGraceTicks: 0)
 		_ = stores.resolve(for: idleKey, initial: { 0 })
 
 		let clock = ManualClock()
@@ -282,7 +282,7 @@ struct LifecycleTests {
 
 	@Test("a cancelled-before-start service still returns and sweeps")
 	func cancellationBeforeFirstWait() async throws {
-		let stores = SessionStores()
+		let stores = SessionStores(idleGraceTicks: 0)
 		_ = stores.resolve(for: idleKey, initial: { 0 })
 
 		let service = IdleSessionReaper(stores: stores, clock: ManualClock(), logger: quiet)
@@ -294,7 +294,7 @@ struct LifecycleTests {
 
 	@Test("a reaped session's routers are dropped, not just its store")
 	func reapDropsTheRouterSessions() async throws {
-		let stores = SessionStores()
+		let stores = SessionStores(idleGraceTicks: 0)
 		_ = stores.resolve(for: idleKey, initial: { 0 })
 		stores.markLive(liveKey)
 		_ = stores.resolve(for: liveKey, initial: { 0 })

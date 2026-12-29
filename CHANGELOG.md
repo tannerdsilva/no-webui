@@ -2,6 +2,22 @@
 
 all notable changes to this project are documented here.
 
+## [14.1.3] — 2026-12-29 — the idle-session grace window
+
+- **idle grace in `SessionStores`:** `markClosed` no longer makes a store
+  immediately reapable on the next tick. the registry now counts reaper ticks
+  since the last socket closed and only drops a store that has outlived
+  `idleGraceTicks` (new public property, default 15 → ~15 minutes at the 60 s
+  reaper cadence; `0` restores the old immediate reap). pressure eviction on
+  `resolve` is unchanged and still bounds idle stores at `maxSessions`.
+  why: on iOS Safari a suspended tab closes its WebSocket, the reaper dropped the
+  session store and its router entry within a minute, and the returning tab's
+  reconnect was refused with the stale render token — the page stayed visible
+  with green hover rings and every control dead (a toggle showed "Waiting on
+  info: off" and never moved). keeping the store and router entry through the
+  grace lets the client reconnect and flush its queued events. live sessions are
+  still never reaped.
+
 ## [14.1.2] — 2026-12-28 — the passkey sign-count update door
 
 - **`PasskeyCredential.updating(signCount:lastUsedAt:)` is public:** a persistent

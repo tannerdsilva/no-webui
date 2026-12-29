@@ -950,7 +950,7 @@ door, it is serialized, and it bumps a monotonic `revision`.
 | `Store<State>` | one page instance's committed state; `read()`, `mutate`/`commit`, `revision` |
 | `StatefulPage` | `initialState()` + `body(_ state: State)` — the body receives the only state it may see, by value |
 | `StatefulPageSession<Page>` | the render loop: `patch(in:)` renders, diffs the region digest and returns the bytes plus the regions that moved. it begins the router session itself, so a caller must not wrap it in `EventRouter.begin` |
-| `SessionStores` | one store per `(page, session)`, bounded; eviction is **idle-only** — a live session is never reaped |
+| `SessionStores` | one store per `(page, session)`, bounded; eviction is **idle-only** — a live session is never reaped; a closed session survives `idleGraceTicks` reaper ticks (15 by default) before it is dropped so a reconnecting tab resumes |
 | `PageSubscription` | a commit becomes at most one patch, in revision order |
 | `.onClick(binding)` / `.onSubmit(binding)` | the handler mutates and returns nothing; it never authors html |
 

@@ -17,7 +17,7 @@
 # out, so those WASI-only seams are outside the host pin; they are
 # runtime-installed, never consumer-assigned.
 #
-# re-measured 2026-12-29: 12530 symbols across 13 modules.
+# re-measured 2026-12-29: 12531 symbols across 13 modules.
 
 ## WebUIWire
 
@@ -11632,7 +11632,8 @@ SessionStores.Resolution.evicted
 SessionStores.Resolution.store
 SessionStores.count
 SessionStores.existing(for:as:)
-SessionStores.init(maxSessions:)
+SessionStores.idleGraceTicks
+SessionStores.init(maxSessions:idleGraceTicks:)
 SessionStores.isLive(_:)
 SessionStores.liveCount
 SessionStores.markClosed(_:)
