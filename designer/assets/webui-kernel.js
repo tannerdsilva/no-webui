@@ -819,9 +819,15 @@ window.WebUIEngine = (function () {
       }
       if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
 
-      var wsUrl = url || config.wsUrl || 'ws://' + location.host + '/ws';
+      var scheme = location.protocol === 'https:' ? 'wss://' : 'ws://';
+      var wsUrl = url || config.wsUrl || scheme + location.host + '/ws';
       log.info('Connecting to ' + wsUrl);
-      ws = new WebSocket(wsUrl);
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch (err) {
+        log.warn('WebSocket unavailable: ' + err);
+        return;
+      }
       ws.binaryType = 'arraybuffer';
 
       ws.onopen = function () {

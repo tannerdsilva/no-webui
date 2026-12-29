@@ -2,6 +2,28 @@
 
 all notable changes to this project are documented here.
 
+## [14.1.1] — 2026-12-28 — the https default-socket fix
+
+- **kernel https default socket:** `createWSClient.connect` derives the scheme from
+  `location.protocol` — `wss://` on an https page, `ws://` otherwise — instead of
+  always defaulting to `ws://` + `location.host` + `/ws`. a page served over https
+  without an explicit `wsUrl` in its `webui-config` meta (pmsys.escalante.golf) threw
+  the browser's mixed-content error synchronously at boot, so the link router changed
+  the URL and no frame ever reached the server. `new WebSocket(wsUrl)` is now wrapped
+  in try/catch (`log.warn('WebSocket unavailable: ' + err); return;`) so one bad URL
+  can never abort `init()`.
+- **freeze and budget pins:** kernel row 155,116 → 155,298 source / 114,222 → 114,343
+  served / 29,422 → 29,461 gzip / 25,578 → 25,601 brotli; kernel-freeze aggregate
+  300,508 → 300,629 / 83,775 → 83,814 / 73,670 → 73,693 (ceilings 303,600 → 303,700,
+  84,700 and 74,500 held); whole-js budget fold 301,340 → 301,461 / 84,040 → 84,079 /
+  73,906 → 73,929 (ceilings 304,400 → 304,500 / 84,900 → 85,000 / 74,700 held); kernel
+  row ceiling 115,400 → 115,500.
+- **probe:** `designer/https-default-ws-probe.mjs` boots the smoke server behind an
+  HTTPS proxy on the non-loopback host `webui.test`, loads the default config (no
+  `wsUrl`) over https and requires a `wss://` upgrade answered 101 plus a connected
+  engine; a second fixture whose config names an insecure `ws://` URL on the same
+  origin proves a throwing `new WebSocket` never aborts `init`.
+
 ## [14.0.0] — 2026-12-27 — the hardening release
 
 14.0.0 is the release the hardening program lands in: `hardening-r1`,

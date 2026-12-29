@@ -432,11 +432,11 @@ struct DevWatchAndReleaseGateTests {
 		]
 		let total = surfaces.reduce(0) { $0 + $1.utf8.count }
 		#expect(total <= DevxPins.jsAggregate, "the seven JS surfaces measured \(total) raw bytes")
-		#expect(DevxPins.jsAggregate == 304_400)
-		#expect(DevxPins.jsAggregateGzip == 84_900)
+		#expect(DevxPins.jsAggregate == 304_500)
+		#expect(DevxPins.jsAggregateGzip == 85_000)
 		let plugin = try String(contentsOf: devxPlugin("WebUIBudgetPlugin/WebUIBudgetPlugin.swift"), encoding: .utf8)
-		#expect(plugin.contains("private static let jsAggregateRaw = 304_400"))
-		#expect(plugin.contains("private static let jsAggregateGzip = 84_900"))
+		#expect(plugin.contains("private static let jsAggregateRaw = 304_500"))
+		#expect(plugin.contains("private static let jsAggregateGzip = 85_000"))
 	}
 
 	// MARK: the plugin contracts (pins — see the file header)
@@ -509,12 +509,12 @@ enum DevxPins {
 	static let engine = 145_000
 	/// the whole-js aggregate ratchet (`WebUIBudgetPlugin.jsAggregateRaw`): seven
 	/// surfaces + seven live client modules + passkeys + the 508 B installer (WA-21),
-	/// headroomPin 303,700 raw / 84,800 gzip (D-B5-6) / 74,600 brotli (WA-25 mirrors
+	/// headroomPin 304,500 raw / 85,000 gzip / 74,700 brotli (WA-25 mirrors
 	/// the plugin's constants).
-	static let jsAggregate = 304_400
+	static let jsAggregate = 304_500
 	/// the whole-js aggregate gzip ceiling (`WebUIBudgetPlugin.jsAggregateGzip`),
-	/// added by D-B5-6: headroomPin(83,863) = 84,800.
-	static let jsAggregateGzip = 84_900
+	/// added by D-B5-6: headroomPin(84,079) = 85,000.
+	static let jsAggregateGzip = 85_000
 }
 
 /// a `designer/assets` file, resolved from the package root the test runner

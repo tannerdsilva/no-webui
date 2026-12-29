@@ -496,6 +496,7 @@ node designer/cascade-probe.mjs             # host StyleSheet wins by cascade or
 node designer/theme-default-probe.mjs       # typed-theme contract on computed style
 node designer/engine-theme-default-probe.mjs # engine theme-default contract
 node designer/kernel-freeze-probe.mjs       # served kernel == recomputed minified kernel; retired partial route 404s
+node designer/https-default-ws-probe.mjs    # default config (no wsUrl) over https://webui.test: wss upgrade 101 + connected engine; throwing WebSocket does not abort init
 node designer/morph-probe.mjs               # clean-morph matrix, controlKey ladder, sanitizer strip during morph
 node designer/fragment-restore-probe.mjs    # scroll/focus/form state across a patch; dialog/popover Escape; forced fallbacks
 node designer/overlay-positioning-probe.mjs # native CSS anchor + frozen fallback driver, 375/1280

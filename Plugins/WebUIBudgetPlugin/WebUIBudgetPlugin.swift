@@ -739,7 +739,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // replaceElement / appendChildFragment / morphElement / islandMorphInto) so
         // a later region patch cannot strip it; measured 113,885 raw / 29,361 gz /
         // 25,534 br -> headroomPin 115,100 (+1,215) / 29,700 (+339) / 25,800 (+266).
-        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 115_400, gz: 29_800, br: 25_900, measuredRaw: 114_222, measuredGz: 29_422, measuredBr: 25_578),
+        // re-pinned 2026-12-28 (14.1.1 ws scheme fix): the kernel's
+        // `createWSClient.connect` derives `wss://` on https and guards
+        // `new WebSocket`; measured 114,343 raw / 29,461 gz / 25,601 br ->
+        // headroomPin 115,500 (+1,157) / 29,800 (held) / 25,900 (held).
+        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 115_500, gz: 29_800, br: 25_900, measuredRaw: 114_343, measuredGz: 29_461, measuredBr: 25_601),
         // WA-05: the retired flat `webui-engine-ext.js` row is renamed to the
         // anchor fallback row (its replacement) with the OLD numbers kept as a
         // loose stopgap — the 127 B placeholder passes trivially. WA-21 owns the
@@ -951,13 +955,16 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// re-measured 2026-12-27 (14.1.0 API fit, G3-PIN — the upload shard's
     /// custom-header forwarding): fold 301,340 raw / 84,040 gz / 73,906 br ->
     /// headroomPin 304,400 (+3,060) / 84,900 (+860 gz) / 74,700 (+794).
-    private static let jsAggregateRaw = 304_400
-    private static let jsAggregateGzip = 84_900
+    /// re-measured 2026-12-28 (14.1.1 ws scheme fix — the kernel's https wss
+    /// default and guarded WebSocket constructor): fold 301,461 raw / 84,079 gz /
+    /// 73,929 br -> headroomPin 304,500 (+3,039) / 85,000 (+921 gz) / 74,700 (+771).
+    private static let jsAggregateRaw = 304_500
+    private static let jsAggregateGzip = 85_000
     private static let jsAggregateBrotli = 74_700
     /// the measured whole-js fold the three aggregate ceilings are `headroomPin` of
     /// (D-B5-5: the row-policy check compares the pinned columns against it; D-B5-6
     /// added the gzip column's ceiling and breach path).
-    private static let jsAggregateMeasured = (raw: 301_340, gz: 84_040, br: 73_906)
+    private static let jsAggregateMeasured = (raw: 301_461, gz: 84_079, br: 73_929)
     /// the fold's member count: 7 surfaces + 7 non-retired client modules + passkeys.
     private static let jsAggregateMembers = 15
     /// the shard installer's overhead (`KernelFreeze.installerOverhead*`), held here so

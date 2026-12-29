@@ -751,8 +751,15 @@ struct JSMinifyTests {
 		// the multi-event focus normalisation; upload.js forwards sha256. kernel source
 		// 154,726 -> 155,116 B, minified 113,885 -> 114,222 B; raw 388,867 -> 389,321,
 		// minified 299,305 -> 299,688, shipped 300,146 -> 300,529.
-		#expect(rawTotal == 389_699, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 299_991, "assembled minified payload bytes: \(minifiedTotal)")
-		#expect(shippedTotal == 300_832, "shipped payload bytes (passkeys served == source): \(shippedTotal)")
+		// re-measured 2026-12-27 (14.1.0, G1-UPLOAD): the upload shard forwards custom
+		// headers; raw 389,321 -> 389,699, minified 299,688 -> 299,991, shipped
+		// 300,529 -> 300,832.
+		// re-measured 2026-12-28 (14.1.1 ws scheme fix): the kernel's default socket
+		// derives wss:// on https and guards new WebSocket; source 155,116 -> 155,298 B,
+		// minified 114,222 -> 114,343 B; raw 389,699 -> 389,881, minified 299,991 ->
+		// 300,112, shipped 300,832 -> 300,953.
+		#expect(rawTotal == 389_881, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 300_112, "assembled minified payload bytes: \(minifiedTotal)")
+		#expect(shippedTotal == 300_953, "shipped payload bytes (passkeys served == source): \(shippedTotal)")
 	}
 }

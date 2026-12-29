@@ -404,20 +404,20 @@ are the plugin's; the flat `webui-engine.js` and `webui-engine-ext.js` are delet
 
 | surface | raw | gzip | brotli | pinned |
 |---|---:|---:|---:|---|
-| `webui-kernel.js` | 114,222 | 29,422 | 25,578 | raw ≤ 115,400 · gz ≤ 29,800 · br ≤ 25,900 |
+| `webui-kernel.js` | 114,343 | 29,461 | 25,601 | raw ≤ 115,500 · gz ≤ 29,800 · br ≤ 25,900 |
 | `webui-anchor-fallback.js` | 3,381 | 1,503 | 1,326 | raw ≤ 3,500 · gz ≤ 1,700 · br ≤ 1,500 |
 | `webui-shell.js` | 3,560 | 1,172 | 1,018 | raw ≤ 3,700 · gz ≤ 1,300 · br ≤ 1,200 |
 | `webui-abi-surface.js` | 54,642 | 15,275 | 13,592 | raw ≤ 55,200 · gz ≤ 15,500 · br ≤ 13,800 |
 | `webui-abi-link.js` | 16,054 | 4,429 | 3,974 | raw ≤ 16,300 · gz ≤ 4,600 · br ≤ 4,100 |
 | `webui-worker.js` | 8,245 | 2,547 | 2,281 | raw ≤ 8,400 · gz ≤ 2,700 · br ≤ 2,400 |
 | `webui-dev-hud.js` | 8,754 | 3,192 | 2,822 | raw ≤ 8,900 · gz ≤ 3,300 · br ≤ 3,000 |
-| **whole-js aggregate** | **301,037** | **83,936** | **73,830** | **15 members + installer 508/221/171 · raw ≤ 304,100 · gz ≤ 84,800 · br ≤ 74,600** |
+| **whole-js aggregate** | **301,461** | **84,079** | **73,929** | **15 members + installer 508/221/171 · raw ≤ 304,500 · gz ≤ 85,000 · br ≤ 74,700** |
 
 the aggregate is the **whole-js fold** (WA-21): the 7 surfaces + the 7
 non-retired client modules + passkeys (served == source, not minified) + the
 shard installer overhead (508 raw / 221 gz / 171 br) = **15 members**, folded to
-301,037 raw / 83,936 gz / 73,830 br; the ceilings are 304,100 raw / 84,800 gz /
-74,600 br. the old 363,700 / 73,300 pair was the seven-surface-only arithmetic and
+301,461 raw / 84,079 gz / 73,929 br; the ceilings are 304,500 raw / 85,000 gz /
+74,700 br. the old 363,700 / 73,300 pair was the seven-surface-only arithmetic and
 is gone. every pinned row follows the headroom policy **smallest hundred at or
 above `max(measured + 100, ceil(1%))`** and the plugin enforces that equality on
 every measured row (D-B5-1/D-B5-2/D-B5-4/D-B5-5); the one waived row is the

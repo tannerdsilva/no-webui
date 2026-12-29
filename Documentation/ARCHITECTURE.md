@@ -1092,7 +1092,7 @@ runnable by one human:
 | extension RPC | `node designer/extension-rpc-probe.mjs` | 68/0 |
 | desktop a11y | `node designer/a11y-desktop-audit.mjs` | 46/0 |
 | WebGL2 | `node designer/webgl2-probe.mjs` | 26/0 |
-| budget | `swift package plugin budget [--build-root <dir>] [--strict]` | PASS — every surface, the whole-js aggregate (15 members + installer, pinned 304,100 raw / 84,800 gz / 74,600 br), the sheet (256,100 raw), the consumer-shard row (39,376 ≤ 39,800) and the page/showcase shards (38,100/7,500/6,600; 98,900/16,300/13,900) under their pins; `gate release` passes `--build-root <scratch> --strict`, and `--strict` breaches on a missing or stale manifest. `--build-root` (or `WEBUI_BUDGET_BUILD_ROOT`) is the only scratch flag the plugin accepts — `--scratch-path` is swiftpm's own option and is refused as an unknown budget argument; a non-strict run prints a `note: STALE-NOT-CHECKED` / `N-A` line for every check it skipped |
+| budget | `swift package plugin budget [--build-root <dir>] [--strict]` | PASS — every surface, the whole-js aggregate (15 members + installer, pinned 304,500 raw / 85,000 gz / 74,700 br), the sheet (256,600 raw), the consumer-shard row (39,405 ≤ 39,800) and the page/showcase shards (38,100/7,600/6,700; 98,900/16,300/14,000) under their pins; `gate release` passes `--build-root <scratch> --strict`, and `--strict` breaches on a missing or stale manifest. `--build-root` (or `WEBUI_BUDGET_BUILD_ROOT`) is the only scratch flag the plugin accepts — `--scratch-path` is swiftpm's own option and is refused as an unknown budget argument; a non-strict run prints a `note: STALE-NOT-CHECKED` / `N-A` line for every check it skipped |
 | journal | `python3 .hermes/tools/validate-journal.py` | PASS |
 | passkey smoke | `node designer/passkey-smoke.mjs` | 19/0 |
 | showcase ws dispatch | `node designer/showcase-ws-smoke.mjs` | 9/0 |
@@ -1104,7 +1104,8 @@ runnable by one human:
 | cascade probe | `node designer/cascade-probe.mjs` | 12/0 |
 | theme default probe | `node designer/theme-default-probe.mjs` | 40/0 |
 | engine theme default probe | `node designer/engine-theme-default-probe.mjs` | 5/0 |
-| kernel freeze probe | `node designer/kernel-freeze-probe.mjs` | 52 checks — the served `/ui/webui-kernel.js` equals the recomputed minified kernel (114,222 B, sha `64032d5ebeff…`), the source is 155,116 B (sha `6e5c476d300d…`), the retired partial route answers 404, boots at 375/1280 on both engines |
+| kernel freeze probe | `node designer/kernel-freeze-probe.mjs` | 52 checks — the served `/ui/webui-kernel.js` equals the recomputed minified kernel (114,343 B, sha `a24d7991d66d…`), the source is 155,298 B (sha `9df5085fc7ef…`), the retired partial route answers 404, boots at 375/1280 on both engines |
+| https default-socket probe | `node designer/https-default-ws-probe.mjs` | 13/0 — the default `webui-config` (no `wsUrl`) over `https://webui.test:<port>` opens a `wss://…/ws` upgrade the server answers 101, the engine connects with zero socket/mixed-content errors, and a throwing `new WebSocket` on an insecure `ws://` URL never aborts `init` |
 | morph probe | `node designer/morph-probe.mjs` | 220 checks — the clean-morph matrix, controlKey ladder, focused live value + blur adopt, hostile sanitizer morph/replace |
 | fragment restore probe | `node designer/fragment-restore-probe.mjs` | 308 checks — scroll + tabindex focus, form values/checked/caret, clean sibling adopt, `data-no-restore`, `data-focus-return`, native dialog/popover Escape, forced fallbacks |
 | overlay positioning probe | `node designer/overlay-positioning-probe.mjs` | 243 checks — native anchor + forced fallback, 375/1280, both engines, the 3,381 B fallback loads once |

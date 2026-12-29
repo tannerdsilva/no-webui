@@ -34,7 +34,7 @@ their ceiling is what bites; their export list is empty.
 | `surface` | `designer/assets/webui-abi-surface.js` | frozen | 65,347 | 54,642 | 15,275 | 13,592 | `44a9c59f9de7…` | `85c1dcd43b4a…` |
 | `anchor-fallback` | `designer/assets/webui-anchor-fallback.js` | frozen | 3,434 | 3,381 | 1,503 | 1,326 | `8b70f9a60a98…` | `e55bfc8031f2…` |
 | `dev-hud` | `designer/assets/webui-dev-hud.js` | ratcheted | 11,306 | 8,754 | 3,192 | 2,822 | `afeb000320bb…` | `919f5e935bc7…` |
-| `kernel` | `designer/assets/webui-kernel.js` | frozen | 155,116 | 114,222 | 29,422 | 25,578 | `6e5c476d300d…` | `64032d5ebeff…` |
+| `kernel` | `designer/assets/webui-kernel.js` | frozen | 155,298 | 114,343 | 29,461 | 25,601 | `9df5085fc7ef…` | `a24d7991d66d…` |
 | `shell` | `designer/assets/webui-shell.js` | ratcheted | 4,434 | 3,560 | 1,172 | 1,018 | `0043b808ad27…` | `a190a93ed0e4…` |
 | `worker` | `designer/assets/webui-worker.js` | frozen | 10,074 | 8,245 | 2,547 | 2,281 | `c50ea1354726…` | `041d6c71a35a…` |
 
@@ -65,9 +65,9 @@ modules with):
 
 | column | measured fold | ceiling | headroom |
 |---|---:|---:|---:|
-| served (raw) | 300,205 | 303,300 | +3,095 |
-| gzip | 83,671 | 84,600 | +929 |
-| brotli | 73,589 | 74,400 | +811 |
+| served (raw) | 300,629 | 303,700 | +3,071 |
+| gzip | 83,814 | 84,700 | +886 |
+| brotli | 73,693 | 74,500 | +807 |
 
 the ceilings are pinned in code (`KernelFreeze.ceilingBytes/GzipBytes/BrotliBytes`) and
 mirrored into the manifest, which `verify` refuses if it disagrees with the code. they
@@ -90,6 +90,14 @@ post-r2 remediation added **R4-K** (constrained-tier view-transition guard,
 `warnUnwiredControl` exemptions, multi-event focus normalisation, `upload.js` `sha256`
 forwarding): +383 raw / +74 gz / +59 br (299,822 → 300,205 raw), re-pinned with the same
 policy: `headroomPin(300,205 / 83,671 / 73,589)` = 303,300 / 84,600 / 74,400.
+
+14.1.0 added **G1-UPLOAD** (the upload shard's custom-header forwarding,
+`data-upload-headers`): +303 raw / +104 gz / +81 br (300,205 → 300,508 raw), re-pinned
+`headroomPin(300,508 / 83,775 / 73,670)` = 303,600 / 84,700 / 74,500. 14.1.1 fixed the
+https default socket in the kernel (`createWSClient.connect` derives `wss://` from
+`location.protocol === 'https:'` and guards `new WebSocket` so a bad URL never aborts
+`init()`): +121 raw / +39 gz / +23 br (300,508 → 300,629 raw), re-pinned
+`headroomPin(300,629 / 83,814 / 73,693)` = 303,700 / 84,700 / 74,500.
 
 ## the minifier
 
@@ -255,13 +263,15 @@ debug `.build`, not the release scratch (WA-HR3 L9); only rungs 2-4 touch the re
 scratch. the budget rung reads the islands from `<package>/.build` as above.
 
 the probes that need the debug smoke server or a build product — `kernel-freeze-probe`,
-`behaviour-probe`, `bundle-probe` and `overlay-positioning-probe` (it reads
-`AssetsManifest.json` under `.build/plugins/outputs`) — run outside the ladder from a
-normal root with a warm debug build:
+`https-default-ws-probe`, `behaviour-probe`, `bundle-probe` and
+`overlay-positioning-probe` (it reads `AssetsManifest.json` under
+`.build/plugins/outputs`) — run outside the ladder from a normal root with a warm debug
+build:
 
 ```bash
 swift build
 node designer/kernel-freeze-probe.mjs
+node designer/https-default-ws-probe.mjs
 node designer/behaviour-probe.mjs
 node designer/bundle-probe.mjs
 node designer/overlay-positioning-probe.mjs
@@ -270,6 +280,13 @@ node designer/overlay-positioning-probe.mjs
 `kernel-freeze-probe` compares the served `/ui/webui-kernel.js` and `/ui/webui-engine.js`
 bytes to a fresh recompute of `designer/assets/webui-kernel.js` and the build manifest's
 `raw`/`workingRaw` row; it does not read `kernel-freeze.json`.
+
+`https-default-ws-probe` boots the smoke server behind an ephemeral-cert HTTPS proxy on
+the non-loopback host `webui.test`, loads the default-config page (no `wsUrl`) and
+requires the `wss://webui.test:<port>/ws` upgrade the server answers 101, a connected
+engine and zero socket/mixed-content errors; a second fixture whose config names an
+insecure `ws://` URL on the same https origin proves a throwing `new WebSocket` never
+aborts `init`.
 
 ## deferred and open items
 

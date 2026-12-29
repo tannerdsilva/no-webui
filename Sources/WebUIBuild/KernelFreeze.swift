@@ -102,7 +102,13 @@ public enum KernelFreeze {
 	/// +104 gz / +81 br to 300,508 / 83,775 / 73,670. re-pinned with the same
 	/// WA-HR3 L1 policy: `headroomPin(300,508 / 83,775 / 73,670)` = 303,600 (+300)
 	/// / 84,700 (+100) / 74,500 (+100).
-	public static let ceilingBytes = 303_600
+	/// re-measured 2026-12-28 (14.1.1 ws scheme fix): the kernel's
+	/// `createWSClient.connect` derives `wss://` from `location.protocol` on https
+	/// and wraps `new WebSocket` in try/catch, moving the fold +121 raw / +39 gz /
+	/// +23 br to 300,629 / 83,814 / 73,693. re-pinned with the same WA-HR3 L1
+	/// policy: `headroomPin(300,629 / 83,814 / 73,693)` = 303,700 (+3,071) /
+	/// 84,700 (+886) / 74,500 (+807).
+	public static let ceilingBytes = 303_700
 	public static let ceilingGzipBytes = 84_700
 	public static let ceilingBrotliBytes = 74_500
 

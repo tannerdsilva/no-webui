@@ -518,13 +518,13 @@ struct ClientABITests {
 	/// Charter rule 5 + the plan's §0.3: the whole-js aggregate ceiling (WA-21, WA-HR3
 	/// M1; D-B5-6 added the gzip column). the fold is the seven surfaces (served
 	/// minified) + the seven live client module fragments + passkeys (served == source,
-	/// M4) + the 508 B shard installer: measured 301,037 raw / 83,936 gz / 73,830 br
-	/// against ceilings 304,100 / 84,800 / 74,600 (`WebUIBudgetPlugin.jsAggregateRaw` /
+	/// M4) + the 508 B shard installer: measured 301,461 raw / 84,079 gz / 73,929 br
+	/// against ceilings 304,500 / 85,000 / 74,700 (`WebUIBudgetPlugin.jsAggregateRaw` /
 	/// `jsAggregateGzip` / `jsAggregateBrotli`, `headroomPin`).
 	@Test("the whole-js aggregate stays inside its raw, gzip and brotli ceilings")
 	func jsAggregateStaysInsideItsCeiling() async throws {
-		let rawCeiling = 304_400
-		let gzipCeiling = 84_900
+		let rawCeiling = 304_500
+		let gzipCeiling = 85_000
 		let brotliCeiling = 74_700
 		var rawBytes = 0
 		var gzipBytes = 0
@@ -554,20 +554,20 @@ struct ClientABITests {
 		rawBytes += KernelFreeze.installerOverheadBytes
 		gzipBytes += KernelFreeze.installerOverheadGzipBytes
 		brotliBytes += KernelFreeze.installerOverheadBrotliBytes
-		#expect(rawBytes == 301_340, "the whole-js fold measured \(rawBytes) raw bytes")
+		#expect(rawBytes == 301_461, "the whole-js fold measured \(rawBytes) raw bytes")
 		#expect(rawBytes <= rawCeiling, "the whole-js fold totals \(rawBytes) raw bytes > \(rawCeiling)")
 		if missingGzip > 0 {
 			// no compressor on this host: the raw ceiling still enforced.
 			#expect(missingGzip == 15, "gzip measured \(15 - missingGzip) of 15 members")
 		} else {
-			#expect(gzipBytes == 84_040, "the whole-js fold measured \(gzipBytes) gzip bytes")
+			#expect(gzipBytes == 84_079, "the whole-js fold measured \(gzipBytes) gzip bytes")
 			#expect(gzipBytes <= gzipCeiling, "the whole-js fold totals \(gzipBytes) gzip bytes > \(gzipCeiling)")
 		}
 		if missingBrotli > 0 {
 			// no compressor on this host: the raw ceiling still enforced.
 			#expect(missingBrotli == 15, "brotli measured \(15 - missingBrotli) of 15 members")
 		} else {
-			#expect(brotliBytes == 73_906, "the whole-js fold measured \(brotliBytes) brotli bytes")
+			#expect(brotliBytes == 73_929, "the whole-js fold measured \(brotliBytes) brotli bytes")
 			#expect(brotliBytes <= brotliCeiling, "the whole-js fold totals \(brotliBytes) brotli bytes > \(brotliCeiling)")
 		}
 	}
