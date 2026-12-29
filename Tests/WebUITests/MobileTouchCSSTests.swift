@@ -32,7 +32,7 @@ struct MobileTouchCSSTests {
 
 	@Test("the calendar grid grows to the cardless width below 640px")
 	func calendarGrowsOnMobile() {
-		let media = try? #require(served.range(of: "@media (max-width:640px){").map { String(served[$0.lowerBound...]) })
+		let media = served.range(of: "@media (max-width:640px){").map { String(served[$0.lowerBound...]) }
 		let tail = media ?? ""
 		#expect(tail.contains(".calendar{width:100%;padding:var(--space-2)}"), "got: \(tail.prefix(200))")
 		#expect(tail.contains(".calendar__grid{gap:2px}"))
