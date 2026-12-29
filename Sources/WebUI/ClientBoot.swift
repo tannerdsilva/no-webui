@@ -10,7 +10,7 @@ import Foundation
 /// the wasm monolith boot this type used to describe (`flavor: .wasm`, the
 /// chamber plus a content-addressed 55 mb artifact) was deleted: it fetched and
 /// instantiated that module on every app-mode page for work a ~37 kb runtime
-/// does, and it could not render server views. see `NEXT_ARCHITECTURE.md`.
+/// does, and it could not render server views.
 public struct ClientBoot: Sendable {
 	/// the route the engine boot references.
 	public static let defaultEngineScriptURL = "/ui/webui-engine.js"

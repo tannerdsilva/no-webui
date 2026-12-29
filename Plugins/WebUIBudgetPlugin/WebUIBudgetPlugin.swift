@@ -139,8 +139,8 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// learned that the hard way — its first pin was taken from the working file's gzip
     /// and failed immediately.
     ///
-    /// `NEXT_ARCHITECTURE.md` §5 quotes the sheet at "~40 kb gz" and 308,930 served bytes;
-    /// measured are 44,991 gz and 321,262. those doc figures are stale.
+    /// an earlier design doc quoted the sheet at "~40 kb gz" and 308,930 served bytes;
+    /// measured are 44,991 gz and 321,262. those doc figures were stale.
     ///
     /// the theming work (T8/T9) will add tokens and therefore grow the sheet, which should
     /// trip this gate and force a deliberate re-pin rather than a silent drift.
@@ -1728,7 +1728,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// artifacts the architecture has retired. if one is still on disk it is a stale
     /// build product, not a shipped surface — reported so nobody ships it by accident,
     /// but not a breach (it cannot ship: `.build/out` is gitignored).
-    /// `NEXT_ARCHITECTURE.md` §3 records the monolith as dropped from the default path;
+    /// the monolith is dropped from the default path;
     /// this list is where that decision becomes operational.
     private static let retiredArtifacts: Set<String> = ["WebUIClient.wasm"]
 
@@ -2538,7 +2538,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         for name in onDiskByName.keys.sorted() where !expectedNames.contains(name) {
             let size = onDiskByName[name].flatMap { posixFileSize($0.path) } ?? 0
             if Self.retiredArtifacts.contains(name) {
-                islandRows.append((name, size, "stale", "retired by NEXT_ARCHITECTURE.md §3"))
+                islandRows.append((name, size, "stale", "retired monolith artifact"))
             } else {
                 breaches.append("\(name): artifact in \(islandDir.path) has no Island/Bundle target in the package — unbudgeted artifact (delete it or add its product)")
                 islandRows.append((name, size, "UNBUDGETED", "no product target"))
@@ -2773,7 +2773,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         }
         if islandRows.contains(where: { $0.2 == "stale" }) {
             let names = islandRows.filter { $0.2 == "stale" }.map(\.0).joined(separator: ", ")
-            print("stale: \(names) — retired by NEXT_ARCHITECTURE.md §3. not shipped (.build/out is")
+            print("stale: \(names) — retired monolith artifact. not shipped (.build/out is")
             print("       gitignored); delete .build/out/Products/Release-webassembly-wasm32/ to clear.")
         }
 

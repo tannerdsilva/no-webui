@@ -1,7 +1,6 @@
 # sheets-class target — capability gap analysis and phased path
 
-_status: proposal (not executed) · 2026-10-02 · companion to `NEXT_ARCHITECTURE.md`
-(engine-first, d1–d8); cross-references
+_status: proposal (not executed) · 2026-10-02 · cross-references
 `STABILITY.md` (#7, the applet harness) and the `CHANGELOG.md` unreleased block
 (fragment ops)._
 
@@ -62,7 +61,7 @@ server-side diffing and the row/range ops, not the envelope.
 | ime composition / clipboard / range selection / undo | absent (one harness-era `clipboard` mention, unwired) | grep `composition\|clipboard\|undo` over `Sources/` + engine, 2026-10-02 |
 | handler ceiling | 10,000 handlers per `EventRouter` | `AGENTS.md` |
 | app-data persistence | none (auth sessions in-memory; the store is protocol-driven, backend-provided — the lmdb store left the package 2026-09) | `AGENTS.md`; `Documentation/README.md:13` |
-| offline | service worker caches the shell (engine + css + `/__assets`); data reconcile deferred | `designer/assets/webui-shell.js:1-53`; `NEXT_ARCHITECTURE.md` §5 |
+| offline | service worker caches the shell (engine + css + `/__assets`); data reconcile deferred | `designer/assets/webui-shell.js:1-53` |
 | collaboration | per-session ws + render-token binding; `broadcast(_:)` exists; no ot/crdt, no presence | `Sources/WebUIServer/WebUIServer.swift:421` |
 | desktop packaging | nothing in-tree | grep `WKWebView\|desktop\|pwa`, 2026-10-02 |
 
@@ -136,7 +135,8 @@ sequence:
 don'ts:
 
 - do not resurrect the monolith (55 mb fetched per page to do what a 29 kb
-  runtime did, and it could not render server views — `NEXT_ARCHITECTURE.md:9-18`);
+  runtime did, and it could not render server views — `Documentation/ARCHITECTURE.md`
+  Layer 5);
   the island tier is its correctly-scoped successor (validate at 164,447 B).
 - do not move general tables, menus, dialogs, or settings into wasm.
 - do not grow the frozen consumer surface except additively (a component +
@@ -190,10 +190,9 @@ path does not depend on them.
    `String(decoding:as:)`), so number/date formatting is hand-rolled.
    `WebUISharedCore` shows the pattern (json, escaping, validation at 164 kb);
    budget the formatting work explicitly in s1.
-5. **"two runtimes double the test surface."** inherited from
-   `NEXT_ARCHITECTURE.md` risk 2 and mitigated the same way: the island abi stays
-   narrow and the base path stays single; every phase closes on the existing
-   in-repo ladder.
+5. **"two runtimes double the test surface."** mitigated the way the engine-first
+   restart mitigated it: the island abi stays narrow and the base path stays
+   single; every phase closes on the existing in-repo ladder.
 
 ## 9. decision log (to lock with the owner)
 

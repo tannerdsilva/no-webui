@@ -448,8 +448,8 @@ frozen surface is a mistake:
    `ASSEMBLY.md`).
 2. **there is no wasm client runtime.** the monolith client was deleted; the
    engine (`webui-kernel.js`, served at `/ui/webui-kernel.js` and the
-   `/ui/webui-engine.js` alias — the next-architecture default client for
-   server-rendered pages, see `NEXT_ARCHITECTURE.md` d2) is the only client
+   `/ui/webui-engine.js` alias — the default client for server-rendered pages)
+   is the only client
    runtime, and wasm survives as per-capability islands. `ClientBoot(flavor: .wasm, …)`
    does not exist — a page that used it does not compile, which is the honest
    failure mode rather than a silent downgrade. the engine carries the full
@@ -487,7 +487,8 @@ frozen surface is a mistake:
 5. **the wasm size/distribution trajectory is closed.** the monolith it
    described (size diet, per-SKU distribution) was deleted, so nothing here is
    post-1.0 scope any more. its replacement — islands, built per capability by
-   the `wasm-island` verb — is described in `NEXT_ARCHITECTURE.md` §2 layer c–d.
+   the `wasm-island` verb — is described in `Documentation/ISLANDS.md` and
+   `Documentation/ARCHITECTURE.md` Layer 5.
 6. **the deprecation rule is a process rule, not a machine rule.** there is
    no CI or lint that can verify "one full minor before removal"; it is
    enforced by review against this document and the changelog. the in-repo
@@ -501,7 +502,7 @@ frozen surface is a mistake:
 7. **the applet harness is pre-2.0.** the harness's design doc
    (`WASM_APPLET_HARNESS.md`) was deleted with the wasm-era docs; the target
    contract — applet regions, renderer registry, expanded import surface, v2
-   message shapes — is described in `NEXT_ARCHITECTURE.md` §2 layer c–d. the v1
+   message shapes — is described in `Documentation/ISLANDS.md`. the v1
    wire/ABI pinned by this 1.0.0 epoch remains
    authoritative until the 2.0 epoch cut — the harness lands as an island
    capability, so the engine path and its pins stay untouched.

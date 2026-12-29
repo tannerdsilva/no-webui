@@ -24,7 +24,7 @@ web UI with live DOM updates:
 └────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-the **client runtimes** (next architecture, `NEXT_ARCHITECTURE.md`): the
+the **client runtimes**: the
 default is the framework-owned **engine** (served at `/ui/webui-engine.js` and
 `/ui/webui-kernel.js`, the single kernel source `designer/assets/webui-kernel.js`
 plus lazily loaded feature modules under `engine/features/`; the kernel is
@@ -780,8 +780,9 @@ WebSocket messages to the patcher, state store, and router. the core factories:
 | `createStateStore` | ~72 | Key-value store with dot-path access, change subscriptions, and prototype-pollution protection |
 | `createWSClient` | ~207 | WebSocket connection with exponential backoff + jitter reconnect, ping/pong keepalive (a pong clears the pending reconnect timer), message queue, and disconnect handling |
 
-See `Documentation/ARCHITECTURE.md` Layer 5 and `NEXT_ARCHITECTURE.md` layer b for
-the engine's delivery contract; the engine's own source is `designer/assets/webui-kernel.js` and `designer/assets/engine/features/*.js`.
+See `Documentation/KERNEL.md` for the engine's shipped roles, routes and freeze, and
+Layer 5 for the capability-island contract; the engine's own source is
+`designer/assets/webui-kernel.js` and `designer/assets/engine/features/*.js`.
 
 ## Layer 5: Capability Islands (wasm)
 
@@ -900,7 +901,7 @@ that module, not the islands. nothing in-tree asserts an island's import list to
 historical detail — `WASM_BOOTSTRAP.md` and
 `WASM_IMPLEMENTATION_PLAN.md` under `Documentation/` were deleted with the
 chamber; the
-island machinery that remains is described in `NEXT_ARCHITECTURE.md` §2 layer c–d.
+island machinery that remains is described in `Documentation/ISLANDS.md`.
 
 ## Layer 5.5: desktop delivery surfaces (8.0)
 

@@ -204,7 +204,6 @@ every `Documentation/*.md` (35 files), indexed:
 - `Documentation/ASSEMBLY.md` — project tooling and the build/verification stage map
 - `Documentation/DESIGN_NOTES.md` — decisions made on the strength of a measurement, with the measurement written down
 - `Documentation/GETTING_STARTED.md` — getting started guide
-- `Documentation/NEXT_ARCHITECTURE.md` — the engine + capability-island target architecture
 - `Documentation/DEPLOYMENT_PI5.md` — the 2 GB Raspberry Pi 5 deployment guide
 - `Documentation/PI5_2GB_BUDGETS.md` — the 2 GB Raspberry Pi 5 budget rows, enforcement and measurements
 - `Documentation/MIGRATION_2_0.md` — the 2.0 migration guide: every 1.x spelling that changed, wave by wave

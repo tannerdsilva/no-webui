@@ -5,7 +5,7 @@ import WebUI
 // MARK: - Engine boot contract (next-architecture p0)
 //
 // this file also covered the wasm flavor; that flavor was deleted with the
-// monolith client (see NEXT_ARCHITECTURE.md) — the engine is the framework's
+// monolith client — the engine is the framework's
 // client runtime, and `ClientBoot` now describes only that path.
 
 @Test("the engine head contract is the config meta plus the engine script")

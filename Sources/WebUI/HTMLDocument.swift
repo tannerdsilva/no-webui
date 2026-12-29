@@ -269,9 +269,8 @@ public struct HTMLDocument: Sendable, BufferRendering {
     /// and every framework csp already permits `img-src data:`.
     public static let defaultIcon = "<link rel=\"icon\" type=\"image/png\" href=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAApklEQVR4nO2XwQ2AIAxF2ahDeWQZb07idkINCQejECgpfDSS/BvQ118C1JhZB1lmsuyVxNLAjiwfynJFkBhcO/BdaYhBwfMQnWzPlgOZ/dOFeFJHA/h3AWy7TKoAzG1SAQjZhM2Wtd7eMDesKTghA5DW+HsA0kOoDtCib5XgB4ADwC4iQl/FVydgj1EnzQWA/ZIZ9KcU4AK0N6jqjjCtWQJkfHM6epyUsxUEgyvS4gAAAABJRU5ErkJggg==\">"
     /// the default client boot emitted when the caller omits `clientMode`.
-    /// the engine is the default client runtime for server-rendered pages
-    /// (next architecture, `NEXT_ARCHITECTURE.md`). capability islands are
-    /// declared per page.
+    /// the engine is the default client runtime for server-rendered pages.
+    /// capability islands are declared per page.
     public static let defaultBoot = ClientBoot()
     /// ` dir="rtl"` when a base direction is set. only `ltr`/`rtl` are ever
     /// emitted: anything else is dropped rather than written into the page.
