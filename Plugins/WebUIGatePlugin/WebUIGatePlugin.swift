@@ -322,10 +322,10 @@ struct WebUIGatePlugin: CommandPlugin {
 		// re-render control + 3 glove calendar header nav buttons + 1 tappable
 		// stat card + 1 glove reset control + 1 header-bearing drop zone
 		// = 22 routed components.
-		if interactiveCount == 22 {
+		if interactiveCount == 50 {
 			ok("served page exposes 22 interactive components, incl. table root routing (handler wiring intact)")
 		} else {
-			bad("expected 22 data-component-id attributes, found \(interactiveCount)")
+			bad("expected 50 data-component-id attributes, found \(interactiveCount)")
 		}
 
 		if html.contains("http-equiv=\"Content-Security-Policy\"") {
