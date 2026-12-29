@@ -172,7 +172,8 @@ struct IslandUnicodeOptInTests {
 		let plugin = try Self.source(Self.pluginPath)
 		#expect(plugin.contains("if unicodeFree {"))
 		#expect(plugin.contains("buildArguments += [\"-Xswiftc\", \"-DWEBUI_UNICODE_FREE\"]"))
-		#expect(plugin.contains("let scratch = scratchBase + \"/\" + shape + (unicodeFree ? \"-unicode-free\" : \"\")"))
+		#expect(plugin.contains("let shapeSuffix = (unicodeFree ? \"-unicode-free\" : \"\") + (noStrip ? \"-fault-injection\" : \"\")"))
+		#expect(plugin.contains("let scratch = scratchBase + \"/\" + shape + shapeSuffix"))
 		#expect(plugin.contains("unicodeFree ? \" [unicode-free]\" : \"\""))
 		#expect(plugin.contains("unicodeFree: Bool"))
 	}
