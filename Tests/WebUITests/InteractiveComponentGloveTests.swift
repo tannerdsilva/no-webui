@@ -230,10 +230,75 @@ struct CalendarGloveTests {
 	}
 }
 
+@Suite("WebUICalendar day selection door")
+struct CalendarDayGloveTests {
+
+	@Test("day cells stay inert buttons without onSelectDay")
+	func daysWithoutOnSelectAreInert() {
+		let html = WebUICalendar(month: "December", days: [.init(1), .init(2, muted: true)]).markup.html
+		#expect(!html.contains("aria-pressed"), "got: \(html)")
+		#expect(!html.contains("aria-current"), "got: \(html)")
+		#expect(!html.contains("type=\"button\""), "got: \(html)")
+		#expect(!html.contains("data-component-id"), "got: \(html)")
+	}
+
+	@Test("onSelectDay wires every day cell, muted ones included, and dispatches its index and day")
+	func onSelectDayDispatchesIndexAndDay() async {
+		let router = EventRouter()
+		let seen = Mutex<[(Int, Int, Bool)]>([])
+		let calendar = WebUICalendar(
+			month: "December",
+			days: [
+				.init(1),
+				.init(2, muted: true),
+				.init(3, selected: true, today: true),
+			],
+			id: "cal",
+			onSelectDay: { index, day in
+				seen.withLock { $0.append((index, day.num, day.muted)) }
+				return .refresh
+			}
+		)
+		let html = RenderContext.$current.withValue(RenderContext(router: router)) { calendar.markup.html }
+		// every day announces its state and its type
+		#expect(html.contains("type=\"button\" aria-pressed=\"false\""), "got: \(html)")
+		#expect(html.contains("aria-pressed=\"true\" aria-current=\"date\""), "got: \(html)")
+		#expect(router.handlerCount == 3)
+
+		let base = MintedDOMTarget("cal").token
+		for index in 0..<3 {
+			let token = base.child("calendar.day").child(index)
+			#expect(html.contains("data-component-id=\"\(ComponentID(token).value)\" data-event=\"click\""), "day \(index) unwired: \(html)")
+			_ = await router.dispatch(EventData(component: ComponentID(token), event: .click, data: [:]))
+		}
+		#expect(seen.withLock { $0.map { "\($0.0):\($0.1):\($0.2)" } } == ["0:1:false", "1:2:true", "2:3:false"])
+	}
+
+	@Test("a wired nav button is typed so it cannot submit a form")
+	func wiredNavButtonCarriesType() {
+		let html = WebUICalendar(month: "December", days: [.init(1)], id: "cal", onNavigate: { _ in .refresh }).markup.html
+		#expect(html.contains("<button type=\"button\" aria-label=\"Previous\""), "got: \(html)")
+	}
+}
+
 // MARK: - WebUIKanban.Card
 
 @Suite("WebUIKanban.Card link and select doors")
 struct KanbanCardGloveTests {
+
+	@Test("a selectable card with no link is a button for keyboard and AT")
+	func selectableCardIsAButton() {
+		let html = WebUIKanban(columns: [.init("Todo", cards: [.init("A", id: "c1", onSelect: { _ in .refresh })])], id: "board").markup.html
+		#expect(html.contains("role=\"button\""), "got: \(html)")
+		#expect(html.contains("tabindex=\"0\""), "got: \(html)")
+	}
+
+	@Test("a linked card carries neither a button role nor a tab stop")
+	func linkedCardIsNotAButton() {
+		let html = WebUIKanban(columns: [.init("Todo", cards: [.init("Read docs", id: "c1", href: "/docs", onSelect: { _ in .refresh })])], id: "board").markup.html
+		#expect(!html.contains("role=\"button\""), "got: \(html)")
+		#expect(!html.contains("tabindex="), "got: \(html)")
+	}
 
 	@Test("without href or onSelect the card keeps its inert div and plain title")
 	func defaultCardIsInert() {
@@ -261,7 +326,7 @@ struct KanbanCardGloveTests {
 			})]),
 		], id: "board")
 		let html = RenderContext.$current.withValue(RenderContext(router: router)) { board.markup.html }
-		#expect(html.contains("<div class=\"kanban__card\" id=\"c1\" draggable=\"true\" data-component-id=\"\(ComponentID(seed: "c1").value)\" data-event=\"click\">"), "got: \(html)")
+		#expect(html.contains("<div class=\"kanban__card\" id=\"c1\" draggable=\"true\" data-component-id=\"\(ComponentID(seed: "c1").value)\" data-event=\"click\" role=\"button\" tabindex=\"0\">"), "got: \(html)")
 		#expect(html.contains("data-drag-source="), "drag stays armed: \(html)")
 		#expect(router.handlerCount == 1)
 

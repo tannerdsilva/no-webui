@@ -55,6 +55,9 @@ public struct WebUICalendar: View {
             self.inRange = inRange; self.events = events
         }
     }
+    /// the wired day-selection callback; each day button hands `onSelectDay`
+    /// its index in `days` and its ``Day``. nil leaves every day cell inert.
+    public let onSelectDay: (@Sendable (Int, Day) async throws -> HandlerOutcome)?
     public let month: String
     public let weekdays: [String]
     public let days: [Day]
@@ -69,10 +72,12 @@ public struct WebUICalendar: View {
     public init(month: String, weekdays: [String] = ["S", "M", "T", "W", "T", "F", "S"], days: [Day],
                 id: String? = nil, onChange: OutcomeHandler? = nil,
                 showNavigation: Bool = true,
-                onNavigate: (@Sendable (CalendarNav) async throws -> HandlerOutcome)? = nil) {
+                onNavigate: (@Sendable (CalendarNav) async throws -> HandlerOutcome)? = nil,
+                onSelectDay: (@Sendable (Int, Day) async throws -> HandlerOutcome)? = nil) {
         self.month = month; self.weekdays = weekdays; self.days = days
         self.id = id; self.onChange = onChange
         self.showNavigation = showNavigation; self.onNavigate = onNavigate
+        self.onSelectDay = onSelectDay
     }
 
     public var body: some View {
@@ -124,7 +129,10 @@ public struct WebUICalendar: View {
         guard let onNavigate else { return base }
         let token = identity.token.child("calendar.nav").child(slot)
         let outcome: OutcomeHandler = { _ in try await onNavigate(nav) }
-        return base + wiredControlAttributeList(token: token, event: .click, outcome: outcome)
+        // a wired nav button is a plain button, never a submit: the whole grid
+        // sits inside no form today, but a nav that submits one would reload
+        // the page instead of dispatching.
+        return [.type("button")] + base + wiredControlAttributeList(token: token, event: .click, outcome: outcome)
     }
 
     /// one day cell: the modifier classes in the order the sheet appends them,
@@ -138,6 +146,20 @@ public struct WebUICalendar: View {
         if day.events > 0 { classes += " " + SheetClass.calendarDayEvent.css }
         var attributes: [ElementAttribute] = [.class(ClassName(classes))]
         attributes.append(.idToken(identity.token.child("calendar.day").child(index)))
+        if let onSelectDay {
+            let dayToken = identity.token.child("calendar.day").child(index)
+            attributes.append(.type("button"))
+            attributes.append(.aria([.pressed(day.selected ? .yes : .no)]))
+            if day.today { attributes.append(.aria([.current(.date)])) }
+            // every day — muted ones included — carries its own routing pair:
+            // a tap on an adjacent-month cell jumps there and selects that day,
+            // so no tap anywhere in the grid is dead.
+            attributes += wiredControlAttributeList(
+                token: dayToken,
+                event: .click,
+                outcome: { _ in try await onSelectDay(index, day) }
+            )
+        }
         return Element(.button, attributes) {
             Text(String(day.num))
             if day.events > 0 {
@@ -584,6 +606,13 @@ public struct WebUIKanban: View {
                 let token = board.identity.token.child("kanban.card").child(column).child(index)
                 attributes += wiredControlAttributeList(token: token, event: .click, outcome: onSelect)
             }
+        }
+        // a selectable card with no link is a button: without role and
+        // tabindex it is a clickable div that no keyboard or assistive
+        // technology can reach.
+        if card.onSelect != nil && card.href == nil {
+            attributes.append(.role(.button))
+            attributes.append(.tabindex(0))
         }
         return Element(.div, attributes) {
             if let href = card.href {
