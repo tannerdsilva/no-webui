@@ -1,17 +1,6 @@
 import RAW
 import RAW_hex
-import RAW_hmac
 import RAW_sha256
-
-// MARK: - HMAC-SHA256
-
-// the retired 1.x hmac facade: every member is unavailable and names the
-// rawdog one-shot that replaced it (`RAW_sha256.Hasher.hmac(key:message:)`
-// armored with `RAW_hex`). the vectors that pinned it are now pinned against
-// those primitives directly — Tests/WebUITests/CryptoTests.swift.
-public enum HMACSHA256 {
-
-}
 
 // MARK: - SHA-256
 

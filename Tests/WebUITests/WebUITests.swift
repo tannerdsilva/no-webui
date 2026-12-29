@@ -465,8 +465,7 @@ func htmlDocumentRenders() {
     let doc = HTMLDocument(
         title: "Test Page",
         body: { Raw(.trusted("<p>Hello</p>")) },
-        styles: CSSStylesheet([CSSRule("p", [.custom(.custom("color"), .authored("red"))])]),
-        scripts: "console.log('hello');"
+        styles: CSSStylesheet([CSSRule("p", [.custom(.custom("color"), .authored("red"))])])
     )
     let html = doc.markup.html
     #expect(html.hasPrefix("<!DOCTYPE html>"))
@@ -477,22 +476,6 @@ func htmlDocumentRenders() {
     #expect(html.contains("<meta name=\"webui-config\""))
     #expect(html.contains("<script src=\"/ui/webui-engine.js\">"))
     #expect(!html.contains("console.log('hello');"))
-}
-
-@Test("HTMLDocument dev mode links external assets")
-func htmlDocumentDevMode() {
-    let doc = HTMLDocument(
-        title: "Dev",
-        body: { Raw(.trusted("<p>Dev mode</p>")) },
-        styles: CSSStylesheet([CSSRule("p", [.custom(.custom("color"), .authored("red"))])]),
-        scripts: "console.log('dev');",
-        devMode: true
-    )
-    let html = doc.markup.html
-    #expect(html.contains("<link rel=\"stylesheet\" href=\"/ui/styles.css\">"))
-    #expect(html.contains("<script src=\"/ui/webui-engine.js\">"))
-    #expect(!html.contains("<script src=\"/ui/scripts.js\">"))
-    #expect(!html.contains("<style>"))
 }
 
 // MARK: - Utility Tests
@@ -999,18 +982,6 @@ func webuiDocumentRenders() {
     #expect(html.contains("href=\"\(DesignSystemAssets.stylesheetURL)\""))
     #expect(DesignSystemAssets.minifiedCss.contains("--color-primary-500"))
     #expect(html.contains("class=\"button button--primary\""))
-}
-
-@Test("WebUIDocument dev mode links external assets")
-func webuiDocumentDevMode() {
-    let doc = WebUIDocument(
-        title: "Dev",
-        body: { Raw(.trusted("<p>Dev</p>")) },
-        devMode: true
-    )
-    let html = doc.markup.html
-    #expect(html.contains("<link rel=\"stylesheet\" href=\"/ui/styles.css\">"))
-    #expect(!html.contains("<style>"))
 }
 
 @Test("htmlEscape fast path returns original for safe strings")

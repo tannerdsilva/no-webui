@@ -46,14 +46,12 @@ public struct WebUIDocument: View {
 	/// harvested, which no `bodyNode` walk here would see. nil for every other
 	/// door, whose manifest is the empty one or the walk's own.
 	private let renderedManifest: DocumentManifest?
-	private(set) public var scripts: String
 	/// Raw `<head>` markup, verbatim — the escape hatch; prefer ``headContent``.
 	private(set) public var head: String
 	/// typed head content (metas, open-graph, JSON-LD, links, scripts) — carried
 	/// to `HTMLDocument`, which renders it with the render nonce.
 	private(set) public var headContent: HeadContent?
 	private(set) public var bodyAttributes: String
-	private(set) public var devMode: Bool
 	private(set) public var lang: String
 	/// the document's locale (BCP-47), feeding `<html lang>`; wins over ``lang``
 	/// when both are set (W4.5).
@@ -139,13 +137,11 @@ public struct WebUIDocument: View {
 		body: UnsafeMarkup,
 		bodyNode: ViewNode?,
 		renderedManifest: DocumentManifest? = nil,
-		scripts: String = "",
 		head: String = "",
 		headContent: HeadContent? = nil,
 		bodyAttributes: String = "",
 		clientMode: ClientBoot? = nil,
 		clientFeatures: ClientFeatures? = nil,
-		devMode: Bool = false,
 		lang: String = "en",
 		locale: String? = nil,
 		strings: WebUIStrings? = nil,
@@ -170,13 +166,11 @@ public struct WebUIDocument: View {
 		self.body = body
 		self.bodyNode = bodyNode
 		self.renderedManifest = renderedManifest
-		self.scripts = scripts
 		self.head = head
 		self.headContent = headContent
 		self.bodyAttributes = bodyAttributes
 		self.clientMode = clientMode
 		self.clientFeatures = clientFeatures
-		self.devMode = devMode
 		self.lang = lang
 		self.locale = locale
 		self.strings = strings
@@ -257,12 +251,10 @@ public struct WebUIDocument: View {
 	public init(
 		title: String = "WebUI",
 		@ViewBuilder body: () -> some View,
-		scripts: String = "",
 		head: String = "",
 		headContent: HeadContent? = nil,
 		bodyAttributes: String = "",
 		clientMode: ClientBoot? = nil,
-		devMode: Bool = false,
 		lang: String = "en",
 		locale: String? = nil,
 		strings: WebUIStrings? = nil,
@@ -286,12 +278,10 @@ public struct WebUIDocument: View {
 			title: title,
 			body: .rendered(""),
 			bodyNode: body().viewNode,
-			scripts: scripts,
 			head: head,
 			headContent: headContent,
 			bodyAttributes: bodyAttributes,
 			clientMode: clientMode,
-			devMode: devMode,
 			lang: lang,
 			locale: locale,
 			strings: strings,
@@ -364,10 +354,8 @@ public struct WebUIDocument: View {
 		title: String = "WebUI",
 		head: [HeadContent.Node] = [],
 		contentSecurityPolicy: ContentSecurityPolicy? = nil,
-		scripts: String = "",
 		bodyAttributes: String = "",
 		clientMode: ClientBoot? = nil,
-		devMode: Bool = false,
 		lang: String = "en",
 		locale: String? = nil,
 		strings: WebUIStrings? = nil,
@@ -390,12 +378,10 @@ public struct WebUIDocument: View {
 			title: title,
 			body: .rendered(""),
 			bodyNode: body,
-			scripts: scripts,
 			head: "",
 			headContent: head.isEmpty ? nil : HeadContent(nodes: head),
 			bodyAttributes: bodyAttributes,
 			clientMode: clientMode,
-			devMode: devMode,
 			lang: lang,
 			locale: locale,
 			strings: strings,
@@ -652,12 +638,10 @@ public struct WebUIDocument: View {
 			styles: CSSStylesheet([]),
 			rawStyles: rawStyles,
 			styleSheets: styleSheets,
-			scripts: scripts,
 			head: head,
 			headContent: headContent,
 			bodyAttributes: bodyAttributes,
 			clientMode: effectiveClientMode,
-			devMode: devMode,
 			lang: documentLocale ?? lang,
 			dir: documentDir,
 			direction: documentDirection,
@@ -835,14 +819,6 @@ extension WebUIDocument {
 		return copy
 	}
 
-	/// caller raw script markup. emitted in dev mode (`/ui/app.js`), like
-	/// every raw script; the wasm client runtime does not run it.
-	public func scripts(_ scripts: String) -> WebUIDocument {
-		var copy = self
-		copy.scripts = scripts
-		return copy
-	}
-
 	/// the typed content-security policy: rendered with the render nonce, and
 	/// winning over the string door when both are set.
 	public func contentSecurityPolicy(_ policy: ContentSecurityPolicy) -> WebUIDocument {
@@ -890,13 +866,6 @@ extension WebUIDocument {
 	public func themeStylesheet(_ url: String) -> WebUIDocument {
 		var copy = self
 		copy.themeStylesheetURL = url
-		return copy
-	}
-
-	/// dev mode: `/ui/styles.css` and `/ui/app.js` instead of the inline sheet.
-	public func devMode(_ enabled: Bool = true) -> WebUIDocument {
-		var copy = self
-		copy.devMode = enabled
 		return copy
 	}
 

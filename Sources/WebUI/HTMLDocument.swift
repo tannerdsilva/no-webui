@@ -68,7 +68,6 @@ public struct HTMLDocument: Sendable, BufferRendering {
     /// after the framework's layers. each sheet is self-contained, so the bytes
     /// are placement-independent by construction.
     public let styleSheets: [StyleSheet]
-    public let scripts: String
     /// Raw `<head>` markup, verbatim — the escape hatch.
     ///
     /// prefer ``headContent``: it escapes what it can and makes what it cannot an
@@ -93,7 +92,6 @@ public struct HTMLDocument: Sendable, BufferRendering {
     /// (`'wasm-unsafe-eval'`) for the default nonce policy; the inline server
     /// runtime is suppressed (the wasm chamber replaces it).
     public let clientMode: ClientBoot?
-    public let devMode: Bool
     public let lang: String
     /// the document's base direction (`ltr` / `rtl`). nil omits the
     /// attribute entirely, so the default document stays byte-identical.
@@ -440,13 +438,11 @@ public struct HTMLDocument: Sendable, BufferRendering {
         styles: CSSStylesheet = CSSStylesheet([]),
         rawStyles: [String] = [],
         styleSheets: [StyleSheet] = [],
-        scripts: String = "",
         head: String = "",
         headContent: HeadContent? = nil,
         bodyAttributes: String = "",
         htmlAttributes: String = "",
         clientMode: ClientBoot? = nil,
-        devMode: Bool = false,
         lang: String = "en",
         dir: String? = nil,
         direction: Directionality? = nil,
@@ -475,13 +471,11 @@ public struct HTMLDocument: Sendable, BufferRendering {
         self.styles = styles
         self.rawStyles = rawStyles
         self.styleSheets = styleSheets
-        self.scripts = scripts
         self.head = head
         self.headContent = headContent
         self.bodyAttributes = bodyAttributes
         self.htmlAttributes = htmlAttributes
         self.clientMode = clientMode
-        self.devMode = devMode
         self.lang = lang
         self.dir = dir
         self.direction = direction
@@ -525,13 +519,11 @@ public struct HTMLDocument: Sendable, BufferRendering {
         styles: CSSStylesheet = CSSStylesheet([]),
         rawStyles: [String] = [],
         styleSheets: [StyleSheet] = [],
-        scripts: String = "",
         head: String = "",
         headContent: HeadContent? = nil,
         bodyAttributes: String = "",
         htmlAttributes: String = "",
         clientMode: ClientBoot? = nil,
-        devMode: Bool = false,
         lang: String = "en",
         dir: String? = nil,
         direction: Directionality? = nil,
@@ -560,13 +552,11 @@ public struct HTMLDocument: Sendable, BufferRendering {
             styles: styles,
             rawStyles: rawStyles,
             styleSheets: styleSheets,
-            scripts: scripts,
             head: head,
             headContent: headContent,
             bodyAttributes: bodyAttributes,
             htmlAttributes: htmlAttributes,
             clientMode: clientMode,
-            devMode: devMode,
             lang: lang,
             dir: dir,
             direction: direction,
@@ -605,13 +595,11 @@ public struct HTMLDocument: Sendable, BufferRendering {
         styles: CSSStylesheet = CSSStylesheet([]),
         rawStyles: [String] = [],
         styleSheets: [StyleSheet] = [],
-        scripts: String = "",
         head: [HeadItem],
         headContent: HeadContent? = nil,
         bodyAttributes: String = "",
         htmlAttributes: String = "",
         clientMode: ClientBoot? = nil,
-        devMode: Bool = false,
         lang: String = "en",
         dir: String? = nil,
         direction: Directionality? = nil,
@@ -640,13 +628,11 @@ public struct HTMLDocument: Sendable, BufferRendering {
             styles: styles,
             rawStyles: rawStyles,
             styleSheets: styleSheets,
-            scripts: scripts,
             head: "",
             headContent: HeadContent(nodes: head + (headContent?.nodes ?? [])),
             bodyAttributes: bodyAttributes,
             htmlAttributes: htmlAttributes,
             clientMode: clientMode,
-            devMode: devMode,
             lang: lang,
             dir: dir,
             direction: direction,
@@ -844,12 +830,13 @@ public struct HTMLDocument: Sendable, BufferRendering {
         // exactly like a typed one.
         let walkFacts = manifest ?? bodyManifest
         let boot = resolvedBoot()
-        let styleTag: String
         // the inline `<style>` block's css bytes; empty when the page ships no
         // css at all. assembled as bytes so the harvested sheet is streamed from
         // the manifest rather than materialised as a `String`.
         var styleCSS: [UInt8] = []
-        let scriptTag: String
+        // the body's trailing script slot: empty — the client runtime is the
+        // typed head's engine `<script>`, and no raw caller script is emitted.
+        let scriptTag = ""
         let cspValue = effectiveCSP(
             nonce: nonce,
             clientMode: boot,
@@ -868,19 +855,9 @@ public struct HTMLDocument: Sendable, BufferRendering {
         let typedHead = headContent.map { $0.render(nonce: nonce) } ?? ""
         let resolvedHead = head + typedHead + (boot.map { "\n" + $0.headMarkup(features: features) } ?? "")
 
-        if devMode {
-            styleTag = "<link rel=\"stylesheet\" href=\"/ui/styles.css\">"
-            let appSrc = scripts.isEmpty ? "" : "<script src=\"/ui/app.js\"></script>"
-            scriptTag = appSrc
-        } else {
-            styleTag = ""
-            styleCSS = styleBlockBytes(manifest: manifest)
-
-            // wasm-only client runtime: no inline server runtime is emitted
-            // (the wasm chamber owns client behavior; caller raw `scripts` do
-            // not run under the client csp).
-            scriptTag = ""
-        }
+        // the inline sheet is the only style source: there is no dev-mode
+        // `/ui/styles.css` link door.
+        styleCSS = styleBlockBytes(manifest: manifest)
 
         let bodyAttr = bodyAttributes.isEmpty ? "" : " \(bodyAttributes)"
         let cspTag: String
@@ -953,10 +930,9 @@ public struct HTMLDocument: Sendable, BufferRendering {
           \(resolvedHead)\(preludeTag.isEmpty ? "" : "\n          " + preludeTag)
           \(stylesheetTag)\(themeStylesheetTag)
         """)
-        // the style slot: a dev-mode `<link>` (already a tag), or the inline
-        // block whose css is the bytes just assembled — streamed into the
-        // document's own storage, never round-tripped through a `String`.
-        if !styleTag.isEmpty { buffer.append(styleTag) }
+        // the style slot: the inline block whose css is the bytes just
+        // assembled — streamed into the document's own storage, never
+        // round-tripped through a `String`.
         if !styleCSS.isEmpty {
             buffer.append("<style>\n")
             buffer.appendBytes(styleCSS)

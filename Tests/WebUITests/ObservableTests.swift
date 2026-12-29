@@ -292,19 +292,6 @@ func htmlDocumentWithMultipleRawStyles() {
     #expect(validateTagBalance(html))
 }
 
-@Test("HTMLDocument omits rawStyles in dev mode")
-func htmlDocumentRawStylesDevMode() {
-    let doc = HTMLDocument(
-        title: "Test",
-        body: { Element(.p) { Text("Hello") } },
-        rawStyles: [".custom { color: red; }"],
-        devMode: true
-    )
-    let html = doc.markup.html
-    #expect(!html.contains(".custom { color: red; }"))
-    #expect(html.contains("<link rel=\"stylesheet\""))
-}
-
 // MARK: - WebUIDocument with Full CSS Tests
 
 @Test("WebUIDocument includes full design system CSS")

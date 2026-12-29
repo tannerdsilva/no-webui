@@ -1192,8 +1192,7 @@ struct DocumentTests {
         let doc = HTMLDocument(
             title: "Test",
             body: { Paragraph("Hello") },
-            styles: CSSStylesheet([CSSRule("p", [.custom(.custom("color"), .authored("red"))])]),
-            scripts: "console.log('test');"
+            styles: CSSStylesheet([CSSRule("p", [.custom(.custom("color"), .authored("red"))])])
         )
         let html = doc.markup.html
         #expect(html.hasPrefix("<!DOCTYPE html>"))
@@ -1212,23 +1211,6 @@ struct DocumentTests {
         #expect(html.contains("<p>Hello</p>"))
         #expect(html.contains("</body>"))
         #expect(html.contains("</html>"))
-        #expect(validateTagBalance(html))
-    }
-
-    @Test("HTMLDocument dev mode excludes inline CSS/JS")
-    func devModeStructure() {
-        let doc = HTMLDocument(
-            title: "Dev",
-            body: { Paragraph("Dev") },
-            styles: CSSStylesheet([CSSRule("p", [.custom(.custom("color"), .authored("red"))])]),
-            scripts: "console.log('dev');",
-            devMode: true
-        )
-        let html = doc.markup.html
-        #expect(html.contains("<link rel=\"stylesheet\" href=\"/ui/styles.css\">"))
-        #expect(html.contains("<script src=\"/ui/webui-engine.js\">"))
-        #expect(!html.contains("<style>"))
-        #expect(!html.contains("color:red"))
         #expect(validateTagBalance(html))
     }
 
@@ -1637,7 +1619,6 @@ struct IntegrationTests {
             title: "WebUI Smoke Test",
             body: { body },
             styles: CSSStylesheet([CSSRule(":root", [.custom(.custom("--color-primary-500"), .authored("#6366f1"))])]),
-            scripts: "console.log('smoke test');",
             head: "<meta name=\"description\" content=\"Smoke test\">"
         )
 

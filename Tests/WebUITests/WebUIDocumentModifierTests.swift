@@ -233,33 +233,6 @@ struct WebUIDocumentModifierTests {
 		#expect(raw.headContent == nil)
 	}
 
-	@Test("scripts and devMode modifiers store the payload and emit dev assets")
-	func scriptsModifierAndDevMode() {
-		let doc = WebUIDocument(title: "t") { Text("x") }
-			.scripts("<script src=\"/modifier.js\"></script>")
-			.devMode()
-		#expect(doc.scripts == "<script src=\"/modifier.js\"></script>")
-		#expect(doc.devMode)
-		#expect(!WebUIDocument(title: "t") { Text("x") }.devMode)
-
-		let html = doc.markup.html
-		#expect(html.contains("<link rel=\"stylesheet\" href=\"/ui/styles.css\">"))
-		#expect(html.contains("<script src=\"/ui/app.js\"></script>"))
-		#expect(!html.contains("<style>"))
-
-		// the same document through the deprecated legacy init is byte-identical
-		let legacy = WebUIDocument(
-			title: "t",
-			body: { Text("x") },
-			scripts: "<script src=\"/modifier.js\"></script>",
-			devMode: true
-		).markup.html
-		#expect(scrubbed(html) == scrubbed(legacy))
-
-		// the explicit off spellings
-		#expect(!WebUIDocument(title: "t") { Text("x") }.checkClasses(false).checkClasses)
-	}
-
 	@Test("contentSecurityPolicy modifiers set the typed and string doors")
 	func contentSecurityPolicyModifiers() {
 		var policy = ContentSecurityPolicy()
@@ -341,6 +314,9 @@ struct WebUIDocumentModifierTests {
 			#expect(!plain.checkClasses)
 			_ = plain.markup.html
 			#expect(quiet.recorded.isEmpty)
+
+			// the explicit off spelling answers false
+			#expect(!WebUIDocument(title: "t") { Text("x") }.checkClasses(false).checkClasses)
 		}
 	}
 
@@ -466,7 +442,7 @@ struct WebUIDocumentModifierTests {
 
 	// MARK: - chaining
 
-	@Test("a six-modifier chain equals the same document built with the legacy init")
+	@Test("a five-modifier chain equals the same document built with the legacy init")
 	func modifierChainEqualsLegacyInit() {
 		let chained = WebUIDocument(title: "Chain") { Raw(.trusted("<p>chain</p>")) }
 			.theme(probeTheme)
@@ -474,11 +450,9 @@ struct WebUIDocumentModifierTests {
 			.locale("fr", strings: .arabic, direction: .rtl)
 			.bodyAttributes("data-chain=\"1\"")
 			.scheme("nebula")
-			.scripts("<script src=\"/chain.js\"></script>")
 		let legacy = WebUIDocument(
 			title: "Chain",
 			body: { Raw(.trusted("<p>chain</p>")) },
-			scripts: "<script src=\"/chain.js\"></script>",
 			bodyAttributes: "data-chain=\"1\"",
 			lang: "fr",
 			locale: "fr",
@@ -499,7 +473,6 @@ struct WebUIDocumentModifierTests {
 		#expect(chained.direction == legacy.direction)
 		#expect(chained.bodyAttributes == legacy.bodyAttributes)
 		#expect(chained.scheme == legacy.scheme)
-		#expect(chained.scripts == legacy.scripts)
 	}
 
 	@Test("a rendered-body document chains every modifier off its four-parameter door")
@@ -507,10 +480,8 @@ struct WebUIDocumentModifierTests {
 		let body = RenderedBody(markup: .trusted("<p>rendered</p>"))
 		let doc = WebUIDocument(title: "R", rendered: body)
 			.clientFeatures([.upload])
-			.scripts("<script src=\"/rendered.js\"></script>")
 			.head(.meta(name: "rendered-modifier-probe", content: "1"))
 		#expect(doc.clientFeatures == [.upload])
-		#expect(doc.scripts == "<script src=\"/rendered.js\"></script>")
 		let html = doc.markup.html
 		#expect(html.contains("<p>rendered</p>"))
 		#expect(html.contains(ClientAssets.scriptTag(for: [.upload])))
@@ -563,7 +534,6 @@ struct WebUIDocumentModifierTests {
 			.stylesheets([probeSheet])
 			.pageScope(.showcase)
 			.scheme("nebula")
-			.devMode()
 			.rawStyles([".copied { color: red; }"])
 			.checkClasses()
 		#expect(base.theme == .standard)
@@ -571,7 +541,6 @@ struct WebUIDocumentModifierTests {
 		#expect(base.styleSheets.isEmpty)
 		#expect(base.pageScope == nil)
 		#expect(base.scheme == nil)
-		#expect(!base.devMode)
 		#expect(base.rawStyles.isEmpty)
 		#expect(!base.checkClasses)
 		#expect(modified.title == base.title)
