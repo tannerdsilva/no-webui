@@ -445,10 +445,18 @@ public struct IslandDispatchRequest: Sendable, Equatable {
 public final class InteractiveRegionTable<I: InteractiveIsland>: Sendable {
 	/// one region: the input its mount carried, the last measured width, and
 	/// the state the reducer has reached.
+	///
+	/// `revision` counts every write the table makes to the entry: the two
+	/// callbacks (`handle`/`renderHost`) snapshot a region, run island code
+	/// outside the lock, and commit only while the revision they read is still
+	/// the one in the table. a concurrent `dispatch`/`render` that stepped the
+	/// same region while the callback was out therefore wins instead of being
+	/// clobbered by a stale write-back.
 	private struct Region: Sendable {
 		var input: I.Input
 		var width: Int?
 		var state: I.State?
+		var revision: UInt64 = 0
 	}
 
 	private let regions = Mutex<[String: Region]>([:])
@@ -465,8 +473,13 @@ public final class InteractiveRegionTable<I: InteractiveIsland>: Sendable {
 			var entry = table[region] ?? Region(input: input, width: width, state: nil)
 			entry.input = input
 			entry.width = width
+			let seeded = entry.state == nil
 			let state = entry.state ?? I.initialState(from: input)
 			entry.state = state
+			// only a first seed changes the state: a resize/re-mount refreshes
+			// the input and width, and must not invalidate a callback that is
+			// stepping this region outside the lock.
+			if seeded { entry.revision &+= 1 }
 			table[region] = entry
 			return state
 		}
@@ -518,20 +531,38 @@ public final class InteractiveRegionTable<I: InteractiveIsland>: Sendable {
 			paint(outcome.state)
 			return writeRegionFrame(I.body(outcome.state, width: outcome.width).markup.html)
 		}
-		let delivered = regions.withLock { table -> Bool in
-			guard !table.isEmpty else { return false }
-			var host = WasmHostSink()
-			for name in Array(table.keys) {
-				guard var entry = table[name] else { continue }
-				var state = entry.state ?? I.initialState(from: entry.input)
-				I.handle(event, state: &state, host: &host)
-				I.render(state, host: &host)
-				entry.state = state
-				table[name] = entry
-			}
-			return true
+		// snapshot every live region under the lock, then run the island's own
+		// callbacks outside it: a callback that re-enters the table on another
+		// thread must not deadlock against the lock that called it, and an
+		// expensive `render` must not hold every other region out.
+		let snapshot = regions.withLock { table -> [(name: String, entry: Region)] in
+			table.map { (name: $0.key, entry: $0.value) }
 		}
-		return delivered ? 1 : 0
+		guard !snapshot.isEmpty else { return 0 }
+		var host = WasmHostSink()
+		var updates: [(name: String, revision: UInt64, state: I.State)] = []
+		updates.reserveCapacity(snapshot.count)
+		for (name, entry) in snapshot {
+			var state = entry.state ?? I.initialState(from: entry.input)
+			I.handle(event, state: &state, host: &host)
+			I.render(state, host: &host)
+			updates.append((name, entry.revision, state))
+		}
+		// write the stepped states back, but only where the entry is still the
+		// revision the snapshot read. a concurrent `dispatch`/`render` that
+		// stepped the same region while the callback was out has advanced the
+		// revision, so its state stands instead of being clobbered by this
+		// stale write-back. the `Mutex` serializes the commit itself, so the
+		// compare-and-write is one atomic step.
+		regions.withLock { table in
+			for update in updates {
+				guard var entry = table[update.name], entry.revision == update.revision else { continue }
+				entry.state = update.state
+				entry.revision &+= 1
+				table[update.name] = entry
+			}
+		}
+		return 1
 	}
 
 	/// repaint every live region's host side for the frame the engine is
@@ -546,19 +577,32 @@ public final class InteractiveRegionTable<I: InteractiveIsland>: Sendable {
 	/// returns `1` when at least one region rendered, `0` for an empty table.
 	public func renderHost(nowMilliseconds: Double) -> Int32 {
 		_ = nowMilliseconds
-		let rendered = regions.withLock { table -> Bool in
-			guard !table.isEmpty else { return false }
-			var host = WasmHostSink()
-			for name in Array(table.keys) {
-				guard var entry = table[name] else { continue }
-				let state = entry.state ?? I.initialState(from: entry.input)
-				I.render(state, host: &host)
-				entry.state = state
-				table[name] = entry
-			}
-			return true
+		let snapshot = regions.withLock { table -> [(name: String, entry: Region)] in
+			table.map { (name: $0.key, entry: $0.value) }
 		}
-		return rendered ? 1 : 0
+		guard !snapshot.isEmpty else { return 0 }
+		var host = WasmHostSink()
+		var seeds: [(name: String, revision: UInt64, state: I.State)] = []
+		seeds.reserveCapacity(snapshot.count)
+		for (name, entry) in snapshot {
+			let state = entry.state ?? I.initialState(from: entry.input)
+			I.render(state, host: &host)
+			seeds.append((name, entry.revision, state))
+		}
+		// a region that had no state is seeded by this pass. the write-back is
+		// revision-guarded: a concurrent `dispatch` that stepped the region
+		// while `render` was out advanced the revision, so the stale pre-state
+		// never overwrites the stepped one.
+		regions.withLock { table in
+			for seed in seeds {
+				guard var entry = table[seed.name], entry.state == nil,
+				      entry.revision == seed.revision else { continue }
+				entry.state = seed.state
+				entry.revision &+= 1
+				table[seed.name] = entry
+			}
+		}
+		return 1
 	}
 
 	/// reduce one action into `region` and return the state it reached and the
@@ -588,6 +632,7 @@ public final class InteractiveRegionTable<I: InteractiveIsland>: Sendable {
 			var state = entry.state ?? I.initialState(from: entry.input)
 			I.reduce(&state, action: action)
 			entry.state = state
+			entry.revision &+= 1
 			table[region] = entry
 			return (state, entry.width)
 		}

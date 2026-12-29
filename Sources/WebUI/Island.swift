@@ -31,8 +31,11 @@ public struct IslandView<I>: ArenaBackedView {
 	private let resize: Bool
 	/// the args attribute's payload, already enveloped and escaped-ready.
 	private let argsJSON: String
-	/// the server-rendered first paint.
-	private let fallback: String
+	/// the server-rendered first paint, built when the render walk reaches the
+	/// region — `I.body(…)` runs inside the pass's `RenderContext`, so the
+	/// fallback harvests its styles and controls like any other subtree instead
+	/// of vanishing into trusted markup.
+	private let fallbackNode: @Sendable () -> ViewNode
 	/// the typed mount descriptor: the grant, the artifact url and the hostcall
 	/// capabilities the arena records for this region, so a document reads them
 	/// off the walk instead of scanning the bytes it just wrote.
@@ -52,7 +55,7 @@ public struct IslandView<I>: ArenaBackedView {
 		self.island = IslandDescriptor(handle: I.handle)
 		self.styles = I.Styles.allStyles
 		self.argsJSON = islandArgsJSON(input)
-		self.fallback = I.body(input, width: nil).markup.html
+		self.fallbackNode = { I.body(input, width: nil) }
 	}
 
 	/// a typed island: the versioned base64 frame in `{"frame": …}`.
@@ -69,7 +72,7 @@ public struct IslandView<I>: ArenaBackedView {
 		self.argsJSON = islandFrameArgsJSON(
 			IslandEnvelope.encode(input, schemaVersion: I.schemaVersion)
 		)
-		self.fallback = I.body(input, width: nil).markup.html
+		self.fallbackNode = { I.body(input, width: nil) }
 	}
 
 	/// an interactive string island: the same `{"input": …}` envelope, mounted
@@ -84,7 +87,8 @@ public struct IslandView<I>: ArenaBackedView {
 		self.island = IslandDescriptor(handle: I.handle)
 		self.styles = I.Styles.allStyles
 		self.argsJSON = islandArgsJSON(input)
-		self.fallback = I.body(I.initialState(from: input), width: nil).markup.html
+		let state = I.initialState(from: input)
+		self.fallbackNode = { I.body(state, width: nil) }
 	}
 
 	/// an interactive typed island: the versioned frame, seeded state.
@@ -96,23 +100,30 @@ public struct IslandView<I>: ArenaBackedView {
 		self.argsJSON = islandFrameArgsJSON(
 			IslandEnvelope.encode(input, schemaVersion: I.schemaVersion)
 		)
-		self.fallback = I.body(I.initialState(from: input), width: nil).markup.html
+		let state = I.initialState(from: input)
+		self.fallbackNode = { I.body(state, width: nil) }
 	}
 
-	/// the region as arena nodes: a transparent mount carrying the descriptor,
-	/// whose only child is the server-rendered region div, wrapped in the
-	/// island's declared catalog when it names one.
+	/// the region as arena nodes: the region div's open tag, the fallback
+	/// subtree the walk builds now, and the close tag — wrapped in a
+	/// transparent mount carrying the descriptor and the island's declared
+	/// catalog when it names one.
 	///
 	/// the mount and the scope write no bytes of their own, so the region a page
 	/// serves is exactly the div ``islandRegionMarkup(name:argsJSON:resize:fallback:)``
-	/// spells — the nodes exist for the harvest (``DocumentManifest``), not for
-	/// the markup. the fallback stays the region's content, so a page with no
-	/// artifact still paints the server render.
+	/// spells and what the eager init used to bake. the fallback is walked as
+	/// real nodes, so the harvest sees its styles and controls. the split keeps
+	/// the open and close bytes trusted while the fallback renders through the
+	/// walk's own doors.
 	public var viewNode: ViewNode {
-		let region = ViewNode.trusted(
-			islandRegionMarkup(name: name, argsJSON: argsJSON, resize: resize, fallback: fallback),
-			from: .other("island-region")
-		)
+		let region = ViewNode.group([
+			ViewNode.trusted(
+				islandRegionOpenTag(name: name, argsJSON: argsJSON, resize: resize),
+				from: .other("island-region-open")
+			),
+			fallbackNode(),
+			ViewNode.trusted("</div>", from: .other("island-region-close")),
+		])
 		let mount = ViewNode.islandMount(island, argsJSON: argsJSON, resize: resize, children: region)
 		guard !styles.isEmpty else { return mount }
 		return ViewNode.styleScope(styles, children: mount)
@@ -202,13 +213,20 @@ public struct IslandMount: ArenaBackedView {
 /// byte-identical to the 4.x regions' construction.
 @discardableResult
 package func islandRegionMarkup(name: String, argsJSON: String, resize: Bool, fallback: String) -> String {
+	islandRegionOpenTag(name: name, argsJSON: argsJSON, resize: resize) + fallback + "</div>"
+}
+
+/// the region div's open tag, everything up to and including the `>`.
+///
+/// `IslandView` writes this as a trusted node, walks the fallback body nodes,
+/// and closes with a trusted `</div>`: the concatenation is byte-identical to
+/// ``islandRegionMarkup(name:argsJSON:resize:fallback:)``.
+package func islandRegionOpenTag(name: String, argsJSON: String, resize: Bool) -> String {
 	var html = "<div data-webui-island=\"\(htmlEscape(name))\""
 	if resize {
 		html += " data-webui-island-resize=\"true\""
 	}
 	html += " data-webui-args='\(htmlEscape(argsJSON))'>"
-	html += fallback
-	html += "</div>"
 	return html
 }
 

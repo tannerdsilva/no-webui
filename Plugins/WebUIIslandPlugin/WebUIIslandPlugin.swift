@@ -541,7 +541,12 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// shape of its own (`plain-unicode-free`, `bundle-unicode-free`, …): a `-D`
 		// define that flips per product would otherwise invalidate every other
 		// product's incremental state on each alternating run.
-		let scratch = scratchBase + "/" + shape + (unicodeFree ? "-unicode-free" : "")
+		//
+		// `--no-strip` compiles `-DWEBUI_FAULT_INJECTION` (the `.trap` doors the
+		// a11y audit symbolizes), so it takes a shape of its own too: a stripped
+		// release build and an unstripped one must never share incremental state.
+		let shapeSuffix = (unicodeFree ? "-unicode-free" : "") + (noStrip ? "-fault-injection" : "")
+		let scratch = scratchBase + "/" + shape + shapeSuffix
 
 		// the embedded unicode tables are declared as a wasi-scoped linker
 		// setting on `WebUIClientRuntime` (see Package.swift), not passed here:
@@ -617,6 +622,12 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// fences; no source keys on it today. the audit below is the enforcement.
 		if unicodeFree {
 			buildArguments += ["-Xswiftc", "-DWEBUI_UNICODE_FREE"]
+		}
+		// `--no-strip` keeps the fault-injection `.trap` doors compiled in: the
+		// a11y audit symbolizes a real trap instruction from the artifact's name
+		// section, and a stripped release build ships no trap door at all.
+		if noStrip {
+			buildArguments += ["-Xswiftc", "-DWEBUI_FAULT_INJECTION"]
 		}
 		build.arguments = buildArguments
 		let pipe = Pipe()

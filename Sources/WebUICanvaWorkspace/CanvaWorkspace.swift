@@ -685,10 +685,14 @@ public struct CanvaInteraction: Sendable {
 			exportRequest = CanvaExportRequest(width: frame.x, height: frame.y)
 			return true
 		case .trap:
+			#if DEBUG || WEBUI_FAULT_INJECTION
 			// the gate's fault-injection door: read outside linear memory so the
 			// engine's recovery path runs against a real trap, not a simulated one.
+			// compiled in only for debug builds and the plugin's `--no-strip`
+			// cross-build, so a stripped release artifact carries no trap door.
 			let pointer = UnsafeRawPointer(bitPattern: Int(frame.pointerID)) ?? UnsafeRawPointer(bitPattern: 1)!
 			_ = pointer.load(as: UInt32.self)
+			#endif
 			return false
 		}
 	}
@@ -1026,7 +1030,7 @@ public struct CanvaInteraction: Sendable {
 			case .rotate:
 				rotateCenter = PointF(x: baseBounds.minX + baseBounds.width / 2,
 									  y: baseBounds.minY + baseBounds.height / 2)
-				rotateStartAngle = geometryAtan2(world.y - rotateCenter.y, world.x - rotateCenter.x)
+				rotateStartAngle = Float(WebUIMath.arcTangent2(Double(world.y - rotateCenter.y), Double(world.x - rotateCenter.x)))
 				gesture = .rotate
 			default:
 				gesture = .resize(handle: handle)
@@ -1089,7 +1093,7 @@ public struct CanvaInteraction: Sendable {
 			lastWorld = world
 			return true
 		case .rotate:
-			let angle = geometryAtan2(world.y - rotateCenter.y, world.x - rotateCenter.x)
+			let angle = Float(WebUIMath.arcTangent2(Double(world.y - rotateCenter.y), Double(world.x - rotateCenter.x)))
 			var delta = angle - rotateStartAngle
 			if abs(delta) > .pi * 2 { delta = delta.truncatingRemainder(dividingBy: .pi * 2) }
 			rotateStartAngle = angle
@@ -1286,23 +1290,4 @@ public struct CanvaInteraction: Sendable {
 		}
 		encoder.finish()
 	}
-}
-
-// MARK: - geometry trig
-
-/// `atan2` without libm: the wire leaf's series, good enough for a rotate handle.
-func geometryAtan2(_ y: Float, _ x: Float) -> Float {
-	if x == 0 && y == 0 { return 0 }
-	let absX = abs(x)
-	let absY = abs(y)
-	let maximum = max(absX, absY)
-	let minimum = min(absX, absY)
-	let ratio = minimum / maximum
-	// atan(ratio) for 0...1 by its series, then fold into the quadrant.
-	let r2 = ratio * ratio
-	var angle = ratio * (1 - r2 / 3 + r2 * r2 / 5 - r2 * r2 * r2 / 7 + r2 * r2 * r2 * r2 / 9)
-	if absY > absX { angle = Float.pi / 2 - angle }
-	if x < 0 { angle = Float.pi - angle }
-	if y < 0 { angle = -angle }
-	return angle
 }

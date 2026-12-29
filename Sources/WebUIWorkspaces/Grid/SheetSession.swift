@@ -420,8 +420,12 @@ public struct SheetSession: Sendable {
 
 	/// read outside linear memory on purpose: the dev hud's fault-injection
 	/// door needs a real `RuntimeError` to symbolize, not a simulated one.
+	///
+	/// compiled only on the wasm host in debug builds and the plugin's
+	/// `--no-strip` cross-build: a stripped release artifact carries no trap
+	/// door at all, and a host build never crashes here.
 	public mutating func trap() {
-		#if os(WASI)
+		#if os(WASI) && (DEBUG || WEBUI_FAULT_INJECTION)
 		let pointer = UnsafeRawPointer(bitPattern: 1)!
 		_ = pointer.load(as: UInt32.self)
 		#endif

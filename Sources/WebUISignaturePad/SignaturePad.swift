@@ -356,7 +356,7 @@ public enum SignaturePad: Sendable {
 				let dy = end.y - start.y
 				let length = geometryLength(dx: dx, dy: dy)
 				guard length > 0.01 else { continue }
-				let angle = geometryAngle(y: dy, x: dx)
+				let angle = Float(WebUIMath.arcTangent2(Double(dy), Double(dx)))
 				// the scalar width door: `widths()` built one array per stroke per
 				// frame for a value this loop reads exactly once per index.
 				let width = stroke.width(at: index)
@@ -393,20 +393,4 @@ private func geometryLength(dx: Float, dy: Float) -> Float {
 		guess = (guess + squared / guess) / 2
 	}
 	return guess
-}
-
-/// `atan2(y, x)` by the wire leaf's series, folded into the quadrant.
-private func geometryAngle(y: Float, x: Float) -> Float {
-	if x == 0 && y == 0 { return 0 }
-	let absX = abs(x)
-	let absY = abs(y)
-	let maximum = max(absX, absY)
-	let minimum = min(absX, absY)
-	let ratio = minimum / maximum
-	let r2 = ratio * ratio
-	var angle = ratio * (1 - r2 / 3 + r2 * r2 / 5 - r2 * r2 * r2 / 7 + r2 * r2 * r2 * r2 / 9)
-	if absY > absX { angle = Float.pi / 2 - angle }
-	if x < 0 { angle = Float.pi - angle }
-	if y < 0 { angle = -angle }
-	return angle
 }

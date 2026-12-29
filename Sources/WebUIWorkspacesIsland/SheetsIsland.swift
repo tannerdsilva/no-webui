@@ -285,7 +285,9 @@ extension SheetsLite: InteractiveIsland, WorkerCompute, @unchecked Sendable {
 			case "a11y-active":
 				if let value { _ = session.select(a11yKey: value) }
 			case "trap":
+				#if DEBUG || WEBUI_FAULT_INJECTION
 				session.trap()
+				#endif
 			default:
 				break
 		}
