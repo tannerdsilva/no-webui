@@ -35,6 +35,29 @@ public struct ContinuousLifecycleClock: LifecycleClock {
 	}
 }
 
+/// bridges ``LifecycleClock`` onto ``PeriodicClock`` so the reaper's loop can
+/// be ``PeriodicService``'s.
+///
+/// a throw that is not `CancellationError` is logged at warning and ends the
+/// loop as a `CancellationError` does: a reaper whose clock died must not keep
+/// a group alive on a cadence nobody can measure, and the end is a clean
+/// return rather than a failure.
+struct LifecycleClockAdapter: PeriodicClock {
+	let clock: any LifecycleClock
+	let logger: Logger
+
+	func sleep(for interval: Duration) async throws {
+		do {
+			try await clock.sleep(for: interval)
+		} catch is CancellationError {
+			throw CancellationError()
+		} catch {
+			logger.warning("webui lifecycle: clock failed, stopping the reaper: \(error)")
+			throw CancellationError()
+		}
+	}
+}
+
 // MARK: - IdleSessionReaper
 
 /// reaps idle session stores on a clock, and drops what it reaps.
@@ -115,29 +138,23 @@ public struct IdleSessionReaper: Service, Sendable {
 	/// service that rethrew it would report a shutdown as a failure. any other
 	/// error from the clock is logged and also ends the loop — a reaper whose
 	/// clock died must not keep a group alive on a cadence nobody can measure.
+	///
+	/// the loop is ``PeriodicService``'s, not a second copy of it: one task
+	/// group racing the tick loop against `gracefulShutdown()`, so a group's
+	/// graceful shutdown ends the loop instead of waiting out
+	/// `maximumGracefulShutdownDuration`, and cancellation is the loop's own
+	/// exit. the clock is bridged through ``LifecycleClockAdapter`` so the
+	/// injected clock still drives the loop.
 	public func run() async throws {
 		logger.info("webui lifecycle: reaping idle sessions every \(interval)")
-
-		// a loop that only watches cancellation stalls a group's *graceful*
-		// shutdown: the group runs every registered handler and then waits for
-		// the service task, and this loop registers none — so the group waits
-		// out `maximumGracefulShutdownDuration` before escalating to
-		// cancellation. measured: five seconds of dead air per shutdown with a
-		// five-second bound. the sibling below awaits the group's shutdown and
-		// ends the loop, so either door stops it, and the loop's own
-		// `CancellationError` stays the expected exit rather than a failure.
-		try await withThrowingTaskGroup(of: Void.self) { group in
-			group.addTask { await self.loopUntilStopped() }
-			group.addTask { try await gracefulShutdown() }
-			do {
-				try await group.next()
-			} catch is CancellationError {
-				// the group asked the service to stop: expected, not a failure.
-			}
-			group.cancelAll()
-			// drain the sibling; its CancellationError is the point, not a fault.
-			while let _ = try? await group.next() {}
+		let loop = PeriodicService(
+			every: interval,
+			clock: LifecycleClockAdapter(clock: clock, logger: logger),
+			logger: logger
+		) {
+			await self.tick()
 		}
+		try await loop.run()
 
 		// the cleanup, at the end of `run()`: one last sweep, so stopping the
 		// service does not leave the stores it was watching to a process that
@@ -145,30 +162,6 @@ public struct IdleSessionReaper: Service, Sendable {
 		// service's to drop.
 		await tick()
 		logger.info("webui lifecycle: stopped")
-	}
-
-	/// tick until the task is cancelled or the group shuts down.
-	///
-	/// cancellation is a clean return: the group asked the service to stop, so
-	/// `CancellationError` out of the clock means "stop", and a loop that
-	/// rethrew it would report a shutdown as a failure. any other error from
-	/// the clock is logged and also ends the loop — a reaper whose clock died
-	/// must not keep a group alive on a cadence nobody can measure.
-	private func loopUntilStopped() async {
-		while true {
-			do {
-				try await clock.sleep(for: interval)
-			} catch {
-				if !(error is CancellationError) {
-					logger.warning("webui lifecycle: clock failed, stopping the reaper: \(error)")
-				}
-				break
-			}
-			// `sleep` may return after a cancellation it did not throw on (a
-			// clock that resumes early). either signal ends the loop.
-			if Task.isCancelled { break }
-			await tick()
-		}
 	}
 
 	// MARK: one tick

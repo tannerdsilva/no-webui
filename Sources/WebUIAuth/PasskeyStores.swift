@@ -18,9 +18,11 @@ public enum PasskeyStoreError: Swift.Error, Equatable, Sendable {
 /// where registered credentials live.
 ///
 /// a host backs this with whatever it has (memory, a database, lmdb); the
-/// ceremonies only need these six doors. `recordAssertion` is the concurrency
+/// ceremonies only need these seven doors. `recordAssertion` is the concurrency
 /// point: it must be a compare-and-set on `signCount` so two assertions racing
-/// on one credential cannot both move the counter.
+/// on one credential cannot both move the counter. `insertIfAbsent` is the
+/// other one: it must insert only when the credential id is absent, as one
+/// step, so two registrations racing on one id cannot both register it.
 public protocol PasskeyCredentialStore: Sendable {
 	func save(_ credential: PasskeyCredential) async throws
 	func credential(id: [UInt8]) async throws -> PasskeyCredential?
@@ -33,6 +35,27 @@ public protocol PasskeyCredentialStore: Sendable {
 		credentialID: [UInt8], expected: UInt32, new: UInt32, at: Epoch
 	) async throws -> Bool
 	func delete(id: [UInt8]) async throws
+	/// insert `credential` only when its credential id is absent: `true` when
+	/// this call inserted it, `false` when a credential with that id already
+	/// exists. a conformer that can make the check and the insert one atomic
+	/// step should override this door's default.
+	func insertIfAbsent(_ credential: PasskeyCredential) async throws -> Bool
+}
+
+public extension PasskeyCredentialStore {
+	/// the default: a lookup followed by a `save`.
+	///
+	/// this is **not atomic** — two callers racing on one credential id can
+	/// both read "absent" and both save — so it preserves source compatibility
+	/// for external stores only. a store that needs the guarantee (the in-memory
+	/// store does) implements `insertIfAbsent` itself in one atomic step.
+	func insertIfAbsent(_ credential: PasskeyCredential) async throws -> Bool {
+		if try await self.credential(id: credential.credentialID) != nil {
+			return false
+		}
+		try await save(credential)
+		return true
+	}
 }
 
 // MARK: - PasskeyChallengeStore
@@ -52,10 +75,10 @@ public protocol PasskeyChallengeStore: Sendable {
 
 /// a credential store in a dictionary, guarded by the actor.
 ///
-/// `save` is an upsert keyed by credential id: the *ceremony* owns the
-/// duplicate refusal (`PasskeyError.credentialAlreadyRegistered`), because it
-/// is the only place that can tell a re-registration from a re-save of the
-/// same value.
+/// `save` is an upsert keyed by credential id; the duplicate refusal
+/// (`PasskeyError.credentialAlreadyRegistered`) is the ceremony's, and it asks
+/// for it through ``insertIfAbsent(_:)``, which the actor makes atomic. a
+/// re-save of the same value through `save` stays an upsert.
 public actor InMemoryPasskeyCredentialStore: PasskeyCredentialStore {
 	private var entries: [[UInt8]: PasskeyCredential] = [:]
 
@@ -63,6 +86,14 @@ public actor InMemoryPasskeyCredentialStore: PasskeyCredentialStore {
 
 	public func save(_ credential: PasskeyCredential) async throws {
 		entries[credential.credentialID] = credential
+	}
+
+	/// the check and the insert are one actor-isolated step, so two
+	/// registrations racing on one credential id cannot both return true.
+	public func insertIfAbsent(_ credential: PasskeyCredential) async throws -> Bool {
+		guard entries[credential.credentialID] == nil else { return false }
+		entries[credential.credentialID] = credential
+		return true
 	}
 
 	public func credential(id: [UInt8]) async throws -> PasskeyCredential? {

@@ -249,11 +249,17 @@ public struct PasswordLoginCeremony: Sendable {
 	/// POST logout: the form token, then the host's one-call teardown (sockets,
 	/// router table, page state, store record), answering its 303 + clearing
 	/// cookie.
+	///
+	/// the token is consumed after it validates, so a replay of the same
+	/// sign-out form is refused with 403 instead of running the teardown again.
 	private func logout(_ request: HTTPRequest) async -> HTTPResponse {
 		guard case .form(let fields) = request.body,
 			let csrf = fields["_csrf"],
 			CSRFProtection.validate(csrf, for: Scope.logout, secret: csrfSecret)
 		else { return HTTPResponse(status: 403, body: .text("invalid or expired form token")) }
+		guard await tokens.consume(csrf, expiresAt: expiry(csrf)) else {
+			return HTTPResponse(status: 403, body: .text("invalid or expired form token"))
+		}
 		do {
 			return try await host.signOut(for: request)
 		} catch {

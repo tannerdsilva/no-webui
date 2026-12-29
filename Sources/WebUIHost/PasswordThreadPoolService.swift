@@ -2,6 +2,7 @@ import Logging
 import NIOPosix
 import ServiceLifecycle
 import WebUIAuth
+import WebUIServer
 
 // MARK: - NIOPasswordWorkExecutor
 
@@ -41,14 +42,11 @@ public struct PasswordThreadPoolService: Service, Sendable {
 	public var executor: NIOPasswordWorkExecutor { NIOPasswordWorkExecutor(pool: pool) }
 
 	public func run() async throws {
-		pool.start()
-		logger.info("webui auth pool: started")
-		do {
-			try await gracefulShutdown()
-		} catch is CancellationError {
-			// a cancelled group: the pool still stops below.
-		}
-		try await pool.shutdownGracefully()
-		logger.info("webui auth pool: stopped")
+		try await runThreadPoolLifecycle(
+			pool,
+			logger: logger,
+			started: "webui auth pool: started",
+			stopped: "webui auth pool: stopped"
+		)
 	}
 }

@@ -12,6 +12,15 @@ public struct Argon2Parameters: Sendable, Codable, Equatable, Hashable {
 	/// higher-cost settings for privileged credentials or batch enrollment.
 	public static let recommended = Argon2Parameters(timeCost: 3, memoryCostKiB: 65_536, parallelism: 4)
 
+	/// the largest memory cost (in KiB) a stored record may name: 256 MiB.
+	/// argon2 allocates the memory the record asks for, so a PHC string is
+	/// bounded before it is trusted.
+	public static let maxMemoryKiB: UInt32 = 262_144
+	/// the largest time cost a stored record may name.
+	public static let maxIterations: UInt32 = 16
+	/// the largest parallelism a stored record may name.
+	public static let maxParallelism: UInt32 = 16
+
 	public var timeCost: UInt32
 	public var memoryCostKiB: UInt32
 	public var parallelism: UInt32
@@ -60,6 +69,15 @@ public struct PasswordRecord: Sendable, Codable, Equatable {
 		      let t = UInt32(segments[3].split(separator: ",t=").last?.prefix(while: { $0 != "," }) ?? ""),
 		      segments[3].contains(",p="),
 		      let p = UInt32(segments[3].split(separator: ",p=").last ?? "") else {
+			throw PasswordVerifier.VerifierError.malformedEncoding(encoded)
+		}
+		// a PHC string names its own cost parameters, and argon2 allocates what
+		// they ask for: a hostile record must not be able to demand unbounded
+		// memory or time. every parameter is inside its documented ceiling and
+		// above argon2's floor.
+		guard (1...Argon2Parameters.maxMemoryKiB).contains(m),
+		      (1...Argon2Parameters.maxIterations).contains(t),
+		      (1...Argon2Parameters.maxParallelism).contains(p) else {
 			throw PasswordVerifier.VerifierError.malformedEncoding(encoded)
 		}
 		guard let saltBytes = Base64.decodeURL(String(segments[4])),

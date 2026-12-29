@@ -93,14 +93,11 @@ public struct WALThreadPoolService: Service, Sendable {
 	public var executor: NIOWALWorkExecutor { NIOWALWorkExecutor(pool: pool) }
 
 	public func run() async throws {
-		pool.start()
-		logger.info("webui rooms: WAL thread pool started")
-		do {
-			try await gracefulShutdown()
-		} catch is CancellationError {
-			// a cancelled group: the pool still stops below.
-		}
-		try await pool.shutdownGracefully()
-		logger.info("webui rooms: WAL thread pool stopped")
+		try await runThreadPoolLifecycle(
+			pool,
+			logger: logger,
+			started: "webui rooms: WAL thread pool started",
+			stopped: "webui rooms: WAL thread pool stopped"
+		)
 	}
 }

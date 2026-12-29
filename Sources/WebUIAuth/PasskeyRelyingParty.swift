@@ -247,10 +247,7 @@ public struct PasskeyRelyingParty: Sendable {
 		guard let pending = challenge.pendingUser else {
 			throw PasskeyError.challengeRejected
 		}
-		// 13. no second credential for the same id.
-		if try await credentials.credential(id: response.credentialID) != nil {
-			throw PasskeyError.credentialAlreadyRegistered
-		}
+		// 13. the credential the attested data describes.
 		let instant = now()
 		let credential = PasskeyCredential(
 			credentialID: response.credentialID,
@@ -265,8 +262,12 @@ public struct PasskeyRelyingParty: Sendable {
 			createdAt: instant,
 			lastUsedAt: instant
 		)
-		// 14. store.
-		try await credentials.save(credential)
+		// 14. store: no second credential for the same id. the store's insert
+		//     is one atomic check-and-insert, so two registrations racing on
+		//     one id cannot both succeed.
+		guard try await credentials.insertIfAbsent(credential) else {
+			throw PasskeyError.credentialAlreadyRegistered
+		}
 		return PasskeyRegistration(
 			credential: credential,
 			attestationFormat: attestation.format
