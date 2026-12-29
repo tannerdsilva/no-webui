@@ -7,13 +7,13 @@ import Glibc
 // MARK: - scope entries
 
 /// one named scope in a scope file: the name and the tokens it declares.
-public struct ScopeEntry: Sendable, Equatable {
+package struct ScopeEntry: Sendable, Equatable {
 	/// the scope name exactly as the file spells it.
-	public let name: String
+	package let name: String
 	/// the tokens the scope declares, in file order.
-	public let tokens: [String]
+	package let tokens: [String]
 
-	public init(name: String, tokens: [String]) {
+	package init(name: String, tokens: [String]) {
 		self.name = name
 		self.tokens = tokens
 	}
@@ -27,14 +27,14 @@ public struct ScopeEntry: Sendable, Equatable {
 /// the entry above it. `#` starts a comment; blank lines are ignored. the same
 /// grammar backs both `designer/assets/page-scopes.txt` (classes) and
 /// `designer/assets/client-features.txt` (attributes).
-public enum ScopeFile {
+package enum ScopeFile {
 
-	public enum Failure: Error, CustomStringConvertible {
+	package enum Failure: Error, CustomStringConvertible {
 		case malformedLine(label: String, line: Int, text: String)
 		case emptyScope(label: String, name: String)
 		case continuationWithoutScope(label: String, line: Int)
 
-		public var description: String {
+		package var description: String {
 			switch self {
 			case .malformedLine(let label, let line, let text):
 				let noun = ScopeFile.noun(for: label)
@@ -54,7 +54,7 @@ public enum ScopeFile {
 	}
 
 	/// parse the file's text.
-	public static func parse(_ text: String, label: String = "scope") throws -> [ScopeEntry] {
+	package static func parse(_ text: String, label: String = "scope") throws -> [ScopeEntry] {
 		var order: [String] = []
 		var tokens: [String: [String]] = [:]
 		for (index, rawLine) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
@@ -95,14 +95,14 @@ public enum ScopeFile {
 	}
 
 	/// load a scope file from disk.
-	public static func load(from path: String, label: String = "scope") throws -> [ScopeEntry] {
+	package static func load(from path: String, label: String = "scope") throws -> [ScopeEntry] {
 		try parse(readText(at: path, label: label), label: label)
 	}
 
 	/// render a scope file in its canonical form: the header verbatim, then one
 	/// declaration per entry with tokens wrapped at ~96 columns and an indent
 	/// that marks a continuation line. the output parses back to `entries`.
-	public static func render(_ entries: [ScopeEntry], header: String) -> String {
+	package static func render(_ entries: [ScopeEntry], header: String) -> String {
 		var lines: [String] = header.isEmpty ? [] : [header]
 		for entry in entries {
 			var line = "\(entry.name):"

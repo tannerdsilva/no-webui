@@ -283,10 +283,10 @@ public enum WebUIBlocks {
 
 /// the dashboard scaffold, as a `View`: the composition is the page, and
 /// `markup` is the only thing the document asks of it.
-public struct DashboardBlock: View {
-	public init() {}
+package struct DashboardBlock: View {
+	package init() {}
 
-	public var body: some View {
+	package var body: some View {
 		VStack(alignment: .leading, spacing: 6) {
 			Div(class: ClassName(SheetClass.grid.css)) {
 				VStack(alignment: .leading, spacing: 1) {
@@ -369,10 +369,10 @@ struct AuthCard: View {
 }
 
 /// the sign-in scaffold: a centered auth card.
-public struct LoginBlock: View {
-	public init() {}
+package struct LoginBlock: View {
+	package init() {}
 
-	public var body: some View {
+	package var body: some View {
 		VStack(alignment: .center, spacing: 6) {
 			AuthCard(
 				title: "Sign in",
@@ -395,10 +395,10 @@ public struct LoginBlock: View {
 }
 
 /// the registration scaffold: validation states on the same card.
-public struct SignupBlock: View {
-	public init() {}
+package struct SignupBlock: View {
+	package init() {}
 
-	public var body: some View {
+	package var body: some View {
 		VStack(alignment: .center, spacing: 6) {
 			AuthCard(
 				title: "Create your account",
@@ -435,10 +435,10 @@ public struct SignupBlock: View {
 
 /// three long-tail compositions that are not a control family: a carousel, a
 /// menubar and a questionnaire, built from the surface that already exists.
-public struct PatternsBlock: View {
-	public init() {}
+package struct PatternsBlock: View {
+	package init() {}
 
-	public var body: some View {
+	package var body: some View {
 		let slides: [ViewNode] = [
 			WebUICard(elevation: .elevated) {
 				VStack(alignment: .leading, spacing: 2) {
@@ -518,23 +518,23 @@ public struct PatternsBlock: View {
 // MARK: - Sidebar family
 
 /// the four sidebar scaffolds: one shell, four modes.
-public struct SidebarBlock: View {
+package struct SidebarBlock: View {
 	/// the sidebar's shape: full, collapsible, icon-only, or inset in a padded
 	/// content surface.
-	public enum Mode: Sendable {
+	package enum Mode: Sendable {
 		case `default`
 		case collapsible
 		case rail
 		case inset
 	}
 
-	public let mode: Mode
+	package let mode: Mode
 
-	public init(mode: Mode) {
+	package init(mode: Mode) {
 		self.mode = mode
 	}
 
-	@ViewBuilder public var body: some View {
+	@ViewBuilder package var body: some View {
 		let rail = mode == .rail
 		let sidebar = WebUISidebar<NavItem>(items: WebUIBlocks.navItems,
 			activeID: .overview,
@@ -590,10 +590,10 @@ public struct SidebarBlock: View {
 // MARK: - The index
 
 /// the blocks index: one card per block, linking to its standalone page.
-public struct BlocksIndexView: View {
-	public init() {}
+package struct BlocksIndexView: View {
+	package init() {}
 
-	@ViewBuilder public var body: some View {
+	@ViewBuilder package var body: some View {
 		let cards = WebUIBlocks.all.map { block in
 			WebUICard(elevation: .outlined) {
 				VStack(alignment: .leading, spacing: 2) {

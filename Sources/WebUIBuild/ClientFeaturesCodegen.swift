@@ -6,18 +6,18 @@
 ///
 /// every emitter is deterministic: entries are read in file order and tokens in
 /// declaration order, so two runs over the same scope file are byte-identical.
-public enum ClientFeaturesCodegen {
+package enum ClientFeaturesCodegen {
 
 	/// one attribute token and the swift member it becomes.
-	public struct Member: Sendable, Equatable {
+	package struct Member: Sendable, Equatable {
 		/// the attribute token exactly as the scope file spells it.
-		public let token: String
+		package let token: String
 		/// the swift member name: a legal identifier, never backticked.
-		public let identifier: String
+		package let identifier: String
 		/// the feature bit that owns the token.
-		public let feature: String
+		package let feature: String
 
-		public init(token: String, identifier: String, feature: String) {
+		package init(token: String, identifier: String, feature: String) {
 			self.token = token
 			self.identifier = identifier
 			self.feature = feature
@@ -33,7 +33,7 @@ public enum ClientFeaturesCodegen {
 
 	/// maps an attribute token to its swift member name: strip the `data-`
 	/// prefix, then apply `PageScopeCodegen.identifier(for:)`.
-	public static func identifier(forToken token: String) -> String {
+	package static func identifier(forToken token: String) -> String {
 		let stripped = token.hasPrefix("data-") ? String(token.dropFirst("data-".count)) : token
 		return PageScopeCodegen.identifier(for: stripped)
 	}
@@ -41,7 +41,7 @@ public enum ClientFeaturesCodegen {
 	/// (token, identifier, feature) triples in file order. a residual collision
 	/// — two token spellings that flatten to one identifier — resolves with the
 	/// same stable numeric suffix `PageScopeCodegen.members` assigns.
-	public static func members(for entries: [ScopeEntry]) -> [Member] {
+	package static func members(for entries: [ScopeEntry]) -> [Member] {
 		var used = Set<String>()
 		var members: [Member] = []
 		for entry in entries {
@@ -63,7 +63,7 @@ public enum ClientFeaturesCodegen {
 	/// emit `ClientFeatures+Generated.swift`: one bit per feature in file
 	/// order, `all` as the union of the declared bits, and the host-only
 	/// attribute-name table.
-	public static func bitsSource(for entries: [ScopeEntry]) -> String {
+	package static func bitsSource(for entries: [ScopeEntry]) -> String {
 		var lines: [String] = []
 		func emit(_ line: String = "") { lines.append(line) }
 
@@ -109,7 +109,7 @@ public enum ClientFeaturesCodegen {
 
 	/// emit `ClientAttribute+Generated.swift`: one typed static per attribute
 	/// token in file order.
-	public static func attributeSource(for entries: [ScopeEntry]) -> String {
+	package static func attributeSource(for entries: [ScopeEntry]) -> String {
 		var lines: [String] = []
 		func emit(_ line: String = "") { lines.append(line) }
 
@@ -127,7 +127,7 @@ public enum ClientFeaturesCodegen {
 
 	/// emit `ClientFeatureNames+Generated.swift` — the host-only canonical-name
 	/// vocabulary, in the `ClientCapabilities` shape.
-	public static func namesSource(for entries: [ScopeEntry]) -> String {
+	package static func namesSource(for entries: [ScopeEntry]) -> String {
 		var lines: [String] = []
 		func emit(_ line: String = "") { lines.append(line) }
 
@@ -206,7 +206,7 @@ public enum ClientFeaturesCodegen {
 	/// and the attribute table stay complete (a page's attribute set still
 	/// selects the bit) and `ClientAssets.assemble` consumes only present
 	/// fragments. `core` is the kernel, never a fragment row.
-	public static func clientAssetsSource(fragments: [String: String], entries: [ScopeEntry]) -> String {
+	package static func clientAssetsSource(fragments: [String: String], entries: [ScopeEntry]) -> String {
 		var lines: [String] = []
 		func emit(_ line: String = "") { lines.append(line) }
 

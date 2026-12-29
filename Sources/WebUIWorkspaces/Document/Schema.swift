@@ -168,20 +168,20 @@ public struct MarkSet: OptionSet, Sendable, Hashable {
 // MARK: - MarkKey
 
 /// the key of one mark register: one mark on one character.
-public struct MarkKey: Sendable, Hashable, Comparable {
+package struct MarkKey: Sendable, Hashable, Comparable {
 
 	/// the character the mark applies to.
-	public let atom: HLC
+	package let atom: HLC
 
 	/// the mark kind.
-	public let mark: Mark
+	package let mark: Mark
 
-	public init(atom: HLC, mark: Mark) {
+	package init(atom: HLC, mark: Mark) {
 		self.atom = atom
 		self.mark = mark
 	}
 
-	public static func < (lhs: MarkKey, rhs: MarkKey) -> Bool {
+	package static func < (lhs: MarkKey, rhs: MarkKey) -> Bool {
 		if lhs.atom != rhs.atom { return lhs.atom < rhs.atom }
 		return lhs.mark.rawValue < rhs.mark.rawValue
 	}

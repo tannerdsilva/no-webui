@@ -278,7 +278,7 @@ public struct IslandsManifest: Sendable {
 
 /// a build-side refusal from the island embed. each case names the thing that is wrong
 /// and, where a command fixes it, the command.
-public enum WebUIIslandsError: Error, CustomStringConvertible {
+package enum WebUIIslandsError: Error, CustomStringConvertible {
 	/// no manifest at `path`.
 	case missingManifest(String)
 	/// the manifest is not the declared shape.
@@ -292,7 +292,7 @@ public enum WebUIIslandsError: Error, CustomStringConvertible {
 	/// a file's bytes disagree with the digest or the size the manifest declares.
 	case mismatch(island: String, field: String, expected: String, measured: String)
 
-	public var description: String {
+	package var description: String {
 		switch self {
 		case .missingManifest(let path):
 			return "islands manifest: no file at \(path) — run `swift package --disable-sandbox plugin wasm-island --all`"
@@ -326,20 +326,20 @@ public enum WebUIIslandsError: Error, CustomStringConvertible {
 /// bundle's alias (an internal `aliasRouteName` names the bundle); `urls` maps the
 /// member to the bundle's hashed route and `all` lists each artifact's hashed+alias pair
 /// once. a manifest with `bundles: []` takes the legacy emission byte-for-byte.
-public enum WebUIIslandAssetsBuilder {
+package enum WebUIIslandAssetsBuilder {
 
 	/// one island's place in the emitted table.
-	public struct Emitted: Sendable {
+	package struct Emitted: Sendable {
 		/// the capability name.
-		public let name: String
+		package let name: String
 		/// the content-addressed route.
-		public let path: String
+		package let path: String
 		/// the first 8 hex of the artifact's sha-256 — the route's address.
-		public let sha8: String
+		package let sha8: String
 		/// the raw artifact size, as embedded.
-		public let bytes: Int
+		package let bytes: Int
 		/// the gzip twin's size, as embedded.
-		public let gzipBytes: Int
+		package let gzipBytes: Int
 	}
 
 	/// one island resolved to the bytes that ship.
@@ -358,13 +358,13 @@ public enum WebUIIslandAssetsBuilder {
 
 	/// the empty table. a host builds one when nothing has been cross-built yet — the type
 	/// must exist for the host to compile, and it must mount nothing.
-	public static func embedNone(to url: URL) throws {
+	package static func embedNone(to url: URL) throws {
 		try write(source(islands: []), to: url)
 	}
 
 	/// resolve, verify and emit every island (and bundle member) the manifest names.
 	@discardableResult
-	public static func embed(
+	package static func embed(
 		manifest: IslandsManifest,
 		packageRoot: URL,
 		to url: URL

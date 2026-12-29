@@ -23,7 +23,7 @@ import WebUIDesignSystem
 /// the arc tokens the legacy markup spells. a consumer that still ships an
 /// external sheet names its tokens once, here, and the element layer accepts
 /// only that vocabulary.
-public enum ArcClass: String, CaseIterable, Sendable, CSSClass {
+internal enum ArcClass: String, CaseIterable, Sendable, CSSClass {
 	case setRow = "set-row"
 	case setRowStack = "set-row-stack"
 	case setRowStackLarge = "set-row-stack-lg"
@@ -415,107 +415,107 @@ enum StyledProbeStyles {
 // MARK: - the components: one plain view each, the axis a scoped enum
 
 /// `.set-row` — a row pairing a setting's label with its control.
-public struct SetRow: View {
+internal struct SetRow: View {
 	/// the row's stack axis. the raw values are the sheet classes the variant
 	/// replaced; the case set is the closed membership check the macro's axis
 	/// conformance used to provide.
-	public enum Stack: String, CaseIterable, Sendable {
+	internal enum Stack: String, CaseIterable, Sendable {
 		case regular = "set-row-stack"
 		case large = "set-row-stack-lg"
 		case tight = "set-row-stack-tight"
 	}
 
-	public var stack: Stack?
-	public var content: ViewNode
+	internal var stack: Stack?
+	internal var content: ViewNode
 
-	public init(stack: Stack? = nil, @ViewBuilder content: () -> ViewNode) {
+	internal init(stack: Stack? = nil, @ViewBuilder content: () -> ViewNode) {
 		self.stack = stack
 		self.content = content()
 	}
 
-	public var body: some View {
+	internal var body: some View {
 		Div { content }.styled(StyledProbeStyles.setRow(stack))
 	}
 }
 
 /// `.pl-badge` — the pill badge beside a property value.
-public struct PlBadge: View {
-	public enum State: String, CaseIterable, Sendable {
+internal struct PlBadge: View {
+	internal enum State: String, CaseIterable, Sendable {
 		case active = "badge-active"
 		case inactive = "badge-inactive"
 		case normal = "badge-default"
 	}
 
-	public var state: State?
-	public var content: ViewNode
+	internal var state: State?
+	internal var content: ViewNode
 
-	public init(state: State? = nil, @ViewBuilder content: () -> ViewNode) {
+	internal init(state: State? = nil, @ViewBuilder content: () -> ViewNode) {
 		self.state = state
 		self.content = content()
 	}
 
-	public var body: some View {
+	internal var body: some View {
 		Span { content }.styled(StyledProbeStyles.plBadge(state))
 	}
 }
 
 /// `.msg` — one message row, its role an axis.
-public struct Msg: View {
-	public enum Role: String, CaseIterable, Sendable {
+internal struct Msg: View {
+	internal enum Role: String, CaseIterable, Sendable {
 		case assistant
 		case user
 		case streaming
 	}
 
-	public var role: Role?
-	public var content: ViewNode
+	internal var role: Role?
+	internal var content: ViewNode
 
-	public init(role: Role? = nil, @ViewBuilder content: () -> ViewNode) {
+	internal init(role: Role? = nil, @ViewBuilder content: () -> ViewNode) {
 		self.role = role
 		self.content = content()
 	}
 
-	public var body: some View {
+	internal var body: some View {
 		Div { content }.styled(StyledProbeStyles.msg(role))
 	}
 }
 
 /// `.dot` — the status dot, its severity an axis.
-public struct Dot: View {
-	public enum Severity: String, CaseIterable, Sendable {
+internal struct Dot: View {
+	internal enum Severity: String, CaseIterable, Sendable {
 		case info = "dot-info"
 		case warn = "dot-warn"
 		case err = "dot-err"
 	}
 
-	public var severity: Severity?
-	public var content: ViewNode
+	internal var severity: Severity?
+	internal var content: ViewNode
 
-	public init(severity: Severity? = nil, @ViewBuilder content: () -> ViewNode = { ViewNode.empty }) {
+	internal init(severity: Severity? = nil, @ViewBuilder content: () -> ViewNode = { ViewNode.empty }) {
 		self.severity = severity
 		self.content = content()
 	}
 
-	public var body: some View {
+	internal var body: some View {
 		Span { content }.styled(StyledProbeStyles.dot(severity))
 	}
 }
 
 /// `.detail-sub` — the sub-line under a detail card's title.
-public struct DetailSub: View {
-	public enum Placement: String, CaseIterable, Sendable {
+internal struct DetailSub: View {
+	internal enum Placement: String, CaseIterable, Sendable {
 		case card = "card-sub"
 	}
 
-	public var placement: Placement?
-	public var content: ViewNode
+	internal var placement: Placement?
+	internal var content: ViewNode
 
-	public init(placement: Placement? = nil, @ViewBuilder content: () -> ViewNode) {
+	internal init(placement: Placement? = nil, @ViewBuilder content: () -> ViewNode) {
 		self.placement = placement
 		self.content = content()
 	}
 
-	public var body: some View {
+	internal var body: some View {
 		Div { content }.styled(StyledProbeStyles.detailSub(placement))
 	}
 }
@@ -524,18 +524,18 @@ public struct DetailSub: View {
 
 /// `.mc-row` — a model-configuration row: payload the initializer requires,
 /// stack an axis that contributes a rule.
-public struct ModelConfigRow: View {
-	public enum Stack: String, CaseIterable, Sendable {
+internal struct ModelConfigRow: View {
+	internal enum Stack: String, CaseIterable, Sendable {
 		case regular = "set-row-stack"
 		case tight = "set-row-stack-tight"
 	}
 
-	public let name: String
-	public let model: String
-	public var stack: Stack?
-	public var content: ViewNode
+	internal let name: String
+	internal let model: String
+	internal var stack: Stack?
+	internal var content: ViewNode
 
-	public init(
+	internal init(
 		name: String,
 		model: String,
 		stack: Stack? = nil,
@@ -547,7 +547,7 @@ public struct ModelConfigRow: View {
 		self.content = content()
 	}
 
-	public var body: some View {
+	internal var body: some View {
 		Div { content }.styled(StyledProbeStyles.mcRow(stack))
 	}
 }
@@ -602,12 +602,12 @@ enum Legacy {
 /// a part is emitted from the property, in declaration order; an empty or nil
 /// value emits no element at all, and an element that does not render needs no
 /// rule (its style is not applied).
-public struct DetailCardDeclared: View {
-	public var title: String
-	public var sub: String?
-	public var content: ViewNode
+internal struct DetailCardDeclared: View {
+	internal var title: String
+	internal var sub: String?
+	internal var content: ViewNode
 
-	public init(
+	internal init(
 		title: String = "",
 		sub: String? = nil,
 		@ViewBuilder content: () -> ViewNode
@@ -617,7 +617,7 @@ public struct DetailCardDeclared: View {
 		self.content = content()
 	}
 
-	public var body: some View {
+	internal var body: some View {
 		Element(.div, []) {
 			if !title.isEmpty {
 				Element(.h1, []) {
@@ -639,16 +639,16 @@ public struct DetailCardDeclared: View {
 /// frames nothing: it emits its marker and the content and writes no element of
 /// its own. this is what `Text`, `Group` and the css serializers need — a
 /// declaration, not a second protocol.
-public struct StyledStack: View {
-	public var marker: String?
-	public var content: ViewNode
+internal struct StyledStack: View {
+	internal var marker: String?
+	internal var content: ViewNode
 
-	public init(marker: String? = nil, @ViewBuilder content: () -> ViewNode) {
+	internal init(marker: String? = nil, @ViewBuilder content: () -> ViewNode) {
 		self.marker = marker
 		self.content = content()
 	}
 
-	public var body: some View {
+	internal var body: some View {
 		Group {
 			if let marker, !marker.isEmpty {
 				Span { Text(marker) }.styled(StyledProbeStyles.dotBase)
@@ -661,17 +661,17 @@ public struct StyledStack: View {
 // MARK: - 8. attribute assembly, the same data with no macro
 
 // after: the attribute set is data — no renderer, no attribute string.
-public struct ArcButtonV2: View {
-	public var id: String? = nil
-	public var component: String? = nil
-	public var type: String = "button"
-	public var tabIndex: Int? = nil
-	public var disabled = false
-	public var hidden = false
-	public var extra: ClassName? = nil
-	public let content: ViewNode
+internal struct ArcButtonV2: View {
+	internal var id: String? = nil
+	internal var component: String? = nil
+	internal var type: String = "button"
+	internal var tabIndex: Int? = nil
+	internal var disabled = false
+	internal var hidden = false
+	internal var extra: ClassName? = nil
+	internal let content: ViewNode
 
-	public init(
+	internal init(
 		id: String? = nil,
 		component: String? = nil,
 		type: String = "button",
@@ -691,7 +691,7 @@ public struct ArcButtonV2: View {
 		self.content = content
 	}
 
-	public var body: some View {
+	internal var body: some View {
 		var attributes: [ElementAttribute] = []
 		if let id { attributes.append(.id(id)) }
 		attributes.append(.class(ClassName(ClassName(ArcClass.primaryBtn), extra)))
@@ -1038,18 +1038,18 @@ func runStyledProbe() {
 // MARK: - the legacy reference (kept because the probe compares against it)
 
 // today: 61 lines, 23 of them assembling attribute text by hand
-public struct ArcButtonV1: View {
-	public let label: String
-	public var id: String? = nil
-	public var component: String? = nil
-	public var className: String = ""
-	public var type: String = "button"
-	public var tabIndex: Int? = nil
-	public var disabled = false
-	public var hidden = false
-	public var views: ViewNode
+internal struct ArcButtonV1: View {
+	internal let label: String
+	internal var id: String? = nil
+	internal var component: String? = nil
+	internal var className: String = ""
+	internal var type: String = "button"
+	internal var tabIndex: Int? = nil
+	internal var disabled = false
+	internal var hidden = false
+	internal var views: ViewNode
 
-	public var body: some View {
+	internal var body: some View {
 		var attributes: [ElementAttribute] = []
 		if let id { attributes.append(.id(id)) }
 		if let component, !component.isEmpty {

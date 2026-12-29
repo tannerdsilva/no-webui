@@ -11,14 +11,14 @@ import WebUIWire
 /// page can reach. the page's half is
 /// ``WebUIDesignSystem/DesignSystemAssets/stylesheetURL(declaring:)``, which
 /// derives the same set from the page's own markup at render time.
-public struct CSSPageScope: Sendable, Equatable {
+package struct CSSPageScope: Sendable, Equatable {
     /// the scope's name — the shard key the manifest, the budget plugin and
     /// `DesignSystemAssets.stylesheetURL(for:)` all agree on.
-    public let name: String
+    package let name: String
     /// the class tokens, sorted and deduplicated.
-    public let classes: [String]
+    package let classes: [String]
 
-    public init(name: String, classes: [String]) {
+    package init(name: String, classes: [String]) {
         self.name = name
         self.classes = Array(Set(classes)).sorted()
     }
@@ -31,14 +31,14 @@ public struct CSSPageScope: Sendable, Equatable {
 ///
 /// `gzip`/`brotli` are `nil` when the build host lacked the compressor — the
 /// server then serves the raw bytes rather than nothing.
-public struct CSSShard: Sendable {
-    public let name: String
-    public let classes: [String]
-    public let css: String
-    public let gzip: Data?
-    public let brotli: Data?
+package struct CSSShard: Sendable {
+    package let name: String
+    package let classes: [String]
+    package let css: String
+    package let gzip: Data?
+    package let brotli: Data?
 
-    public init(name: String, classes: [String], css: String, gzip: Data?, brotli: Data?) {
+    package init(name: String, classes: [String], css: String, gzip: Data?, brotli: Data?) {
         self.name = name
         self.classes = classes
         self.css = css
@@ -55,14 +55,14 @@ public struct CSSShard: Sendable {
 /// indented (`  token token`). `#` starts a comment; blank lines are ignored.
 /// the wrap keeps a 300-class scope reviewable: a one-class edit is a one-token
 /// diff rather than a rewritten 4 KB line.
-public enum CSSScopeFile {
+package enum CSSScopeFile {
 
-    public enum Failure: Error, CustomStringConvertible {
+    package enum Failure: Error, CustomStringConvertible {
         case malformedLine(Int, String)
         case emptyScope(String)
         case continuationWithoutScope(Int)
 
-        public var description: String {
+        package var description: String {
             switch self {
             case .malformedLine(let line, let text):
                 return "page-scopes: line \(line) is not `name: class class …` — \(text)"
@@ -75,7 +75,7 @@ public enum CSSScopeFile {
     }
 
     /// parse the file's text.
-    public static func parse(_ text: String) throws -> [CSSPageScope] {
+    package static func parse(_ text: String) throws -> [CSSPageScope] {
         do {
             return try ScopeFile.parse(text, label: "page-scopes").map { entry in
                 CSSPageScope(name: entry.name, classes: entry.tokens)
@@ -86,7 +86,7 @@ public enum CSSScopeFile {
     }
 
     /// load a scope file from disk.
-    public static func load(from path: String) throws -> [CSSPageScope] {
+    package static func load(from path: String) throws -> [CSSPageScope] {
         do {
             return try ScopeFile.load(from: path, label: "page-scopes").map { entry in
                 CSSPageScope(name: entry.name, classes: entry.tokens)
@@ -111,7 +111,7 @@ public enum CSSScopeFile {
     /// render a scope file — the canonical form the census test writes, so the
     /// committed file and a regenerated one are byte-identical. tokens are
     /// wrapped at ~96 columns with an indent that marks a continuation line.
-    public static func render(_ scopes: [CSSPageScope]) -> String {
+    package static func render(_ scopes: [CSSPageScope]) -> String {
         let header = """
         # page scopes — which design-system classes each shipped page renders.
         #
@@ -140,16 +140,16 @@ public enum CSSScopeFile {
 /// names into typed members, so a page writes `PageScope.blocksIndex` instead
 /// of the string `"blocks-index"`: a drifted scope name is then a compile
 /// error rather than a silent fallback to the full sheet.
-public enum PageScopeCodegen {
+package enum PageScopeCodegen {
 
     /// one scope name and the swift member it becomes.
-    public struct Member: Sendable, Equatable {
+    package struct Member: Sendable, Equatable {
         /// the scope name exactly as the scope file spells it.
-        public let name: String
+        package let name: String
         /// the swift member name: a legal identifier, never backticked.
-        public let identifier: String
+        package let identifier: String
 
-        public init(name: String, identifier: String) {
+        package init(name: String, identifier: String) {
             self.name = name
             self.identifier = identifier
         }
@@ -166,7 +166,7 @@ public enum PageScopeCodegen {
     /// `classValue`), and a name with no identifier characters becomes
     /// `scope`. the emitted names are never backticked, so every member is
     /// spellable at a use site.
-    public static func identifier(for name: String) -> String {
+    package static func identifier(for name: String) -> String {
         var parts: [String] = []
         var current = ""
         func flush() {
@@ -200,7 +200,7 @@ public enum PageScopeCodegen {
     /// scope spellings that flatten to one identifier — resolves with a stable
     /// numeric suffix in file order, so the emitted names are unique and
     /// byte-stable.
-    public static func members(for scopes: [CSSPageScope]) -> [Member] {
+    package static func members(for scopes: [CSSPageScope]) -> [Member] {
         var used = Set<String>()
         var members: [Member] = []
         for scope in scopes {
@@ -220,7 +220,7 @@ public enum PageScopeCodegen {
     /// emit `PageScope+Generated.swift`: one `@inlinable static var` per scope
     /// in `scopes`, plus the count a census test can pin against the parsed
     /// file.
-    public static func source(for scopes: [CSSPageScope]) -> String {
+    package static func source(for scopes: [CSSPageScope]) -> String {
         let members = members(for: scopes)
         var lines: [String] = []
         func emit(_ line: String = "") { lines.append(line) }

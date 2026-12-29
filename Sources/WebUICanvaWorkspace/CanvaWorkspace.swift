@@ -1185,7 +1185,7 @@ public struct CanvaInteraction: Sendable {
 	///
 	/// the island's action door decodes ``CanvaAction``; this stays for the
 	/// binary `CanvaInputFrame` path the renderer's tests drive.
-	public static func actionName(_ bytes: [UInt8]) -> String? {
+	package static func actionName(_ bytes: [UInt8]) -> String? {
 		for name in ["tool-select", "tool-pen", "delete", "fit"] {
 			if bytes == Array(name.utf8) { return name }
 		}
