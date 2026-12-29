@@ -234,6 +234,71 @@ private func wrapMarkdownDelimited(_ text: String, delimiter: String, open: Stri
 	return result
 }
 
+// the inverse of `htmlEscape`, plus numeric character references.
+//
+// `renderInlineMarkdown` escapes the whole line before any token is recognized,
+// so the url a `[label](url)` match hands back is already escaped. decoding it
+// back is what lets `sanitizeURL` see the target the browser would resolve, and
+// lets the emit escape exactly once — a query `&` lands as `&amp;`, never as
+// `&amp;amp;`.
+private func htmlUnescape(_ string: String) -> String {
+	guard string.contains("&") else { return string }
+	var result = ""
+	result.reserveCapacity(string.utf8.count)
+	var idx = string.startIndex
+	while idx < string.endIndex {
+		if string[idx] == "&",
+		   let semicolon = string[idx...].firstIndex(of: ";"),
+		   let decoded = decodedHTMLEntity(String(string[string.index(after: idx)..<semicolon])) {
+			result += decoded
+			idx = string.index(after: semicolon)
+			continue
+		}
+		result.append(string[idx])
+		idx = string.index(after: idx)
+	}
+	return result
+}
+
+// one `&…;` body to its character: the five named forms `htmlEscape` writes,
+// `&apos;`, and the decimal/hex numeric references an author can spell a
+// scheme with (`java&#115;cript:`).
+private func decodedHTMLEntity(_ entity: String) -> String? {
+	switch entity {
+	case "amp": return "&"
+	case "lt": return "<"
+	case "gt": return ">"
+	case "quot": return "\""
+	case "apos": return "'"
+	default: break
+	}
+	guard entity.hasPrefix("#"), entity.count > 1, entity.count <= 9 else { return nil }
+	let body = entity.dropFirst()
+	let value: UInt32?
+	if body.first == "x" || body.first == "X" {
+		value = UInt32(body.dropFirst(), radix: 16)
+	} else {
+		value = UInt32(body, radix: 10)
+	}
+	guard let value, let scalar = UnicodeScalar(value) else { return nil }
+	return String(Character(scalar))
+}
+
+// true when `url` stays benign at every layer of entity decoding: `java&#115;cript:`
+// and `java&amp;#115;cript:` both read as `javascript:` once decoded, so both are
+// refused rather than emitted as a link. a url whose decoded form is still
+// scheme-safe is allowed through as written (the emit escapes it once).
+private func isSafeMarkdownURL(_ url: String) -> Bool {
+	var probe = url
+	for _ in 0..<4 {
+		guard sanitizeURL(probe) != nil else { return false }
+		let decoded = htmlUnescape(probe)
+		if decoded == probe { return true }
+		probe = decoded
+	}
+	return sanitizeURL(probe) != nil
+}
+
 private func renderMarkdownLinks(_ text: String) -> String {
 	var result = ""
 	var idx = text.startIndex
@@ -245,7 +310,11 @@ private func renderMarkdownLinks(_ text: String) -> String {
 		   let urlEnd = text[text.index(labelEnd, offsetBy: 2)...].firstIndex(of: ")") {
 			let label = String(text[text.index(after: idx)..<labelEnd])
 			let url = String(text[text.index(labelEnd, offsetBy: 2)..<urlEnd])
-			if let safeURL = sanitizeURL(url), !label.isEmpty {
+			// the url is already escaped (the line was escaped before tokenizing), so
+			// decode it back to the raw target: `isSafeMarkdownURL` reads the scheme the
+			// browser would resolve, and the emit below escapes exactly once.
+			let rawURL = htmlUnescape(url)
+			if !label.isEmpty, isSafeMarkdownURL(rawURL), let safeURL = sanitizeURL(rawURL) {
 				result += "<a href=\"\(htmlEscape(safeURL))\">\(label)</a>"
 			} else {
 				result += "[\(label)](\(url))"
@@ -267,7 +336,7 @@ public func highlightCode(_ code: String, language: String) -> String {
 // MARK: - SVG Inline Helpers
 public func inlineSVG(viewBox: String = "0 0 24 24", width: Int = 24, height: Int = 24, _ content: String) -> String {
     """
-    <svg viewBox="\(viewBox)" width="\(width)" height="\(height)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter">
+    <svg viewBox="\(htmlEscape(viewBox))" width="\(width)" height="\(height)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter">
     \(content)
     </svg>
     """
@@ -275,7 +344,7 @@ public func inlineSVG(viewBox: String = "0 0 24 24", width: Int = 24, height: In
 
 // MARK: - Conditional Attribute Helper
 public func attrIf(_ name: String, _ value: String, _ condition: Bool) -> String {
-    condition ? " \(name)=\"\(value)\"" : ""
+    condition ? " \(htmlEscape(name))=\"\(htmlEscape(value))\"" : ""
 }
 public func classIf(_ className: String, _ condition: Bool) -> String {
     condition ? " \(className)" : ""

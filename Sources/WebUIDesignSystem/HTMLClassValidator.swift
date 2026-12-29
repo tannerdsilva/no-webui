@@ -45,6 +45,33 @@ public enum HTMLClassValidator {
 	}
 
 	private static let _hook = Mutex<(@Sendable (String) -> Void)?>(nil)
+
+	/// a task-scoped handler consulted ahead of ``onUndefined``. bound through
+	/// ``withUndefinedHandler(_:operation:)``; nil means no scope is active, so
+	/// `report` falls back to the process-global hook rather than silencing it —
+	/// a scope that names no handler has nothing to say about the host's wiring.
+	@TaskLocal private static var scopedOnUndefined: (@Sendable (String) -> Void)?
+
+	/// run `operation` with `handler` as this task's undefined-class hook — and
+	/// its children's — ahead of the process-global ``onUndefined``. pass nil to
+	/// fall back to the global hook; the scope ends when `operation` returns.
+	@discardableResult
+	public static func withUndefinedHandler<R>(
+		_ handler: (@Sendable (String) -> Void)?,
+		operation: () throws -> R
+	) rethrows -> R {
+		try Self.$scopedOnUndefined.withValue(handler) { try operation() }
+	}
+
+	/// the async twin of ``withUndefinedHandler(_:operation:)``.
+	@discardableResult
+	public static func withUndefinedHandler<R>(
+		_ handler: (@Sendable (String) -> Void)?,
+		operation: () async throws -> R
+	) async rethrows -> R {
+		try await Self.$scopedOnUndefined.withValue(handler) { try await operation() }
+	}
+
 	private static let _defined = Mutex<Set<String>?>(nil)
 	private static let _prefixes = Mutex<[String]>(["chart__"])
 
@@ -178,12 +205,14 @@ public enum HTMLClassValidator {
 		b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D || b == 0x0B || b == 0x0C
 	}
 
-	/// run a report and route each undefined class through `onUndefined` once.
+	/// run a report and route each undefined class through the scoped handler or,
+	/// failing that, `onUndefined` once.
 	/// returns the report for hosts that want to fail hard on it.
 	@discardableResult
 	public static func report(html: String, extra: Set<String> = []) -> HTMLClassReport {
 		let report = HTMLClassReport(undefined: undefinedClasses(in: html, extra: extra))
-		if let hook = onUndefined {
+		let hook = scopedOnUndefined ?? onUndefined
+		if let hook {
 			for name in report.undefined { hook(name) }
 		}
 		return report

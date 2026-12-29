@@ -945,7 +945,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
 
         buffer.append("""
         <!DOCTYPE html>
-        <html lang="\(lang)"\(htmlAttributes.isEmpty ? "" : " " + htmlAttributes)\(dirAttribute)\(schemeAttribute)\(themeModeAttribute)>
+        <html lang="\(htmlEscape(lang))"\(htmlAttributes.isEmpty ? "" : " " + htmlAttributes)\(dirAttribute)\(schemeAttribute)\(themeModeAttribute)>
         <head>
           <meta charset="UTF-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">\(cspTag)\(iconTag)

@@ -13,15 +13,6 @@
 // so no call site moves, and every `where Self == …` spelling (`.primary`,
 // `.ghost`, `.sm`, …) resolves through the wire's own static members.
 //
-// `LabelStyle` is the exception and stays here: it is structural, not a class —
-// there is no sheet token that hides a child, so ``Label/labelStyle(_:)`` reads
-// the flags and builds the node it should.
-
-// MARK: - the wire's styles, re-exported
-//
-// the four appearance vocabularies are declared once, over the measured
-// `ControlClass` vocabulary in `WebUIWire/ControlStyles.swift`, so an island and
-// the host agree on what a button looks like without a second copy to drift.
 // `WebUISharedCoreExport.swift`'s `@_exported import WebUIWire` republishes them
 // under `WebUI`, which is why no local alias sits here any more: a second
 // spelling of one type would be a second type to keep in step.
