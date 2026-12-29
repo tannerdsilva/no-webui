@@ -19,6 +19,7 @@ import WebUIWire
 
 /// coalesces peer cursor/selection/viewport state and broadcasts it at 30 Hz.
 public actor PresenceBeacon: Service {
+	/// the beacon's tuning: the broadcast cadence and the peer-slot ttl.
 	public struct Configuration: Sendable {
 		/// the broadcast cadence: 33 ms is 30 Hz, the journal's figure.
 		public var interval: Duration

@@ -327,6 +327,8 @@ public struct UploadBody: AsyncSequence {
 		Iterator(source: source)
 	}
 
+	/// the cursor over one ``UploadBody``: every copy shares the body's source,
+	/// so each chunk is handed out once and never replayed.
 	public struct Iterator: AsyncIteratorProtocol {
 		let source: any UploadChunkSource
 
@@ -440,16 +442,16 @@ struct UploadRoute: Sendable {
 
 // MARK: - RouteBuilder
 
-@resultBuilder public enum RouteBuilder {
+@resultBuilder package enum RouteBuilder {
 	/// a single route statement.
-	public static func buildExpression(_ route: Route) -> [Route] { [route] }
+	package static func buildExpression(_ route: Route) -> [Route] { [route] }
 	/// a statement that already yields routes (an array literal, a loop).
-	public static func buildExpression(_ routes: [Route]) -> [Route] { routes }
-	public static func buildBlock(_ components: [Route]...) -> [Route] { components.flatMap { $0 } }
-	public static func buildOptional(_ routes: [Route]?) -> [Route] { routes ?? [] }
-	public static func buildEither(first component: [Route]) -> [Route] { component }
-	public static func buildEither(second component: [Route]) -> [Route] { component }
-	public static func buildArray(_ components: [[Route]]) -> [Route] { components.flatMap { $0 } }
+	package static func buildExpression(_ routes: [Route]) -> [Route] { routes }
+	package static func buildBlock(_ components: [Route]...) -> [Route] { components.flatMap { $0 } }
+	package static func buildOptional(_ routes: [Route]?) -> [Route] { routes ?? [] }
+	package static func buildEither(first component: [Route]) -> [Route] { component }
+	package static func buildEither(second component: [Route]) -> [Route] { component }
+	package static func buildArray(_ components: [[Route]]) -> [Route] { components.flatMap { $0 } }
 }
 
 // MARK: - Router

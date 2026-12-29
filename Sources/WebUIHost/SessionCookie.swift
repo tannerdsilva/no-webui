@@ -4,14 +4,9 @@ import WebUIServer
 
 /// the http cookie type, spelled once for this module.
 ///
-/// `WebUIAuth` still carries a deprecated `HTTPCookie` typealias (the shim that
-/// kept pre-move hosts compiling), and `WebUIServer` re-exports the shared
-/// `HTTPCookie` those aliases point at. a file that imports both — every file
-/// here that names a cookie — therefore cannot say `HTTPCookie` unqualified:
-/// two modules export the name, and the compiler is right to refuse to pick.
-///
-/// this alias is the single place that is resolved (this file imports only
-/// `WebUIServer`), and it is the name the host's own surface uses. it is not a
-/// new type: `SessionCookie` and `WebUIWire.HTTPCookie` are one type, so
-/// `HTTPResponse.cookies` takes one without a conversion.
+/// `WebUIServer` re-exports the shared leaf's `HTTPCookie` (`@_exported import
+/// WebUIWire`), and the host files that name a cookie import `WebUIServer`
+/// beside `WebUIAuth`; this alias is the one spelling the host's surface
+/// uses. it is not a new type: `SessionCookie` and `WebUIWire.HTTPCookie` are
+/// one type, so `HTTPResponse.cookies` takes one without a conversion.
 public typealias SessionCookie = HTTPCookie

@@ -212,7 +212,6 @@ public enum ServerRegion {
 /// ``WebUIServerService``) and the group's graceful shutdown or cancellation
 /// stops it through ``run()``.
 public actor WebUIServer: Service {
-	public typealias Render = @Sendable () throws -> String
 	/// the request-aware render: receives the path and decoded query, so a page
 	/// can vary by URL (deep links) as well as by router state.
 	///

@@ -148,11 +148,6 @@ public struct WebUIServerConfig: Sendable {
 	/// whichever of this and ``maxOutboundBytesPerSocket`` binds first wins.
 	public var maxOutboundFramesPerSocket: Int
 
-	/// the most active room state the server may hold in RAM, in bytes.
-	/// default 256 MiB; ``pi5_2GB`` pins the documented 64 MiB (D11 consumes
-	/// this number when it lands the room cache).
-	public var maxRoomCacheBytes: Int
-
 	/// opt-in cross-origin isolation.
 	///
 	/// `false` — the default — writes no isolation header, so a page is exactly
@@ -272,7 +267,6 @@ public struct WebUIServerConfig: Sendable {
 		maxBinaryFrameSize: Int = 128 * 1024,
 		maxOutboundBytesPerSocket: Int = 256 * 1024,
 		maxOutboundFramesPerSocket: Int = 64,
-		maxRoomCacheBytes: Int = 256 * 1024 * 1024,
 		authorizer: (any RequestAuthorizer)? = nil,
 		socketObserver: (any SocketLifecycleObserver)? = nil,
 		renderTokenAuthorizer: (any RenderTokenAuthorizer)? = nil,
@@ -290,7 +284,6 @@ public struct WebUIServerConfig: Sendable {
 		precondition(maxBinaryFrameSize > 0, "invalid binary frame size")
 		precondition(maxOutboundBytesPerSocket > 0, "invalid outbound ring byte budget")
 		precondition(maxOutboundFramesPerSocket > 0, "invalid outbound ring frame budget")
-		precondition(maxRoomCacheBytes > 0, "invalid room cache budget")
 		self.host = host
 		self.port = port
 		self.maxConnections = maxConnections
@@ -311,7 +304,6 @@ public struct WebUIServerConfig: Sendable {
 		self.maxBinaryFrameSize = maxBinaryFrameSize
 		self.maxOutboundBytesPerSocket = maxOutboundBytesPerSocket
 		self.maxOutboundFramesPerSocket = maxOutboundFramesPerSocket
-		self.maxRoomCacheBytes = maxRoomCacheBytes
 		self.authorizer = authorizer
 		self.socketObserver = socketObserver
 		self.renderTokenAuthorizer = renderTokenAuthorizer
@@ -324,26 +316,22 @@ public struct WebUIServerConfig: Sendable {
 
 	/// the 2 GB Raspberry Pi 5 server preset (F16).
 	///
-	/// every number is the documented §0.2 hard budget for a server-only 2 GB
-	/// Pi 5 (`Documentation/PI5_2GB_BUDGETS.md`):
+	/// the default config plus the documented §0.2 hard budgets for a
+	/// server-only 2 GB Pi 5 (`Documentation/PI5_2GB_BUDGETS.md`):
 	///
 	/// - 64 concurrent sockets — `ConnectionGate`'s admission cap;
 	/// - 128 render sessions — `EventRouter`'s LRU bound;
-	/// - a 128 KiB websocket frame cap — the text budget and the binary
-	///   (WUI2) budget are the same number on this tier;
-	/// - a 256 KiB / 64-frame per-socket outbound ring — presence coalescing
-	///   (one slot per peer) plus slow-consumer eviction keep the steady
-	///   buffer under 16 KiB;
-	/// - a 64 MiB active room cache — the ceiling D11's room directory
-	///   enforces when it evicts idle rooms to disk;
+	/// - a 128 KiB websocket frame cap — the text budget; the binary (WUI2)
+	///   budget keeps its 128 KiB default, the same number on this tier;
 	/// - a 256 KiB buffered POST body cap — `maxBodyBytes`, the §0.2
 	///   buffered-POST ceiling (`documentation/pi5_2gb_budgets.md:61`);
 	///   streaming uploads take the chunked route under the same cap.
 	///
-	/// host, port, page, theme, assets and the two seams stay caller-supplied:
+	/// host, port, page, theme, assets and the seams stay caller-supplied:
 	/// a preset pins the budgets, not the deployment's identity. every other
-	/// knob keeps its documented default, so the preset is one readable row of
-	/// numbers rather than a second config surface.
+	/// knob keeps its documented default (the 256 KiB / 64-frame per-socket
+	/// outbound ring among them), so the preset is the default config with the
+	/// overrides below rather than a second config surface.
 	public static func pi5_2GB(
 		host: String = "0.0.0.0",
 		port: Int = 9090,
@@ -354,35 +342,21 @@ public struct WebUIServerConfig: Sendable {
 		socketObserver: (any SocketLifecycleObserver)? = nil,
 		renderTokenAuthorizer: (any RenderTokenAuthorizer)? = nil
 	) -> WebUIServerConfig {
-		WebUIServerConfig(
+		var config = WebUIServerConfig(
 			host: host,
 			port: port,
-			maxConnections: 64,
-			maxSessions: 128,
-			maxHandlers: 10_000,
-			readIdleSeconds: 120,
-			assetCacheSeconds: 3600,
 			pagePath: pagePath,
 			themeSheet: themeSheet,
 			assets: assets,
-			requireRenderToken: true,
-			requireSessionAtUpgrade: false,
-			handlerFailurePolicy: .notifyClient,
-			onRenderFailure: nil,
-			maxBodyBytes: 256 * 1024,
-			maxMultipartParts: 64,
-			maxFrameSize: 128 * 1024,
-			maxBinaryFrameSize: 128 * 1024,
-			maxOutboundBytesPerSocket: 256 * 1024,
-			maxOutboundFramesPerSocket: 64,
-			maxRoomCacheBytes: 64 * 1024 * 1024,
 			authorizer: authorizer,
 			socketObserver: socketObserver,
-			renderTokenAuthorizer: renderTokenAuthorizer,
-			refreshPolicy: .default,
-			crossOriginIsolation: false,
-			devReload: false,
-			devIslandDirectory: nil
+			renderTokenAuthorizer: renderTokenAuthorizer
 		)
+		// only the budgets that differ from the default config.
+		config.maxConnections = 64
+		config.maxSessions = 128
+		config.maxBodyBytes = 256 * 1024
+		config.maxFrameSize = 128 * 1024
+		return config
 	}
 }

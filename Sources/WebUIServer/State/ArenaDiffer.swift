@@ -29,30 +29,30 @@ import WebUI
 /// while "inside a diff" is a task-local: other suites running in parallel scan
 /// on their own tasks and never land in this test's armed window, so the zero is
 /// measured rather than hoped for.
-public enum MarkupScanProbe {
+package enum MarkupScanProbe {
 	/// true while ``ArenaDiffer`` is diffing on this task.
 	///
 	/// task-local, not global: a `PageDiffer` scan on a concurrent test's task
 	/// must not read as a scan inside *this* diff.
-	@TaskLocal public static var insideDiff = false
+	@TaskLocal package static var insideDiff = false
 
 	private static let total = Mutex(0)
 	private static let armed = Mutex(0)
 
 	/// how many byte scans have run in this process.
-	public static var passes: Int { total.withLock { $0 } }
+	package static var passes: Int { total.withLock { $0 } }
 
 	/// how many byte scans ran while a diff was in progress on the calling task.
-	public static var armedPasses: Int { armed.withLock { $0 } }
+	package static var armedPasses: Int { armed.withLock { $0 } }
 
 	/// record one scan. called by `MarkupScan.scan` itself.
-	public static func record() {
+	package static func record() {
 		total.withLock { $0 += 1 }
 		if insideDiff { armed.withLock { $0 += 1 } }
 	}
 
 	/// zero both counters, so a test can assert a delta.
-	public static func reset() {
+	package static func reset() {
 		total.withLock { $0 = 0 }
 		armed.withLock { $0 = 0 }
 	}
@@ -77,15 +77,15 @@ public enum MarkupScanProbe {
 /// `ArenaOutline` resolves every bag against the scope path the node rendered
 /// under (`ArenaOutline.Node.scopePath`). a dynamic leaf therefore receives
 /// surgical `text`/`setAttr` ops without the page author adding `.id("…")`.
-public struct ArenaDiffer: Sendable {
-	public init() {}
+package struct ArenaDiffer: Sendable {
+	package init() {}
 
 	/// the frames that turn `previous` into `next`, addressed from `root`.
 	///
 	/// `root` is the dom id the client resolves with `getElementById`; it names
 	/// the top element even when that element carries no `id` of its own (the
 	/// caller rendered it with one). an empty array means nothing moved.
-	public func diff(previous: ViewNode?, next: ViewNode, root: String) -> [FragmentUpdate] {
+	package func diff(previous: ViewNode?, next: ViewNode, root: String) -> [FragmentUpdate] {
 		MarkupScanProbe.$insideDiff.withValue(true) {
 			diffBody(previous: previous, next: next, root: root)
 		}
@@ -97,13 +97,13 @@ public struct ArenaDiffer: Sendable {
 	/// a `StatefulPage` that names its region with `WebUIServer.pageRegion`
 	/// passes that target here, so the frame and the element carry one
 	/// declaration rather than two spellings of it.
-	public func diff(previous: ViewNode?, next: ViewNode, root: IDToken) -> [FragmentUpdate] {
+	package func diff(previous: ViewNode?, next: ViewNode, root: IDToken) -> [FragmentUpdate] {
 		diff(previous: previous, next: next, root: root.domID)
 	}
 
 	/// the `DOMTarget` root door — the typed target's own spelling is the
 	/// address (an anchor's slug, a minted token, a component id).
-	public func diff(previous: ViewNode?, next: ViewNode, root: some DOMTarget) -> [FragmentUpdate] {
+	package func diff(previous: ViewNode?, next: ViewNode, root: some DOMTarget) -> [FragmentUpdate] {
 		diff(previous: previous, next: next, root: root.idToken)
 	}
 

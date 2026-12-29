@@ -346,6 +346,127 @@ private protocol AnyScenePage: Sendable {
 	func page(for request: HTTPRequest, runtime: RuntimeConfig) throws -> any BufferRendering
 }
 
+// MARK: - the shared scene-host engine
+
+/// the per-token row table both scene hosts share: one store per render token,
+/// bounded at the host's `cap`, oldest row evicted past it.
+///
+/// reference semantics are the requirement — the store a request took has to
+/// be the store the next request for the same token finds — so the table lives
+/// behind one `Mutex` and its rows are built by the host's own `make` closure
+/// from the token's seeded store.
+private final class SceneHostTable<Page: SceneStatefulPage, Row: Sendable>: Sendable {
+	private let page: Page
+	/// the app's own store, or nil for one store per render session.
+	private let shared: Store<Page.State>?
+	/// render token → that session's row. one page per token, which is one page
+	/// per open document (a reconnect re-presents its token).
+	///
+	/// the table is bounded: a page load mints a token, so an unbounded table
+	/// would keep every document ever served. past the cap the oldest row is
+	/// dropped — its token is one the server's own session table has already
+	/// evicted, so no frame can reach it again. a token seen again keeps its
+	/// place (``BoundedOrderTable/Reinsert/keepPlace``): the row is the session.
+	private let live: Mutex<BoundedOrderTable<String, Row>>
+	/// builds one row from the store the token resolved to.
+	private let make: @Sendable (Store<Page.State>) -> Row
+
+	init(
+		page: Page,
+		store: Store<Page.State>?,
+		cap: Int,
+		make: @escaping @Sendable (Store<Page.State>) -> Row
+	) {
+		self.page = page
+		self.shared = store
+		self.live = Mutex(BoundedOrderTable(capacity: max(1, cap), reinsert: .keepPlace))
+		self.make = make
+	}
+
+	/// the row for `token`, minting and inserting one on first sight.
+	///
+	/// `evicted` is the oldest token the insert dropped, if any — the caller
+	/// tears down whatever it kept for that token.
+	func row(for token: String) -> (fresh: Row, evicted: String?) {
+		let (fresh, evicted) = live.withLock { table -> (Row, String?) in
+			// a token this scene already holds keeps its row (and its place in the
+			// eviction order — the row IS the session, not a cached page).
+			if let existing = table[token] { return (existing, nil) }
+			// an unauthenticated scene: the seed carries the token's session key
+			// and no identity, which is exactly what `initialState(for:)`'s
+			// default reduces to — `initialState()`.
+			let store = shared ?? Store(page.initialState(for: seed(for: token)))
+			let fresh = make(store)
+			let dropped = table.insert(fresh, for: token)
+			let evicted = dropped?.key
+			return (fresh, evicted)
+		}
+		return (fresh, evicted)
+	}
+
+	/// the anonymous seed one scene render session starts from: the token's
+	/// session key, no identity and no roles.
+	private func seed(for token: String) -> PageSeed {
+		PageSeed(sessionKey: SessionKey(hash: Array(token.utf8)))
+	}
+}
+
+/// the shared render-settle loop of a scene host: render the page body under a
+/// fresh state binding and re-render while a commit raced the pass, bounded by
+/// `maxRenderPasses`.
+///
+/// the contract is ``StatefulPageSession``'s: a pass that a commit raced is
+/// rendered again rather than served, so the bytes a client receives always
+/// match a committed revision. each pass restarts the session's mint counters
+/// (`context.router.begin`), reads the catalog off the state it renders, and
+/// hands back the binding and catalog so the caller materializes the body in
+/// the same environment.
+private enum SceneRenderSettle {
+	static func settle<Page: SceneStatefulPage, Value>(
+		page: Page,
+		store: Store<Page.State>,
+		in context: RenderContext,
+		maxRenderPasses: Int,
+		render: (
+			Binding<Page.State>,
+			StateBinding<Page.State>,
+			RenderContext,
+			WebUILocalization?
+		) -> Value
+	) -> (value: Value, binding: StateBinding<Page.State>, localized: WebUILocalization?) {
+		var passes = 0
+		while true {
+			passes += 1
+			// restart the session's mint counters so a re-render of the same page
+			// reuses the ids the first pass registered — the same contract the
+			// string loop keeps, and what makes a patch routable across passes.
+			context.router.begin(context.session)
+			let revision = store.revision
+			// the catalog is read off the state this pass renders, before the
+			// body builds — the first render already speaks the locale.
+			let localization = page.localization(for: store.read())
+			var pass = context
+			if let localization {
+				pass.localized = localization
+				pass.adopt(localization)
+			}
+			let binding = StateBinding<Page.State>(
+				revision: revision,
+				read: { store.read() },
+				commit: { mutation in _ = store.commit(mutation) }
+			)
+			let state = Binding<Page.State>(
+				get: { store.read() },
+				set: { next in binding.mutate { $0 = next } }
+			)
+			let value = render(state, binding, pass, localization)
+			if store.revision == revision || passes >= maxRenderPasses {
+				return (value, binding, localization)
+			}
+		}
+	}
+}
+
 /// one stateful scene's store + loop per render session.
 ///
 /// reference semantics are the requirement — the handler a control registered in
@@ -357,32 +478,20 @@ private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Ob
 		let loop: StatefulPageSession<Page>
 	}
 
-	private let page: Page
-	/// the app's own store, or nil for one store per render session.
-	private let shared: Store<Page.State>?
 	/// how the scene's document answers: the legacy string door or the
 	/// rendered-body door (the body bytes plus the walk's manifest).
 	private let document: SceneDocumentDoor
-	/// render token → that session's store and loop. one page per token, which is
-	/// one page per open document (a reconnect re-presents its token).
-	///
-	/// the table is bounded: a page load mints a token, so an unbounded table
-	/// would keep every document ever served. past the cap the oldest row is
-	/// dropped — its token is one the server's own session table has already
-	/// evicted, so no frame can reach it again. a token seen again keeps its
-	/// place (``BoundedOrderTable/Reinsert/keepPlace``): the row is the session.
-	private let live: Mutex<BoundedOrderTable<String, Row>>
-	private let cap: Int
+	/// render token → that session's store and loop, bounded at the host's cap.
+	private let table: SceneHostTable<Page, Row>
 	/// the observation table that turns this scene's committed patches into
 	/// wire frames; bounded at the scene host's own `cap`.
 	private let observation: SceneObservation<Page>
 
 	init(page: Page, store: Store<Page.State>?, door: SceneDocumentDoor, cap: Int) {
-		self.page = page
-		self.shared = store
 		self.document = door
-		self.cap = max(1, cap)
-		self.live = Mutex(BoundedOrderTable(capacity: max(1, cap), reinsert: .keepPlace))
+		self.table = SceneHostTable(page: page, store: store, cap: cap) { store in
+			Row(store: store, loop: StatefulPageSession(page, store: store))
+		}
 		self.observation = SceneObservation(capacity: cap)
 	}
 
@@ -440,27 +549,9 @@ private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Ob
 	}
 
 	private func row(for token: String) -> Row {
-		let (fresh, evicted) = live.withLock { table -> (Row, String?) in
-			// a token this scene already holds keeps its row (and its place in the
-			// eviction order — the row IS the session, not a cached page).
-			if let existing = table[token] { return (existing, nil) }
-			// an unauthenticated scene: the seed carries the token's session key
-			// and no identity, which is exactly what `initialState(for:)`'s
-			// default reduces to — `initialState()`.
-			let store = shared ?? Store(page.initialState(for: Self.seed(for: token)))
-			let fresh = Row(store: store, loop: StatefulPageSession(page, store: store))
-			let dropped = table.insert(fresh, for: token)
-			let evicted = dropped?.key
-			return (fresh, evicted)
-		}
+		let (fresh, evicted) = table.row(for: token)
 		if let evicted { observation.remove(token: evicted) }
 		return fresh
-	}
-
-	/// the anonymous seed one scene render session starts from: the token's
-	/// session key, no identity and no roles.
-	private static func seed(for token: String) -> PageSeed {
-		PageSeed(sessionKey: SessionKey(hash: Array(token.utf8)))
 	}
 }
 
@@ -564,14 +655,11 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 	}
 
 	private let page: Page
-	/// the app's own store, or nil for one store per render session.
-	private let shared: Store<Page.State>?
 	private let document: ViewSceneDocument
 	/// render token → that session's store and claim, bounded at
 	/// `WebUIServerConfig.maxSessions` exactly like the string host's table. a
 	/// token seen again keeps its row and its place in the eviction order.
-	private let live: Mutex<BoundedOrderTable<String, Row>>
-	private let cap: Int
+	private let table: SceneHostTable<Page, Row>
 	/// how many passes one render may spend settling; the same default the
 	/// string loop takes.
 	private let maxRenderPasses: Int
@@ -584,10 +672,8 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 		maxRenderPasses: Int = 3
 	) {
 		self.page = page
-		self.shared = store
 		self.document = document
-		self.cap = max(1, cap)
-		self.live = Mutex(BoundedOrderTable(capacity: max(1, cap), reinsert: .keepPlace))
+		self.table = SceneHostTable(page: page, store: store, cap: cap) { Row(store: $0) }
 		self.maxRenderPasses = max(1, maxRenderPasses)
 	}
 
@@ -617,35 +703,14 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 		_ row: Row,
 		in context: RenderContext
 	) -> (node: ViewNode, binding: StateBinding<Page.State>, localized: WebUILocalization?) {
-		// one local: the closures below are `@Sendable` and reach the store.
-		let store = row.store
 		let page = self.page
-		var passes = 0
-		while true {
-			passes += 1
-			// restart the session's mint counters so a re-render of the same page
-			// reuses the ids the first pass registered — the same contract the
-			// string loop keeps, and what makes a patch routable across passes.
-			context.router.begin(context.session)
-			let revision = store.revision
-			// the catalog is read off the state this pass renders, before the
-			// body builds — the first render already speaks the locale.
-			let localization = page.localization(for: store.read())
-			var pass = context
-			if let localization {
-				pass.localized = localization
-				pass.adopt(localization)
-			}
-			let binding = StateBinding<Page.State>(
-				revision: revision,
-				read: { store.read() },
-				commit: { mutation in _ = store.commit(mutation) }
-			)
-			let state = Binding<Page.State>(
-				get: { store.read() },
-				set: { next in binding.mutate { $0 = next } }
-			)
-			let node = StateRenderScope.$current.withValue(binding) {
+		let settled = SceneRenderSettle.settle(
+			page: page,
+			store: row.store,
+			in: context,
+			maxRenderPasses: maxRenderPasses
+		) { state, binding, pass, localization in
+			StateRenderScope.$current.withValue(binding) {
 				RenderContext.$current.withValue(pass) {
 					RenderContext.$documentLocalized.withValue(localization) {
 						// the body node carries the page region the same way the
@@ -661,20 +726,12 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 					}
 				}
 			}
-			if store.revision == revision || passes >= maxRenderPasses {
-				return (node, binding, localization)
-			}
 		}
+		return (settled.value, settled.binding, settled.localized)
 	}
 
 	private func row(for token: String) -> Row {
-		live.withLock { table in
-			if let existing = table[token] { return existing }
-			let seed = PageSeed(sessionKey: SessionKey(hash: Array(token.utf8)))
-			let fresh = Row(store: shared ?? Store(page.initialState(for: seed)))
-			table.insert(fresh, for: token)
-			return fresh
-		}
+		table.row(for: token).fresh
 	}
 }
 
@@ -741,7 +798,7 @@ public enum BuildStamp {
 /// one frame in each direction, no second handshake: the stamp rides the
 /// connection's first frame (there is no earlier one), and the server answers a
 /// stale stamp with exactly one upgrade frame on the socket that asked.
-public enum BuildStampHandshake {
+package enum BuildStampHandshake {
 	/// the stamp a hello frame carries, or nil when `text` is not one.
 	///
 	/// parsed off the wire rather than through ``WSIncoming``: the hello is a
@@ -749,7 +806,7 @@ public enum BuildStampHandshake {
 	/// event/ping/navigate vocabulary, and a server that does not serve a
 	/// `WebApp` must answer it exactly as it answered an unknown type before —
 	/// which is what happens when this returns nil.
-	public static func helloStamp(in text: String) -> String? {
+	package static func helloStamp(in text: String) -> String? {
 		// the hot-path guard: this runs before every socket frame's typed parse,
 		// and a hello is ~50 bytes. an event frame is parsed only when it could
 		// be one — a length bound plus one substring scan, not a second json
@@ -763,7 +820,7 @@ public enum BuildStampHandshake {
 	}
 
 	/// the frame a stale page receives.
-	public static func upgradeFrame(buildStamp: String) -> String {
+	package static func upgradeFrame(buildStamp: String) -> String {
 		JSONValue.object([
 			"type": .string("upgrade"),
 			"buildStamp": .string(buildStamp),

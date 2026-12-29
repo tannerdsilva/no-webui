@@ -57,7 +57,7 @@ public protocol SessionPatchSink: Sendable {
 // the coarse-invalidation tradeoff §6.7 chose.
 
 /// a page's connection to its store: a commit becomes one patch, in order.
-public final class PageSubscription<Page: StatefulPage>: StateObserver, Sendable {
+package final class PageSubscription<Page: StatefulPage>: StateObserver, Sendable {
 	/// the page loop this subscription patches.
 	private let loop: StatefulPageSession<Page>
 	/// the render context (router + session) the patches are rendered under.
@@ -72,7 +72,7 @@ public final class PageSubscription<Page: StatefulPage>: StateObserver, Sendable
 	/// instead of re-rendering bytes a client already has.
 	private let lastPushed = Mutex<StateObservation?>(nil)
 
-	public init(
+	package init(
 		to loop: StatefulPageSession<Page>,
 		in context: RenderContext,
 		push: @escaping @Sendable (PagePatch) -> Void,
@@ -93,17 +93,17 @@ public final class PageSubscription<Page: StatefulPage>: StateObserver, Sendable
 	/// what to do (the host answers with a failure page); nothing is dropped
 	/// silently.
 	@discardableResult
-	public func connect(for session: SessionKey) -> Bool {
+	package func connect(for session: SessionKey) -> Bool {
 		loop.store.observe(self, session: session)
 	}
 
 	/// stop delivering to this subscription.
 	@discardableResult
-	public func disconnect(from session: SessionKey) -> Bool {
+	package func disconnect(from session: SessionKey) -> Bool {
 		loop.store.removeObserver(session: session)
 	}
 
-	public func stateDidChange(revision: UInt64, session: SessionKey) {
+	package func stateDidChange(revision: UInt64, session: SessionKey) {
 		let observation = StateObservation(revision: revision, session: session)
 		let fresh = lastPushed.withLock { last -> Bool in
 			guard revision > (last?.revision ?? 0) else { return false }

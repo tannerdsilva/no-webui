@@ -26,7 +26,7 @@ import Synchronization
 /// a differ is safe to call from any thread: the baseline is guarded, and one
 /// call's read-diff-write is atomic with respect to another's, so two renders
 /// can never be diffed against the same baseline.
-public final class PageDiffer: Sendable {
+package final class PageDiffer: Sendable {
 	/// what survives between two renders: hashes only, never the html.
 	private struct State: Sendable {
 		var baseline: RenderBaseline?
@@ -54,7 +54,7 @@ public final class PageDiffer: Sendable {
 	/// `.default` is the coarse contract — `data-component-id` regions, a
 	/// changed parent carrying its children, an insertion a full page. a
 	/// streaming page states `.finest` with its token-owned spans excluded.
-	public init(policy: RegionPolicy = .default) {
+	package init(policy: RegionPolicy = .default) {
 		self.policy = policy
 	}
 
@@ -65,7 +65,7 @@ public final class PageDiffer: Sendable {
 	/// initial HTTP response, a reload, a reconnect). without it the first
 	/// `messages(forMarkup:root:)` answers a full page, because a differ that
 	/// has never seen a render has nothing to compare against.
-	public func seed(withMarkup markup: String) {
+	package func seed(withMarkup markup: String) {
 		let snapshot = RenderSnapshot.derived(fromMarkup: markup, policy: policy)
 		loop.withLock { state in
 			state.baseline = snapshot.baseline
@@ -89,7 +89,7 @@ public final class PageDiffer: Sendable {
 	/// `[]`: a baseline left at the previous render would re-ship this render's
 	/// bytes as a change next time, so a page whose renders alternate between
 	/// two steady states would ship twice as much as it needs to.
-	public func messages(forMarkup markup: String, root: String) -> [FragmentUpdate] {
+	package func messages(forMarkup markup: String, root: String) -> [FragmentUpdate] {
 		// the scan is the expensive half and needs no state, so it runs outside
 		// the lock; only the read-diff-write pair has to be atomic.
 		let snapshot = RenderSnapshot.derived(fromMarkup: markup, policy: policy)
@@ -119,7 +119,7 @@ public final class PageDiffer: Sendable {
 	/// the first call answers a whole-root replace at `root`, exactly like the
 	/// byte door's unseeded first render. the baseline advances on every call,
 	/// including one that returns `[]`.
-	public func messages(forNode node: ViewNode, root: some DOMTarget) -> [FragmentUpdate] {
+	package func messages(forNode node: ViewNode, root: some DOMTarget) -> [FragmentUpdate] {
 		messages(forNode: node, root: root.idToken)
 	}
 
@@ -128,7 +128,7 @@ public final class PageDiffer: Sendable {
 	/// a caller that holds the rendered id string (a page region read back
 	/// from the document) uses this spelling; a caller holding the typed
 	/// declaration uses the `DOMTarget` one.
-	public func messages(forNode node: ViewNode, root: String) -> [FragmentUpdate] {
+	package func messages(forNode node: ViewNode, root: String) -> [FragmentUpdate] {
 		loop.withLock { state -> [FragmentUpdate] in
 			let frames = arena.diff(previous: state.node, next: node, root: root)
 			state.node = node
@@ -141,7 +141,7 @@ public final class PageDiffer: Sendable {
 	/// for a client that may have lost frames (a reconnect, a navigated-away
 	/// tab): the server can no longer assume what the client holds, and
 	/// resending a page is always safe where guessing is not.
-	public func reset() {
+	package func reset() {
 		loop.withLock { state in
 			state.baseline = nil
 			state.node = nil

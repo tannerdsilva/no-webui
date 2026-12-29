@@ -622,7 +622,6 @@ struct BinaryWebSocketTests {
 		#expect(config.maxBinaryFrameSize == 128 * 1024)
 		#expect(config.maxOutboundBytesPerSocket == 256 * 1024)
 		#expect(config.maxOutboundFramesPerSocket == 64)
-		#expect(config.maxRoomCacheBytes == 64 * 1024 * 1024)
 
 		let deployed = WebUIServerConfig.pi5_2GB(host: "127.0.0.1", port: 8123, pagePath: "/app")
 		#expect(deployed.host == "127.0.0.1")
@@ -633,7 +632,6 @@ struct BinaryWebSocketTests {
 		#expect(deployed.maxFrameSize == 128 * 1024)
 		#expect(deployed.maxOutboundBytesPerSocket == 256 * 1024)
 		#expect(deployed.maxOutboundFramesPerSocket == 64)
-		#expect(deployed.maxRoomCacheBytes == 64 * 1024 * 1024)
 
 		let standard = WebUIServerConfig()
 		#expect(standard.maxOutboundBytesPerSocket == 256 * 1024)

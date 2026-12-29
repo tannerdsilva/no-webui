@@ -39,7 +39,6 @@ struct ConfigDefaultsTests {
 		#expect(config.maxBinaryFrameSize == 131_072, "128 KiB binary (WUI2) frame cap")
 		#expect(config.maxOutboundBytesPerSocket == 262_144, "256 KiB per-socket outbound ring")
 		#expect(config.maxOutboundFramesPerSocket == 64, "64 frames in the outbound ring")
-		#expect(config.maxRoomCacheBytes == 64 * 1024 * 1024, "64 MiB active room cache")
 	}
 
 	@Test("a 1.x host can opt out of render tokens explicitly")

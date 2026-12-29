@@ -259,13 +259,13 @@ public func entityTag(_ bytes: ByteBuffer) -> String {
 /// `br` is preferred over `gzip` on ties: it is 20-25% smaller on this
 /// framework's css and js at the same build quality, and every browser that
 /// sends `br` understands it.
-public enum ContentEncoding: String, Sendable, Hashable {
+package enum ContentEncoding: String, Sendable, Hashable {
 	case brotli = "br"
 	case gzip = "gzip"
 	case identity = "identity"
 
 	/// the server's preference order, most preferred first.
-	public static let preference: [ContentEncoding] = [.brotli, .gzip, .identity]
+	package static let preference: [ContentEncoding] = [.brotli, .gzip, .identity]
 }
 
 /// `Accept-Encoding` negotiation.
@@ -273,13 +273,13 @@ public enum ContentEncoding: String, Sendable, Hashable {
 /// a real parse, not a substring test: `gzip;q=0` is a refusal, `*` covers the
 /// codings not named, and an absent header means the client asked for nothing
 /// (identity), which is also what every pre-`br` client got.
-public enum AcceptEncoding {
+package enum AcceptEncoding {
 
 	/// the coding to serve, given the request header and what the server holds.
 	///
 	/// `available` must include ``ContentEncoding/identity`` when the raw bytes
 	/// can be served (they always can in this server).
-	public static func preferred(
+	package static func preferred(
 		from header: String?, available: [ContentEncoding]
 	) -> ContentEncoding {
 		guard let header else { return .identity }
