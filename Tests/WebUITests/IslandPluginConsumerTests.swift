@@ -259,10 +259,10 @@ struct IslandPluginConsumerTests {
 
 	// MARK: - source access
 
-	/// a source read: the split monoliths (`WebUIIslandPlugin.swift`, `WebUIBudgetPlugin.swift`,
-	/// `Assets.swift`, `KernelFreeze.swift`) are now `Name.swift` plus `Name+*.swift` siblings,
-	/// so a monolith path returns its whole group in sorted filename order joined with a
-	/// newline. every other path reads one file.
+	/// a source read: a split monolith is `Name.swift` plus `Name+*.swift` siblings, so
+	/// a path naming the primary file returns its whole group in sorted filename order
+	/// joined with a newline (island plugin, budget plugin, assets, kernel freeze,
+	/// chart layout, canva workspace, editing). every other path reads one file.
 	private static func source(_ path: String) throws -> String {
 		let url = packageRoot.appendingPathComponent(path)
 		let dir = url.deletingLastPathComponent()

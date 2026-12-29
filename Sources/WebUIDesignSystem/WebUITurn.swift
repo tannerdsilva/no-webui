@@ -2,7 +2,7 @@ import WebUI
 
 // MARK: - Turn transparency components
 //
-// The per-turn transparency region of an agent chat: a collapsible
+// the per-turn transparency region of an agent chat: a collapsible
 // reasoning transcript, one block per tool the agent executed, and a muted
 // one-line turn summary. The CSS lives in `design-system.css`
 // (`.turn-reasoning`, `.turn-tool`, `.turn-summary` — token-only) and these

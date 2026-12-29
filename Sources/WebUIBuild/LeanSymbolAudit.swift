@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - lean-symbol audit
 //
-// The host-only symbol gate (C0-B): `WebUIIslandPlugin` runs this audit on the
+// the host-only symbol gate (C0-B): `WebUIIslandPlugin` runs this audit on the
 // unstripped island artifact beside the foreign-capability symbol audit, over
 // `llvm-nm --defined-only` output. A declared set of host-only symbol prefixes
 // must appear zero times in every island artifact — the wire leaf is compiled
@@ -13,7 +13,7 @@ import Foundation
 // `lean-symbol pending (<owner>): <symbol> in <product>` and does not fail
 // until the child named by `owner` clears it and moves the row to enforced.
 //
-// Matching is by the mangled nominal-type token, not a bare keyword: the token
+// matching is by the mangled nominal-type token, not a bare keyword: the token
 // `<moduleLen><module><nameLen><name>` catches the type's own symbols and
 // stdlib specializations that name it, and the same-module abbreviation
 // `AA<nameLen><name>` catches references in other wire functions' signatures
