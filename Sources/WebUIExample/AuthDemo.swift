@@ -346,6 +346,9 @@ struct AuthDemo: Sendable {
 	let store: InMemoryAuthSessionStore
 	let resolver: CookieSessionResolver
 	let secret: String
+	/// the relying party id this demo's passkey ceremonies name; also the host
+	/// half of the origin the ws upgrade check admits.
+	let passkeyRPID: String
 	let passwordRecord: PasswordRecord
 	/// the thread pool's lifetime: the service starts and stops it inside
 	/// `run()`, so this type never calls start or shutdown itself.
@@ -393,6 +396,7 @@ struct AuthDemo: Sendable {
 		self.store = store
 		self.resolver = resolver
 		self.secret = secret
+		self.passkeyRPID = passkeyRPID
 		self.passwordService = passwordService
 		self.passwordVerifier = BoundedPasswordVerifier(permits: 4, executor: passwordService.executor)
 		self.passwordRecord = PasswordRecord(salt: salt, hash: hash, parameters: .interactive)
@@ -414,6 +418,16 @@ struct AuthDemo: Sendable {
 		// the browser half of both ceremonies. the views emit the tag; this is
 		// the one place the bytes are served from.
 		config.assets.append(WebUIAsset(PasskeysJS.self, path: PasskeyRuntime.scriptPath).registration)
+		// the ws upgrade carries the page's origin; admit the one this process
+		// serves, plus the loopback spellings of the same port.
+		config.authorizer = HostAuthorizer(
+			resolver: resolver,
+			allowedOrigins: [
+				"http://\(passkeyRPID):\(port)",
+				"http://localhost:\(port)",
+				"http://127.0.0.1:\(port)",
+			]
+		)
 		let table = RouterTable()
 		let service = AuthenticatedHostService(
 			resolver: resolver,
@@ -593,7 +607,13 @@ extension AuthDemo {
 	/// one session cannot be finished from another.
 	func passkeySettings(_ request: HTTPRequest) async -> HTTPResponse {
 		guard let auth = try? await resolver.principal(for: request) else {
-			return HTTPResponse(status: .redirect, body: .redirect(to: "/login"))
+			let target = request.query.isEmpty
+				? request.path
+				: request.path + "?" + request.query.keys.sorted().map { "\($0)=\(request.query[$0] ?? "")" }.joined(separator: "&")
+			return HTTPResponse(
+				status: .redirect,
+				body: .redirect(to: "/login?next=" + SameOriginPath.percentEncode(target))
+			)
 		}
 		let identityID = auth.identity?.subjectID ?? SubjectID(auth.session.identityID)
 		guard let user = try? PasskeyUser(
