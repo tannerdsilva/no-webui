@@ -47,10 +47,22 @@ public enum JSONValue: Equatable, Sendable {
     /// format contract), and an object's key list is the one allocation the
     /// stable byte order needs.
     ///
-    /// the 128-container bound is enforced on the parse door (``parse(_:)``
-    /// throws ``JSONError/nestingTooDeep``), so a tree built from wire input is
-    /// already bounded when it reaches this recursion.
+    /// the same 128-container bound the parse door enforces (``parse(_:)``
+    /// throws ``JSONError/nestingTooDeep``) is applied here too: a tree a
+    /// caller built by hand never crossed the parser, so the writer caps its
+    /// own recursion. containers up to the cap emit in full; the first
+    /// container past it emits `null` so the output stays valid json and the
+    /// stack stays bounded.
+    static let maxDepth = 128
+
     public func writeJSON(into buffer: inout [UInt8]) {
+        writeJSON(into: &buffer, depth: 0)
+    }
+
+    /// append this value's compact json bytes, capping container recursion at
+    /// ``maxDepth``. `depth` is the number of containers already open; a
+    /// container that would open past the cap serializes as `null`.
+    private func writeJSON(into buffer: inout [UInt8], depth: Int) {
         switch self {
         case .null:
             writeStatic("null", into: &buffer)
@@ -61,13 +73,21 @@ public enum JSONValue: Equatable, Sendable {
         case .string(let value):
             Self.writeJSONString(value, into: &buffer)
         case .array(let elements):
+            guard depth < Self.maxDepth else {
+                writeStatic("null", into: &buffer)
+                return
+            }
             buffer.append(UInt8(ascii: "["))
             for (index, element) in elements.enumerated() {
                 if index > 0 { buffer.append(UInt8(ascii: ",")) }
-                element.writeJSON(into: &buffer)
+                element.writeJSON(into: &buffer, depth: depth + 1)
             }
             buffer.append(UInt8(ascii: "]"))
         case .object(let object):
+            guard depth < Self.maxDepth else {
+                writeStatic("null", into: &buffer)
+                return
+            }
             // sorted keys, on purpose: swift seeds `Dictionary` hashing per
             // process, so iterating the dictionary emitted a different byte
             // order in every run — semantically identical json that is not
@@ -81,7 +101,7 @@ public enum JSONValue: Equatable, Sendable {
                 first = false
                 Self.writeJSONString(key, into: &buffer)
                 buffer.append(UInt8(ascii: ":"))
-                (object[key] ?? .null).writeJSON(into: &buffer)
+                (object[key] ?? .null).writeJSON(into: &buffer, depth: depth + 1)
             }
             buffer.append(UInt8(ascii: "}"))
         }

@@ -1,4 +1,4 @@
-// MARK: - CSS Miniification
+// MARK: - CSS Minification
 
 // the sheet's bytes are a shipped surface: `designer/assets/design-system.css`
 // is authored for a reader (one declaration per line, indented, with designer

@@ -291,11 +291,11 @@ public enum CSSRulePruner {
                 cursor = text.index(after: cursor)
             }
             let value = UInt32(hex, radix: 16) ?? 0xFFFD
-            let scalar: UnicodeScalar
-            if value == 0 || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF) {
-                scalar = UnicodeScalar(0xFFFD)!
-            } else {
-                scalar = UnicodeScalar(value)!
+            let replacement: UnicodeScalar = "\u{FFFD}"
+            guard value != 0, value <= 0x10FFFF, !(value >= 0xD800 && value <= 0xDFFF),
+                let scalar = UnicodeScalar(value)
+            else {
+                return (Character(replacement), cursor)
             }
             return (Character(scalar), cursor)
         }
