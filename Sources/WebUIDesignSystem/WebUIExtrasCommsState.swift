@@ -317,9 +317,13 @@ public struct WebUIStatCard: View {
     /// the routing key the interactive button wires under.
     public let id: String?
     public let onTap: OutcomeHandler?
-    public init(_ label: String, value: String, delta: String? = nil, trend: String? = nil, accent: Bool = false, id: String? = nil, onTap: OutcomeHandler? = nil) {
+    /// the accessible name an interactive card announces; nil keeps the
+    /// button's content-derived name, which is its label + value text.
+    public let ariaLabel: String?
+    public init(_ label: String, value: String, delta: String? = nil, trend: String? = nil, accent: Bool = false, id: String? = nil, onTap: OutcomeHandler? = nil, ariaLabel: String? = nil) {
         self.label = label; self.value = value; self.delta = delta; self.trend = trend; self.accent = accent
         self.id = id; self.onTap = onTap
+        self.ariaLabel = ariaLabel
     }
 
     public var body: some View {
@@ -346,6 +350,9 @@ public struct WebUIStatCard: View {
             return Element(.div, [.class(className)]) { cardContent }
         }
         var attributes: [ElementAttribute] = [.type("button"), .class(className)]
+        if let ariaLabel {
+            attributes.append(.aria([.label(ariaLabel)]))
+        }
         if let id {
             attributes += wiredControlAttributeList(id: id, event: .click, outcome: onTap)
         } else if let token = mintedStatToken() {

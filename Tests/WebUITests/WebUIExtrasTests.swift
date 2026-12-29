@@ -505,6 +505,26 @@ func statCard() {
     #expect(h.contains("stat-card__delta"))
 }
 
+@Test("WebUIStatCard announces an explicit ariaLabel on the interactive door")
+func statCardAriaLabel() {
+    let h = WebUIStatCard("Requests", value: "500", id: "kpi", onTap: { _ in .refresh }, ariaLabel: "Requests: 500").markup.html
+    #expect(h.hasPrefix("<button type=\"button\" class=\"stat-card\" aria-label=\"Requests: 500\" data-component-id=\""), "got: \(h)")
+}
+
+@Test("WebUIStatCard without ariaLabel keeps its content-derived name")
+func statCardNoAriaLabel() {
+    let h = WebUIStatCard("Requests", value: "500", id: "kpi", onTap: { _ in .refresh }).markup.html
+    #expect(h.hasPrefix("<button type=\"button\" class=\"stat-card\" data-component-id=\""), "got: \(h)")
+    #expect(!h.contains("aria-label"), "got: \(h)")
+}
+
+@Test("WebUIStatCard inert render ignores ariaLabel because there is no control to name")
+func statCardInertAriaLabel() {
+    let h = WebUIStatCard("Requests", value: "500", ariaLabel: "Requests: 500").markup.html
+    #expect(h.hasPrefix("<div class=\"stat-card\">"), "got: \(h)")
+    #expect(!h.contains("aria-label"), "got: \(h)")
+}
+
 @Test("WebUIDelta renders trend")
 func delta() {
     let v = WebUIDelta("+1%", direction: .down)

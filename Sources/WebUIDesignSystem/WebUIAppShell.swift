@@ -28,6 +28,17 @@ import WebUI
 /// (`min-height: 100vh`). no javascript is involved.
 public struct WebUIAppShell: View {
 
+    /// where the sidebar rail sits in the DOM.
+    ///
+    /// `.sidebarFirst` is the 14.1 order (`<aside>` before `<main>`).
+    /// `.contentFirst` emits `<main>` first and paints the rail on the left
+    /// grid track through `.app-shell--content-first`: a keyboard tab order
+    /// that reaches the page before walking a long rail.
+    public enum SidebarOrder: Sendable, Equatable {
+        case sidebarFirst
+        case contentFirst
+    }
+
     /// the product or site name shown at the start of the header.
     public let brand: String
     /// header content beside the brand (a tagline, a theme toggle, a locale
@@ -40,6 +51,8 @@ public struct WebUIAppShell: View {
     /// the left rail nodes; empty keeps the bare shell layout (no body grid,
     /// no `<aside>`), non-empty places the rail beside `main`.
     public let sidebar: ViewNode
+    /// whether `<main>` precedes `<aside>` inside the body grid.
+    public let sidebarOrder: SidebarOrder
     /// the page body, wrapped in `<main id="main">`.
     public let content: ViewNode
 
@@ -52,6 +65,7 @@ public struct WebUIAppShell: View {
         @ViewBuilder header: () -> ViewNode = { .empty },
         @ViewBuilder footer: () -> ViewNode = { .empty },
         @ViewBuilder sidebar: () -> ViewNode = { .empty },
+        sidebarOrder: SidebarOrder = .sidebarFirst,
         @ViewBuilder content: () -> ViewNode
     ) {
         self.brand = brand
@@ -59,6 +73,7 @@ public struct WebUIAppShell: View {
         self.navigation = navigation()
         self.footer = footer()
         self.sidebar = sidebar()
+        self.sidebarOrder = sidebarOrder
         self.content = content()
     }
 
@@ -70,6 +85,9 @@ public struct WebUIAppShell: View {
         var rootAttributes: [ElementAttribute] = [.sheetClass(SheetClass.appShell)]
         if !sidebar.isEmpty {
             rootAttributes.append(.sheetClass(SheetClass.appShellSidebar))
+            if sidebarOrder == .contentFirst {
+                rootAttributes.append(.sheetClass(SheetClass.appShellContentFirst))
+            }
         }
         return Element(.div, rootAttributes) {
             Element(.a, [.sheetClass(SheetClass.skipLink), .href("#main")]) {
@@ -92,10 +110,13 @@ public struct WebUIAppShell: View {
                 mainLandmark
             } else {
                 Element(.div, [.sheetClass(SheetClass.appShellBody)]) {
-                    Element(.aside, [.sheetClass(SheetClass.appShellSidebar2), .aria([.label("Sidebar")])]) {
-                        sidebar
+                    if sidebarOrder == .contentFirst {
+                        mainLandmark
+                        sidebarRail
+                    } else {
+                        sidebarRail
+                        mainLandmark
                     }
-                    mainLandmark
                 }
             }
             if !footer.isEmpty {
@@ -103,6 +124,13 @@ public struct WebUIAppShell: View {
                     footer
                 }
             }
+        }
+    }
+
+    /// the rail landmark, shared by both sidebar orders.
+    private var sidebarRail: Element {
+        Element(.aside, [.sheetClass(SheetClass.appShellSidebar2), .aria([.label("Sidebar")])]) {
+            sidebar
         }
     }
 

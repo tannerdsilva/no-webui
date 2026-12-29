@@ -216,7 +216,53 @@ struct WebUIAppShellTests {
 		#expect(compact.contains(".app-shell--sidebar{"), "missing the sidebar modifier")
 		#expect(compact.contains(".app-shell__body{display:grid;grid-template-columns:minmax(14rem,16rem)minmax(0,1fr);flex:11auto;min-height:0;}"), "missing the body grid")
 		#expect(compact.contains(".app-shell__sidebar{border-inline-end:var(--border-width)solidvar(--color-border);background:var(--color-bg-raised);padding:var(--space-4);min-width:0;}"), "missing the rail rule")
-		#expect(compact.contains("@media(max-width:768px){.app-shell__body{grid-template-columns:minmax(0,1fr);}.app-shell__sidebar{border-inline-end:none;border-bottom:var(--border-width)solidvar(--color-border);padding:var(--space-3);}}"), "missing the mobile collapse rule")
+		#expect(compact.contains("@media(max-width:768px){.app-shell__body{grid-template-columns:minmax(0,1fr);}.app-shell__sidebar{border-inline-end:none;border-bottom:var(--border-width)solidvar(--color-border);padding:var(--space-3);}"), "missing the mobile collapse rule")
+	}
+
+	@Test("the sheet carries the content-first grid placement on both breakpoints")
+	func sheetCarriesContentFirstRules() throws {
+		let css = try appShellSheet()
+		let compact = css.filter { !$0.isWhitespace }
+		#expect(compact.contains(".app-shell--content-first.app-shell__sidebar{grid-column:1;grid-row:1;}"), "missing the desktop rail placement")
+		#expect(compact.contains(".app-shell--content-first.app-shell__main{grid-column:2;grid-row:1;}"), "missing the desktop main placement")
+		#expect(compact.contains(".app-shell--content-first.app-shell__sidebar{grid-column:1;grid-row:1;}.app-shell--content-first.app-shell__main{grid-column:1;grid-row:2;}"), "missing the stacked mobile placement")
+	}
+
+	@Test("contentFirst emits main before aside and marks the root")
+	func contentFirstOrderExactBytes() {
+		let html = WebUIAppShell(
+			"Acme",
+			sidebar: { Element(.a, [.href("/inbox")]) { Text("Inbox") } },
+			sidebarOrder: .contentFirst
+		) {
+			Text("Body")
+		}.markup.html
+		#expect(html == ##"<div class="app-shell app-shell--sidebar app-shell--content-first"><a class="skip-link" href="#main">Skip to content</a><header class="app-shell__header"><span class="app-shell__brand">Acme</span></header><div class="app-shell__body"><main id="main" class="app-shell__main" tabindex="-1">Body</main><aside class="app-shell__sidebar" aria-label="Sidebar"><a href="/inbox">Inbox</a></aside></div></div>"##, "got: \(html)")
+		#expect(html.range(of: "<main")!.lowerBound < html.range(of: "<aside")!.lowerBound, "main leads the DOM")
+	}
+
+	@Test("the default sidebarFirst order is unchanged and carries no content-first class")
+	func sidebarFirstStaysDefault() {
+		let html = WebUIAppShell(
+			"Acme",
+			sidebar: { Element(.a, [.href("/inbox")]) { Text("Inbox") } }
+		) {
+			Text("Body")
+		}.markup.html
+		#expect(!html.contains("app-shell--content-first"), "got: \(html)")
+		#expect(html.range(of: "<aside")!.lowerBound < html.range(of: "<main")!.lowerBound, "aside still leads the DOM")
+	}
+
+	@Test("a contentFirst shell audits clean")
+	func contentFirstShellAuditsClean() {
+		let findings = A11yAudit.audit(WebUIAppShell(
+			"Acme",
+			sidebar: { Element(.a, [.href("/inbox")]) { Text("Inbox") } },
+			sidebarOrder: .contentFirst
+		) {
+			Text("Body")
+		})
+		#expect(findings.isEmpty, "findings: \(findings)")
 	}
 
 	@Test("a sidebar shell audits clean")
