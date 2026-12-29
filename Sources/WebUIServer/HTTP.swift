@@ -39,6 +39,11 @@ public struct HTTPRequest: Sendable {
 	/// the token minted for THIS render, echoed into `RuntimeConfig.renderToken`.
 	public var renderToken: RenderToken
 	/// whether the request arrived over a tls transport.
+	///
+	/// the server stamps it at the edge from the connection itself (a tls
+	/// handler on the pipeline), never from a header a client controls: an
+	/// unconfigured `X-Forwarded-Proto` is not evidence of tls. `false` is the
+	/// default, so a request a host builds by hand is plain http.
 	public var isSecure: Bool
 	/// path parameters, filled by the router (w3.2).
 	public var params: [String: String]

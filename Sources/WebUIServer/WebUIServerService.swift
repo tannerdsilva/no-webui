@@ -7,12 +7,10 @@ import ServiceLifecycle
 /// and stops inside a `ServiceGroup` rather than owning its own process
 /// lifecycle.
 ///
-/// `WebUIServer.start()` serves until `stop()`, and the lifecycle framework
-/// implements shutdown by cancelling the task running `run()`. the cancellation
-/// handler is non-async by signature, so it hops back onto the actor with a
-/// `Task` — the only structured alternative would be restructuring `start()`
-/// to return its accept loop to the caller, and that loop is the server's
-/// whole contract.
+/// the lifecycle work is the server's own: `WebUIServer` conforms to `Service`,
+/// and this wrapper is the named seat a host already declares in its service
+/// list. `run()` delegates straight to ``WebUIServer/run()`` — there is no
+/// shutdown wiring here to keep in step with the server's.
 ///
 /// ```swift
 /// let server = WebUIServer(render: page, router: router, config: config)
@@ -39,27 +37,13 @@ public struct WebUIServerService: Service {
 	/// a bind failure propagates out of `run()`: a service that cannot listen
 	/// fails startup instead of reporting itself ready.
 	///
-	/// two shutdown doors, one action. the group's graceful path (what a signal
-	/// does under the default `gracefulShutdownSignals`) runs
-	/// ``withGracefulShutdownHandler``'s callback; task cancellation runs the
-	/// `onCancel` handler. both close the listener, `start()` unwinds, and
-	/// `run()` returns.
-	///
-	/// the graceful handler is not optional: `GracefulShutdownManager` only runs
-	/// handlers registered through it, so a service with none leaves the group
-	/// waiting for a completion that never arrives — `ServiceGroup(services:
-	/// [service])`, the plainest construction there is, would hang on Ctrl-C.
+	/// the group's graceful path and its cancellation path are both the server's
+	/// own (see ``WebUIServer/run()``): the graceful handler fires the server's
+	/// shutdown signal synchronously, and the accept loop unwinds structurally —
+	/// no fire-and-forget `Task { await server.stop() }` on either path.
 	public func run() async throws {
 		logger.info("webui service: starting")
-		try await withGracefulShutdownHandler {
-			try await withTaskCancellationHandler {
-				try await server.start()
-			} onCancel: {
-				Task { await server.stop() }
-			}
-		} onGracefulShutdown: {
-			Task { await server.stop() }
-		}
+		try await server.run()
 		logger.info("webui service: stopped")
 	}
 }

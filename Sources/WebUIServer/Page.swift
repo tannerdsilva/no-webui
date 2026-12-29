@@ -47,6 +47,19 @@ public protocol StatefulPage: Sendable {
 	func body(_ state: Binding<State>) -> Body
 }
 
+/// the re-entrancy sentinel behind ``StatefulPage/body(_:)-(State)``'s read-only
+/// fallback.
+///
+/// a `@TaskLocal` and not actor or global state: the guard is per render tree,
+/// so two pages rendering on two tasks never see each other's forwarding.
+enum StatefulPageRenderGuard {
+	/// true while the value door is forwarding the state it was handed to the
+	/// binding door through a read-only binding. a conformer that implements
+	/// neither door re-enters the value door with this set — that is the only
+	/// way back, and the one case the door fails fast on.
+	@TaskLocal static var forwarding = false
+}
+
 extension StatefulPage {
 	/// the binding door's default: a page that never opted into bindings keeps
 	/// rendering from the state the pass read.
@@ -59,17 +72,23 @@ extension StatefulPage {
 	/// pass installed.
 	///
 	/// a page that implements the value form never reaches this default — its own
-	/// declaration is the witness the loop's call resolves to. the trap names the
-	/// one case neither default can serve: a page with only a binding body
-	/// rendered outside a state-bound pass, where there is no binding to hand
-	/// over and no value form to fall back to.
+	/// declaration is the witness the loop's call resolves to. outside a
+	/// state-bound pass there is no live binding to hand over, so a
+	/// binding-only page is given a read-only binding over the state this call
+	/// carried and renders from it: a fragment re-render or a bare `.markup`
+	/// renders the page instead of trapping. a conformer that implements neither
+	/// door fails fast (it has no body at all — the read-only binding forwards
+	/// straight back here, which the sentinel catches).
 	public func body(_ state: State) -> Body {
-		guard let live = stateBinding else {
-			fatalError(
-				"\(Self.self) implements body(_ state: Binding<State>) but was rendered outside a state-bound pass: run it through StatefulPageSession so the store's binding is in scope."
+		if let live = stateBinding { return body(live) }
+		guard !StatefulPageRenderGuard.forwarding else {
+			preconditionFailure(
+				"\(Self.self) implements neither body(_ state: State) nor body(_ state: Binding<State>): one of the two doors must be implemented."
 			)
 		}
-		return body(live)
+		return StatefulPageRenderGuard.$forwarding.withValue(true) {
+			body(Binding(get: { state }, set: { _ in }))
+		}
 	}
 
 	/// the store this render is bound to, as a typed door.

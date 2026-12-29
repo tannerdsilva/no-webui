@@ -369,12 +369,9 @@ private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Ob
 	/// the table is bounded: a page load mints a token, so an unbounded table
 	/// would keep every document ever served. past the cap the oldest row is
 	/// dropped — its token is one the server's own session table has already
-	/// evicted, so no frame can reach it again.
-	private struct Table: Sendable {
-		var rows: [String: Row] = [:]
-		var order: [String] = []
-	}
-	private let live = Mutex(Table())
+	/// evicted, so no frame can reach it again. a token seen again keeps its
+	/// place (``BoundedOrderTable/Reinsert/keepPlace``): the row is the session.
+	private let live: Mutex<BoundedOrderTable<String, Row>>
 	private let cap: Int
 	/// the observation table that turns this scene's committed patches into
 	/// wire frames; bounded at the scene host's own `cap`.
@@ -385,6 +382,7 @@ private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Ob
 		self.shared = store
 		self.document = door
 		self.cap = max(1, cap)
+		self.live = Mutex(BoundedOrderTable(capacity: max(1, cap), reinsert: .keepPlace))
 		self.observation = SceneObservation(capacity: cap)
 	}
 
@@ -443,20 +441,16 @@ private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Ob
 
 	private func row(for token: String) -> Row {
 		let (fresh, evicted) = live.withLock { table -> (Row, String?) in
-			if let existing = table.rows[token] { return (existing, nil) }
+			// a token this scene already holds keeps its row (and its place in the
+			// eviction order — the row IS the session, not a cached page).
+			if let existing = table[token] { return (existing, nil) }
 			// an unauthenticated scene: the seed carries the token's session key
 			// and no identity, which is exactly what `initialState(for:)`'s
 			// default reduces to — `initialState()`.
 			let store = shared ?? Store(page.initialState(for: Self.seed(for: token)))
 			let fresh = Row(store: store, loop: StatefulPageSession(page, store: store))
-			table.rows[token] = fresh
-			table.order.append(token)
-			var evicted: String?
-			while table.order.count > cap {
-				let oldest = table.order.removeFirst()
-				table.rows.removeValue(forKey: oldest)
-				evicted = oldest
-			}
+			let dropped = table.insert(fresh, for: token)
+			let evicted = dropped?.key
 			return (fresh, evicted)
 		}
 		if let evicted { observation.remove(token: evicted) }
@@ -510,11 +504,6 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 		func release() {
 			rendering.withLock { $0 = false }
 		}
-	}
-
-	private struct Table: Sendable {
-		var rows: [String: Row] = [:]
-		var order: [String] = []
 	}
 
 	/// one scene render's document, holding the row's claim until the response
@@ -579,8 +568,9 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 	private let shared: Store<Page.State>?
 	private let document: ViewSceneDocument
 	/// render token → that session's store and claim, bounded at
-	/// `WebUIServerConfig.maxSessions` exactly like the string host's table.
-	private let live = Mutex(Table())
+	/// `WebUIServerConfig.maxSessions` exactly like the string host's table. a
+	/// token seen again keeps its row and its place in the eviction order.
+	private let live: Mutex<BoundedOrderTable<String, Row>>
 	private let cap: Int
 	/// how many passes one render may spend settling; the same default the
 	/// string loop takes.
@@ -597,6 +587,7 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 		self.shared = store
 		self.document = document
 		self.cap = max(1, cap)
+		self.live = Mutex(BoundedOrderTable(capacity: max(1, cap), reinsert: .keepPlace))
 		self.maxRenderPasses = max(1, maxRenderPasses)
 	}
 
@@ -678,14 +669,10 @@ private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage
 
 	private func row(for token: String) -> Row {
 		live.withLock { table in
-			if let existing = table.rows[token] { return existing }
+			if let existing = table[token] { return existing }
 			let seed = PageSeed(sessionKey: SessionKey(hash: Array(token.utf8)))
 			let fresh = Row(store: shared ?? Store(page.initialState(for: seed)))
-			table.rows[token] = fresh
-			table.order.append(token)
-			while table.order.count > cap {
-				table.rows.removeValue(forKey: table.order.removeFirst())
-			}
+			table.insert(fresh, for: token)
 			return fresh
 		}
 	}

@@ -256,7 +256,7 @@ private struct ArenaDifferWalker {
 		}
 		var changed = false
 		for name in newMap.keys.sorted() {
-			let next = newMap[name]!
+			guard let next = newMap[name] else { continue }
 			if let previous = oldMap[name],
 				previous.value == next.value, previous.hadValue == next.hadValue
 			{
@@ -287,7 +287,8 @@ private struct ArenaDifferWalker {
 		let oldStyle = styleMap(oldValue)
 		let newStyle = styleMap(newValue)
 		for name in newStyle.keys.sorted() where oldStyle[name] != newStyle[name] {
-			ops.append(.setStyle(id: address, name: name, value: newStyle[name]!))
+			guard let value = newStyle[name] else { continue }
+			ops.append(.setStyle(id: address, name: name, value: value))
 		}
 		for name in oldStyle.keys.sorted() where newStyle[name] == nil {
 			ops.append(.setStyle(id: address, name: name, value: ""))

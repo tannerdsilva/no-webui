@@ -11,8 +11,11 @@ extension Runner {
 	/// headers, and `cookies` parsed from the `cookie` header via
 	/// `CookieParser.requestCookies`. moved here from WebUIServer.swift.
 	///
+	/// `isSecure` is the transport answer for this connection (tls handler
+	/// presence), supplied by the caller that holds the channel.
+	///
 	/// internal so `UpgradeIdentityTests` can drive the query/cookie parse directly.
-	static func upgradeRequest(_ head: HTTPRequestHead) -> HTTPRequest {
+	static func upgradeRequest(_ head: HTTPRequestHead, isSecure: Bool = false) -> HTTPRequest {
 		let uri = head.uri
 		let path = String(uri.prefix(while: { $0 != "?" }))
 		let queryText = uri.dropFirst(path.count).dropFirst()
@@ -21,7 +24,8 @@ extension Runner {
 			path: path,
 			query: parseQuery(String(queryText)),
 			headers: head.headers,
-			cookies: CookieParser.requestCookies(head.headers.first(name: "cookie") ?? "")
+			cookies: CookieParser.requestCookies(head.headers.first(name: "cookie") ?? ""),
+			isSecure: isSecure
 		)
 	}
 
@@ -48,7 +52,12 @@ extension Runner {
 				}
 				// the typed request is built always for `GET /ws`: the
 				// upgrade handler and the accept-time gate both read it.
-				let request = Runner.upgradeRequest(head)
+				// `shouldUpgrade` runs on the channel's event loop, so the
+				// transport probe is the on-loop one.
+				let request = Runner.upgradeRequest(
+					head,
+					isSecure: TransportSecurity.isSecureOnEventLoop(channel)
+				)
 				if let authorizer = config.authorizer {
 					return channel.eventLoop.makeFutureWithTask { () -> HTTPHeaders? in
 						let principal = await authorizer.authorize(request)
@@ -85,7 +94,11 @@ extension Runner {
 					)
 					return ServerUpgradeResult.websocket(
 						ws,
-						request: box.withLock { $0 } ?? Runner.upgradeRequest(head)
+						request: box.withLock { $0 }
+							?? Runner.upgradeRequest(
+								head,
+								isSecure: TransportSecurity.isSecureOnEventLoop(channel)
+							)
 					)
 				}
 			}

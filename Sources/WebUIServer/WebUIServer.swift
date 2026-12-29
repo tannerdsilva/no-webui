@@ -4,6 +4,7 @@ import NIOCore
 import NIOHTTP1
 import NIOPosix
 import NIOWebSocket
+import ServiceLifecycle
 import Synchronization
 import WebUI
 import WebUIWire
@@ -103,6 +104,48 @@ enum CachedAssets {
 	}
 }
 
+// MARK: - transport security
+
+/// whether a connection arrived over tls — the honest answer for every request
+/// this server builds, asked once at the edge and threaded onto the request.
+///
+/// `WebUIServer` binds a plain-http listener: nothing in this module installs a
+/// tls handler, and `WebUIServerConfig` carries no trusted-proxy switch, so a
+/// request's own bytes — an `X-Forwarded-Proto` header a client can set to
+/// anything — are never evidence of tls. trusting an unconfigured header would
+/// let any caller claim https, so the header is not consulted at all.
+///
+/// the answer therefore comes from the connection alone: a host that terminates
+/// tls on this channel installs a tls handler, and the pipeline is probed for
+/// one. nio exposes no pipeline enumeration and this module links no tls
+/// library, so the probe asks for the conventional handler names.
+enum TransportSecurity {
+	/// the names a tls handler is installed under, by the libraries that
+	/// install one (swift-nio-ssl's `SSLHandler` and its server wrapper, and the
+	/// conventional `sslContext` / `tls` a hand-built pipeline uses).
+	private static let tlsHandlerNames = [
+		"NIOSSLServerHandler", "SSLServerHandler", "SSLHandler", "sslContext", "tls",
+	]
+
+	/// whether `channel` is a tls transport. safe to call from any context: the
+	/// pipeline lookups hop to the channel's event loop.
+	static func isSecure(_ channel: Channel) async -> Bool {
+		for name in tlsHandlerNames {
+			if (try? await channel.pipeline.containsHandler(name: name).get()) != nil { return true }
+		}
+		return false
+	}
+
+	/// the same probe for a caller already on the channel's event loop — the
+	/// websocket upgrader's `shouldUpgrade` runs there.
+	static func isSecureOnEventLoop(_ channel: Channel) -> Bool {
+		for name in tlsHandlerNames {
+			if (try? channel.pipeline.syncOperations.context(name: name)) != nil { return true }
+		}
+		return false
+	}
+}
+
 // MARK: - request
 
 /// the request a page render answers: the path plus the decoded query, so a
@@ -164,7 +207,11 @@ public enum ServerRegion {
 /// `router` is the same router the render registered into — re-rendering
 /// replaces handler registrations idempotently (register is a dictionary
 /// assignment), so a page can re-render with a stable router.
-public actor WebUIServer {
+///
+/// a `Service`: a host hands it to a `ServiceGroup` (or to
+/// ``WebUIServerService``) and the group's graceful shutdown or cancellation
+/// stops it through ``run()``.
+public actor WebUIServer: Service {
 	public typealias Render = @Sendable () throws -> String
 	/// the request-aware render: receives the path and decoded query, so a page
 	/// can vary by URL (deep links) as well as by router state.
@@ -270,6 +317,25 @@ public actor WebUIServer {
 	/// fired by `stop()`; the accept loop races it so a connected page cannot
 	/// hold the process open.
 	private let shutdown = ShutdownSignal()
+
+	/// serve until the lifecycle framework asks the server to stop — the
+	/// `Service` door, so a host can hand a ``WebUIServer`` itself to a
+	/// `ServiceGroup` instead of wrapping it in ``WebUIServerService``.
+	///
+	/// the graceful-shutdown handler and the cancellation handler are one
+	/// action: both fire the same one-shot ``ShutdownSignal`` the accept loop
+	/// inside ``start()`` races. the handler is synchronous and `@Sendable` by
+	/// signature, and the signal's `fire()` is synchronous too, so no actor hop
+	/// and no unstructured `Task` is involved — the race itself stays inside
+	/// `start()`'s structured task group.
+	public func run() async throws {
+		let shutdown = self.shutdown
+		try await withTaskCancellationOrGracefulShutdownHandler {
+			try await start()
+		} onCancelOrGracefulShutdown: {
+			shutdown.fire()
+		}
+	}
 
 	/// bind and serve until `stop()` or process exit.
 	public func start() async throws {
@@ -381,7 +447,15 @@ public actor WebUIServer {
 		// the listener is not enough: the group scope waits for the connection
 		// handlers, and a handler parked on an idle websocket has no reason to
 		// leave on its own. cancelling the accept loop propagates to those
-		// children, which is what lets a server with a connected page exit.
+		// children, and closing the live sockets (the shutdown branch below, or
+		// `stop()`) is what lets a handler whose ring is drained by an idle page
+		// leave at once.
+		//
+		// both branches are children of this one group: the signal waiter closes
+		// the sockets when it wins, so the teardown is structured rather than a
+		// fire-and-forget close from the signal's own firing context.
+		let signal = self.shutdown
+		let sinks = self.sinks
 		do {
 			try await withThrowingTaskGroup(of: Void.self) { group in
 				group.addTask {
@@ -396,15 +470,23 @@ public actor WebUIServer {
 					}
 				}
 				group.addTask {
-					await self.shutdown.wait()
+					await signal.wait()
+					// an idle websocket never leaves on its own: closing the
+					// live sockets here is what lets the connection handlers
+					// unwind once the accept loop is cancelled.
+					sinks.closeAll()
 				}
 				// whichever finishes first wins; the other is cancelled so the
 				// scope can exit.
 				_ = try await group.next()
 				group.cancelAll()
 			}
+			// the listener is closed and every connection drained: the server is
+			// no longer serving, so a later `stop()` has nothing left to stop.
+			self.lifecycle = nil
 			try await group.shutdownGracefully()
 		} catch {
+			self.lifecycle = nil
 			try? await group.shutdownGracefully()
 			throw error
 		}
@@ -613,56 +695,6 @@ extension HandlerOutcome {
 	}
 }
 
-// MARK: - deprecated render inits
-
-extension WebUIServer {
-	/// the single-route router the deprecated `render:`/`requestRender:` inits
-	/// stand on: the page at `config.pagePath`, plus the historic
-	/// `/index.html` alias, answered through the given string-rendering
-	/// closure.
-	private static func deprecatedPageRouter(
-		config: WebUIServerConfig,
-		render: @escaping RequestRender
-	) -> Router {
-		Router {
-			Route(
-				method: .get,
-				pattern: PathPattern(config.pagePath),
-				responder: LegacyPageResponder(render: render)
-			)
-			// "/index.html" was an alias for the page before the router
-			// existed and stays one, so a deep link keeps resolving.
-			if config.pagePath != "/index.html" {
-				Route(
-					method: .get,
-					pattern: PathPattern("/index.html"),
-					responder: LegacyPageResponder(render: render)
-				)
-			}
-		}
-	}
-}
-
-/// the responder behind the deprecated render inits: adapt the typed request
-/// to the request-aware render closure and hand its string out as html.
-private struct LegacyPageResponder: Responder {
-	let render: WebUIServer.RequestRender
-
-	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
-		let pageRequest = WebUIServerRequest(
-			path: request.path,
-			query: request.query,
-			renderToken: request.renderToken
-		)
-		// the 1.x compat boundary: a `Render`/`RequestRender` closure answers a
-		// String by contract (public typealias, frozen). this is the one place
-		// that string becomes a page, and it is the framework — not a host —
-		// that takes responsibility for it here. a host on the typed surface
-		// never passes through this line.
-		return HTTPResponse(body: .html(UnsafeMarkup.trusted(try await render(pageRequest))))
-	}
-}
-
 // MARK: - upgrade result
 
 enum ServerUpgradeResult: Sendable {
@@ -820,7 +852,18 @@ final class OutboundRing: Sendable {
 		var closed = false
 		var progress: UInt64 = 0
 		var nextWaiterID: UInt64 = 0
-		var waiters: [UInt64: CheckedContinuation<Bool, Never>] = [:]
+		var waiters: [UInt64: Waiter] = [:]
+	}
+
+	/// one parked enqueue: the continuation it is suspended on, and the timer
+	/// that will expire it. the timer is cancelled by whichever path resumes the
+	/// waiter first, so a waiter resumed by progress or close never leaves a
+	/// sleeping task behind for the rest of its budget.
+	private struct Waiter: Sendable {
+		let continuation: CheckedContinuation<Bool, Never>
+		/// the sleeping task this waiter owns, once it has been armed. nil in the
+		/// window between the park and the timer's creation.
+		var timer: Task<Void, Never>?
 	}
 
 	let maxBytes: Int
@@ -828,6 +871,9 @@ final class OutboundRing: Sendable {
 	/// how long an enqueue may wait for the drain before the socket is wedged.
 	let budget: Duration
 	private let state = Mutex(State())
+	/// how many parking timers are armed: incremented before a timer is spawned,
+	/// decremented when it ends (cancelled or expired).
+	private let timers = Mutex(Int(0))
 	private let wake: AsyncStream<Void>
 	private let wakeContinuation: AsyncStream<Void>.Continuation
 
@@ -856,6 +902,19 @@ final class OutboundRing: Sendable {
 		state.withLock { $0.closed }
 	}
 
+	/// how many enqueues are parked waiting for progress right now (test
+	/// diagnostics: a resumed waiter must leave this table).
+	var parkedWaiters: Int {
+		state.withLock { $0.waiters.count }
+	}
+
+	/// how many parking timers are still armed (test diagnostics: a waiter
+	/// resumed by progress or close cancels its timer, so this returns to zero
+	/// without the budget being slept out).
+	var armedParkTimers: Int {
+		timers.withLock { $0 }
+	}
+
 	/// enqueue without waiting: the synchronous door tests use to pin the
 	/// cap arithmetic. a producer on the serving path calls the budgeted form.
 	func enqueue(_ frame: OutboundFrame) -> EnqueueResult {
@@ -880,14 +939,19 @@ final class OutboundRing: Sendable {
 	/// stop the ring: finish the wake stream (a waiting drainer returns), and
 	/// release every enqueue waiter with `false` so none parks forever.
 	func close() {
-		let waiters = state.withLock { state -> [CheckedContinuation<Bool, Never>] in
+		let waiters = state.withLock { state -> [Waiter] in
 			guard !state.closed else { return [] }
 			state.closed = true
 			let all = Array(state.waiters.values)
 			state.waiters.removeAll()
 			return all
 		}
-		for waiter in waiters { waiter.resume(returning: false) }
+		for waiter in waiters {
+			// the waiter is being resumed by the close, so its timer has nothing
+			// left to expire: cancel it rather than let it sleep out its budget.
+			waiter.timer?.cancel()
+			waiter.continuation.resume(returning: false)
+		}
 		wakeContinuation.finish()
 	}
 
@@ -952,7 +1016,7 @@ final class OutboundRing: Sendable {
 	}
 
 	private func pop() -> OutboundFrame? {
-		var waiters: [CheckedContinuation<Bool, Never>] = []
+		var waiters: [Waiter] = []
 		let frame: OutboundFrame? = state.withLock { state -> OutboundFrame? in
 			guard state.head < state.frames.count else { return nil }
 			let frame = state.frames[state.head]
@@ -967,7 +1031,12 @@ final class OutboundRing: Sendable {
 			compact(&state)
 			return frame
 		}
-		for waiter in waiters { waiter.resume(returning: true) }
+		for waiter in waiters {
+			// progress moved: the waiter's timer is cancelled before it wakes, so
+			// a resumed enqueue never leaves a sleeping task behind.
+			waiter.timer?.cancel()
+			waiter.continuation.resume(returning: true)
+		}
 		return frame
 	}
 
@@ -988,6 +1057,12 @@ final class OutboundRing: Sendable {
 	/// park until the drain pops a frame (progress moves past `observed`) or
 	/// the deadline passes. returns `true` when progress moved (or the ring
 	/// closed), `false` on timeout.
+	///
+	/// the timer that expires the waiter is stored beside its continuation, and
+	/// whichever path resumes the waiter first cancels it: a park that progress
+	/// or close releases never leaves a sleeping task behind for the rest of its
+	/// budget. every path takes the waiter out of the table under one lock, so
+	/// the continuation is resumed exactly once.
 	private func waitForProgress(since observed: UInt64, until deadline: ContinuousClock.Instant) async -> Bool {
 		let id = state.withLock { state -> UInt64 in
 			state.nextWaiterID &+= 1
@@ -996,23 +1071,43 @@ final class OutboundRing: Sendable {
 		return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
 			let immediate = state.withLock { state -> Bool in
 				if state.closed || state.progress != observed { return true }
-				state.waiters[id] = continuation
+				state.waiters[id] = Waiter(continuation: continuation, timer: nil)
 				return false
 			}
 			if immediate {
 				continuation.resume(returning: true)
 				return
 			}
-			Task { [weak self] in
+			timers.withLock { $0 += 1 }
+			let timer = Task { [weak self] in
+				defer { self?.timerFinished() }
 				try? await Task.sleep(until: deadline, clock: .continuous)
+				guard !Task.isCancelled else { return }
 				self?.expireWaiter(id)
 			}
+			// the waiter may have been resumed (progress or close) between the
+			// park and the timer's creation: its slot is gone, so the timer is
+			// cancelled at once rather than left sleeping.
+			let armed = state.withLock { state -> Bool in
+				guard var waiter = state.waiters[id] else { return false }
+				waiter.timer = timer
+				state.waiters[id] = waiter
+				return true
+			}
+			if !armed { timer.cancel() }
 		}
 	}
 
+	/// the timer's expiry: take the waiter (only one taker ever wins) and
+	/// release it with `false`.
 	private func expireWaiter(_ id: UInt64) {
 		let waiter = state.withLock { $0.waiters.removeValue(forKey: id) }
-		waiter?.resume(returning: false)
+		waiter?.continuation.resume(returning: false)
+	}
+
+	/// one parking timer ended — expired or cancelled.
+	private func timerFinished() {
+		timers.withLock { $0 -= 1 }
 	}
 }
 
@@ -1323,6 +1418,9 @@ final class Runner: Sendable {
 		let path: String
 		let query: [String: String]
 		let principal: SessionKey?
+		/// whether the request that produced this page arrived over tls, so a
+		/// later refresh re-renders with the same transport answer.
+		let isSecure: Bool
 	}
 
 	/// what the server-side shard guard needs to know about one session: the
@@ -1360,92 +1458,6 @@ final class Runner: Sendable {
 		let fallbackSent: Bool
 	}
 
-	/// a keyed table that remembers its newest `cap` entries and evicts the
-	/// oldest first, without a sort.
-	///
-	/// the previous shape kept a `(value, tick)` per key and, once the table
-	/// passed its cap, sorted the whole dictionary by tick to find the entries
-	/// to drop — O(S log S) plus an array allocation on every render past the
-	/// cap, under the same `Mutex` every other render takes.
-	///
-	/// this one keeps the map for O(1) lookup and an append-only order queue for
-	/// eviction. ticks are handed out monotonically by the caller, so the queue
-	/// is already oldest-first; `head` is how much of it has been consumed, and
-	/// an entry is stale when the key has been set again since (its recorded
-	/// tick no longer matches the live one). eviction skips stale entries and
-	/// drops the first live one, so a session re-rendered a thousand times
-	/// leaves a thousand dead queue entries behind but costs one eviction.
-	///
-	/// the queue is compacted only when it grows past `cap * 4` entries, and
-	/// compaction keeps exactly the live entries in tick order — so the queue is
-	/// bounded by the cap times a small constant and the amortised cost of a set
-	/// is O(1).
-	private struct BoundedTickTable<Key: Hashable & Sendable, Value: Sendable>: Sendable {
-		/// the live entries: key → its value and the tick it was written at.
-		private var live: [Key: (value: Value, tick: UInt64)] = [:]
-		/// every write's `(key, tick)`, oldest first. entries are never removed
-		/// in place; `head` consumes them and compaction rebuilds the rest.
-		private var order: [(key: Key, tick: UInt64)] = []
-		/// how many leading `order` entries have been consumed.
-		private var head = 0
-		/// how many live entries the table keeps.
-		private let cap: Int
-
-		init(cap: Int) {
-			self.cap = max(1, cap)
-		}
-
-		subscript(key: Key) -> Value? {
-			live[key]?.value
-		}
-
-		var count: Int { live.count }
-
-		mutating func set(_ value: Value, for key: Key, tick: UInt64) {
-			live[key] = (value, tick)
-			order.append((key, tick))
-			evictDownToCap()
-			compactIfNeeded()
-		}
-
-		/// drop `key` (a session that no longer holds the value). its queue
-		/// entries become stale and are skipped by the tick check.
-		mutating func remove(_ key: Key) {
-			live.removeValue(forKey: key)
-		}
-
-		/// drop the oldest live entries until the table holds `cap`.
-		///
-		/// a stale entry — one whose key was written again after it — is
-		/// skipped without touching the map: the key's newer entry is further
-		/// down the queue and will be seen (or consumed) then.
-		private mutating func evictDownToCap() {
-			while live.count > cap, head < order.count {
-				let entry = order[head]
-				head += 1
-				guard let current = live[entry.key], current.tick == entry.tick else { continue }
-				live.removeValue(forKey: entry.key)
-			}
-		}
-
-		/// rebuild the queue from the live entries when it has accumulated too
-		/// many dead ones. filtering preserves tick order, so eviction still
-		/// reads oldest-first afterwards.
-		private mutating func compactIfNeeded() {
-			// an absurd `maxSessions` must not trap on the multiply; the table
-			// simply never compacts, which is the unbounded behaviour it had.
-			let limit = cap > Int.max / 4 ? Int.max : cap * 4
-			guard order.count > limit else { return }
-			var kept: [(key: Key, tick: UInt64)] = []
-			kept.reserveCapacity(live.count)
-			for entry in order where live[entry.key]?.tick == entry.tick {
-				kept.append(entry)
-			}
-			order = kept
-			head = 0
-		}
-	}
-
 	/// what a re-render is diffed against: the last render's region hashes per
 	/// render session, the page each session last rendered, and the session
 	/// each live socket has already spoken as.
@@ -1455,18 +1467,18 @@ final class Runner: Sendable {
 	private struct DiffState: Sendable {
 		/// the previous render's hashes per session, bounded oldest-first by
 		/// `maxSessions`.
-		var baselines: BoundedTickTable<RenderSessionID, RenderBaseline>
+		var baselines: BoundedOrderTable<RenderSessionID, RenderBaseline>
 		/// the remembered page per session. bounded by `maxSessions` and evicted
 		/// oldest-first beside the baselines: a page that fell off the router's
 		/// session table cannot speak, so it cannot refresh either — which is
 		/// what keeps this map from ever growing past the sessions that could
 		/// use it (plan risk 6).
-		var lastRenders: BoundedTickTable<RenderSessionID, LastRender>
+		var lastRenders: BoundedOrderTable<RenderSessionID, LastRender>
 		/// the shard each session's document linked, and whether its full-sheet
 		/// fallback link has been sent. bounded and evicted like the baselines;
 		/// a session with no entry links the full sheet (or no sheet) and is
 		/// never guarded.
-		var shardLinks: BoundedTickTable<RenderSessionID, ShardLink>
+		var shardLinks: BoundedOrderTable<RenderSessionID, ShardLink>
 		/// connection id → the render session its page belongs to. the engine's
 		/// `navigate` frame carries no token (it is a client-side history
 		/// event), so the socket's last token-bearing frame is what a navigate
@@ -1478,12 +1490,14 @@ final class Runner: Sendable {
 		/// on close — so the index is bounded by `maxConnections`, never by the
 		/// frames a page sends.
 		var connections: [RenderSessionID: Set<Int>] = [:]
-		var tick: UInt64 = 0
 
 		init(cap: Int) {
-			self.baselines = BoundedTickTable(cap: cap)
-			self.lastRenders = BoundedTickTable(cap: cap)
-			self.shardLinks = BoundedTickTable(cap: cap)
+			// a re-render writes the session's entry again: `moveToNewest` keeps
+			// a busy session at the newest position so it is the last evicted
+			// (the semantics the hand-rolled tick table had).
+			self.baselines = BoundedOrderTable(capacity: cap, reinsert: .moveToNewest)
+			self.lastRenders = BoundedOrderTable(capacity: cap, reinsert: .moveToNewest)
+			self.shardLinks = BoundedOrderTable(capacity: cap, reinsert: .moveToNewest)
 		}
 	}
 
@@ -1502,8 +1516,7 @@ final class Runner: Sendable {
 	/// session the router reaped.
 	private func recordBaseline(_ snapshot: RenderSnapshot, for session: RenderSessionID) {
 		diff.withLock { state in
-			state.tick &+= 1
-			state.baselines.set(snapshot.baseline, for: session, tick: state.tick)
+			_ = state.baselines.insert(snapshot.baseline, for: session)
 		}
 	}
 
@@ -1511,8 +1524,7 @@ final class Runner: Sendable {
 	/// re-render it. bounded exactly like the baselines, by the same cap.
 	private func recordLastRender(_ render: LastRender, for session: RenderSessionID) {
 		diff.withLock { state in
-			state.tick &+= 1
-			state.lastRenders.set(render, for: session, tick: state.tick)
+			_ = state.lastRenders.insert(render, for: session)
 		}
 	}
 
@@ -1545,9 +1557,8 @@ final class Runner: Sendable {
 				state.shardLinks.remove(session)
 				return
 			}
-			state.tick &+= 1
-			state.shardLinks.set(
-				ShardLink(sheet: shard, fallbackSent: false), for: session, tick: state.tick)
+			state.shardLinks.insert(
+				ShardLink(sheet: shard, fallbackSent: false), for: session)
 		}
 	}
 
@@ -1579,9 +1590,8 @@ final class Runner: Sendable {
 			guard let current = state.shardLinks[session], !current.fallbackSent else {
 				return false
 			}
-			state.tick &+= 1
-			state.shardLinks.set(
-				ShardLink(sheet: current.sheet, fallbackSent: true), for: session, tick: state.tick)
+			state.shardLinks.insert(
+				ShardLink(sheet: current.sheet, fallbackSent: true), for: session)
 			return true
 		}
 		return claimed ? outcome.fragments : fragments
@@ -1658,11 +1668,9 @@ final class Runner: Sendable {
 						plain.append(contentsOf: ids)
 						continue
 					}
-					state.tick &+= 1
-					state.shardLinks.set(
+					state.shardLinks.insert(
 						ShardLink(sheet: link.sheet, fallbackSent: true),
-						for: session,
-						tick: state.tick
+						for: session
 					)
 					armed.append(contentsOf: ids)
 				}
@@ -1926,13 +1934,20 @@ final class Runner: Sendable {
 				// best-effort clean close: give the close frame one write
 				// window, then end the channel either way. a peer that never
 				// drains must not hold the socket open past its ring budget.
-				let claim = OnceClaim()
+				//
+				// one task owns the race: the write and the 100 ms timeout are
+				// its children, so a completed write cancels the timeout instead
+				// of leaving it sleeping beside the finished socket.
 				Task {
-					try? await outbound.write(frame)
-					if claim.claim() { channel.channel.close(promise: nil) }
-				}
-				Task {
-					try? await Task.sleep(for: .milliseconds(100))
+					let claim = OnceClaim()
+					await withTaskGroup(of: Void.self) { race in
+						race.addTask { try? await outbound.write(frame) }
+						race.addTask {
+							try? await Task.sleep(for: .milliseconds(100))
+						}
+						_ = await race.next()
+						race.cancelAll()
+					}
 					if claim.claim() { channel.channel.close(promise: nil) }
 				}
 			}
@@ -1941,9 +1956,6 @@ final class Runner: Sendable {
 				ring.close()
 				sinks.unregister(connectionID)
 				releaseConnection(connectionID)
-				if let ingress = config.binaryIngress {
-					Task { await ingress.disconnected(connection: connectionID) }
-				}
 			}
 			// once, before a frame is read: the socket is up and the socket
 			// has an owner. nothing is announced for a socket that never
@@ -1970,7 +1982,8 @@ final class Runner: Sendable {
 									eventText: payload,
 									outbound: outbound,
 									connection: connectionID,
-									principal: principal
+									principal: principal,
+									isSecure: request.isSecure
 								)
 								if !keepGoing { return }
 							case .binary:
@@ -2009,12 +2022,24 @@ final class Runner: Sendable {
 				if let principal, let observer {
 					await observer.socketClosed(session: principal, connection: UInt64(connectionID))
 				}
+				await ingressDisconnected(connectionID)
 				throw error
 			}
 			// once, after the last frame: the session has no socket again.
 			if let principal, let observer {
 				await observer.socketClosed(session: principal, connection: UInt64(connectionID))
 			}
+			await ingressDisconnected(connectionID)
+		}
+	}
+
+	/// tell the binary ingress seam the connection is gone. awaited inline at
+	/// both exits of the socket loop rather than fired from a `defer`: `await`
+	/// is forbidden in `defer`, and a detached task would report the disconnect
+	/// after the handler had already returned.
+	private func ingressDisconnected(_ connectionID: Int) async {
+		if let ingress = config.binaryIngress {
+			await ingress.disconnected(connection: connectionID)
 		}
 	}
 
@@ -2046,7 +2071,8 @@ final class Runner: Sendable {
 		eventText payload: String,
 		outbound: NIOAsyncChannelOutboundWriter<WebSocketFrame>,
 		connection: Int,
-		principal: SessionKey?
+		principal: SessionKey?,
+		isSecure: Bool
 	) async -> Bool {
 		// the rolling-deploy handshake's inbound half: the page's first frame
 		// names the build its bytes came from. a socket that names this build is
@@ -2143,7 +2169,8 @@ final class Runner: Sendable {
 					url: url,
 					session: session,
 					principal: principal,
-					outbound: outbound
+					outbound: outbound,
+					isSecure: isSecure
 				)
 			}
 		} catch {
@@ -2280,7 +2307,8 @@ final class Runner: Sendable {
 		url: String,
 		session: RenderSessionID,
 		principal: SessionKey?,
-		outbound: NIOAsyncChannelOutboundWriter<WebSocketFrame>
+		outbound: NIOAsyncChannelOutboundWriter<WebSocketFrame>,
+		isSecure: Bool
 	) async {
 		// the engine reports `location.pathname + location.search`; derive
 		// the routed path and query the same way an http request is derived.
@@ -2294,6 +2322,7 @@ final class Runner: Sendable {
 			path: pathPart,
 			query: parseQuery(navigateQuery(url)),
 			renderToken: RenderToken(""),
+			isSecure: isSecure,
 			principal: principal
 		)
 		// the re-render is a navigate, not a load: a host that arms a
@@ -2303,7 +2332,7 @@ final class Runner: Sendable {
 		// this is the page the session is on now, and what a later
 		// `HandlerOutcome.refresh` re-renders.
 		recordLastRender(
-			LastRender(path: pathPart, query: request.query, principal: principal),
+			LastRender(path: pathPart, query: request.query, principal: principal, isSecure: isSecure),
 			for: session
 		)
 		// the re-render takes the same path a fresh page request takes: a
@@ -2396,6 +2425,7 @@ final class Runner: Sendable {
 			path: remembered.path,
 			query: remembered.query,
 			renderToken: session == .default ? RenderToken("") : RenderToken(session.rawValue),
+			isSecure: remembered.isSecure,
 			principal: remembered.principal ?? principal
 		)
 		request.renderIntent = .refresh
@@ -2626,6 +2656,10 @@ final class Runner: Sendable {
 				// response never sees it: the byte responder only advertises ranges when
 				// it is given one of these.
 				let conditions = AssetConditions(headers: head.headers)
+				// the transport-security answer for this connection, asked once
+				// per request and threaded onto the request the page router
+				// builds: tls handler presence, never an unconfigured header.
+				let isSecure = await TransportSecurity.isSecure(channel.channel)
 				// strip the query once: routing and the host-asset table both
 				// key on the bare path, so a cache-busting `?v=41` still
 				// resolves, and the bare page path accepts `?s=<id>`.
@@ -2723,12 +2757,24 @@ final class Runner: Sendable {
 					if let declaredLength, declaredLength > config.maxBodyBytes {
 						received = declaredLength
 					} else {
-						while let bodyPart = try await parts.next() {
-							guard case .body(let buffer) = bodyPart else { break }
-							if received != 0 { continue }
-							bodyBytes.append(contentsOf: buffer.readableBytesView)
-							if bodyBytes.count > config.maxBodyBytes {
-								received = bodyBytes.count
+						var bodyDone = false
+						while !bodyDone, let bodyPart = try await parts.next() {
+							switch bodyPart {
+							case .body(let buffer):
+								if received != 0 { continue }
+								bodyBytes.append(contentsOf: buffer.readableBytesView)
+								if bodyBytes.count > config.maxBodyBytes {
+									received = bodyBytes.count
+								}
+							case .head:
+								// a pipelined head arrived mid-body: this body
+								// ended early and the next request is already on
+								// the wire, so it goes back to the loop instead
+								// of being dropped here.
+								parts.putBack(bodyPart)
+								bodyDone = true
+							case .end:
+								bodyDone = true
 							}
 						}
 					}
@@ -2793,7 +2839,8 @@ final class Runner: Sendable {
 						path: path,
 						queryText: queryText,
 						headers: head.headers,
-						body: bodyBytes
+						body: bodyBytes,
+						isSecure: isSecure
 					)
 					continue
 				}
@@ -2830,7 +2877,8 @@ final class Runner: Sendable {
 						method: method,
 						path: path,
 						queryText: queryText,
-						headers: head.headers
+						headers: head.headers,
+						isSecure: isSecure
 					)
 				}
 			}
@@ -2868,7 +2916,8 @@ final class Runner: Sendable {
 		path: String,
 		queryText: Substring,
 		headers: HTTPHeaders,
-		body: [UInt8] = []
+		body: [UInt8] = [],
+		isSecure: Bool
 	) async throws -> Task<Void, Never>? {
 		let token = RenderToken.mint() ?? RenderToken("")
 		if token.value.isEmpty {
@@ -2941,7 +2990,8 @@ final class Runner: Sendable {
 			headers: headers,
 			cookies: CookieParser.requestCookies(headers.first(name: "cookie") ?? ""),
 			body: requestBody,
-			renderToken: token
+			renderToken: token,
+			isSecure: isSecure
 		)
 		// an http page request is a load; the two re-render paths annotate
 		// their own requests (`.navigate`, `.refresh`) and nothing else writes
@@ -3011,7 +3061,7 @@ final class Runner: Sendable {
 		// later refresh can ask for again.
 		if method == .get {
 			recordLastRender(
-				LastRender(path: path, query: request.query, principal: request.principal),
+				LastRender(path: path, query: request.query, principal: request.principal, isSecure: isSecure),
 				for: session
 			)
 		}
@@ -3111,103 +3161,103 @@ final class Runner: Sendable {
 			contentType: contentType,
 			status: status,
 			cacheControl: "no-store",
-		extraHeaders: extraHeaders
-	)
-	return nil
-}
-
-	/// stream a `Body.stream` response: `Transfer-Encoding: chunked`, one flush
-	/// per chunk, and the producing stream cancelled the moment the connection
-	/// goes away.
-	///
-	/// the cancellation wiring mirrors `WebUIServerService.run()`. each stream
-	/// gets one task that owns the iteration, and every signal that says "the
-	/// client is gone" — the channel closing, or the outer request task being
-	/// cancelled — cancels that task. the cancellation propagates into the chunk
-	/// stream's storage (sse's async cancellation contract: a cancelled consumer
-	/// ends the `for await` and fires the producer's termination hook), which
-	/// lets a producer that never finishes be wound down on disconnect instead
-	/// of leaking. the registration order is safe by construction: a channel
-	/// that already closed has a complete close future, whose callback fires
-	/// immediately and cancels the task before its first iteration can write.
-	///
-	/// the lease runs detached from the request loop (see `respond`); the loop
-	/// defers pipelined requests to it, and `StreamingReadKeeper` keeps the
-	/// socket's reads armed past nio's response-pending gate, so a mid-stream
-	/// disconnect shows up as an eof that completes the close future and
-	/// cancels the iterate task. no timer or polling is involved.
-	///
-	/// there is no `defer` here — `await` is forbidden in `defer` — so the
-	/// terminal chunk is written on the success path and the error path simply
-	/// lets the closed channel swallow whatever could not be written.
-private func respondStream(
-	channel: Channel,
-	chunks: AsyncStream<[UInt8]>,
-	contentType: String,
-	status: HTTPResponseStatus,
-	extraHeaders: [String: String],
-	cookies: [WebUIWire.HTTPCookie]
-) async throws {
-	var head = HTTPResponseHead(version: .http1_1, status: status)
-	// chunked framing instead of a content-length: nio's http encoder frames
-	// each flushed body part once this header is present.
-	head.headers.replaceOrAdd(name: "Transfer-Encoding", value: "chunked")
-	head.headers.replaceOrAdd(name: "Content-Type", value: contentType)
-	// security headers — parity with the plain-http responder.
-	head.headers.replaceOrAdd(name: "X-Frame-Options", value: "SAMEORIGIN")
-	head.headers.replaceOrAdd(name: "X-Content-Type-Options", value: "nosniff")
-	head.headers.replaceOrAdd(name: "Service-Worker-Allowed", value: "/")
-	head.headers.replaceOrAdd(name: "Cache-Control", value: "no-store")
-	for (name, value) in extraHeaders {
-		head.headers.replaceOrAdd(name: name, value: value)
+			extraHeaders: extraHeaders
+		)
+		return nil
 	}
-	for cookie in cookies {
-		if let header = try? cookie.setCookieHeaderValue() {
-			head.headers.replaceOrAdd(name: "Set-Cookie", value: header)
+
+		/// stream a `Body.stream` response: `Transfer-Encoding: chunked`, one flush
+		/// per chunk, and the producing stream cancelled the moment the connection
+		/// goes away.
+		///
+		/// the cancellation wiring mirrors `WebUIServerService.run()`. each stream
+		/// gets one task that owns the iteration, and every signal that says "the
+		/// client is gone" — the channel closing, or the outer request task being
+		/// cancelled — cancels that task. the cancellation propagates into the chunk
+		/// stream's storage (sse's async cancellation contract: a cancelled consumer
+		/// ends the `for await` and fires the producer's termination hook), which
+		/// lets a producer that never finishes be wound down on disconnect instead
+		/// of leaking. the registration order is safe by construction: a channel
+		/// that already closed has a complete close future, whose callback fires
+		/// immediately and cancels the task before its first iteration can write.
+		///
+		/// the lease runs detached from the request loop (see `respond`); the loop
+		/// defers pipelined requests to it, and `StreamingReadKeeper` keeps the
+		/// socket's reads armed past nio's response-pending gate, so a mid-stream
+		/// disconnect shows up as an eof that completes the close future and
+		/// cancels the iterate task. no timer or polling is involved.
+		///
+		/// there is no `defer` here — `await` is forbidden in `defer` — so the
+		/// terminal chunk is written on the success path and the error path simply
+		/// lets the closed channel swallow whatever could not be written.
+	private func respondStream(
+		channel: Channel,
+		chunks: AsyncStream<[UInt8]>,
+		contentType: String,
+		status: HTTPResponseStatus,
+		extraHeaders: [String: String],
+		cookies: [WebUIWire.HTTPCookie]
+	) async throws {
+		var head = HTTPResponseHead(version: .http1_1, status: status)
+		// chunked framing instead of a content-length: nio's http encoder frames
+		// each flushed body part once this header is present.
+		head.headers.replaceOrAdd(name: "Transfer-Encoding", value: "chunked")
+		head.headers.replaceOrAdd(name: "Content-Type", value: contentType)
+		// security headers — parity with the plain-http responder.
+		head.headers.replaceOrAdd(name: "X-Frame-Options", value: "SAMEORIGIN")
+		head.headers.replaceOrAdd(name: "X-Content-Type-Options", value: "nosniff")
+		head.headers.replaceOrAdd(name: "Service-Worker-Allowed", value: "/")
+		head.headers.replaceOrAdd(name: "Cache-Control", value: "no-store")
+		for (name, value) in extraHeaders {
+			head.headers.replaceOrAdd(name: name, value: value)
 		}
-	}
-	// the head goes out before the first chunk, so the client establishes
-	// the stream on the headers instead of waiting for the first event.
-	try await channel.writeAndFlush(HTTPPart<HTTPResponseHead, ByteBuffer>.head(head)).get()
-
-	// a mid-stream disconnect is only observable if the socket keeps
-	// reading: nio's http pipeline swallows `read()` while a response is in
-	// flight, so the client's fin would otherwise sit unseen until the
-	// connection is reused or reaped. the keeper below re-arms the socket's
-	// reads from the head of the pipeline — past that gate — on demand.
-	try await channel.pipeline.addHandler(StreamingReadKeeper(), position: .first).get()
-	channel.pipeline.fireUserInboundEventTriggered(KeepReading())
-
-	// the iterate task owns the chunk consumption. it is cancelled from the
-	// channel's close future and from outer cancellation; both paths end the
-	// `for await`, which lets the producer's termination hook fire.
-	let iteration = Task { () -> Void in
-		do {
-			for await chunk in chunks {
-				try Task.checkCancellation()
-				var buffer = channel.allocator.buffer(capacity: chunk.count)
-				buffer.writeBytes(chunk)
-				try await channel.writeAndFlush(HTTPPart<HTTPResponseHead, ByteBuffer>.body(buffer)).get()
-				// keep the read armed across read cycles: the eof observed
-				// here is what cancels the producing stream.
-				channel.pipeline.fireUserInboundEventTriggered(KeepReading())
+		for cookie in cookies {
+			if let header = try? cookie.setCookieHeaderValue() {
+				head.headers.replaceOrAdd(name: "Set-Cookie", value: header)
 			}
-		} catch {
-			// the channel died or the task was cancelled mid-write: every
-			// byte after the failure is lost, so there is no terminator to
-			// write and nothing to unwind.
 		}
+		// the head goes out before the first chunk, so the client establishes
+		// the stream on the headers instead of waiting for the first event.
+		try await channel.writeAndFlush(HTTPPart<HTTPResponseHead, ByteBuffer>.head(head)).get()
+
+		// a mid-stream disconnect is only observable if the socket keeps
+		// reading: nio's http pipeline swallows `read()` while a response is in
+		// flight, so the client's fin would otherwise sit unseen until the
+		// connection is reused or reaped. the keeper below re-arms the socket's
+		// reads from the head of the pipeline — past that gate — on demand.
+		try await channel.pipeline.addHandler(StreamingReadKeeper(), position: .first).get()
+		channel.pipeline.fireUserInboundEventTriggered(KeepReading())
+
+		// the iterate task owns the chunk consumption. it is cancelled from the
+		// channel's close future and from outer cancellation; both paths end the
+		// `for await`, which lets the producer's termination hook fire.
+		let iteration = Task { () -> Void in
+			do {
+				for await chunk in chunks {
+					try Task.checkCancellation()
+					var buffer = channel.allocator.buffer(capacity: chunk.count)
+					buffer.writeBytes(chunk)
+					try await channel.writeAndFlush(HTTPPart<HTTPResponseHead, ByteBuffer>.body(buffer)).get()
+					// keep the read armed across read cycles: the eof observed
+					// here is what cancels the producing stream.
+					channel.pipeline.fireUserInboundEventTriggered(KeepReading())
+				}
+			} catch {
+				// the channel died or the task was cancelled mid-write: every
+				// byte after the failure is lost, so there is no terminator to
+				// write and nothing to unwind.
+			}
+		}
+		channel.closeFuture.whenComplete { _ in iteration.cancel() }
+		await withTaskCancellationHandler {
+			await iteration.value
+		} onCancel: {
+			iteration.cancel()
+		}
+		// the stream ended on its own: close the chunked framing with the
+		// zero-length terminal chunk.
+		try await channel.writeAndFlush(HTTPPart<HTTPResponseHead, ByteBuffer>.end(nil)).get()
 	}
-	channel.closeFuture.whenComplete { _ in iteration.cancel() }
-	await withTaskCancellationHandler {
-		await iteration.value
-	} onCancel: {
-		iteration.cancel()
-	}
-	// the stream ended on its own: close the chunked framing with the
-	// zero-length terminal chunk.
-	try await channel.writeAndFlush(HTTPPart<HTTPResponseHead, ByteBuffer>.end(nil)).get()
-}
 
 	private func respond(
 		channel: Channel,
