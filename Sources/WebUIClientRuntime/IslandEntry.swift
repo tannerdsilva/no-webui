@@ -40,14 +40,14 @@ public enum IslandEntry {
 	/// the product's region renderer. `nil` until the product's `main` runs;
 	/// the export then reports an empty frame and the engine keeps the
 	/// server-rendered fallback.
-	nonisolated(unsafe) public static var render: ((String) -> String)?
+	nonisolated(unsafe) package static var render: ((String) -> String)?
 
 	/// the product's local action dispatch: `(region, action, value) -> html`.
 	///
 	/// installed only by an ``InteractiveIsland``'s `run`; `nil` is the static
 	/// island case, and `webui_dispatch_event` then returns `0` so the engine
 	/// leaves the region alone — the same degrade a missing artifact gets.
-	nonisolated(unsafe) public static var dispatch: ((_ region: String, _ action: String, _ value: String?) -> String?)?
+	nonisolated(unsafe) package static var dispatch: ((_ region: String, _ action: String, _ value: String?) -> String?)?
 
 	#if WEBUI_BUNDLE
 	/// the bundle's renderer: the whole `{name, args, region}` envelope in, the
@@ -56,17 +56,17 @@ public enum IslandEntry {
 	/// installed only by the bundle `run` overload, and compiled only when the
 	/// island plugin defines `WEBUI_BUNDLE` for a bundle product — so a
 	/// single-island artifact's export surface and code path are unchanged.
-	nonisolated(unsafe) public static var bundleRender: ((String) -> String?)?
+	nonisolated(unsafe) package static var bundleRender: ((String) -> String?)?
 	#endif
 
 	/// the frame buffer's base pointer, for the exports.
-	public static var framePointer: Int { Int(bitPattern: FrameBuffer.buffer) }
+	package static var framePointer: Int { Int(bitPattern: FrameBuffer.buffer) }
 
 	/// the input buffer's base pointer, for the exports.
-	public static var inputPointer: Int { Int(bitPattern: InputBuffer.buffer) }
+	package static var inputPointer: Int { Int(bitPattern: InputBuffer.buffer) }
 
 	/// the current frame length, in bytes.
-	public static var frameLength: Int { FrameBuffer.length }
+	package static var frameLength: Int { FrameBuffer.length }
 
 	/// decode `len` utf-8 bytes at `ptr` into a `String`.
 	///
@@ -739,9 +739,9 @@ private func writeRegionFrame(_ html: String) -> Int32 {
 #if os(WASI)
 /// the mount envelope's region id, or `""` when it names none.
 ///
-/// internal rather than file-private: the typed entry doors
-/// (`TypedIslandEntry`) seed their region identity from the same key, so the
-/// two spellings of "which region is this" cannot diverge.
+/// internal rather than file-private: every door that seeds a region
+/// identity from the mount envelope reads the same key, so the spellings of
+/// "which region is this" cannot diverge.
 func islandRegion(_ argsJSON: String) -> String {
 	IslandEnvelopeScanner.region(argsJSON)
 }

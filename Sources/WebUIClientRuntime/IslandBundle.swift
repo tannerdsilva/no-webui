@@ -512,7 +512,7 @@ public enum BundleRegistry {
 	/// record that `region` was last rendered by the member named `name`.
 	///
 	/// an empty region, or a name no member answers to, is refused.
-	public static func register(region: String, member name: String) {
+	package static func register(region: String, member name: String) {
 		tables.withLock { $0.register(region: region, member: name) }
 	}
 
@@ -524,12 +524,12 @@ public enum BundleRegistry {
 	/// bind an event-channel key to the member named `name` (the string seam).
 	///
 	/// an empty channel or an unknown member name is refused.
-	public static func register(channel: String, member name: String) {
+	package static func register(channel: String, member name: String) {
 		tables.withLock { $0.register(channel: channel, member: name) }
 	}
 
 	/// the member bound to `channel` (the string seam), or `nil`.
-	public static func member(forChannel channel: String) -> IslandMember? {
+	package static func member(forChannel channel: String) -> IslandMember? {
 		tables.withLock { $0.member(forChannel: channel) }
 	}
 

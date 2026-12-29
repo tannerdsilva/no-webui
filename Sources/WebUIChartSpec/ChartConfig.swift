@@ -495,7 +495,7 @@ public struct ChartSpec: Sendable, Hashable, ChartConfigurable {
 	///
 	/// this is the shape the typed island's proof payload ships; it survives
 	/// until the island's binary codec moves onto the full grammar.
-	public init(title: String, values: [Double]) {
+	package init(title: String, values: [Double]) {
 		var config = ChartConfig()
 		config.title = title
 		self.init(
