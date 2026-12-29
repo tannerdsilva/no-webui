@@ -34,6 +34,23 @@ private func styleCoreSource(_ relativePath: String) -> String? {
 	return try? String(contentsOf: path, encoding: .utf8)
 }
 
+/// the split `StyleDecl` source group concatenated in sorted order.
+private func styleCoreStyleDeclSource() -> String? {
+	let names = [
+		"StyleDecl+Composites.swift",
+		"StyleDecl+Embedded.swift",
+		"StyleDecl+Factories.swift",
+		"StyleDecl+Vocabularies.swift",
+		"StyleDecl.swift",
+	]
+	var parts: [String] = []
+	for name in names {
+		guard let part = styleCoreSource("Sources/WebUIWire/\(name)") else { return nil }
+		parts.append(part)
+	}
+	return parts.joined(separator: "\n")
+}
+
 /// whether `css` declares a rule whose selector names `.token`, on a selector boundary.
 ///
 /// a bare `contains(".button")` would pass on `button--primary`, so the character
@@ -238,8 +255,8 @@ struct StyleCoreTests {
 		// branch, and the failable twin is the optional door. the rejection
 		// table itself is pinned behaviourally above.
 		let source = try #require(
-			styleCoreSource("Sources/WebUIWire/StyleDecl.swift"),
-			"could not read Sources/WebUIWire/StyleDecl.swift from the package root"
+			styleCoreStyleDeclSource(),
+			"could not read the Sources/WebUIWire/StyleDecl*.swift group from the package root"
 		)
 		let signature = "public static func raw(_ property: CSSProperty, _ value: String) -> StyleDecl {"
 		let start = try #require(source.range(of: signature), "the non-optional raw door signature is gone")

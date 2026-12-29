@@ -90,8 +90,12 @@ private enum FenceAudit {
 	/// the audit set: 19 types + 18 members.
 	static let identifiers: [String] = types + members
 
-	/// the four files the fence audit scans.
+	/// the files the fence audit scans.
 	static let files: [String] = [
+		"Sources/WebUIWire/StyleDecl+Composites.swift",
+		"Sources/WebUIWire/StyleDecl+Embedded.swift",
+		"Sources/WebUIWire/StyleDecl+Factories.swift",
+		"Sources/WebUIWire/StyleDecl+Vocabularies.swift",
 		"Sources/WebUIWire/StyleDecl.swift",
 		"Sources/WebUIWire/Tokens.swift",
 		"Sources/WebUIWire/CSSLength.swift",

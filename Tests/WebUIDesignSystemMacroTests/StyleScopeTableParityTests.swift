@@ -29,6 +29,32 @@ private func packageSource(_ relativePath: String) throws -> String {
 	try String(contentsOf: packageRoot().appendingPathComponent(relativePath), encoding: .utf8)
 }
 
+/// the split `StyleScopeMacro` source group, in sorted order.
+private let styleScopeMacroSources: [String] = [
+	"Sources/WebUIDesignSystemMacros/StyleScopeMacro+DeclFold.swift",
+	"Sources/WebUIDesignSystemMacros/StyleScopeMacro+Sheet.swift",
+	"Sources/WebUIDesignSystemMacros/StyleScopeMacro+Tables.swift",
+	"Sources/WebUIDesignSystemMacros/StyleScopeMacro.swift",
+]
+
+/// the split `StyleDecl` source group, in sorted order.
+private let styleDeclSources: [String] = [
+	"Sources/WebUIWire/StyleDecl+Composites.swift",
+	"Sources/WebUIWire/StyleDecl+Embedded.swift",
+	"Sources/WebUIWire/StyleDecl+Factories.swift",
+	"Sources/WebUIWire/StyleDecl+Vocabularies.swift",
+	"Sources/WebUIWire/StyleDecl.swift",
+]
+
+/// concatenate one source group with `\n`, preserving each file's text.
+private func packageSources(_ relativePaths: [String]) throws -> String {
+	var parts: [String] = []
+	for relativePath in relativePaths {
+		parts.append(try packageSource(relativePath))
+	}
+	return parts.joined(separator: "\n")
+}
+
 // MARK: - syntax helpers
 
 private func bare(_ text: String) -> String {
@@ -582,16 +608,18 @@ private func liveTables() -> [String: [String: String]] {
 @Suite("StyleScopeTableParity")
 struct StyleScopeTableParityTests {
 	private func parsedMacroTables() throws -> [String: [String: String]] {
-		let source = try packageSource("Sources/WebUIDesignSystemMacros/StyleScopeMacro.swift")
+		let source = try packageSources(styleScopeMacroSources)
 		return parseTables(in: Parser.parse(source: source))
 	}
 
 	private func parsedWireFiles() throws -> [String: SourceFileSyntax] {
 		var files: [String: SourceFileSyntax] = [:]
-		for name in ["StyleDecl.swift", "Style.swift", "Tokens.swift", "CSSProperty.swift", "Edge.swift", "Space.swift"] {
+		for name in ["Style.swift", "Tokens.swift", "CSSProperty.swift", "Edge.swift", "Space.swift"] {
 			let source = try packageSource("Sources/WebUIWire/\(name)")
 			files[name] = Parser.parse(source: source)
 		}
+		let styleDeclSource = try packageSources(styleDeclSources)
+		files["StyleDecl.swift"] = Parser.parse(source: styleDeclSource)
 		return files
 	}
 
@@ -641,7 +669,7 @@ struct StyleScopeTableParityTests {
 
 	@Test("host and embedded StyleDecl public factory sets are pinned with the documented host-only allowlist")
 	func factoryParity() throws {
-		let source = try packageSource("Sources/WebUIWire/StyleDecl.swift")
+		let source = try packageSources(styleDeclSources)
 		let file = Parser.parse(source: source)
 		let names = factoryDeclarations(in: file)
 		#expect(names.host.count == 109, "host public static func declarations: \(names.host.count)")

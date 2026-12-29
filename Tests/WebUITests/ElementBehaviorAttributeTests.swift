@@ -137,6 +137,8 @@ struct ElementBehaviorAttributeTests {
 	]
 
 	private static let conformerSourceFiles = [
+		"Sources/WebUIWire/BehaviorPrimitives+FocusDismiss.swift",
+		"Sources/WebUIWire/BehaviorPrimitives+Interactive.swift",
 		"Sources/WebUIWire/BehaviorPrimitives.swift",
 		"Sources/WebUIWire/DragDrop.swift",
 		"Sources/WebUIWire/AnchorPlacement.swift",

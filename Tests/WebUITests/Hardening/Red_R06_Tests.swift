@@ -33,6 +33,23 @@ struct HardeningRedR06Tests {
 		return try? String(contentsOf: url, encoding: .utf8)
 	}
 
+	/// the split `StyleDecl` source group concatenated in sorted order.
+	private static func styleDeclSource() -> String? {
+		let names = [
+			"StyleDecl+Composites.swift",
+			"StyleDecl+Embedded.swift",
+			"StyleDecl+Factories.swift",
+			"StyleDecl+Vocabularies.swift",
+			"StyleDecl.swift",
+		]
+		var parts: [String] = []
+		for name in names {
+			guard let part = source("Sources/WebUIWire/\(name)") else { return nil }
+			parts.append(part)
+		}
+		return parts.joined(separator: "\n")
+	}
+
 	// whitespace-free form, so a declaration matches however it is wrapped or indented.
 	private static func unspaced(_ text: String) -> String {
 		text.filter { !$0.isWhitespace }
@@ -113,8 +130,8 @@ struct HardeningRedR06Tests {
 	// the pins read the sources because the new doors cannot be called before they exist.
 	@Test("the vocabulary carries the missing typed factories and property cases")
 	func vocabularyCarriesTheMissingDoors() {
-		guard let styleDecl = Self.source("Sources/WebUIWire/StyleDecl.swift") else {
-			Issue.record("could not read Sources/WebUIWire/StyleDecl.swift")
+		guard let styleDecl = Self.styleDeclSource() else {
+			Issue.record("could not read the Sources/WebUIWire/StyleDecl*.swift group")
 			return
 		}
 		guard let cssProperty = Self.source("Sources/WebUIWire/CSSProperty.swift") else {
