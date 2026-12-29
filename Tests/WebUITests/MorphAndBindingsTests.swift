@@ -221,28 +221,28 @@ struct MorphAndBindingsTests {
 
 	@Test("BindText serializes data-bind-text")
 	func bindText() {
-		#expect(BindTextAttribute.name == "data-bind-text")
+		#expect(BindText.name == "data-bind-text")
 		#expect(BindText(path: "user.name").attribute().value == "user.name")
 		#expect(rendered(BindText(path: "user.name")).contains(" data-bind-text=\"user.name\""))
 	}
 
 	@Test("BindAttr serializes data-bind-attr as name:path")
 	func bindAttr() {
-		#expect(BindAttrAttribute.name == "data-bind-attr")
+		#expect(BindAttr.name == "data-bind-attr")
 		#expect(BindAttr(attribute: "title", path: "user.name").attribute().value == "title:user.name")
 		#expect(rendered(BindAttr(attribute: "title", path: "user.name")).contains(" data-bind-attr=\"title:user.name\""))
 	}
 
 	@Test("BindStyle serializes data-bind-style as property:path")
 	func bindStyle() {
-		#expect(BindStyleAttribute.name == "data-bind-style")
+		#expect(BindStyle.name == "data-bind-style")
 		#expect(BindStyle(property: "color", path: "user.color").attribute().value == "color:user.color")
 		#expect(rendered(BindStyle(property: "--meter-fill", path: "meter.used")).contains(" data-bind-style=\"--meter-fill:meter.used\""))
 	}
 
 	@Test("BindClass serializes data-bind-class as class:path")
 	func bindClass() {
-		#expect(BindClassAttribute.name == "data-bind-class")
+		#expect(BindClass.name == "data-bind-class")
 		#expect(BindClass(className: "active", path: "user.active").attribute().value == "active:user.active")
 		#expect(rendered(BindClass(className: "active", path: "user.active")).contains(" data-bind-class=\"active:user.active\""))
 	}

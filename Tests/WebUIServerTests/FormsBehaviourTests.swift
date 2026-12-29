@@ -105,7 +105,7 @@ struct FormsBehaviourTests {
 		#expect(submission.renderedID("tag", field: "tag") == "tag")
 		#expect(submission.refocuses("note"))
 		#expect(!submission.refocuses("tag"))
-		#expect(FormSubmission.refocusMarker == FocusOnAppearAttribute.name)
+		#expect(FormSubmission.refocusMarker == FocusOnAppear.name)
 
 		_ = submission.submit(["note": "second"])
 		#expect(submission.renderedID("note", field: "note") == "note-2", "every submit mints a fresh control key")

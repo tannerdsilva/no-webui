@@ -25,7 +25,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("ScrollFollow serializes data-follow bottom/off")
 	func scrollFollow() {
-		#expect(ScrollFollowAttribute.name == "data-follow")
+		#expect(ScrollFollow.name == "data-follow")
 		#expect(ScrollFollow().attribute().value == "bottom")
 		#expect(ScrollFollow(mode: .bottom).attribute().value == "bottom")
 		#expect(ScrollFollow(mode: .off).attribute().value == "off")
@@ -37,7 +37,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("ScrollKey serializes data-scroll-key")
 	func scrollKey() {
-		#expect(ScrollKeyAttribute.name == "data-scroll-key")
+		#expect(ScrollKey.name == "data-scroll-key")
 		#expect(ScrollKey(key: "thread").attribute().value == "thread")
 		#expect(rendered(ScrollKey(key: "thread")).contains(" data-scroll-key=\"thread\""))
 	}
@@ -46,7 +46,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("ScrollTo serializes data-scroll-to")
 	func scrollTo() {
-		#expect(ScrollToAttribute.name == "data-scroll-to")
+		#expect(ScrollTo.name == "data-scroll-to")
 		#expect(ScrollTo(id: "section-4").attribute().value == "section-4")
 		#expect(rendered(ScrollTo(id: "section-4")).contains(" data-scroll-to=\"section-4\""))
 	}
@@ -55,7 +55,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("DraftIdentity serializes data-draft-id")
 	func draftIdentity() {
-		#expect(DraftIdentityAttribute.name == "data-draft-id")
+		#expect(DraftIdentity.name == "data-draft-id")
 		#expect(DraftIdentity(key: "composer").attribute().value == "composer")
 		#expect(rendered(DraftIdentity(key: "composer")).contains(" data-draft-id=\"composer\""))
 	}
@@ -64,7 +64,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("FocusReturn serializes data-focus-return, empty meaning the element itself")
 	func focusReturn() {
-		#expect(FocusReturnAttribute.name == "data-focus-return")
+		#expect(FocusReturn.name == "data-focus-return")
 		#expect(FocusReturn(id: "search").attribute().value == "search")
 		#expect(rendered(FocusReturn(id: "search")).contains(" data-focus-return=\"search\""))
 		// empty is the element itself, so the attribute is still present — bare.
@@ -77,7 +77,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("FocusInto serializes data-focus-into, empty meaning the region itself")
 	func focusInto() {
-		#expect(FocusIntoAttribute.name == "data-focus-into")
+		#expect(FocusInto.name == "data-focus-into")
 		#expect(FocusInto(id: "confirm").attribute().value == "confirm")
 		#expect(rendered(FocusInto(id: "confirm")).contains(" data-focus-into=\"confirm\""))
 		// empty is the region itself, so the attribute is still present — bare.
@@ -90,7 +90,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("FocusOnAppear serializes the bare data-focus-on-appear")
 	func focusOnAppear() {
-		#expect(FocusOnAppearAttribute.name == "data-focus-on-appear")
+		#expect(FocusOnAppear.name == "data-focus-on-appear")
 		#expect(FocusOnAppear().attribute().value == "")
 		#expect(rendered(FocusOnAppear()).contains(" data-focus-on-appear"))
 		#expect(!rendered(FocusOnAppear()).contains("data-focus-on-appear=\"\""))
@@ -100,7 +100,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("DismissStack serializes data-dismiss, empty layer as the bare marker")
 	func dismissStack() {
-		#expect(DismissStackAttribute.name == "data-dismiss")
+		#expect(DismissStack.name == "data-dismiss")
 		#expect(DismissStack(layer: "menu").attribute().value == "menu")
 		#expect(rendered(DismissStack(layer: "menu")).contains(" data-dismiss=\"menu\""))
 		#expect(DismissStack().attribute().value == "")
@@ -110,7 +110,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("DrawerToggle serializes the drawer id")
 	func drawerToggle() {
-		#expect(DrawerToggleAttribute.name == "data-drawer-toggle")
+		#expect(DrawerToggle.name == "data-drawer-toggle")
 		#expect(DrawerToggle(drawerID: "d1").attribute().value == "d1")
 		#expect(rendered(DrawerToggle(drawerID: "d1")).contains(" data-drawer-toggle=\"d1\""))
 	}
@@ -119,7 +119,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("Reorder serializes data-reorder")
 	func reorder() {
-		#expect(ReorderAttribute.name == "data-reorder")
+		#expect(Reorder.name == "data-reorder")
 		#expect(Reorder(inputID: "order").attribute().value == "order")
 		#expect(rendered(Reorder(inputID: "order")).contains(" data-reorder=\"order\""))
 	}
@@ -128,7 +128,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("Clipboard serializes data-copy, empty meaning the element's own text")
 	func clipboard() {
-		#expect(ClipboardAttribute.name == "data-copy")
+		#expect(Clipboard.name == "data-copy")
 		#expect(Clipboard(text: "swift").attribute().value == "swift")
 		#expect(rendered(Clipboard(text: "swift")).contains(" data-copy=\"swift\""))
 		#expect(Clipboard().attribute().value == "")
@@ -140,7 +140,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("TableEnhance serializes data-table-enhance sort/filter/sort filter")
 	func tableEnhance() {
-		#expect(TableEnhanceAttribute.name == "data-table-enhance")
+		#expect(TableEnhance.name == "data-table-enhance")
 		#expect(TableEnhance(mode: .sort).attribute().value == "sort")
 		#expect(TableEnhance(mode: .filter).attribute().value == "filter")
 		#expect(TableEnhance(mode: .sortAndFilter).attribute().value == "sort filter")
@@ -153,7 +153,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("SkipTarget serializes data-skip-to")
 	func skipTarget() {
-		#expect(SkipTargetAttribute.name == "data-skip-to")
+		#expect(SkipTarget.name == "data-skip-to")
 		#expect(SkipTarget(id: "main").attribute().value == "main")
 		#expect(rendered(SkipTarget(id: "main")).contains(" data-skip-to=\"main\""))
 	}
@@ -162,7 +162,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("TickingLabel serializes the ms epoch as data-reltime")
 	func tickingLabel() {
-		#expect(TickingLabelAttribute.name == "data-reltime")
+		#expect(TickingLabel.name == "data-reltime")
 		#expect(TickingLabel(epochMilliseconds: 1_700_000_000_000).attribute().value == "1700000000000")
 		#expect(rendered(TickingLabel(epochMilliseconds: 1_700_000_000_000))
 			.contains(" data-reltime=\"1700000000000\""))
@@ -172,7 +172,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("ElapsedClock serializes the ms epoch as data-started")
 	func elapsedClock() {
-		#expect(ElapsedClockAttribute.name == "data-started")
+		#expect(ElapsedClock.name == "data-started")
 		#expect(ElapsedClock(startedMilliseconds: 1_700_000_000_000).attribute().value == "1700000000000")
 		#expect(rendered(ElapsedClock(startedMilliseconds: 1_700_000_000_000))
 			.contains(" data-started=\"1700000000000\""))
@@ -182,7 +182,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("Disclosure serializes the bare data-preserve-open")
 	func disclosure() {
-		#expect(DisclosureAttribute.name == "data-preserve-open")
+		#expect(Disclosure.name == "data-preserve-open")
 		#expect(Disclosure().attribute().value == "")
 		#expect(rendered(Disclosure()).contains(" data-preserve-open"))
 		#expect(!rendered(Disclosure()).contains("data-preserve-open=\"\""))
@@ -192,7 +192,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("InlineEdit serializes the bare data-inline-edit")
 	func inlineEdit() {
-		#expect(InlineEditAttribute.name == "data-inline-edit")
+		#expect(InlineEdit.name == "data-inline-edit")
 		#expect(InlineEdit().attribute().value == "")
 		#expect(rendered(InlineEdit()).contains(" data-inline-edit"))
 		#expect(!rendered(InlineEdit()).contains("data-inline-edit=\"\""))
@@ -202,7 +202,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("Roving serializes the bare data-roving")
 	func roving() {
-		#expect(RovingAttribute.name == "data-roving")
+		#expect(Roving.name == "data-roving")
 		#expect(Roving().attribute().value == "")
 		#expect(rendered(Roving()).contains(" data-roving"))
 		#expect(!rendered(Roving()).contains("data-roving=\"\""))
@@ -212,7 +212,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("Scrollspy serializes the bare data-scrollspy")
 	func scrollspy() {
-		#expect(ScrollspyAttribute.name == "data-scrollspy")
+		#expect(Scrollspy.name == "data-scrollspy")
 		#expect(Scrollspy().attribute().value == "")
 		#expect(rendered(Scrollspy()).contains(" data-scrollspy"))
 		#expect(!rendered(Scrollspy()).contains("data-scrollspy=\"\""))
@@ -222,7 +222,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("ThemeChoice serializes data-theme-choice light/dark/system")
 	func themeChoice() {
-		#expect(ThemeChoiceAttribute.name == "data-theme-choice")
+		#expect(ThemeChoice.name == "data-theme-choice")
 		#expect(ThemeChoice(mode: .light).attribute().value == "light")
 		#expect(ThemeChoice(mode: .dark).attribute().value == "dark")
 		#expect(ThemeChoice(mode: .system).attribute().value == "system")
@@ -235,7 +235,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("Autogrow serializes the bare data-autogrow")
 	func autogrow() {
-		#expect(AutogrowAttribute.name == "data-autogrow")
+		#expect(Autogrow.name == "data-autogrow")
 		#expect(Autogrow().attribute().value == "")
 		#expect(rendered(Autogrow()).contains(" data-autogrow"))
 		#expect(!rendered(Autogrow()).contains("data-autogrow=\"\""))
@@ -245,10 +245,10 @@ struct BehaviorPrimitivesTests {
 
 	@Test("SubmitOnEnter serializes the bare data-submit-on-enter")
 	func submitOnEnter() {
-		#expect(SubmitOnEnterAttribute.name == "data-submit-on-enter")
+		#expect(SubmitOnEnter.name == "data-submit-on-enter")
 		#expect(SubmitOnEnter().attribute().value == "")
 		#expect(SubmitOnEnter().attribute().mode == .legacy)
-		#expect(SubmitOnEnterAttribute().mode == .legacy)
+		#expect(SubmitOnEnter().mode == .legacy)
 		#expect(rendered(SubmitOnEnter()).contains(" data-submit-on-enter"))
 		#expect(!rendered(SubmitOnEnter()).contains("data-submit-on-enter=\"\""))
 	}
@@ -260,15 +260,15 @@ struct BehaviorPrimitivesTests {
 		#expect(SubmitOnEnterMode.meta.rawValue == "meta")
 		#expect(SubmitOnEnter(mode: .legacy).mode == .legacy)
 		#expect(SubmitOnEnter(mode: .plain).attribute().mode == .plain)
-		#expect(SubmitOnEnterAttribute(mode: .plain).value == "plain")
-		#expect(SubmitOnEnterAttribute(mode: .meta).value == "meta")
+		#expect(SubmitOnEnter(mode: .plain).value == "plain")
+		#expect(SubmitOnEnter(mode: .meta).value == "meta")
 	}
 
-	@Test("SubmitOnEnterAttribute(mode:) renders the value form; legacy stays bare")
+	@Test("SubmitOnEnter(mode:) renders the value form; legacy stays bare")
 	func submitOnEnterModeAttributeText() {
-		#expect(SubmitOnEnterAttribute(mode: .plain).serializedAttribute == " data-submit-on-enter=\"plain\"")
-		#expect(SubmitOnEnterAttribute(mode: .meta).serializedAttribute == " data-submit-on-enter=\"meta\"")
-		#expect(SubmitOnEnterAttribute(mode: .legacy).serializedAttribute == " data-submit-on-enter")
+		#expect(SubmitOnEnter(mode: .plain).serializedAttribute == " data-submit-on-enter=\"plain\"")
+		#expect(SubmitOnEnter(mode: .meta).serializedAttribute == " data-submit-on-enter=\"meta\"")
+		#expect(SubmitOnEnter(mode: .legacy).serializedAttribute == " data-submit-on-enter")
 		#expect(rendered(SubmitOnEnter(mode: .plain)).contains(" data-submit-on-enter=\"plain\""))
 		#expect(rendered(SubmitOnEnter(mode: .meta)).contains(" data-submit-on-enter=\"meta\""))
 		#expect(!rendered(SubmitOnEnter(mode: .legacy)).contains("data-submit-on-enter=\"legacy\""))
@@ -278,7 +278,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("ClearOnSubmit serializes the bare data-clear-on-submit")
 	func clearOnSubmit() {
-		#expect(ClearOnSubmitAttribute.name == "data-clear-on-submit")
+		#expect(ClearOnSubmit.name == "data-clear-on-submit")
 		#expect(ClearOnSubmit().attribute().value == "")
 		#expect(rendered(ClearOnSubmit()).contains(" data-clear-on-submit"))
 		#expect(!rendered(ClearOnSubmit()).contains("data-clear-on-submit=\"\""))
@@ -288,7 +288,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("NumberClamp serializes min,max as data-clamp")
 	func numberClamp() {
-		#expect(NumberClampAttribute.name == "data-clamp")
+		#expect(NumberClamp.name == "data-clamp")
 		#expect(NumberClamp(min: 0, max: 10).attribute().value == "0,10")
 		#expect(NumberClamp(min: -5, max: 5).attribute().value == "-5,5")
 		#expect(rendered(NumberClamp(min: 0, max: 10)).contains(" data-clamp=\"0,10\""))
@@ -299,7 +299,7 @@ struct BehaviorPrimitivesTests {
 
 	@Test("FilterList serializes the bare data-filter-list")
 	func filterList() {
-		#expect(FilterListAttribute.name == "data-filter-list")
+		#expect(FilterList.name == "data-filter-list")
 		#expect(FilterList().attribute().value == "")
 		#expect(rendered(FilterList()).contains(" data-filter-list"))
 		#expect(!rendered(FilterList()).contains("data-filter-list=\"\""))
@@ -309,25 +309,25 @@ struct BehaviorPrimitivesTests {
 	func filterListToken() {
 		// no prefix is the 2.17.0 spelling, byte for byte: the source alone.
 		#expect(FilterList(source: "#composer").attribute().value == "#composer")
-		#expect(FilterListAttribute(source: "#composer").value == "#composer")
-		#expect(FilterListAttribute(source: "#composer", token: "").value == "#composer")
+		#expect(FilterList(source: "#composer").value == "#composer")
+		#expect(FilterList(source: "#composer", token: "").value == "#composer")
 		// the gated form is `prefix|source`, and the prefix alone still names
 		// the region's own input — the separator is what makes it unambiguous.
 		#expect(FilterList(token: "/").attribute().value == "/|")
 		#expect(FilterList(source: "#composer", token: "/").attribute().value == "/|#composer")
-		#expect(FilterListAttribute(source: "#composer", token: "/").value == "/|#composer")
+		#expect(FilterList(source: "#composer", token: "/").value == "/|#composer")
 		#expect(rendered(FilterList(source: "#composer", token: "/")).contains(" data-filter-list=\"/|#composer\""))
 		#expect(rendered(FilterList(token: "/")).contains(" data-filter-list=\"/|\""))
 		// the initializers that predate the prefix keep it empty.
 		#expect(FilterList().token == "")
-		#expect(FilterListAttribute().token == "")
+		#expect(FilterList().token == "")
 	}
 
 	// MARK: - 23. selection quote
 
 	@Test("SelectionQuote serializes data-selection-quote as component|label")
 	func selectionQuote() {
-		#expect(SelectionQuoteAttribute.name == "data-selection-quote")
+		#expect(SelectionQuote.name == "data-selection-quote")
 		#expect(
 			SelectionQuote(component: ComponentID(seed: "selection-context-add")).attribute().value
 				== "\(ComponentID(seed: "selection-context-add").value)|Reply with Section"
@@ -376,34 +376,34 @@ struct BehaviorPrimitivesTests {
 	@Test("the register's 28 attributes are distinct")
 	func registerIsInjective() {
 		let names: [String] = [
-			ScrollFollowAttribute.name,
-			ScrollKeyAttribute.name,
-			ScrollToAttribute.name,
-			DraftIdentityAttribute.name,
-			FocusReturnAttribute.name,
-			FocusIntoAttribute.name,
-			FocusOnAppearAttribute.name,
-			DismissStackAttribute.name,
-			ReorderAttribute.name,
-			ClipboardAttribute.name,
-			TableEnhanceAttribute.name,
-			SkipTargetAttribute.name,
-			TickingLabelAttribute.name,
-			ElapsedClockAttribute.name,
-			DisclosureAttribute.name,
-			InlineEditAttribute.name,
-			RovingAttribute.name,
-			ScrollspyAttribute.name,
-			ThemeChoiceAttribute.name,
-			AutogrowAttribute.name,
-			SubmitOnEnterAttribute.name,
-			ClearOnSubmitAttribute.name,
-			NumberClampAttribute.name,
-			FilterListAttribute.name,
-			FilterInsertAttribute.name,
-			FilterTemplateAttribute.name,
-			FilterClearAttribute.name,
-			SelectionQuoteAttribute.name,
+			ScrollFollow.name,
+			ScrollKey.name,
+			ScrollTo.name,
+			DraftIdentity.name,
+			FocusReturn.name,
+			FocusInto.name,
+			FocusOnAppear.name,
+			DismissStack.name,
+			Reorder.name,
+			Clipboard.name,
+			TableEnhance.name,
+			SkipTarget.name,
+			TickingLabel.name,
+			ElapsedClock.name,
+			Disclosure.name,
+			InlineEdit.name,
+			Roving.name,
+			Scrollspy.name,
+			ThemeChoice.name,
+			Autogrow.name,
+			SubmitOnEnter.name,
+			ClearOnSubmit.name,
+			NumberClamp.name,
+			FilterList.name,
+			FilterInsert.name,
+			FilterTemplate.name,
+			FilterClear.name,
+			SelectionQuote.name,
 		]
 		#expect(names.count == 28)
 		#expect(Set(names).count == names.count, "two behaviors claim one attribute")
@@ -419,34 +419,34 @@ struct BehaviorPrimitivesTests {
 		#expect(!documented.isEmpty, "BEHAVIOUR.md read as empty — the gate would pass vacuously")
 
 		let names: [String] = [
-			ScrollFollowAttribute.name,
-			ScrollKeyAttribute.name,
-			ScrollToAttribute.name,
-			DraftIdentityAttribute.name,
-			FocusReturnAttribute.name,
-			FocusIntoAttribute.name,
-			FocusOnAppearAttribute.name,
-			DismissStackAttribute.name,
-			ReorderAttribute.name,
-			ClipboardAttribute.name,
-			TableEnhanceAttribute.name,
-			SkipTargetAttribute.name,
-			TickingLabelAttribute.name,
-			ElapsedClockAttribute.name,
-			DisclosureAttribute.name,
-			InlineEditAttribute.name,
-			RovingAttribute.name,
-			ScrollspyAttribute.name,
-			ThemeChoiceAttribute.name,
-			AutogrowAttribute.name,
-			SubmitOnEnterAttribute.name,
-			ClearOnSubmitAttribute.name,
-			NumberClampAttribute.name,
-			FilterListAttribute.name,
-			FilterInsertAttribute.name,
-			FilterTemplateAttribute.name,
-			FilterClearAttribute.name,
-			SelectionQuoteAttribute.name,
+			ScrollFollow.name,
+			ScrollKey.name,
+			ScrollTo.name,
+			DraftIdentity.name,
+			FocusReturn.name,
+			FocusInto.name,
+			FocusOnAppear.name,
+			DismissStack.name,
+			Reorder.name,
+			Clipboard.name,
+			TableEnhance.name,
+			SkipTarget.name,
+			TickingLabel.name,
+			ElapsedClock.name,
+			Disclosure.name,
+			InlineEdit.name,
+			Roving.name,
+			Scrollspy.name,
+			ThemeChoice.name,
+			Autogrow.name,
+			SubmitOnEnter.name,
+			ClearOnSubmit.name,
+			NumberClamp.name,
+			FilterList.name,
+			FilterInsert.name,
+			FilterTemplate.name,
+			FilterClear.name,
+			SelectionQuote.name,
 		]
 		let missing = Set(names).subtracting(documented).sorted()
 		#expect(

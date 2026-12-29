@@ -141,13 +141,13 @@ struct NativePrimitiveContractTests {
 
 	@Test("the contract agrees with the existing swift attribute constants")
 	func hookNamesMatchExistingSwiftConstants() {
-		#expect(NativePrimitiveHook.submitOnEnter.rawValue == SubmitOnEnterAttribute.name)
-		#expect(NativePrimitiveHook.reorder.rawValue == ReorderAttribute.name)
+		#expect(NativePrimitiveHook.submitOnEnter.rawValue == SubmitOnEnter.name)
+		#expect(NativePrimitiveHook.reorder.rawValue == Reorder.name)
 		#expect(NativePrimitiveHook.anchor.rawValue == AnchorPlacementAttribute.name)
-		#expect(NativePrimitiveHook.focusReturn.rawValue == FocusReturnAttribute.name)
-		#expect(NativePrimitiveHook.noRestore.rawValue == NoRestoreAttribute.name)
-		#expect(NativePrimitiveHook.scrollKey.rawValue == ScrollKeyAttribute.name)
-		#expect(NativePrimitiveHook.layerDismiss.rawValue == DismissStackAttribute.name)
+		#expect(NativePrimitiveHook.focusReturn.rawValue == FocusReturn.name)
+		#expect(NativePrimitiveHook.noRestore.rawValue == NoRestore.name)
+		#expect(NativePrimitiveHook.scrollKey.rawValue == ScrollKey.name)
+		#expect(NativePrimitiveHook.layerDismiss.rawValue == DismissStack.name)
 	}
 
 	// MARK: - dialog builders

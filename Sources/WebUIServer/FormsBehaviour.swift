@@ -69,7 +69,7 @@ public struct FormSubmission: Sendable, Hashable {
 
 	/// the core focus marker a cleared control carries so the patch that clears
 	/// it hands focus back to it.
-	public static let refocusMarker = FocusOnAppearAttribute.name
+	public static let refocusMarker = FocusOnAppear.name
 
 	/// whether `name` clears on submit.
 	public func clears(_ name: String) -> Bool {
@@ -163,7 +163,7 @@ public struct InlineEditBehaviour: Sendable, Hashable {
 
 	/// the core focus marker the editing input carries so the idle → editing
 	/// patch lands focus in it.
-	public static let inputFocusMarker = FocusOnAppearAttribute.name
+	public static let inputFocusMarker = FocusOnAppear.name
 
 	/// a click on the value display: idle or saved enters editing; editing is a
 	/// no-op.

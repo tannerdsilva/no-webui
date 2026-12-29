@@ -100,87 +100,87 @@ private func everyAriaCase(payload: String, payloadDouble: Double) -> [Aria] {
 /// numeric extremes).
 private let everyBehaviorAttribute: [(String, any AttributeRepresentable)] = [
 	// MARK: the primitive register
-	("ScrollFollowAttribute", ScrollFollowAttribute(mode: .bottom)),
-	("ScrollFollowAttribute off", ScrollFollowAttribute(mode: .off)),
-	("ScrollKeyAttribute", ScrollKeyAttribute(key: hostile)),
-	("ScrollKeyAttribute empty", ScrollKeyAttribute(key: "")),
-	("ScrollToAttribute", ScrollToAttribute(id: hostile)),
-	("ScrollToAttribute empty", ScrollToAttribute(id: "")),
-	("DraftIdentityAttribute", DraftIdentityAttribute(key: hostile)),
-	("DraftIdentityAttribute empty", DraftIdentityAttribute(key: "")),
-	("DraftSeedAttribute", DraftSeedAttribute(text: hostile)),
-	("DraftSeedAttribute empty", DraftSeedAttribute(text: "")),
-	("FocusReturnAttribute", FocusReturnAttribute(id: hostile)),
-	("FocusReturnAttribute empty", FocusReturnAttribute(id: "")),
-	("FocusIntoAttribute", FocusIntoAttribute(id: hostile)),
-	("FocusIntoAttribute empty", FocusIntoAttribute(id: "")),
-	("FocusOnAppearAttribute", FocusOnAppearAttribute()),
-	("DismissStackAttribute", DismissStackAttribute(layer: hostile)),
-	("DismissStackAttribute bare", DismissStackAttribute()),
-	("DrawerToggleAttribute", DrawerToggleAttribute(drawerID: hostile)),
-	("DrawerToggleAttribute empty", DrawerToggleAttribute(drawerID: "")),
-	("ReorderAttribute", ReorderAttribute(inputID: hostile)),
-	("ReorderAttribute empty", ReorderAttribute(inputID: "")),
-	("ClipboardAttribute", ClipboardAttribute(text: hostile)),
-	("ClipboardAttribute bare", ClipboardAttribute()),
-	("ClipboardRichAttribute", ClipboardRichAttribute(mime: "text/html", payload: hostile)),
-	("ClipboardRichAttribute markdown", ClipboardRichAttribute(mime: "text/markdown", payload: hostile)),
-	("ClipboardRichAttribute other mime", ClipboardRichAttribute(mime: "application/json", payload: hostile)),
-	("ClipboardRichAttribute empty payload", ClipboardRichAttribute(mime: "text/html", payload: "")),
-	("TableEnhanceAttribute sort", TableEnhanceAttribute(mode: .sort)),
-	("TableEnhanceAttribute filter", TableEnhanceAttribute(mode: .filter)),
-	("TableEnhanceAttribute both", TableEnhanceAttribute(mode: .sortAndFilter)),
-	("SkipTargetAttribute", SkipTargetAttribute(id: hostile)),
-	("SkipTargetAttribute empty", SkipTargetAttribute(id: "")),
-	("TickingLabelAttribute", TickingLabelAttribute(epochMilliseconds: 1_577_880_000_000)),
-	("TickingLabelAttribute zero", TickingLabelAttribute(epochMilliseconds: 0)),
-	("TickingLabelAttribute max", TickingLabelAttribute(epochMilliseconds: .max)),
-	("ElapsedClockAttribute", ElapsedClockAttribute(startedMilliseconds: 1_577_880_000_000)),
-	("ElapsedClockAttribute zero", ElapsedClockAttribute(startedMilliseconds: 0)),
-	("ElapsedClockAttribute max", ElapsedClockAttribute(startedMilliseconds: .max)),
-	("DisclosureAttribute", DisclosureAttribute()),
-	("InlineEditAttribute", InlineEditAttribute()),
-	("RovingAttribute", RovingAttribute()),
-	("ScrollspyAttribute", ScrollspyAttribute()),
-	("ThemeChoiceAttribute light", ThemeChoiceAttribute(mode: .light)),
-	("ThemeChoiceAttribute dark", ThemeChoiceAttribute(mode: .dark)),
-	("ThemeChoiceAttribute system", ThemeChoiceAttribute(mode: .system)),
-	("AutogrowAttribute", AutogrowAttribute()),
-	("SubmitOnEnterAttribute legacy", SubmitOnEnterAttribute()),
-	("SubmitOnEnterAttribute plain", SubmitOnEnterAttribute(mode: .plain)),
-	("SubmitOnEnterAttribute meta", SubmitOnEnterAttribute(mode: .meta)),
-	("ClearOnSubmitAttribute", ClearOnSubmitAttribute()),
-	("NoRestoreAttribute", NoRestoreAttribute()),
-	("NumberClampAttribute", NumberClampAttribute(min: 1, max: 10)),
-	("NumberClampAttribute inverted", NumberClampAttribute(min: 10, max: 1)),
-	("NumberClampAttribute extremes", NumberClampAttribute(min: .min, max: .max)),
-	("FilterListAttribute contained", FilterListAttribute()),
-	("FilterListAttribute source", FilterListAttribute(source: hostile)),
-	("FilterListAttribute source empty", FilterListAttribute(source: "")),
-	("FilterListAttribute gated", FilterListAttribute(source: hostile, token: "/")),
-	("FilterListAttribute gated empty source", FilterListAttribute(source: "", token: "/")),
-	("FilterInsertAttribute", FilterInsertAttribute(target: hostile)),
-	("FilterInsertAttribute empty", FilterInsertAttribute(target: "")),
-	("FilterTemplateAttribute", FilterTemplateAttribute(text: hostile)),
-	("FilterTemplateAttribute empty", FilterTemplateAttribute(text: "")),
-	("FilterClearAttribute", FilterClearAttribute()),
+	("ScrollFollow", ScrollFollow(mode: .bottom)),
+	("ScrollFollow off", ScrollFollow(mode: .off)),
+	("ScrollKey", ScrollKey(key: hostile)),
+	("ScrollKey empty", ScrollKey(key: "")),
+	("ScrollTo", ScrollTo(id: hostile)),
+	("ScrollTo empty", ScrollTo(id: "")),
+	("DraftIdentity", DraftIdentity(key: hostile)),
+	("DraftIdentity empty", DraftIdentity(key: "")),
+	("DraftSeed", DraftSeed(text: hostile)),
+	("DraftSeed empty", DraftSeed(text: "")),
+	("FocusReturn", FocusReturn(id: hostile)),
+	("FocusReturn empty", FocusReturn(id: "")),
+	("FocusInto", FocusInto(id: hostile)),
+	("FocusInto empty", FocusInto(id: "")),
+	("FocusOnAppear", FocusOnAppear()),
+	("DismissStack", DismissStack(layer: hostile)),
+	("DismissStack bare", DismissStack()),
+	("DrawerToggle", DrawerToggle(drawerID: hostile)),
+	("DrawerToggle empty", DrawerToggle(drawerID: "")),
+	("Reorder", Reorder(inputID: hostile)),
+	("Reorder empty", Reorder(inputID: "")),
+	("Clipboard", Clipboard(text: hostile)),
+	("Clipboard bare", Clipboard()),
+	("ClipboardRich", ClipboardRich(payload: hostile, mime: "text/html")),
+	("ClipboardRich markdown", ClipboardRich(payload: hostile, mime: "text/markdown")),
+	("ClipboardRich other mime", ClipboardRich(payload: hostile, mime: "application/json")),
+	("ClipboardRich empty payload", ClipboardRich(payload: "", mime: "text/html")),
+	("TableEnhance sort", TableEnhance(mode: .sort)),
+	("TableEnhance filter", TableEnhance(mode: .filter)),
+	("TableEnhance both", TableEnhance(mode: .sortAndFilter)),
+	("SkipTarget", SkipTarget(id: hostile)),
+	("SkipTarget empty", SkipTarget(id: "")),
+	("TickingLabel", TickingLabel(epochMilliseconds: 1_577_880_000_000)),
+	("TickingLabel zero", TickingLabel(epochMilliseconds: 0)),
+	("TickingLabel max", TickingLabel(epochMilliseconds: .max)),
+	("ElapsedClock", ElapsedClock(startedMilliseconds: 1_577_880_000_000)),
+	("ElapsedClock zero", ElapsedClock(startedMilliseconds: 0)),
+	("ElapsedClock max", ElapsedClock(startedMilliseconds: .max)),
+	("Disclosure", Disclosure()),
+	("InlineEdit", InlineEdit()),
+	("Roving", Roving()),
+	("Scrollspy", Scrollspy()),
+	("ThemeChoice light", ThemeChoice(mode: .light)),
+	("ThemeChoice dark", ThemeChoice(mode: .dark)),
+	("ThemeChoice system", ThemeChoice(mode: .system)),
+	("Autogrow", Autogrow()),
+	("SubmitOnEnter legacy", SubmitOnEnter()),
+	("SubmitOnEnter plain", SubmitOnEnter(mode: .plain)),
+	("SubmitOnEnter meta", SubmitOnEnter(mode: .meta)),
+	("ClearOnSubmit", ClearOnSubmit()),
+	("NoRestore", NoRestore()),
+	("NumberClamp", NumberClamp(min: 1, max: 10)),
+	("NumberClamp inverted", NumberClamp(min: 10, max: 1)),
+	("NumberClamp extremes", NumberClamp(min: .min, max: .max)),
+	("FilterList contained", FilterList()),
+	("FilterList source", FilterList(source: hostile)),
+	("FilterList source empty", FilterList(source: "")),
+	("FilterList gated", FilterList(source: hostile, token: "/")),
+	("FilterList gated empty source", FilterList(source: "", token: "/")),
+	("FilterInsert", FilterInsert(target: hostile)),
+	("FilterInsert empty", FilterInsert(target: "")),
+	("FilterTemplate", FilterTemplate(text: hostile)),
+	("FilterTemplate empty", FilterTemplate(text: "")),
+	("FilterClear", FilterClear()),
 	("UploadDestination attachments", UploadDestination.attachments),
 	("UploadDestination folder", UploadDestination.folder(path: hostile)),
 	("UploadDestination normalized", UploadDestination.folder(path: "a/../b//c/./d")),
 	("UploadDestination empty", UploadDestination.folder(path: "..")),
 	("UploadNameTemplate", UploadNameTemplate(template: "{name}-{seq}.{ext}")),
 	("UploadNameTemplate hostile", UploadNameTemplate(template: hostile)),
-	("ReadingKeysAttribute", ReadingKeysAttribute()),
-	("SelectionQuoteAttribute", SelectionQuoteAttribute(component: ComponentID(seed: hostile), label: hostile)),
-	("SelectionQuoteAttribute default label", SelectionQuoteAttribute(component: ComponentID(seed: "fx-sq"))),
-	("BindTextAttribute", BindTextAttribute(path: hostile)),
-	("BindTextAttribute empty", BindTextAttribute(path: "")),
-	("BindAttrAttribute", BindAttrAttribute(attribute: hostile, path: hostile)),
-	("BindAttrAttribute empty", BindAttrAttribute(attribute: "", path: "")),
-	("BindStyleAttribute", BindStyleAttribute(property: hostile, path: hostile)),
-	("BindStyleAttribute empty", BindStyleAttribute(property: "", path: "")),
-	("BindClassAttribute", BindClassAttribute(className: hostile, path: hostile)),
-	("BindClassAttribute empty", BindClassAttribute(className: "", path: "")),
+	("ReadingKeys", ReadingKeys()),
+	("SelectionQuote", SelectionQuote(component: ComponentID(seed: hostile), label: hostile)),
+	("SelectionQuote default label", SelectionQuote(component: ComponentID(seed: "fx-sq"))),
+	("BindText", BindText(path: hostile)),
+	("BindText empty", BindText(path: "")),
+	("BindAttr", BindAttr(attribute: hostile, path: hostile)),
+	("BindAttr empty", BindAttr(attribute: "", path: "")),
+	("BindStyle", BindStyle(property: hostile, path: hostile)),
+	("BindStyle empty", BindStyle(property: "", path: "")),
+	("BindClass", BindClass(className: hostile, path: hostile)),
+	("BindClass empty", BindClass(className: "", path: "")),
 	// MARK: the anchor surface
 	("AnchorPlacementAttribute", AnchorPlacementAttribute(placement: AnchorPlacement())),
 	("AnchorPlacementAttribute top end", AnchorPlacementAttribute(
@@ -254,7 +254,7 @@ struct AttributeByteSinkTests {
 
 	@Test("the attribute door writes a conformer straight into the buffer")
 	func attributeDoor() {
-		let attribute = ScrollKeyAttribute(key: hostile)
+		let attribute = ScrollKey(key: hostile)
 		var direct = HTMLBuffer()
 		direct.appendAttribute(attribute)
 
@@ -343,18 +343,18 @@ struct AttributeByteSinkTests {
 
 	@Test("the attribute doors emit the documented spellings")
 	func documentedSpellings() {
-		#expect(attributeText(DismissStackAttribute()) == " data-dismiss")
-		#expect(attributeText(DismissStackAttribute(layer: "a")) == " data-dismiss=\"a\"")
-		#expect(attributeText(SubmitOnEnterAttribute()) == " data-submit-on-enter")
-		#expect(attributeText(SubmitOnEnterAttribute(mode: .plain)) == " data-submit-on-enter=\"plain\"")
-		#expect(attributeText(FilterListAttribute()) == " data-filter-list")
-		#expect(attributeText(FilterListAttribute(source: "x")) == " data-filter-list=\"x\"")
-		#expect(attributeText(FilterListAttribute(source: "x", token: "/")) == " data-filter-list=\"/|x\"")
-		#expect(attributeText(ClipboardRichAttribute(mime: "text/markdown", payload: "hi")) == " data-copy-rich=\"text/markdown|hi\"")
-		#expect(attributeText(ClipboardRichAttribute(mime: "image/png", payload: "hi")) == " data-copy-rich=\"text/html|hi\"")
-		#expect(attributeText(BindClassAttribute(className: "on", path: "a.b")) == " data-bind-class=\"on:a.b\"")
-		#expect(attributeText(NumberClampAttribute(min: -1, max: 2)) == " data-clamp=\"-1,2\"")
-		#expect(attributeText(TickingLabelAttribute(epochMilliseconds: 0)) == " data-reltime=\"0\"")
+		#expect(attributeText(DismissStack()) == " data-dismiss")
+		#expect(attributeText(DismissStack(layer: "a")) == " data-dismiss=\"a\"")
+		#expect(attributeText(SubmitOnEnter()) == " data-submit-on-enter")
+		#expect(attributeText(SubmitOnEnter(mode: .plain)) == " data-submit-on-enter=\"plain\"")
+		#expect(attributeText(FilterList()) == " data-filter-list")
+		#expect(attributeText(FilterList(source: "x")) == " data-filter-list=\"x\"")
+		#expect(attributeText(FilterList(source: "x", token: "/")) == " data-filter-list=\"/|x\"")
+		#expect(attributeText(ClipboardRich(payload: "hi", mime: "text/markdown")) == " data-copy-rich=\"text/markdown|hi\"")
+		#expect(attributeText(ClipboardRich(payload: "hi", mime: "image/png")) == " data-copy-rich=\"text/html|hi\"")
+		#expect(attributeText(BindClass(className: "on", path: "a.b")) == " data-bind-class=\"on:a.b\"")
+		#expect(attributeText(NumberClamp(min: -1, max: 2)) == " data-clamp=\"-1,2\"")
+		#expect(attributeText(TickingLabel(epochMilliseconds: 0)) == " data-reltime=\"0\"")
 		#expect(attributeText(AnchorPlacementAttribute(placement: AnchorPlacement())) == " data-anchor=\"bottom start 4 flip 8\"")
 		#expect(attributeText(PlainAttribute(value: "v")) == " data-plain=\"v\"")
 	}

@@ -88,45 +88,45 @@ struct ElementBehaviorAttributeTests {
 	/// moved the kanban-reorder dnd subset — data-reorder, data-drag-source,
 	/// data-drop-target, data-drop-input — to core).
 	private static let conformerCensus: [ConformerRow] = [
-		conformerRow(ScrollFollowAttribute.self, "data-follow", .core, "core"),
-		conformerRow(ScrollKeyAttribute.self, "data-scroll-key", .core, "core"),
-		conformerRow(ScrollToAttribute.self, "data-scroll-to", .core, "core"),
-		conformerRow(DraftIdentityAttribute.self, "data-draft-id", .core, "core"),
-		conformerRow(DraftSeedAttribute.self, "data-draft-value", .core, "core"),
-		conformerRow(FocusReturnAttribute.self, "data-focus-return", .core, "core"),
-		conformerRow(FocusIntoAttribute.self, "data-focus-into", .a11yExt, "a11yExt"),
-		conformerRow(FocusOnAppearAttribute.self, "data-focus-on-appear", .core, "core"),
-		conformerRow(DismissStackAttribute.self, "data-dismiss", .core, "core"),
-		conformerRow(DrawerToggleAttribute.self, "data-drawer-toggle", .forms, "forms"),
-		conformerRow(ReorderAttribute.self, "data-reorder", .core, "core"),
-		conformerRow(ClipboardAttribute.self, "data-copy", .dnd, "dnd"),
-		conformerRow(ClipboardRichAttribute.self, "data-copy-rich", .dnd, "dnd"),
-		conformerRow(TableEnhanceAttribute.self, "data-table-enhance", .table, "table"),
-		conformerRow(SkipTargetAttribute.self, "data-skip-to", .a11yExt, "a11yExt"),
-		conformerRow(TickingLabelAttribute.self, "data-reltime", .a11yExt, "a11yExt"),
-		conformerRow(ElapsedClockAttribute.self, "data-started", .a11yExt, "a11yExt"),
-		conformerRow(DisclosureAttribute.self, "data-preserve-open", .core, "core"),
-		conformerRow(InlineEditAttribute.self, "data-inline-edit", .forms, "forms"),
-		conformerRow(RovingAttribute.self, "data-roving", .a11yExt, "a11yExt"),
-		conformerRow(ScrollspyAttribute.self, "data-scrollspy", .a11yExt, "a11yExt"),
-		conformerRow(ThemeChoiceAttribute.self, "data-theme-choice", .core, "core"),
-		conformerRow(AutogrowAttribute.self, "data-autogrow", .forms, "forms"),
-		conformerRow(SubmitOnEnterAttribute.self, "data-submit-on-enter", .core, "core"),
-		conformerRow(ClearOnSubmitAttribute.self, "data-clear-on-submit", .forms, "forms"),
-		conformerRow(NoRestoreAttribute.self, "data-no-restore", .core, "core"),
-		conformerRow(NumberClampAttribute.self, "data-clamp", .selection, "selection"),
-		conformerRow(FilterListAttribute.self, "data-filter-list", .filter, "filter"),
-		conformerRow(FilterInsertAttribute.self, "data-filter-insert", .filter, "filter"),
-		conformerRow(FilterTemplateAttribute.self, "data-filter-template", .filter, "filter"),
-		conformerRow(FilterClearAttribute.self, "data-filter-clear", .filter, "filter"),
+		conformerRow(ScrollFollow.self, "data-follow", .core, "core"),
+		conformerRow(ScrollKey.self, "data-scroll-key", .core, "core"),
+		conformerRow(ScrollTo.self, "data-scroll-to", .core, "core"),
+		conformerRow(DraftIdentity.self, "data-draft-id", .core, "core"),
+		conformerRow(DraftSeed.self, "data-draft-value", .core, "core"),
+		conformerRow(FocusReturn.self, "data-focus-return", .core, "core"),
+		conformerRow(FocusInto.self, "data-focus-into", .a11yExt, "a11yExt"),
+		conformerRow(FocusOnAppear.self, "data-focus-on-appear", .core, "core"),
+		conformerRow(DismissStack.self, "data-dismiss", .core, "core"),
+		conformerRow(DrawerToggle.self, "data-drawer-toggle", .forms, "forms"),
+		conformerRow(Reorder.self, "data-reorder", .core, "core"),
+		conformerRow(Clipboard.self, "data-copy", .dnd, "dnd"),
+		conformerRow(ClipboardRich.self, "data-copy-rich", .dnd, "dnd"),
+		conformerRow(TableEnhance.self, "data-table-enhance", .table, "table"),
+		conformerRow(SkipTarget.self, "data-skip-to", .a11yExt, "a11yExt"),
+		conformerRow(TickingLabel.self, "data-reltime", .a11yExt, "a11yExt"),
+		conformerRow(ElapsedClock.self, "data-started", .a11yExt, "a11yExt"),
+		conformerRow(Disclosure.self, "data-preserve-open", .core, "core"),
+		conformerRow(InlineEdit.self, "data-inline-edit", .forms, "forms"),
+		conformerRow(Roving.self, "data-roving", .a11yExt, "a11yExt"),
+		conformerRow(Scrollspy.self, "data-scrollspy", .a11yExt, "a11yExt"),
+		conformerRow(ThemeChoice.self, "data-theme-choice", .core, "core"),
+		conformerRow(Autogrow.self, "data-autogrow", .forms, "forms"),
+		conformerRow(SubmitOnEnter.self, "data-submit-on-enter", .core, "core"),
+		conformerRow(ClearOnSubmit.self, "data-clear-on-submit", .forms, "forms"),
+		conformerRow(NoRestore.self, "data-no-restore", .core, "core"),
+		conformerRow(NumberClamp.self, "data-clamp", .selection, "selection"),
+		conformerRow(FilterList.self, "data-filter-list", .filter, "filter"),
+		conformerRow(FilterInsert.self, "data-filter-insert", .filter, "filter"),
+		conformerRow(FilterTemplate.self, "data-filter-template", .filter, "filter"),
+		conformerRow(FilterClear.self, "data-filter-clear", .filter, "filter"),
 		conformerRow(UploadDestination.self, "data-upload-into", .upload, "upload"),
 		conformerRow(UploadNameTemplate.self, "data-upload-name-template", .upload, "upload"),
-		conformerRow(ReadingKeysAttribute.self, "data-reading-keys", .core, "core"),
-		conformerRow(SelectionQuoteAttribute.self, "data-selection-quote", .selection, "selection"),
-		conformerRow(BindTextAttribute.self, "data-bind-text", .core, "core"),
-		conformerRow(BindAttrAttribute.self, "data-bind-attr", .core, "core"),
-		conformerRow(BindStyleAttribute.self, "data-bind-style", .core, "core"),
-		conformerRow(BindClassAttribute.self, "data-bind-class", .core, "core"),
+		conformerRow(ReadingKeys.self, "data-reading-keys", .core, "core"),
+		conformerRow(SelectionQuote.self, "data-selection-quote", .selection, "selection"),
+		conformerRow(BindText.self, "data-bind-text", .core, "core"),
+		conformerRow(BindAttr.self, "data-bind-attr", .core, "core"),
+		conformerRow(BindStyle.self, "data-bind-style", .core, "core"),
+		conformerRow(BindClass.self, "data-bind-class", .core, "core"),
 		conformerRow(DragSourceAttribute.self, "data-drag-source", .core, "core"),
 		conformerRow(DropTargetAttribute.self, "data-drop-target", .core, "core"),
 		conformerRow(DropOrderInputAttribute.self, "data-drop-input", .core, "core"),
@@ -211,7 +211,7 @@ struct ElementBehaviorAttributeTests {
 
 	@Test("an attribute-representable value with an empty value is bare too")
 	func bareAttributeValueInTheBag() {
-		let html = Element(.div, [.attribute(DisclosureAttribute())]) { Text("ok") }.markup.html
+		let html = Element(.div, [.attribute(Disclosure())]) { Text("ok") }.markup.html
 		#expect(html.contains(" data-preserve-open"), "the bare marker is missing: \(html)")
 		#expect(!html.contains("data-preserve-open=\"\""), "an empty value must not be spelled `=\"\"`: \(html)")
 	}
@@ -287,17 +287,57 @@ struct ElementBehaviorAttributeTests {
 	func clientFeatureProjectsThroughBehavior() {
 		#expect(FixtureAttribute.clientFeature == .core)
 		#expect(FixtureBehavior.clientFeature == FixtureAttribute.clientFeature)
-		#expect(NoRestore.clientFeature == NoRestoreAttribute.clientFeature)
+		#expect(NoRestore.clientFeature == ClientFeatureTable.feature(forAttributeName: NoRestore.name))
 		#expect(NoRestore.clientFeature == .core)
-		#expect(Reorder.clientFeature == ReorderAttribute.clientFeature)
+		#expect(Reorder.clientFeature == ClientFeatureTable.feature(forAttributeName: Reorder.name))
 		#expect(Reorder.clientFeature == .core)
 		#expect(AnchorPlacement.clientFeature == AnchorPlacementAttribute.clientFeature)
 		#expect(AnchorPlacement.clientFeature == .anchor)
-		#expect(FocusInto.clientFeature == FocusIntoAttribute.clientFeature)
+		#expect(FocusInto.clientFeature == ClientFeatureTable.feature(forAttributeName: FocusInto.name))
 		#expect(FocusInto.clientFeature == .a11yExt)
-		#expect(DrawerToggle.clientFeature == DrawerToggleAttribute.clientFeature)
+		#expect(DrawerToggle.clientFeature == ClientFeatureTable.feature(forAttributeName: DrawerToggle.name))
 		#expect(DrawerToggle.clientFeature == .forms)
 		#expect(ClientFeatureTable.feature(forAttributeName: "data-reorder") == .core)
+	}
+
+	// MARK: - the self-conforming surface
+
+	/// the generic reader every `BehaviorModifier` is: only `Behavior` is in
+	/// scope, so the feature comes from `Behavior.clientFeature`'s
+	/// `Attribute.clientFeature` projection.
+	private static func genericClientFeature<B: Behavior>(_ behavior: B) -> ClientFeatures {
+		B.clientFeature
+	}
+
+	/// the same door for the serialized attribute — the spelling a view
+	/// modifier takes.
+	private static func genericSerializedAttribute<B: Behavior>(_ behavior: B) -> String {
+		behavior.serializedAttribute
+	}
+
+	@Test("a self-conforming behavior's attribute() is the value itself")
+	func selfConformingAttributeIsIdentity() {
+		let follow = ScrollFollow(mode: .off)
+		let attribute: ScrollFollow = follow.attribute()
+		#expect(attribute.mode == .off)
+		#expect(ScrollFollow.name == "data-follow")
+		#expect(ScrollFollow.clientFeature == .core)
+		#expect(attribute.value == "off")
+		#expect(attribute.serializedAttribute == " data-follow=\"off\"")
+		#expect(Self.genericSerializedAttribute(follow) == " data-follow=\"off\"")
+		#expect(Self.genericSerializedAttribute(DismissStack()) == " data-dismiss")
+		#expect(Self.genericSerializedAttribute(SubmitOnEnter(mode: .plain)) == " data-submit-on-enter=\"plain\"")
+	}
+
+	@Test("a generic Behavior reader reaches the concrete clientFeature without recursing")
+	func genericClientFeatureDoesNotRecurse() {
+		#expect(Self.genericClientFeature(ScrollFollow(mode: .bottom)) == .core)
+		#expect(Self.genericClientFeature(FocusInto(id: "x")) == .a11yExt)
+		#expect(Self.genericClientFeature(DrawerToggle(drawerID: "d")) == .forms)
+		#expect(Self.genericClientFeature(SubmitOnEnter()) == .core)
+		#expect(Self.genericClientFeature(ClipboardRich(payload: "hi", mime: "text/html")) == .dnd)
+		// a behavior that keeps a separate attribute type still projects through it.
+		#expect(Self.genericClientFeature(AnchorPlacement()) == .anchor)
 	}
 
 	// MARK: - the §2.4 conformer census

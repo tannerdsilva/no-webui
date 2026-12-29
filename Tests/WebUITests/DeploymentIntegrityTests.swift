@@ -85,8 +85,8 @@ func runtimeComposerEnterSubmits() throws {
 		"the retired forms shard must not register a second submit-on-enter binder")
 	// the typed door serializes the same attribute: empty for the bare legacy
 	// rule, the mode name for plain/meta.
-	#expect(SubmitOnEnterAttribute.name == "data-submit-on-enter")
-	#expect(SubmitOnEnterAttribute.clientFeature == .core)
+	#expect(SubmitOnEnter.name == "data-submit-on-enter")
+	#expect(SubmitOnEnter.clientFeature == .core)
 	#expect(SubmitOnEnter(mode: .plain).attribute().value == "plain")
 	#expect(SubmitOnEnter(mode: .meta).attribute().value == "meta")
 	#expect(SubmitOnEnter().attribute().value == "")

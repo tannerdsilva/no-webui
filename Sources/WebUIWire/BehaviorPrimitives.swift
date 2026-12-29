@@ -1,9 +1,9 @@
 // the behavior primitives — the attribute register's rows.
 //
-// one row is two types: a `Behavior` the view author holds, and the
-// `AttributeRepresentable` it serializes to. the split is what makes the
-// attribute name a static constant rather than a string a call site can
-// misspell, and it is what lets `BehaviourVocabularyTests` compare the engine's
+// one row is one type: a `Behavior` that is its own `AttributeRepresentable`,
+// so the value the view author holds is the value that serializes. the name
+// stays a static constant rather than a string a call site can misspell, and
+// the one-type row is what lets `BehaviourVocabularyTests` compare the engine's
 // attribute set with `Documentation/BEHAVIOUR.md` in both directions.
 //
 // the value semantics are the register's, verbatim: a mode enum serializes its
@@ -33,29 +33,15 @@ public enum ScrollFollowMode: String, Sendable {
 /// the state that shows the jump control is the engine's — it writes
 /// `data-follow-state="away"` when the reader detaches. this behavior only
 /// states the policy.
-public struct ScrollFollow: Behavior {
+public struct ScrollFollow: Behavior, AttributeRepresentable {
+	public static let name = "data-follow"
+	public static let clientFeature: ClientFeatures = .core
+
 	/// the follow mode.
 	public let mode: ScrollFollowMode
 
 	/// - parameter mode: the follow mode; `bottom` unless the page opts out.
 	public init(mode: ScrollFollowMode = .bottom) {
-		self.mode = mode
-	}
-
-	public func attribute() -> ScrollFollowAttribute {
-		ScrollFollowAttribute(mode: mode)
-	}
-}
-
-/// `data-follow` — the serialized form of ``ScrollFollow``.
-public struct ScrollFollowAttribute: AttributeRepresentable {
-	public static let name = "data-follow"
-	public static let clientFeature: ClientFeatures = .core
-
-	/// the follow mode this attribute states.
-	public let mode: ScrollFollowMode
-
-	public init(mode: ScrollFollowMode) {
 		self.mode = mode
 	}
 
@@ -72,7 +58,12 @@ public struct ScrollFollowAttribute: AttributeRepresentable {
 ///
 /// the engine remembers a region's offset by this key rather than by DOM
 /// position, so a re-render that reorders siblings keeps the reader's place.
-public struct ScrollKey: Behavior {
+///
+/// serializes as `data-scroll-key`.
+public struct ScrollKey: Behavior, AttributeRepresentable {
+	public static let name = "data-scroll-key"
+	public static let clientFeature: ClientFeatures = .core
+
 	/// the key the offset is remembered under.
 	public let key: String
 
@@ -86,22 +77,6 @@ public struct ScrollKey: Behavior {
 	/// `StorageKey` conformance declares never reaches the wire.
 	public init(key: some StorageKey) {
 		self.init(key: key.storageName)
-	}
-
-	public func attribute() -> ScrollKeyAttribute {
-		ScrollKeyAttribute(key: key)
-	}
-}
-
-/// `data-scroll-key` — the serialized form of ``ScrollKey``.
-public struct ScrollKeyAttribute: AttributeRepresentable {
-	public static let name = "data-scroll-key"
-	public static let clientFeature: ClientFeatures = .core
-
-	public let key: String
-
-	public init(key: String) {
-		self.key = key
 	}
 
 	public var value: String { key }
@@ -119,7 +94,12 @@ public struct ScrollKeyAttribute: AttributeRepresentable {
 /// saying which element moved, so a link that jumps across a long page does not
 /// leave the reader guessing. an empty id is the document top — the back-to-top
 /// affordance's own promise — and flashes nothing, because no element moved.
-public struct ScrollTo: Behavior {
+///
+/// serializes as `data-scroll-to`.
+public struct ScrollTo: Behavior, AttributeRepresentable {
+	public static let name = "data-scroll-to"
+	public static let clientFeature: ClientFeatures = .core
+
 	/// the element id to scroll to.
 	public let id: String
 
@@ -135,22 +115,6 @@ public struct ScrollTo: Behavior {
 	/// scroll a declaration-site element id into view.
 	public init(id: ElementID) {
 		self.init(id: id.domID)
-	}
-
-	public func attribute() -> ScrollToAttribute {
-		ScrollToAttribute(id: id)
-	}
-}
-
-/// `data-scroll-to` — the serialized form of ``ScrollTo``.
-public struct ScrollToAttribute: AttributeRepresentable {
-	public static let name = "data-scroll-to"
-	public static let clientFeature: ClientFeatures = .core
-
-	public let id: String
-
-	public init(id: String) {
-		self.id = id
 	}
 
 	public var value: String { id }
@@ -171,7 +135,10 @@ public struct ScrollToAttribute: AttributeRepresentable {
 /// attribute is inert in the shipped bytes. the clean morph owns form-state
 /// preservation across a patch (focused keeps / dirty+server-changed adopts /
 /// dirty+server-same keeps / clean adopts); `.noRestore()` is the opt-out.
-public struct DraftIdentity: Behavior {
+public struct DraftIdentity: Behavior, AttributeRepresentable {
+	public static let name = "data-draft-id"
+	public static let clientFeature: ClientFeatures = .core
+
 	/// the draft key.
 	public let key: String
 
@@ -182,25 +149,6 @@ public struct DraftIdentity: Behavior {
 	/// remember the draft under a typed storage key's minted spelling.
 	public init(key: some StorageKey) {
 		self.init(key: key.storageName)
-	}
-
-	public func attribute() -> DraftIdentityAttribute {
-		DraftIdentityAttribute(key: key)
-	}
-}
-
-/// `data-draft-id` — the serialized form of ``DraftIdentity``.
-///
-/// **retired (WA-13):** inert in the shipped bytes — no client JS reads it and
-/// the draft store is deleted; the clean morph owns form-state preservation.
-public struct DraftIdentityAttribute: AttributeRepresentable {
-	public static let name = "data-draft-id"
-	public static let clientFeature: ClientFeatures = .core
-
-	public let key: String
-
-	public init(key: String) {
-		self.key = key
 	}
 
 	public var value: String { key }
@@ -217,27 +165,11 @@ public struct DraftIdentityAttribute: AttributeRepresentable {
 /// source compatibility and still serialize (the vocabulary is frozen), so the
 /// attribute is inert in the shipped bytes. the clean morph adopts a changed
 /// server value for an unfocused control and keeps a focused control's typing.
-public struct DraftSeed: Behavior {
-	/// the server-rendered draft text.
-	public let text: String
-
-	public init(text: String) {
-		self.text = text
-	}
-
-	public func attribute() -> DraftSeedAttribute {
-		DraftSeedAttribute(text: text)
-	}
-}
-
-/// `data-draft-value` — the serialized form of ``DraftSeed``.
-///
-/// **retired (WA-13):** inert in the shipped bytes — no client JS reads it and
-/// the draft store is deleted; the clean morph owns form-state preservation.
-public struct DraftSeedAttribute: AttributeRepresentable {
+public struct DraftSeed: Behavior, AttributeRepresentable {
 	public static let name = "data-draft-value"
 	public static let clientFeature: ClientFeatures = .core
 
+	/// the server-rendered draft text.
 	public let text: String
 
 	public init(text: String) {
@@ -258,7 +190,12 @@ public struct DraftSeedAttribute: AttributeRepresentable {
 /// an empty id means the element itself: the control that opened a layer gets
 /// focus back when the layer closes, and a page that re-renders a form does not
 /// strand the caret at the top of the document.
-public struct FocusReturn: Behavior {
+///
+/// serializes as `data-focus-return`.
+public struct FocusReturn: Behavior, AttributeRepresentable {
+	public static let name = "data-focus-return"
+	public static let clientFeature: ClientFeatures = .core
+
 	/// the id to focus after a patch; empty is the element itself.
 	public let id: String
 
@@ -274,22 +211,6 @@ public struct FocusReturn: Behavior {
 	/// return focus to a declaration-site element id.
 	public init(id: ElementID) {
 		self.init(id: id.domID)
-	}
-
-	public func attribute() -> FocusReturnAttribute {
-		FocusReturnAttribute(id: id)
-	}
-}
-
-/// `data-focus-return` — the serialized form of ``FocusReturn``.
-public struct FocusReturnAttribute: AttributeRepresentable {
-	public static let name = "data-focus-return"
-	public static let clientFeature: ClientFeatures = .core
-
-	public let id: String
-
-	public init(id: String = "") {
-		self.id = id
 	}
 
 	public var value: String { id }
@@ -320,7 +241,12 @@ public struct FocusReturnAttribute: AttributeRepresentable {
 /// replaces the region), and the engine's `data-focus-return` restore runs
 /// **after** the bind pass — a focus-return declaration therefore wins over
 /// this one when both would fire on the same patch.
-public struct FocusInto: Behavior {
+///
+/// serializes as `data-focus-into`.
+public struct FocusInto: Behavior, AttributeRepresentable {
+	public static let name = "data-focus-into"
+	public static let clientFeature: ClientFeatures = .a11yExt
+
 	/// the id to focus; empty is the region itself.
 	public let id: String
 
@@ -336,22 +262,6 @@ public struct FocusInto: Behavior {
 	/// focus a declaration-site element id inside the region.
 	public init(id: ElementID) {
 		self.init(id: id.domID)
-	}
-
-	public func attribute() -> FocusIntoAttribute {
-		FocusIntoAttribute(id: id)
-	}
-}
-
-/// `data-focus-into` — the serialized form of ``FocusInto``.
-public struct FocusIntoAttribute: AttributeRepresentable {
-	public static let name = "data-focus-into"
-	public static let clientFeature: ClientFeatures = .a11yExt
-
-	public let id: String
-
-	public init(id: String = "") {
-		self.id = id
 	}
 
 	public var value: String { id }
@@ -375,16 +285,9 @@ public struct FocusIntoAttribute: AttributeRepresentable {
 /// precedence: ``FocusInto`` wins when both sit on the same element (its id is
 /// the more specific statement), and the engine's `data-focus-return` restore
 /// runs after the bind pass, so it wins over this one too.
-public struct FocusOnAppear: Behavior {
-	public init() {}
-
-	public func attribute() -> FocusOnAppearAttribute {
-		FocusOnAppearAttribute()
-	}
-}
-
-/// `data-focus-on-appear` — the serialized form of ``FocusOnAppear``.
-public struct FocusOnAppearAttribute: AttributeRepresentable {
+///
+/// serializes as `data-focus-on-appear`.
+public struct FocusOnAppear: Behavior, AttributeRepresentable {
 	public static let name = "data-focus-on-appear"
 	public static let clientFeature: ClientFeatures = .core
 
@@ -404,24 +307,13 @@ public struct FocusOnAppearAttribute: AttributeRepresentable {
 /// the engine owns the ordering: Escape closes the topmost layer first, an
 /// outside click closes the layers above the click. an empty layer name is the
 /// plain marker — the same consequence, spelled bare.
-public struct DismissStack: Behavior {
-	/// the layer name the engine orders by; empty is the plain marker.
-	public let layer: String
-
-	public init(layer: String = "") {
-		self.layer = layer
-	}
-
-	public func attribute() -> DismissStackAttribute {
-		DismissStackAttribute(layer: layer)
-	}
-}
-
-/// `data-dismiss` — the serialized form of ``DismissStack``.
-public struct DismissStackAttribute: AttributeRepresentable {
+///
+/// serializes as `data-dismiss`.
+public struct DismissStack: Behavior, AttributeRepresentable {
 	public static let name = "data-dismiss"
 	public static let clientFeature: ClientFeatures = .core
 
+	/// the layer name the engine orders by; empty is the plain marker.
 	public let layer: String
 
 	public init(layer: String = "") {
@@ -442,7 +334,12 @@ public struct DismissStackAttribute: AttributeRepresentable {
 /// focus into the panel on open and back to the toggle on close. the drawer's
 /// own scrim and close control carry it too, so a built-in drawer needs no
 /// host wiring; at 861px and wider the drawer keeps its static rail form.
-public struct DrawerToggle: Behavior {
+///
+/// serializes as `data-drawer-toggle`.
+public struct DrawerToggle: Behavior, AttributeRepresentable {
+	public static let name = "data-drawer-toggle"
+	public static let clientFeature: ClientFeatures = .forms
+
 	/// the id of the drawer root this control flips.
 	public let drawerID: String
 
@@ -460,22 +357,6 @@ public struct DrawerToggle: Behavior {
 		self.init(drawerID: drawerID.domID)
 	}
 
-	public func attribute() -> DrawerToggleAttribute {
-		DrawerToggleAttribute(drawerID: drawerID)
-	}
-}
-
-/// `data-drawer-toggle` — the serialized form of ``DrawerToggle``.
-public struct DrawerToggleAttribute: AttributeRepresentable {
-	public static let name = "data-drawer-toggle"
-	public static let clientFeature: ClientFeatures = .forms
-
-	public let drawerID: String
-
-	public init(drawerID: String) {
-		self.drawerID = drawerID
-	}
-
 	public var value: String { drawerID }
 
 	public func writeAttribute(into buffer: inout [UInt8]) {
@@ -489,7 +370,12 @@ public struct DrawerToggleAttribute: AttributeRepresentable {
 ///
 /// the engine dispatches `change` on the input after it writes, so the order
 /// travels the same wire a typed form control does — no second transport.
-public struct Reorder: Behavior {
+///
+/// serializes as `data-reorder`.
+public struct Reorder: Behavior, AttributeRepresentable {
+	public static let name = "data-reorder"
+	public static let clientFeature: ClientFeatures = .core
+
 	/// the hidden input id the new order is written into.
 	public let inputID: String
 
@@ -507,22 +393,6 @@ public struct Reorder: Behavior {
 		self.init(inputID: target.domID)
 	}
 
-	public func attribute() -> ReorderAttribute {
-		ReorderAttribute(inputID: inputID)
-	}
-}
-
-/// `data-reorder` — the serialized form of ``Reorder``.
-public struct ReorderAttribute: AttributeRepresentable {
-	public static let name = "data-reorder"
-	public static let clientFeature: ClientFeatures = .core
-
-	public let inputID: String
-
-	public init(inputID: String) {
-		self.inputID = inputID
-	}
-
 	public var value: String { inputID }
 
 	public func writeAttribute(into buffer: inout [UInt8]) {
@@ -537,24 +407,13 @@ public struct ReorderAttribute: AttributeRepresentable {
 /// an empty text means the element's own text, which is the common case: a code
 /// block or an address that is copied verbatim rather than re-spelled in two
 /// places and left to drift.
-public struct Clipboard: Behavior {
-	/// the text to copy; empty is the element's own text.
-	public let text: String
-
-	public init(text: String = "") {
-		self.text = text
-	}
-
-	public func attribute() -> ClipboardAttribute {
-		ClipboardAttribute(text: text)
-	}
-}
-
-/// `data-copy` — the serialized form of ``Clipboard``.
-public struct ClipboardAttribute: AttributeRepresentable {
+///
+/// serializes as `data-copy`.
+public struct Clipboard: Behavior, AttributeRepresentable {
 	public static let name = "data-copy"
 	public static let clientFeature: ClientFeatures = .dnd
 
+	/// the text to copy; empty is the element's own text.
 	public let text: String
 
 	public init(text: String = "") {
@@ -576,31 +435,18 @@ public struct ClipboardAttribute: AttributeRepresentable {
 /// back to `writeText` when it does not. a value whose prefix is not a
 /// `text/*` mime is a `text/html` payload verbatim, so a caller that only has
 /// html never has to spell the prefix.
-public struct ClipboardRich: Behavior {
+///
+/// serializes as `data-copy-rich`.
+public struct ClipboardRich: Behavior, AttributeRepresentable {
+	public static let name = "data-copy-rich"
+	public static let clientFeature: ClientFeatures = .dnd
+
 	/// the mime type of `payload`.
 	public let mime: String
 	/// the richer representation.
 	public let payload: String
 
 	public init(payload: String, mime: String = "text/html") {
-		self.mime = mime
-		self.payload = payload
-	}
-
-	public func attribute() -> ClipboardRichAttribute {
-		ClipboardRichAttribute(mime: mime, payload: payload)
-	}
-}
-
-/// `data-copy-rich` — the serialized form of ``ClipboardRich``.
-public struct ClipboardRichAttribute: AttributeRepresentable {
-	public static let name = "data-copy-rich"
-	public static let clientFeature: ClientFeatures = .dnd
-
-	public let mime: String
-	public let payload: String
-
-	public init(mime: String, payload: String) {
 		self.mime = mime
 		self.payload = payload
 	}
@@ -638,27 +484,16 @@ public enum TableEnhanceMode: String, Sendable {
 }
 
 /// let the engine add sorting and filtering affordances to a table.
-public struct TableEnhance: Behavior {
+///
+/// serializes as `data-table-enhance`.
+public struct TableEnhance: Behavior, AttributeRepresentable {
+	public static let name = "data-table-enhance"
+	public static let clientFeature: ClientFeatures = .table
+
 	/// the enhancements to apply.
 	public let mode: TableEnhanceMode
 
 	public init(mode: TableEnhanceMode = .sort) {
-		self.mode = mode
-	}
-
-	public func attribute() -> TableEnhanceAttribute {
-		TableEnhanceAttribute(mode: mode)
-	}
-}
-
-/// `data-table-enhance` — the serialized form of ``TableEnhance``.
-public struct TableEnhanceAttribute: AttributeRepresentable {
-	public static let name = "data-table-enhance"
-	public static let clientFeature: ClientFeatures = .table
-
-	public let mode: TableEnhanceMode
-
-	public init(mode: TableEnhanceMode) {
 		self.mode = mode
 	}
 
@@ -680,7 +515,12 @@ public struct TableEnhanceAttribute: AttributeRepresentable {
 /// own tab order: the stamp is only for a target that has none of that — a
 /// `div` or a `main` — where `tabindex="-1"` is what makes the move land
 /// without adding a tab stop.
-public struct SkipTarget: Behavior {
+///
+/// serializes as `data-skip-to`.
+public struct SkipTarget: Behavior, AttributeRepresentable {
+	public static let name = "data-skip-to"
+	public static let clientFeature: ClientFeatures = .a11yExt
+
 	/// the id focus moves to.
 	public let id: String
 
@@ -698,22 +538,6 @@ public struct SkipTarget: Behavior {
 		self.init(id: id.domID)
 	}
 
-	public func attribute() -> SkipTargetAttribute {
-		SkipTargetAttribute(id: id)
-	}
-}
-
-/// `data-skip-to` — the serialized form of ``SkipTarget``.
-public struct SkipTargetAttribute: AttributeRepresentable {
-	public static let name = "data-skip-to"
-	public static let clientFeature: ClientFeatures = .a11yExt
-
-	public let id: String
-
-	public init(id: String) {
-		self.id = id
-	}
-
 	public var value: String { id }
 
 	public func writeAttribute(into buffer: inout [UInt8]) {
@@ -727,24 +551,13 @@ public struct SkipTargetAttribute: AttributeRepresentable {
 ///
 /// the epoch is milliseconds since 1970, the unit the browser already speaks —
 /// a seconds-since value would need a second convention on the wire.
-public struct TickingLabel: Behavior {
-	/// the timestamp, in milliseconds since the unix epoch.
-	public let epochMilliseconds: UInt64
-
-	public init(epochMilliseconds: UInt64) {
-		self.epochMilliseconds = epochMilliseconds
-	}
-
-	public func attribute() -> TickingLabelAttribute {
-		TickingLabelAttribute(epochMilliseconds: epochMilliseconds)
-	}
-}
-
-/// `data-reltime` — the serialized form of ``TickingLabel``.
-public struct TickingLabelAttribute: AttributeRepresentable {
+///
+/// serializes as `data-reltime`.
+public struct TickingLabel: Behavior, AttributeRepresentable {
 	public static let name = "data-reltime"
 	public static let clientFeature: ClientFeatures = .a11yExt
 
+	/// the timestamp, in milliseconds since the unix epoch.
 	public let epochMilliseconds: UInt64
 
 	public init(epochMilliseconds: UInt64) {
@@ -769,24 +582,13 @@ public struct TickingLabelAttribute: AttributeRepresentable {
 /// the engine writes `data-elapsed` once it mounts the clock; this behavior
 /// states only the start, so the page never carries a hand-computed duration
 /// that goes stale between renders.
-public struct ElapsedClock: Behavior {
-	/// the start instant, in milliseconds since the unix epoch.
-	public let startedMilliseconds: UInt64
-
-	public init(startedMilliseconds: UInt64) {
-		self.startedMilliseconds = startedMilliseconds
-	}
-
-	public func attribute() -> ElapsedClockAttribute {
-		ElapsedClockAttribute(startedMilliseconds: startedMilliseconds)
-	}
-}
-
-/// `data-started` — the serialized form of ``ElapsedClock``.
-public struct ElapsedClockAttribute: AttributeRepresentable {
+///
+/// serializes as `data-started`.
+public struct ElapsedClock: Behavior, AttributeRepresentable {
 	public static let name = "data-started"
 	public static let clientFeature: ClientFeatures = .a11yExt
 
+	/// the start instant, in milliseconds since the unix epoch.
 	public let startedMilliseconds: UInt64
 
 	public init(startedMilliseconds: UInt64) {
@@ -811,16 +613,9 @@ public struct ElapsedClockAttribute: AttributeRepresentable {
 /// explicit, not magic: a `<details>` without this attribute is not preserved.
 /// native disclosure already knows how to open and close; the patch is what
 /// would otherwise discard the reader's choice.
-public struct Disclosure: Behavior {
-	public init() {}
-
-	public func attribute() -> DisclosureAttribute {
-		DisclosureAttribute()
-	}
-}
-
-/// `data-preserve-open` — the serialized form of ``Disclosure``.
-public struct DisclosureAttribute: AttributeRepresentable {
+///
+/// serializes as `data-preserve-open`.
+public struct Disclosure: Behavior, AttributeRepresentable {
 	public static let name = "data-preserve-open"
 	public static let clientFeature: ClientFeatures = .core
 
@@ -839,16 +634,9 @@ public struct DisclosureAttribute: AttributeRepresentable {
 ///
 /// the edit itself is local; saving is a native form submit or a typed event,
 /// so the server still sees one write per save rather than one per keystroke.
-public struct InlineEdit: Behavior {
-	public init() {}
-
-	public func attribute() -> InlineEditAttribute {
-		InlineEditAttribute()
-	}
-}
-
-/// `data-inline-edit` — the serialized form of ``InlineEdit``.
-public struct InlineEditAttribute: AttributeRepresentable {
+///
+/// serializes as `data-inline-edit`.
+public struct InlineEdit: Behavior, AttributeRepresentable {
 	public static let name = "data-inline-edit"
 	public static let clientFeature: ClientFeatures = .forms
 
@@ -867,16 +655,9 @@ public struct InlineEditAttribute: AttributeRepresentable {
 ///
 /// a list of forty rows is forty tab stops without this; the roving owner keeps
 /// exactly one, which is the difference between a navigable list and a trap.
-public struct Roving: Behavior {
-	public init() {}
-
-	public func attribute() -> RovingAttribute {
-		RovingAttribute()
-	}
-}
-
-/// `data-roving` — the serialized form of ``Roving``.
-public struct RovingAttribute: AttributeRepresentable {
+///
+/// serializes as `data-roving`.
+public struct Roving: Behavior, AttributeRepresentable {
 	public static let name = "data-roving"
 	public static let clientFeature: ClientFeatures = .a11yExt
 
@@ -896,16 +677,9 @@ public struct RovingAttribute: AttributeRepresentable {
 /// the attribute marks the container whose sections are watched; the nav it
 /// drives is found by the section ids it already carries, not by a selector the
 /// page has to keep in sync.
-public struct Scrollspy: Behavior {
-	public init() {}
-
-	public func attribute() -> ScrollspyAttribute {
-		ScrollspyAttribute()
-	}
-}
-
-/// `data-scrollspy` — the serialized form of ``Scrollspy``.
-public struct ScrollspyAttribute: AttributeRepresentable {
+///
+/// serializes as `data-scrollspy`.
+public struct Scrollspy: Behavior, AttributeRepresentable {
 	public static let name = "data-scrollspy"
 	public static let clientFeature: ClientFeatures = .a11yExt
 
@@ -935,27 +709,16 @@ public enum ThemeChoiceMode: String, Sendable {
 ///
 /// the engine applies the choice and reconciles `aria-pressed` on the picker,
 /// so the pressed state cannot disagree with the theme the page is rooted at.
-public struct ThemeChoice: Behavior {
+///
+/// serializes as `data-theme-choice`.
+public struct ThemeChoice: Behavior, AttributeRepresentable {
+	public static let name = "data-theme-choice"
+	public static let clientFeature: ClientFeatures = .core
+
 	/// the chosen mode.
 	public let mode: ThemeChoiceMode
 
 	public init(mode: ThemeChoiceMode = .system) {
-		self.mode = mode
-	}
-
-	public func attribute() -> ThemeChoiceAttribute {
-		ThemeChoiceAttribute(mode: mode)
-	}
-}
-
-/// `data-theme-choice` — the serialized form of ``ThemeChoice``.
-public struct ThemeChoiceAttribute: AttributeRepresentable {
-	public static let name = "data-theme-choice"
-	public static let clientFeature: ClientFeatures = .core
-
-	public let mode: ThemeChoiceMode
-
-	public init(mode: ThemeChoiceMode) {
 		self.mode = mode
 	}
 
@@ -972,16 +735,9 @@ public struct ThemeChoiceAttribute: AttributeRepresentable {
 ///
 /// the rows a textarea renders with are a guess; the content is the answer, and
 /// only the client has it after the reader types.
-public struct Autogrow: Behavior {
-	public init() {}
-
-	public func attribute() -> AutogrowAttribute {
-		AutogrowAttribute()
-	}
-}
-
-/// `data-autogrow` — the serialized form of ``Autogrow``.
-public struct AutogrowAttribute: AttributeRepresentable {
+///
+/// serializes as `data-autogrow`.
+public struct Autogrow: Behavior, AttributeRepresentable {
 	public static let name = "data-autogrow"
 	public static let clientFeature: ClientFeatures = .forms
 
@@ -1015,29 +771,13 @@ public enum SubmitOnEnterMode: String, Sendable {
 /// different jobs: the bare attribute keeps the legacy rule, and a textarea
 /// opts in to a submit gesture by value (``SubmitOnEnterMode/plain`` or
 /// ``SubmitOnEnterMode/meta``), never by presence.
-public struct SubmitOnEnter: Behavior {
-	/// the submit gesture the control declares.
-	public let mode: SubmitOnEnterMode
-
-	public init() {
-		self.mode = .legacy
-	}
-
-	public init(mode: SubmitOnEnterMode) {
-		self.mode = mode
-	}
-
-	public func attribute() -> SubmitOnEnterAttribute {
-		SubmitOnEnterAttribute(mode: mode)
-	}
-}
-
-/// `data-submit-on-enter` — the serialized form of ``SubmitOnEnter``.
-public struct SubmitOnEnterAttribute: AttributeRepresentable {
+///
+/// serializes as `data-submit-on-enter`.
+public struct SubmitOnEnter: Behavior, AttributeRepresentable {
 	public static let name = "data-submit-on-enter"
 	public static let clientFeature: ClientFeatures = .core
 
-	/// the submit gesture the attribute carries.
+	/// the submit gesture the control declares.
 	public let mode: SubmitOnEnterMode
 
 	public init() {
@@ -1070,16 +810,9 @@ public struct SubmitOnEnterAttribute: AttributeRepresentable {
 ///
 /// successful is the whole contract: a failed submit keeps the text the reader
 /// typed, which is the one thing they cannot retype from memory.
-public struct ClearOnSubmit: Behavior {
-	public init() {}
-
-	public func attribute() -> ClearOnSubmitAttribute {
-		ClearOnSubmitAttribute()
-	}
-}
-
-/// `data-clear-on-submit` — the serialized form of ``ClearOnSubmit``.
-public struct ClearOnSubmitAttribute: AttributeRepresentable {
+///
+/// serializes as `data-clear-on-submit`.
+public struct ClearOnSubmit: Behavior, AttributeRepresentable {
 	public static let name = "data-clear-on-submit"
 	public static let clientFeature: ClientFeatures = .forms
 
@@ -1102,16 +835,7 @@ public struct ClearOnSubmitAttribute: AttributeRepresentable {
 /// instead — a form-primitive presence flag, not a register row: the engine
 /// reads `data-no-restore` directly when it decides whether to restore, so
 /// there is no dispatch entry for it to join.
-public struct NoRestore: Behavior {
-	public init() {}
-
-	public func attribute() -> NoRestoreAttribute {
-		NoRestoreAttribute()
-	}
-}
-
-/// `data-no-restore` — the serialized form of ``NoRestore``.
-public struct NoRestoreAttribute: AttributeRepresentable {
+public struct NoRestore: Behavior, AttributeRepresentable {
 	public static let name = "data-no-restore"
 	public static let clientFeature: ClientFeatures = .core
 
@@ -1131,28 +855,15 @@ public struct NoRestoreAttribute: AttributeRepresentable {
 /// `min`/`max` are `Int` and serialize as `min,max`; a caller that passes an
 /// inverted range gets it serialized as given, because a behavior is a value
 /// and a render path must not trap to report a caller error.
-public struct NumberClamp: Behavior {
-	/// the lowest accepted value.
-	public let min: Int
-	/// the highest accepted value.
-	public let max: Int
-
-	public init(min: Int, max: Int) {
-		self.min = min
-		self.max = max
-	}
-
-	public func attribute() -> NumberClampAttribute {
-		NumberClampAttribute(min: min, max: max)
-	}
-}
-
-/// `data-clamp` — the serialized form of ``NumberClamp``.
-public struct NumberClampAttribute: AttributeRepresentable {
+///
+/// serializes as `data-clamp`.
+public struct NumberClamp: Behavior, AttributeRepresentable {
 	public static let name = "data-clamp"
 	public static let clientFeature: ClientFeatures = .selection
 
+	/// the lowest accepted value.
 	public let min: Int
+	/// the highest accepted value.
 	public let max: Int
 
 	public init(min: Int, max: Int) {
@@ -1218,7 +929,12 @@ public struct NumberClampAttribute: AttributeRepresentable {
 /// cleared when the panel closes or a row is selected, and it is **not**
 /// written for the whole-field form — that form is a filter, not a menu.
 /// selecting a row by click or by `Enter` on a focused row is unchanged.
-public struct FilterList: Behavior {
+///
+/// serializes as `data-filter-list`.
+public struct FilterList: Behavior, AttributeRepresentable {
+	public static let name = "data-filter-list"
+	public static let clientFeature: ClientFeatures = .filter
+
 	/// the field that carries the query: a selector, a bare id, or empty for
 	/// the region's own `input`.
 	public let source: String
@@ -1239,34 +955,6 @@ public struct FilterList: Behavior {
 
 	/// the prefix-gated form: `token` gates the last caret token, and `source`
 	/// still names the field (empty is the region's own `input`).
-	public init(source: String = "", token: String) {
-		self.source = source
-		self.token = token
-	}
-
-	public func attribute() -> FilterListAttribute {
-		FilterListAttribute(source: source, token: token)
-	}
-}
-
-/// `data-filter-list` — the serialized form of ``FilterList``.
-public struct FilterListAttribute: AttributeRepresentable {
-	public static let name = "data-filter-list"
-	public static let clientFeature: ClientFeatures = .filter
-
-	public let source: String
-	public let token: String
-
-	public init() {
-		self.source = ""
-		self.token = ""
-	}
-
-	public init(source: String) {
-		self.source = source
-		self.token = ""
-	}
-
 	public init(source: String = "", token: String) {
 		self.source = source
 		self.token = token
@@ -1303,24 +991,11 @@ public struct FilterListAttribute: AttributeRepresentable {
 /// whether the typed query is stripped first. the three are read together inside
 /// the filter binder, and the pairing is load-bearing — an insert with no
 /// template is inert, and a template with no insert is inert.
-public struct FilterInsert: Behavior {
-	/// the id of the field the selection is written into.
-	public let target: String
-
-	public init(target: String) {
-		self.target = target
-	}
-
-	public func attribute() -> FilterInsertAttribute {
-		FilterInsertAttribute(target: target)
-	}
-}
-
-/// `data-filter-insert` — the serialized form of ``FilterInsert``.
-public struct FilterInsertAttribute: AttributeRepresentable {
+public struct FilterInsert: Behavior, AttributeRepresentable {
 	public static let name = "data-filter-insert"
 	public static let clientFeature: ClientFeatures = .filter
 
+	/// the id of the field the selection is written into.
 	public let target: String
 
 	public init(target: String) {
@@ -1339,24 +1014,11 @@ public struct FilterInsertAttribute: AttributeRepresentable {
 /// `{value}` stands for the item's trimmed text; every occurrence is replaced.
 /// a template with no ``FilterInsert`` is inert, because the destination is the
 /// insert's to name.
-public struct FilterTemplate: Behavior {
-	/// the text, with `{value}` standing for the item's label.
-	public let text: String
-
-	public init(text: String) {
-		self.text = text
-	}
-
-	public func attribute() -> FilterTemplateAttribute {
-		FilterTemplateAttribute(text: text)
-	}
-}
-
-/// `data-filter-template` — the serialized form of ``FilterTemplate``.
-public struct FilterTemplateAttribute: AttributeRepresentable {
+public struct FilterTemplate: Behavior, AttributeRepresentable {
 	public static let name = "data-filter-template"
 	public static let clientFeature: ClientFeatures = .filter
 
+	/// the text, with `{value}` standing for the item's label.
 	public let text: String
 
 	public init(text: String) {
@@ -1376,16 +1038,7 @@ public struct FilterTemplateAttribute: AttributeRepresentable {
 /// before the destination's caret (the token the reader was typing) and then
 /// inserts the resolved template there. absent, the template is inserted with
 /// the query left in place.
-public struct FilterClear: Behavior {
-	public init() {}
-
-	public func attribute() -> FilterClearAttribute {
-		FilterClearAttribute()
-	}
-}
-
-/// `data-filter-clear` — the serialized form of ``FilterClear``.
-public struct FilterClearAttribute: AttributeRepresentable {
+public struct FilterClear: Behavior, AttributeRepresentable {
 	public static let name = "data-filter-clear"
 	public static let clientFeature: ClientFeatures = .filter
 
@@ -1495,16 +1148,9 @@ public struct UploadNameTemplate: AttributeRepresentable, Sendable, Equatable, H
 /// *memory* (an offset that survives a patch), this one names a *keyboard*
 /// consequence. one spelling for two unrelated consequences would make each
 /// unreadable at the site that carries only one of them.
-public struct ReadingKeys: Behavior {
-	public init() {}
-
-	public func attribute() -> ReadingKeysAttribute {
-		ReadingKeysAttribute()
-	}
-}
-
-/// `data-reading-keys` — the serialized form of ``ReadingKeys``.
-public struct ReadingKeysAttribute: AttributeRepresentable {
+///
+/// serializes as `data-reading-keys`.
+public struct ReadingKeys: Behavior, AttributeRepresentable {
 	public static let name = "data-reading-keys"
 	public static let clientFeature: ClientFeatures = .core
 
@@ -1527,22 +1173,9 @@ public struct ReadingKeysAttribute: AttributeRepresentable {
 /// `<component-id>|<label>`.
 ///
 /// the label is the pill's visible text and must not contain `|`.
-public struct SelectionQuote: Behavior {
-	public let component: ComponentID
-	public let label: String
-
-	public init(component: ComponentID, label: String = "Reply with Section") {
-		self.component = component
-		self.label = label
-	}
-
-	public func attribute() -> SelectionQuoteAttribute {
-		SelectionQuoteAttribute(component: component, label: label)
-	}
-}
-
-/// `data-selection-quote` — the serialized form of ``SelectionQuote``.
-public struct SelectionQuoteAttribute: AttributeRepresentable {
+///
+/// serializes as `data-selection-quote`.
+public struct SelectionQuote: Behavior, AttributeRepresentable {
 	public static let name = "data-selection-quote"
 	public static let clientFeature: ClientFeatures = .selection
 
@@ -1579,24 +1212,13 @@ public struct SelectionQuoteAttribute: AttributeRepresentable {
 ///
 /// a path is dotted (`user.name`), read through the store's prototype-denying
 /// lookup, so `__proto__`/`constructor`/`prototype` resolve to nothing.
-public struct BindText: Behavior {
-	/// the client-state path whose value becomes this element's text.
-	public let path: String
-
-	public init(path: String) {
-		self.path = path
-	}
-
-	public func attribute() -> BindTextAttribute {
-		BindTextAttribute(path: path)
-	}
-}
-
-/// `data-bind-text` — the serialized form of ``BindText``.
-public struct BindTextAttribute: AttributeRepresentable {
+///
+/// serializes as `data-bind-text`.
+public struct BindText: Behavior, AttributeRepresentable {
 	public static let name = "data-bind-text"
 	public static let clientFeature: ClientFeatures = .core
 
+	/// the client-state path whose value becomes this element's text.
 	public let path: String
 
 	public init(path: String) {
@@ -1617,7 +1239,10 @@ public struct BindTextAttribute: AttributeRepresentable {
 /// path leaves no stale `title=""` behind. several pairs may ride one
 /// attribute, comma-separated, because an element can carry only one
 /// `data-bind-attr`.
-public struct BindAttr: Behavior {
+public struct BindAttr: Behavior, AttributeRepresentable {
+	public static let name = "data-bind-attr"
+	public static let clientFeature: ClientFeatures = .core
+
 	/// the attribute the binder writes.
 	///
 	/// named `target` rather than `attribute` because the `Behavior` requirement
@@ -1631,32 +1256,14 @@ public struct BindAttr: Behavior {
 		self.path = path
 	}
 
-	public func attribute() -> BindAttrAttribute {
-		BindAttrAttribute(attribute: target, path: path)
-	}
-}
-
-/// `data-bind-attr` — the serialized form of ``BindAttr``.
-public struct BindAttrAttribute: AttributeRepresentable {
-	public static let name = "data-bind-attr"
-	public static let clientFeature: ClientFeatures = .core
-
-	public let attribute: String
-	public let path: String
-
-	public init(attribute: String, path: String) {
-		self.attribute = attribute
-		self.path = path
-	}
-
-	public var value: String { "\(attribute):\(path)" }
+	public var value: String { "\(target):\(path)" }
 
 	public func writeAttribute(into buffer: inout [UInt8]) {
 		// `name:path`, each half escaped; `:` is not an escapable byte.
 		writeAttributeName(into: &buffer)
 		buffer.append(UInt8(ascii: "="))
 		buffer.append(UInt8(ascii: "\""))
-		writeEscapedAttributeBytes(attribute.utf8, into: &buffer)
+		writeEscapedAttributeBytes(target.utf8, into: &buffer)
 		buffer.append(UInt8(ascii: ":"))
 		writeEscapedAttributeBytes(path.utf8, into: &buffer)
 		buffer.append(UInt8(ascii: "\""))
@@ -1667,28 +1274,15 @@ public struct BindAttrAttribute: AttributeRepresentable {
 ///
 /// the value is `property:path`. an empty state value removes the property,
 /// so a cleared state leaves the element's own stylesheet rule in charge.
-public struct BindStyle: Behavior {
-	/// the css property the binder writes (`color`, `--meter-fill`, …).
-	public let property: String
-	/// the client-state path the value comes from.
-	public let path: String
-
-	public init(property: String, path: String) {
-		self.property = property
-		self.path = path
-	}
-
-	public func attribute() -> BindStyleAttribute {
-		BindStyleAttribute(property: property, path: path)
-	}
-}
-
-/// `data-bind-style` — the serialized form of ``BindStyle``.
-public struct BindStyleAttribute: AttributeRepresentable {
+///
+/// serializes as `data-bind-style`.
+public struct BindStyle: Behavior, AttributeRepresentable {
 	public static let name = "data-bind-style"
 	public static let clientFeature: ClientFeatures = .core
 
+	/// the css property the binder writes (`color`, `--meter-fill`, …).
 	public let property: String
+	/// the client-state path the value comes from.
 	public let path: String
 
 	public init(property: String, path: String) {
@@ -1716,28 +1310,15 @@ public struct BindStyleAttribute: AttributeRepresentable {
 /// removes it — `false`, `0`, `""` and the strings `"false"`/`"0"` are all
 /// falsy, because a `state` frame carries strings and `"false"` must not read
 /// as a set class.
-public struct BindClass: Behavior {
-	/// the class token the binder toggles.
-	public let className: String
-	/// the client-state path the presence comes from.
-	public let path: String
-
-	public init(className: String, path: String) {
-		self.className = className
-		self.path = path
-	}
-
-	public func attribute() -> BindClassAttribute {
-		BindClassAttribute(className: className, path: path)
-	}
-}
-
-/// `data-bind-class` — the serialized form of ``BindClass``.
-public struct BindClassAttribute: AttributeRepresentable {
+///
+/// serializes as `data-bind-class`.
+public struct BindClass: Behavior, AttributeRepresentable {
 	public static let name = "data-bind-class"
 	public static let clientFeature: ClientFeatures = .core
 
+	/// the class token the binder toggles.
 	public let className: String
+	/// the client-state path the presence comes from.
 	public let path: String
 
 	public init(className: String, path: String) {

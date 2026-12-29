@@ -19,6 +19,11 @@
 /// the contract with the engine's dispatch table, which is why it is a static
 /// constant rather than a parameter.
 ///
+/// a behavior may be its own attribute — `ScrollFollow` is both the value the
+/// view author holds and the serializer that spells `data-follow` — through
+/// `Behavior where Self: AttributeRepresentable`; a behavior that keeps a
+/// separate serializer type states it as its `Attribute` associated type.
+///
 /// the `HTMLAttributeWritable` refinement is the byte door: a behavior writes
 /// its attribute straight into the caller's buffer instead of returning a
 /// `String`, so a rendered page carries the same bytes with no per-attribute
@@ -120,8 +125,22 @@ public protocol Behavior: Sendable {
 extension Behavior {
 	/// ` data-name="value"` for this behavior — the package spelling every
 	/// internal call site uses.
+	///
+	/// disfavored on purpose: a self-conforming behavior (one whose type is its
+	/// own attribute) also answers `AttributeRepresentable.serializedAttribute`,
+	/// and the two spell the same text, so the tie must go to the attribute
+	/// door. this one re-enters `attribute()`, which for a self-conforming
+	/// behavior is the identity — preferring it would resolve back to itself.
+	/// a generic `B: Behavior` call site, where the attribute door is not
+	/// visible, still picks this member: disfavoring only breaks a tie.
+	@_disfavoredOverload
 	package var serializedAttribute: String { attribute().serializedAttribute }
+}
 
+/// a self-conforming behavior: the type is its own attribute, so the
+/// serializer is the value itself.
+extension Behavior where Self: AttributeRepresentable {
+	public func attribute() -> Self { self }
 }
 
 // MARK: - emission
