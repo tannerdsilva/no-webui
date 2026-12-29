@@ -71,13 +71,43 @@ import Synchronization
 public struct HostAuthorizer: RequestAuthorizer {
 	private let resolver: any PrincipalResolver
 
-	public init(resolver: any PrincipalResolver) {
+	/// the origins admitted on ``guardedPath``, normalized. nil disables the
+	/// origin rule entirely, which is the 14.1 behaviour.
+	public let allowedOrigins: Set<String>?
+
+	/// the one path the origin rule applies to. a page request on any other
+	/// path is answered from the resolver alone.
+	public let guardedPath: String
+
+	public init(
+		resolver: any PrincipalResolver,
+		allowedOrigins: Set<String>? = nil,
+		guardedPath: String = "/ws"
+	) {
 		self.resolver = resolver
+		self.allowedOrigins = allowedOrigins.map { Set($0.map(Self.normalizeOrigin)) }
+		self.guardedPath = guardedPath
 	}
 
 	public func authorize(_ request: HTTPRequest) async -> SessionKey? {
+		if let allowedOrigins, request.path == guardedPath {
+			// a cross-site page cannot open a socket that speaks for the
+			// visitor: neither an absent `Origin` nor one off the allowlist is
+			// admitted. the server turns this nil into a 403 before the 101.
+			let presented = Self.normalizeOrigin(request.header("origin") ?? "")
+			guard !presented.isEmpty, allowedOrigins.contains(presented) else { return nil }
+		}
 		guard let principal = try? await resolver.principal(for: request) else { return nil }
 		return SessionKey(hash: principal.session.tokenHash)
+	}
+
+	/// the canonical spelling an origin comparison runs on: trimmed,
+	/// lowercased, with every trailing slash removed.
+	public static func normalizeOrigin(_ origin: String) -> String {
+		var value = origin.lowercased()
+		while let first = value.first, first.isWhitespace { value.removeFirst() }
+		while let last = value.last, last.isWhitespace || last == "/" { value.removeLast() }
+		return value
 	}
 }
 
@@ -241,7 +271,10 @@ public struct AuthenticatedHostService: Service, Sendable {
 			pages: pages
 		)
 		var serverConfig = config
-		serverConfig.authorizer = HostAuthorizer(resolver: resolver)
+		// a caller that built its own authorizer keeps it: the origin guard is
+		// a composition the app may need to widen or narrow, and overwriting it
+		// forces that consumer back onto a hand-rolled host.
+		serverConfig.authorizer = config.authorizer ?? HostAuthorizer(resolver: resolver)
 		serverConfig.socketObserver = SessionLivenessObserver(stores: stores, revocation: revocation)
 		serverConfig.renderTokenAuthorizer = HostRenderTokenAuthorizer(routers: routers)
 		serverConfig.requireSessionAtUpgrade = true

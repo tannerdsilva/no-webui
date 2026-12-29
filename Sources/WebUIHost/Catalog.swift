@@ -195,6 +195,14 @@ public enum SameOriginPath: Sendable {
 	}
 
 	/// percent-encode `text` with only the unreserved characters left literal.
+	///
+	/// the same door ``loginRedirect`` builds its `next` value with, public so
+	/// a host composing its own redirect does not carry a second copy.
+	public static func percentEncode(_ text: String) -> String {
+		encode(text)
+	}
+
+	/// percent-encode `text` with only the unreserved characters left literal.
 	private static func encode(_ text: String) -> String {
 		var out = ""
 		out.reserveCapacity(text.utf8.count * 3)

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import NIOCore
 import NIOEmbedded
+import NIOHTTP1
 import WebUI
 import WebUIServer
 import WebUIAuth
@@ -206,6 +207,85 @@ struct AuthenticatedHostTests {
 		}
 	}
 #endif
+
+	@Test("the host authorizer guards the upgrade path's origin")
+	func hostAuthorizerGuardsOrigin() async throws {
+		let fixture = TestHost(pages: [Fixture.page("/")])
+		let login = try await fixture.logIn()
+		let authorizer = HostAuthorizer(
+			resolver: fixture.resolver,
+			allowedOrigins: [" https://PMSys.Escalante.Golf/ "]
+		)
+		// the allowlist is normalized at construction, never at compare time
+		#expect(authorizer.allowedOrigins == ["https://pmsys.escalante.golf"])
+		#expect(authorizer.guardedPath == "/ws")
+
+		let same = request("/ws", origin: "https://pmsys.escalante.golf", cookie: login.cookie)
+		#expect(await authorizer.authorize(same) == login.sessionKey)
+
+		let foreign = request("/ws", origin: "https://evil.example", cookie: login.cookie)
+		#expect(await authorizer.authorize(foreign) == nil)
+
+		let absent = request("/ws", origin: nil, cookie: login.cookie)
+		#expect(await authorizer.authorize(absent) == nil)
+
+		// a page request on any other path is answered from the resolver alone
+		let page = request("/", origin: nil, cookie: login.cookie)
+		#expect(await authorizer.authorize(page) == login.sessionKey)
+
+		// an authorizer built with no allowlist is the 14.1 behaviour
+		let open = HostAuthorizer(resolver: fixture.resolver)
+		#expect(open.allowedOrigins == nil)
+		#expect(await open.authorize(foreign) == login.sessionKey)
+	}
+
+	@Test("the primary init keeps a caller-supplied authorizer")
+	func primaryInitPreservesCallerAuthorizer() async throws {
+		var config = WebUIServerConfig(port: 0)
+		let custom = HostAuthorizer(
+			resolver: FixedResolver(fixed: nil),
+			allowedOrigins: ["https://pmsys.escalante.golf"]
+		)
+		config.authorizer = custom
+		let service = AuthenticatedHostService(
+			resolver: FixedResolver(fixed: nil),
+			routers: RouterTable(),
+			revocation: SocketRevocationBus(),
+			sessions: NoopRevocation(),
+			config: config
+		) { _ in [] }
+
+		let kept = try #require(service.config.authorizer as? HostAuthorizer)
+		#expect(kept.allowedOrigins == ["https://pmsys.escalante.golf"])
+
+		// and with no authorizer supplied the default guard is installed
+		let defaulted = AuthenticatedHostService(
+			resolver: FixedResolver(fixed: nil),
+			routers: RouterTable(),
+			revocation: SocketRevocationBus(),
+			sessions: NoopRevocation(),
+			config: WebUIServerConfig(port: 0)
+		) { _ in [] }
+		let installed = try #require(defaulted.config.authorizer as? HostAuthorizer)
+		#expect(installed.allowedOrigins == nil)
+		#expect(installed.guardedPath == "/ws")
+	}
+
+	@Test("SameOriginPath.percentEncode is the public encoding door")
+	func sameOriginPathPercentEncode() {
+		#expect(SameOriginPath.percentEncode("/requests/1042?tab=a") == "%2Frequests%2F1042%3Ftab%3Da")
+		#expect(SameOriginPath.percentEncode("a-b._~") == "a-b._~")
+		#expect(SameOriginPath.percentEncode("") == "")
+	}
+}
+
+/// a request carrying an optional `Origin` header, for the origin-guard suite.
+private func request(_ path: String, origin: String?, cookie: String) -> HTTPRequest {
+	var headers = HTTPHeaders([("cookie", "\(Fixture.cookieName)=\(cookie)")])
+	if let origin {
+		headers.add(name: "origin", value: origin)
+	}
+	return HTTPRequest(method: .get, path: path, headers: headers)
 }
 
 // MARK: - SignOutRoute
