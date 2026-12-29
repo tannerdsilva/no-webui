@@ -2,95 +2,10 @@ import Testing
 import WebUI
 import WebUIDesignSystem
 
-// MARK: - HTML Structural Validation Helpers
-
-/// count occurrences of a substring
-func count(_ str: String, _ substr: String) -> Int {
-    str.components(separatedBy: substr).count - 1
-}
-
-/// extract all tags from HTML
-func extractTags(_ html: String) -> [String] {
-    var tags: [String] = []
-    var i = html.startIndex
-    let rawTextTags: Set<String> = ["script", "style"]
-
-    while i < html.endIndex {
-        if html[i] == "<" {
-            let rest = html[i...]
-            guard let close = rest.firstIndex(of: ">") else { break }
-            let tagContent = String(rest[..<close].dropFirst())
-
-            // skip comments, doctype, processing instructions
-            if tagContent.hasPrefix("!") || tagContent.hasPrefix("?") {
-                i = html.index(after: close)
-                continue
-            }
-
-            // determine if this is a closing tag
-            let isClosing = tagContent.hasPrefix("/")
-            // self-closing tags (<path/>, <polygon/>, <img/>, …) are
-            // balanced by construction — never push them onto the stack.
-            let isSelfClosing = tagContent.hasSuffix("/")
-            let nameStart = isClosing ? tagContent.index(after: tagContent.startIndex) : tagContent.startIndex
-            let tagName = String(tagContent[nameStart...]
-                .prefix(while: { !$0.isWhitespace && $0 != "/" && $0 != ">" }))
-
-            if !tagName.isEmpty, !isSelfClosing {
-                tags.append(isClosing ? "/\(tagName)" : String(tagName))
-
-                // if this is an opening raw-text tag (script, style),
-                // skip ahead to the closing tag to avoid parsing
-                // < and > characters inside the content
-                if !isClosing && rawTextTags.contains(tagName.lowercased()) {
-                    let afterOpen = html.index(after: close)
-                    if let closeTagStart = html[afterOpen...].firstRange(of: "</\(tagName)") {
-                        if let closeTagEnd = html[closeTagStart.upperBound...].firstIndex(of: ">") {
-                            i = html.index(after: closeTagEnd)
-                            tags.append("/\(tagName.lowercased())")
-                            continue
-                        }
-                    }
-                }
-            }
-
-            i = html.index(after: close)
-            continue
-        }
-        i = html.index(after: i)
-    }
-    return tags
-}
-
-/// validate tag balance — every opening tag has a matching closing tag
-func validateTagBalance(_ html: String, sourceLocation: SourceLocation = #_sourceLocation) -> Bool {
-    let tags = extractTags(html)
-    var stack: [String] = []
-    var history: [String] = []
-    let voidElements: Set<String> = ["br", "hr", "img", "input", "meta", "link", "area", "base", "col", "embed", "source", "track", "wbr"]
-
-    for tag in tags {
-        history.append(tag)
-        if history.count > 12 {
-            history.removeFirst()
-        }
-        if tag.hasPrefix("/") {
-            let closeTag = String(tag.dropFirst())
-            if stack.last == closeTag {
-                stack.removeLast()
-            } else {
-                print("validateTagBalance: closing </\(closeTag)> does not match <\(stack.last ?? "nothing")> — recent tags: \(history)")
-                return false
-            }
-        } else if !voidElements.contains(tag) {
-            stack.append(tag)
-        }
-    }
-    if !stack.isEmpty {
-        print("validateTagBalance: unclosed at end: \(stack) — recent tags: \(history)")
-    }
-    return stack.isEmpty
-}
+// MARK: - HTML Class Validation Helper
+//
+// `count`, `extractTags` and `validateTagBalance` live in `HTMLTestHelpers.swift` (module
+// scope, shared with the other WebUITests files).
 
 /// check that all CSS class names in the HTML match the expected BEM pattern
 func validateBEMClasses(_ html: String) -> [String] {
@@ -1407,7 +1322,7 @@ struct EdgeCaseTests {
         #expect(EmptyView().markup.html == "")
     }
 
-    @Test("an empty @ElementBuilder block renders nothing")
+    @Test("an empty @ViewBuilder block renders nothing")
     func emptyElementBlockRendersNothing() {
         // the block's product is a tuple with no members: no array, no boxes.
         let html = Div { }.markup.html

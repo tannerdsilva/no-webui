@@ -431,8 +431,8 @@ struct JSMinifyTests {
 		return nil
 	}()
 
-	static var nodeAvailable: Bool { nodePath != nil }
-	static let nodeUnavailable: Comment = "node is not on PATH — the independent parser check is skipped"
+	static var nodeAvailable: Bool { strictTestGuard(nodePath != nil) }
+	static let nodeUnavailable: Comment = strictGuardNote("node is not on PATH — the independent parser check is skipped")
 
 	/// parseable classic-script inputs: the Annex B corpus plus every shipped
 	/// payload (valid scripts only: `return /re/` at top level is not a valid

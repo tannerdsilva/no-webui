@@ -17,7 +17,7 @@ func rawRendersUnescaped() {
     #expect(view.markup.html == "<strong>Bold</strong>")
 }
 
-@Test("EmptyView renders nothing")
+@Test("EmptyView produces an empty markup string")
 func emptyViewRendersNothing() {
     let view = EmptyView()
     #expect(view.markup.html == "")
@@ -347,9 +347,9 @@ func multipleModifiersChainOnDiv() {
     #expect(folded.sheet.contains("padding:var(--space-8)"), "got: \(folded.sheet)")
 }
 
-// MARK: - ElementBuilder Tests
+// MARK: - ViewBuilder Tests
 
-@Test("ElementBuilder builds several views as one node, in order")
+@Test("ViewBuilder builds several views as one node, in order")
 func elementBuilderBuildsSeveralViews() {
     let view = Div {
         Text("A")
@@ -359,7 +359,7 @@ func elementBuilderBuildsSeveralViews() {
     #expect(view.markup.html == "<div>ABC</div>")
 }
 
-@Test("ElementBuilder buildOptional renders nothing for nil")
+@Test("ViewBuilder buildOptional renders nothing for nil")
 func elementBuilderOptionalNil() {
     let missing: Text? = nil
     let view = Div { if let missing { missing } }
@@ -384,7 +384,7 @@ func cssRuleRenders() {
     #expect(rendered.contains("font-size: 14px;"))
 }
 
-@Test("CSSStylesheet renders multiple rules")
+@Test("CSSStylesheet renders one selector block per rule")
 func cssStylesheetRendersMultiple() {
     let sheet = CSSStylesheet([
         CSSRule("body", [.margin(.zero)]),

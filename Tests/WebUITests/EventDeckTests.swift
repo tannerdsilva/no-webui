@@ -32,7 +32,7 @@ struct EventDeckTests {
     }
 
     /// an `EventData` whose `data` is the wire keys the engine emits
-    /// (`extractEventData` in `designer/assets/webui-engine.js`).
+    /// (`extractEventData` in `designer/assets/webui-kernel.js`).
     private func frame(_ name: String, _ data: [String: JSONValue]) -> EventData {
         EventData(component: ComponentID(IDToken(rawHash: 0)), event: HTMLEvent(rawValue: name), data: data)
     }

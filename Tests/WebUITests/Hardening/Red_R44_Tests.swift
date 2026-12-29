@@ -6,7 +6,7 @@ import Testing
 // mega plan invariant 1 (single event-frame funnel) requires `sendFrame` to be
 // the only producer of an event frame and every send to go through the token
 // stamping funnel. at `bb63333` two raw sends bypass it in
-// `designer/assets/webui-engine.js`:
+// `designer/assets/webui-kernel.js`:
 //
 // - `debounceInput`'s flush (lines 905-918) builds `send({ type: 'event', ... })`
 //   by hand, so a debounced input frame carries no `config.renderToken`.

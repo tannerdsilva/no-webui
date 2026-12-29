@@ -356,7 +356,7 @@ struct IslandAssetEmbeddingTests {
 	}
 
 	@Test("the manifest the plugin wrote loads through the reader (schema 2, 5 islands + 1 smoke bundle)",
-	      .enabled(if: FileManager.default.fileExists(atPath: shippedManifestURL.path)))
+	      .enabled(if: strictTestGuard(FileManager.default.fileExists(atPath: shippedManifestURL.path))))
 	func shippedManifestLoads() throws {
 		let manifest = try IslandsManifest.load(from: shippedManifestURL)
 		#expect(manifest.schema == IslandsManifest.supportedSchema)
@@ -555,7 +555,7 @@ struct IslandAssetEmbeddingTests {
 	}
 
 	@Test("the shipped manifest (5 islands + 1 bundle) emits the bundle table with a deduped all list",
-	      .enabled(if: FileManager.default.fileExists(atPath: shippedManifestURL.path)))
+	      .enabled(if: strictTestGuard(FileManager.default.fileExists(atPath: shippedManifestURL.path))))
 	func shippedManifestEmitsTheBundleTable() throws {
 		let manifest = try IslandsManifest.load(from: shippedManifestURL)
 		let output = FileManager.default.temporaryDirectory

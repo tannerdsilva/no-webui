@@ -104,7 +104,7 @@ struct IslandSmokeBundlePinsTests {
 	// MARK: - the shipped manifest
 
 	@Test("the shipped manifest shadows counter/width-probe/validate while their artifacts stay on disk",
-	      .enabled(if: FileManager.default.fileExists(atPath: Self.shippedManifestURL.path)))
+	      .enabled(if: strictTestGuard(FileManager.default.fileExists(atPath: Self.shippedManifestURL.path))))
 	func shippedShadowKeepsArtifactsOnDisk() throws {
 		let manifest = try IslandsManifest.load(from: Self.shippedManifestURL)
 		#expect(manifest.islands.count == 5)

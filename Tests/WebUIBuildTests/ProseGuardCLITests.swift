@@ -7,8 +7,8 @@ import Testing
 // contract the plugin and a build actually see — exit code and message.
 struct ProseGuardCLITests {
 
-	static var toolAvailable: Bool { toolURL() != nil }
-	static let unavailable: Comment = "WebUITool not built — run `swift build` first"
+	static var toolAvailable: Bool { strictTestGuard(toolURL() != nil) }
+	static let unavailable: Comment = strictGuardNote("WebUITool not built — run `swift build` first")
 
 	static func toolURL() -> URL? { assetToolURL() }
 

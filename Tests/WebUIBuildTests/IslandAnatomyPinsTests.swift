@@ -145,6 +145,22 @@ struct IslandAnatomyPinsTests {
 		"webui_link", "webui_worker",
 	]
 
+	/// `WebUIWidthProbeIsland` is the minimal wire-only probe: it runs no non-ASCII
+	/// `String ==`/hash, so the linker dead-strips `_isScalarNFC` and `normalizedHash`
+	/// from its unstripped artifact. it still links the shared normalization core, so the
+	/// unicode-table tripwire holds with these three markers (measured at the post-B2
+	/// scratch build — the other eight artifacts carry all five).
+	static let probeNormalizationSymbolMarkers: [String] = [
+		"$eSRss5UInt8VRszlE24hasNormalizationBoundary6beforeSbSi_tF",
+		"$es7UnicodeO12_InternalNFC",
+		"$es18_stringCompareSlow",
+	]
+
+	/// the markers an unstripped product's artifact must link.
+	static func expectedNormalizationSymbolMarkers(for product: String) -> [String] {
+		product == "WebUIWidthProbeIsland" ? probeNormalizationSymbolMarkers : normalizationSymbolMarkers
+	}
+
 	/// the symbols the embedded stdlib's `String ==`/`hash` path leaves
 	/// behind — they reference the unicode normalization tables
 	/// (`hasNormalizationBoundary`, `normalizedHash`, `_isScalarNFC`,
@@ -537,7 +553,25 @@ struct IslandAnatomyPinsTests {
 
 	static let artifactRelative = ".build/out/Products/Release-webassembly-wasm32"
 	static let scratchRelative = ".build/wasm-island-scratch/swift-6.4.0-RELEASE_wasm-embedded"
-	static let scratchRoots = ["plain", "abi", "abi-worker"]
+	static let scratchRoots = ["plain", "abi", "abi-worker", "bundle"]
+
+	/// the plugin builds each sdk under `.build/wasm-island-scratch/<sdk>-wasm-embedded`, and the
+	/// sdk id moves with the toolchain (6.4.0 -> 6.4.4), so read the newest sdk directory that
+	/// actually carries a shape build root instead of pinning one name.
+	static var discoveredScratchRelative: String? {
+		let root = ".build/wasm-island-scratch"
+		let entries = (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []
+		let sdks = entries
+			.filter { $0.hasPrefix("swift-") && $0.hasSuffix("_wasm-embedded") }
+			.sorted(by: >)
+		for sdk in sdks {
+			for shape in scratchRoots {
+				let products = "\(root)/\(sdk)/\(shape)/out/Products/Release-webassembly-wasm32"
+				if FileManager.default.fileExists(atPath: products) { return "\(root)/\(sdk)" }
+			}
+		}
+		return nil
+	}
 
 	static var artifactDirectory: String {
 		let override = ProcessInfo.processInfo.environment["WEBUI_ANATOMY_ARTIFACT_DIR"]
@@ -546,7 +580,8 @@ struct IslandAnatomyPinsTests {
 
 	static var scratchDirectory: String {
 		let override = ProcessInfo.processInfo.environment["WEBUI_ANATOMY_SCRATCH_DIR"]
-		return (override?.isEmpty == false) ? override! : scratchRelative
+		if let override, !override.isEmpty { return override }
+		return discoveredScratchRelative ?? scratchRelative
 	}
 
 	static func artifactPath(for product: String) -> String {
@@ -566,8 +601,8 @@ struct IslandAnatomyPinsTests {
 		pins.compactMap { unstrippedPath(for: $0.product) != nil ? $0.product : nil }
 	}
 
-	static var toolAvailable: Bool { toolURL() != nil }
-	static let unavailableTool: Comment = "WebUITool not built — run `swift build` first"
+	static var toolAvailable: Bool { strictTestGuard(toolURL() != nil) }
+	static let unavailableTool: Comment = strictGuardNote("WebUITool not built — run `swift build` first")
 
 	static func toolURL() -> URL? {
 		let root = ".build/out/Products"
@@ -589,14 +624,15 @@ struct IslandAnatomyPinsTests {
 
 	/// every one of the 9 shipped artifacts exists under the (overridable)
 	/// artifact root — the `.enabled(if:)` predicate for the artifact tests.
-	static var artifactsAvailable: Bool {
-		guard toolAvailable else { return false }
+	static var artifactsAvailable: Bool { strictTestGuard(artifactsPresent) }
+	static var artifactsPresent: Bool {
+		guard toolURL() != nil else { return false }
 		for pin in pins {
 			guard FileManager.default.fileExists(atPath: artifactPath(for: pin.product)) else { return false }
 		}
 		return true
 	}
-	static let noArtifacts: Comment = "shipped island artifacts not built under .build/out/Products/Release-webassembly-wasm32"
+	static let noArtifacts: Comment = strictGuardNote("shipped island artifacts not built under .build/out/Products/Release-webassembly-wasm32")
 
 	/// llvm-nm resolves like the plugin's `llvmNM(swiftBin:)`.
 	static func llvmNM() -> String? {
@@ -617,9 +653,9 @@ struct IslandAnatomyPinsTests {
 	}
 
 	static var unstrippedAvailable: Bool {
-		toolAvailable && llvmNM() != nil && !presentUnstrippedProducts().isEmpty
+		strictTestGuard(toolURL() != nil && llvmNM() != nil && !presentUnstrippedProducts().isEmpty)
 	}
-	static let noUnstripped: Comment = "unstripped scratch island artifacts not present"
+	static let noUnstripped: Comment = strictGuardNote("unstripped scratch island artifacts not present")
 
 	static func captureOutput(_ executable: String, _ arguments: [String]) throws -> String {
 		let process = Process()
@@ -920,7 +956,7 @@ struct IslandAnatomyPinsTests {
 			let path = try #require(Self.unstrippedPath(for: product))
 			let (status, listing) = try Self.runNM(nm, path)
 			#expect(status == 0, "llvm-nm failed for \(product): \(listing)")
-			for marker in Self.normalizationSymbolMarkers {
+			for marker in Self.expectedNormalizationSymbolMarkers(for: product) {
 				#expect(listing.contains(marker),
 					"\(product) unstripped artifact is missing normalization symbol \(marker)")
 			}

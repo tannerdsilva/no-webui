@@ -10,7 +10,9 @@ import WebUIServer
 //
 // the timing assertions measure the lookup itself (clock read included, so the
 // number is conservative) rather than a batch average: p50 and p95 are the
-// report the slice asks for, and both must sit under 5 µs.
+// report the slice asks for, and both must sit under 5 µs. a 2,000-lookup
+// warm-up is discarded and the assertion uses the median of 3 batches of
+// 20,000 samples, so one contention blip under a parallel run cannot flake it.
 
 @Suite("VirtualizerAndArenaDiffTests", .serialized)
 struct VirtualizerAndArenaDiffTests {
@@ -47,22 +49,38 @@ struct VirtualizerAndArenaDiffTests {
 			return Int(state % UInt64(tree.total))
 		}
 		let clock = ContinuousClock()
-		var samples: [Double] = []
-		samples.reserveCapacity(20_000)
 		var checksum = 0
-		for _ in 0..<20_000 {
-			let offset = nextOffset()
-			let start = clock.now
-			let index = tree.index(atOffset: offset)
-			let elapsed = clock.now - start
-			checksum &+= index
-			samples.append(microseconds(elapsed))
+		func measureBatch(_ count: Int) -> (p50: Double, p95: Double) {
+			var samples: [Double] = []
+			samples.reserveCapacity(count)
+			for _ in 0..<count {
+				let offset = nextOffset()
+				let start = clock.now
+				let index = tree.index(atOffset: offset)
+				let elapsed = clock.now - start
+				checksum &+= index
+				samples.append(microseconds(elapsed))
+			}
+			samples.sort()
+			return (samples[samples.count / 2], samples[samples.count * 95 / 100])
+		}
+		// a warm-up pass pays the first-touch cost (cache, frequency ramp) and is discarded:
+		// under the full parallel suite a cold first sample can carry one >5 µs blip that no
+		// steady-state lookup ever pays.
+		_ = measureBatch(2_000)
+		// three measured batches; the median batch absorbs a single contention blip without
+		// moving the 5 µs bound.
+		var batchP50: [Double] = []
+		var batchP95: [Double] = []
+		for _ in 0..<3 {
+			let batch = measureBatch(20_000)
+			batchP50.append(batch.p50)
+			batchP95.append(batch.p95)
 		}
 		#expect(checksum >= 0)
-		samples.sort()
-		let p50 = samples[samples.count / 2]
-		let p95 = samples[samples.count * 95 / 100]
-		print("Fenwick 1M-row lookup: p50 = \(format(p50)) µs, p95 = \(format(p95)) µs (20,000 samples)")
+		let p50 = batchP50.sorted()[1]
+		let p95 = batchP95.sorted()[1]
+		print("Fenwick 1M-row lookup: p50 = \(format(p50)) µs, p95 = \(format(p95)) µs (median of 3 batches × 20,000 samples after a 2,000-lookup warm-up)")
 		#expect(p50 < 5.0, "fenwick p50 is \(format(p50)) µs, over the 5 µs target")
 		#expect(p95 < 5.0, "fenwick p95 is \(format(p95)) µs, over the 5 µs target")
 

@@ -7,10 +7,34 @@ import Testing
 // absent; every CLI suite carries `assetToolAvailable` as an `.enabled(if:)` trait, so a
 // missing tool is a skip and never a Foundation trap inside `Process`. file-scope internal:
 // the CLI suites share one locator, one runner and one scratch factory.
+//
+// strict mode: `WEBUI_STRICT_TESTS=1` turns every availability guard into "run the test".
+// a missing tool or artifact then fails the guarded test loudly — the body's `#require` or
+// throwing file read names what is absent — instead of silently skipping the suite. manual
+// opt-in gates (e.g. `WEBUI_DOC_SNIPPET_GATE`) are not availability guards and stay opt-in.
 
-var assetToolAvailable: Bool { assetToolURL() != nil }
+/// whether this run forbids availability skips: the release gate sets `WEBUI_STRICT_TESTS=1`
+/// so an absent tool or wasm artifact is a failure, not a silent green.
+var strictTestsEnabled: Bool { ProcessInfo.processInfo.environment["WEBUI_STRICT_TESTS"] == "1" }
 
-var assetToolUnavailableNote: Comment { "WebUITool not built — run `swift build` first" }
+/// the strict-mode-aware availability guard: strict mode runs the guarded test unconditionally
+/// (and its body fails on the missing tool/artifact), otherwise the availability predicate decides.
+func strictTestGuard(_ available: @autoclosure () -> Bool) -> Bool {
+	strictTestsEnabled || available()
+}
+
+/// the note a suite reports when its guard's subject is absent; strict mode names the mode
+/// that forbade the skip.
+func strictGuardNote(_ note: String) -> Comment {
+	if strictTestsEnabled {
+		return "\(note) — WEBUI_STRICT_TESTS=1 forbids skipping this test"
+	}
+	return "\(note)"
+}
+
+var assetToolAvailable: Bool { strictTestGuard(assetToolURL() != nil) }
+
+var assetToolUnavailableNote: Comment { strictGuardNote("WebUITool not built — run `swift build` first") }
 
 func assetToolURL() -> URL? {
 	// scanned, not hard-coded: the product directory carries a platform suffix off

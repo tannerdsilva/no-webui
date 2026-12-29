@@ -45,7 +45,7 @@ private func renderedPage(_ view: some View) -> (html: String, sheet: String) {
 
 @Test("the asset toolkit's public surface pins its contract")
 func assetToolkitSurfacePins() throws {
-	// WebUIShippedAsset (WebUICore): the shape generated code conforms to.
+	// WebUIShippedAsset (WebUI): the shape generated code conforms to.
 	struct Pinned: WebUIShippedAsset {
 		static let contentType = "text/css; charset=utf-8"
 		static let stamp = "dc8a9766bbab"

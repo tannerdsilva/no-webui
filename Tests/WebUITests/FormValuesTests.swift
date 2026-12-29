@@ -6,7 +6,7 @@ import WebUI
 // `FormValues` keeps its string-keyed 1.x door (pinned by `FormBodyTests`);
 // this suite pins the additive `FieldID` door and the `EventData` path the
 // engine's submit payload actually travels. `extractFormData`
-// (designer/assets/webui-engine.js) sends a checked checkbox as the string
+// (designer/assets/webui-kernel.js) sends a checked checkbox as the string
 // `"on"` (or its declared `value`) and omits the key when unchecked, so the
 // typed boolean reads absence as `false` and parses the browser spellings.
 //

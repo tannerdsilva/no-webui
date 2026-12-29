@@ -21,8 +21,8 @@ struct WebUIWasmToolTests {
 	/// legitimately leaves it absent. every test carries this as an
 	/// `.enabled(if:)` trait — one mechanism, so a new test cannot forget a
 	/// guard and abort the runner (which is how this target used to die on linux).
-	static var toolAvailable: Bool { toolURL() != nil }
-	static let unavailable: Comment = "WebUITool not built — run `swift build` first"
+	static var toolAvailable: Bool { strictTestGuard(toolURL() != nil) }
+	static let unavailable: Comment = strictGuardNote("WebUITool not built — run `swift build` first")
 
 	static func toolURL() -> URL? {
 		// scanned, not hard-coded: the product directory carries a platform

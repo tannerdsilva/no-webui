@@ -13,8 +13,8 @@ struct TokenPruningCLITests {
 	/// the tool is a build product, so `swift test` without `swift build` legitimately
 	/// leaves it absent. every test carries this as an `.enabled(if:)` trait, so a missing
 	/// tool is a skip and never a Foundation trap inside `Process`.
-	static var toolAvailable: Bool { toolURL() != nil }
-	static let unavailable: Comment = "WebUITool not built — run `swift build` first"
+	static var toolAvailable: Bool { strictTestGuard(toolURL() != nil) }
+	static let unavailable: Comment = strictGuardNote("WebUITool not built — run `swift build` first")
 
 	static func toolURL() -> URL? { assetToolURL() }
 

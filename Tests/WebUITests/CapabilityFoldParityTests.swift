@@ -235,7 +235,7 @@ struct CapabilityFoldParityTests {
 	}
 
 	@Test("the shipped table's bundle members fold like the same names on standalone artifacts",
-	      .enabled(if: FileManager.default.fileExists(atPath: shippedManifestURL.path)))
+	      .enabled(if: strictTestGuard(FileManager.default.fileExists(atPath: shippedManifestURL.path))))
 	func shippedTableMemberFoldMatchesStandaloneFold() throws {
 		let shipped = try shippedIslandURLs()
 		#expect(Set(shipped.keys) == Set(ShippedTable.bundleMembers + ShippedTable.standaloneIslands))

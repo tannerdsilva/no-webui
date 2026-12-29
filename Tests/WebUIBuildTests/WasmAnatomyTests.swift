@@ -87,8 +87,8 @@ struct WasmAnatomyTests {
 
 	// MARK: - tool process
 
-	static var toolAvailable: Bool { toolURL() != nil }
-	static let unavailable: Comment = "WebUITool not built — run `swift build` first"
+	static var toolAvailable: Bool { strictTestGuard(toolURL() != nil) }
+	static let unavailable: Comment = strictGuardNote("WebUITool not built — run `swift build` first")
 
 	static func toolURL() -> URL? {
 		let root = ".build/out/Products"
@@ -317,11 +317,27 @@ struct WasmAnatomyTests {
 	// MARK: - artifact tests (skipped without a built artifact)
 
 	static let shippedWasm = ".build/out/Products/Release-webassembly-wasm32/WebUIWidthProbeIsland.wasm"
-	static let unstrippedWasm = ".build/wasm-island-scratch/swift-6.4.0-RELEASE_wasm-embedded/plain/out/Products/Release-webassembly-wasm32/WebUIWidthProbeIsland.wasm"
-	static var shippedAvailable: Bool { toolAvailable && FileManager.default.fileExists(atPath: shippedWasm) }
-	static var unstrippedAvailable: Bool { toolAvailable && FileManager.default.fileExists(atPath: unstrippedWasm) }
-	static let noShipped: Comment = "shipped island artifact not built"
-	static let noUnstripped: Comment = "unstripped scratch island artifact not present"
+	/// the plugin builds each sdk under `.build/wasm-island-scratch/<sdk>-wasm-embedded`, and the
+	/// sdk id moves with the toolchain (6.4.0 -> 6.4.4), so probe the newest sdk tree that
+	/// actually carries a shape root's unstripped artifact instead of pinning one sdk name.
+	static let unstrippedWasm: String = {
+		let root = ".build/wasm-island-scratch"
+		let entries = (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []
+		let sdks = entries
+			.filter { $0.hasPrefix("swift-") && $0.hasSuffix("_wasm-embedded") }
+			.sorted(by: >)
+		for sdk in sdks {
+			for shape in ["plain", "abi", "abi-worker", "bundle"] {
+				let candidate = "\(root)/\(sdk)/\(shape)/out/Products/Release-webassembly-wasm32/WebUIWidthProbeIsland.wasm"
+				if FileManager.default.fileExists(atPath: candidate) { return candidate }
+			}
+		}
+		return "\(root)/\(sdks.first ?? "swift-6.4.0-RELEASE_wasm-embedded")/plain/out/Products/Release-webassembly-wasm32/WebUIWidthProbeIsland.wasm"
+	}()
+	static var shippedAvailable: Bool { strictTestGuard(toolAvailable && FileManager.default.fileExists(atPath: shippedWasm)) }
+	static var unstrippedAvailable: Bool { strictTestGuard(toolAvailable && FileManager.default.fileExists(atPath: unstrippedWasm)) }
+	static let noShipped: Comment = strictGuardNote("shipped island artifact not built")
+	static let noUnstripped: Comment = strictGuardNote("unstripped scratch island artifact not present")
 
 	@Test("shipped artifact: no name section, data + unicode block present", .enabled(if: shippedAvailable, noShipped))
 	func shippedArtifactAnatomy() throws {
