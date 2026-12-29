@@ -1918,7 +1918,6 @@ code {
   cursor: pointer;
   transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
-.pagination__btn:hover:not(:disabled) { background: var(--color-bg-subtle); border-color: var(--color-border-strong); }
 .pagination__btn--active {
   background: var(--color-primary-solid);
   color: var(--color-on-primary-solid);
@@ -2856,7 +2855,6 @@ code {
   gap: 2px;
   transition: background var(--transition-fast);
 }
-.calendar__day:hover { background: var(--color-bg-subtle); }
 .calendar__day--muted { color: var(--color-text-faint); }
 .calendar__day--today { box-shadow: inset 0 0 0 1px var(--color-primary-500); font-weight: var(--font-weight-semibold); }
 .calendar__day--selected { background: var(--color-primary-solid); color: var(--color-on-primary-solid); font-weight: var(--font-weight-semibold); }
@@ -5045,7 +5043,6 @@ textarea[data-autogrow] { field-sizing: content; }
   box-shadow: var(--shadow-lg);
   border-color: var(--color-primary-500);
 }
-.kanban__card:hover { box-shadow: var(--shadow-md); }
 .kanban__body { display: flex; flex-direction: column; gap: var(--space-2); overflow-y: auto; }
 .kanban__card--wip { border-inline-start: 3px solid var(--color-info); }
 .kanban__card-tag { display: inline-block; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); padding: var(--space-1) 0.5rem; border-radius: var(--radius-full); margin-bottom: var(--space-2); }
@@ -5851,10 +5848,26 @@ textarea[data-autogrow] { field-sizing: content; }
 
 .calendar__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
 .calendar__month { font-weight: var(--font-weight-semibold); font-size: var(--font-size-base); }
-.calendar__nav { width: 2rem; height: 2rem; display: grid; place-items: center; border: var(--border-width) solid var(--color-border); background: var(--color-bg-raised); border-radius: var(--radius-md); color: var(--color-text-muted); cursor: pointer; transition: all var(--transition-fast); }
-.calendar__nav:hover { background: var(--color-bg-inset); color: var(--color-text); }
+.calendar__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.calendar__nav > button {
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-bg-raised);
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
 .calendar__legend { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-3); font-size: var(--font-size-xs); color: var(--color-text-muted); }
-.calendar__today { margin-inline-start: auto; align-self: center; }
+.calendar__today { margin-inline-start: auto; align-self: center; width: auto; padding: 0 var(--space-3); white-space: nowrap; }
 .calendar__day--event { position: relative; }
 .calendar__dots { position: absolute; bottom: 0.2rem; left: 0; right: 0; display: flex; justify-content: center; gap: var(--space-1); }
 .calendar__dots i { width: 0.28rem; height: 0.28rem; border-radius: var(--radius-full); background: var(--color-primary-500); }
@@ -6315,9 +6328,16 @@ main { min-width: 0; }
   padding: var(--space-4);
   min-width: 0;
 }
+/* `<main>` first in the DOM, rail painted on the left: a keyboard tab order
+   that does not walk the whole rail before reaching the page, without giving
+   up the sidebar layout. */
+.app-shell--content-first .app-shell__sidebar { grid-column: 1; grid-row: 1; }
+.app-shell--content-first .app-shell__main { grid-column: 2; grid-row: 1; }
 @media (max-width: 768px) {
   .app-shell__body { grid-template-columns: minmax(0, 1fr); }
   .app-shell__sidebar { border-inline-end: none; border-bottom: var(--border-width) solid var(--color-border); padding: var(--space-3); }
+  .app-shell--content-first .app-shell__sidebar { grid-column: 1; grid-row: 1; }
+  .app-shell--content-first .app-shell__main { grid-column: 1; grid-row: 2; }
 }
 .skip-link {
   position: fixed;
@@ -7543,7 +7563,6 @@ h6 {
   cursor: pointer;
   transition: background var(--transition-fast), color var(--transition-fast);
 }
-.theme-toggle__btn:hover { color: var(--color-text); }
 .theme-toggle__btn[aria-pressed="true"] {
   background: var(--color-bg-raised);
   color: var(--color-text);
@@ -8345,5 +8364,60 @@ html[data-theme="dark"] {
   backdrop-filter: none !important;
 }
 [data-perf-tier="constrained"] .map__pin { filter: none; }
+
+/* ── Touch ergonomics (iOS / coarse pointers) ────────────────
+   one place for the platform rules every component inherits: no 300 ms
+   double-tap delay, no UA tap flash, a 16 px floor so focusing a field
+   never auto-zooms the page, 44 px targets on touch, and hover paint only
+   where a hover-capable fine pointer can actually hover. */
+html { -webkit-text-size-adjust: 100%; }
+a, button, summary, input, select, textarea, label,
+[role="button"], [tabindex] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+select:not(.select) { min-height: 2.5rem; line-height: 1.4; }
+.app-shell { min-height: 100dvh; }
+
+/* tactile press feedback: a touch device has no hover, so the :active frame
+   is the only affordance a tap gets. */
+.calendar__day:active,
+.calendar__nav > button:active,
+.pagination__btn:active:not(:disabled),
+.theme-toggle__btn:active,
+.kanban__card[data-component-id]:active,
+button.stat:active {
+  background: var(--color-bg-inset);
+  transform: scale(0.98);
+}
+
+/* hover paint only where it can be hovered: on iOS an unguarded :hover
+   sticks after a tap and reads as a permanently pressed control. */
+@media (hover: hover) and (pointer: fine) {
+  .calendar__day:hover { background: var(--color-bg-subtle); }
+  .calendar__nav > button:hover { background: var(--color-bg-inset); color: var(--color-text); }
+  .pagination__btn:hover:not(:disabled) { background: var(--color-bg-subtle); border-color: var(--color-border-strong); }
+  .theme-toggle__btn:hover { color: var(--color-text); }
+  .kanban__card:hover { box-shadow: var(--shadow-md); }
+}
+
+@media (max-width: 640px) {
+  .calendar { width: 100%; padding: var(--space-2); }
+  .calendar__grid { gap: 2px; }
+  .calendar__day { min-height: 2.75rem; align-items: center; justify-content: center; }
+}
+
+@media (pointer: coarse) {
+  input, select, textarea, .search-field__input { font-size: 1rem; min-height: 2.75rem; }
+  .button, .pagination__btn, .theme-toggle__btn, .calendar__nav > button,
+  .calendar__day, .bell, .dropdown__trigger, .tabs__tab, .stepper__btn {
+    min-height: 2.75rem;
+  }
+  .button:not(.button--link), .pagination__btn, .theme-toggle__btn,
+  .calendar__nav > button, .bell, .dropdown__trigger, .tabs__tab, .stepper__btn {
+    min-width: 2.75rem;
+  }
+  input[type=checkbox], input[type=radio] { width: 1.375rem; height: 1.375rem; }
+}
 
 } /* end @layer webui */

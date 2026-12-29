@@ -39,13 +39,13 @@ struct SheetClassCodegenTests {
 	/// `.sidebar__badge`, the `.timeline__item*`/`.timeline__marker`/
 	/// `.timeline__content`/`.timeline__text` family and the `.tree__branch`/
 	/// `.tree__spacer`/`.tree__chevron*`/`.tree__row--{open,dir,file}` family)
-	/// — 1,500. re-measure (`SheetClass+Generated.swift`'s `allCount`) rather
+	/// — 1,504 at 14.2.0 (adding `.app-shell--content-first`). re-measure (`SheetClass+Generated.swift`'s `allCount`) rather
 	/// than trusting this line.
-	@Test("the shipped sheet declares exactly 1,500 distinct class selectors")
+	@Test("the shipped sheet declares exactly 1,504 distinct class selectors")
 	func shippedSheetCount() throws {
 		let css = try #require(Self.sheet.isEmpty ? nil : Self.sheet)
 		let tokens = WebUIAssetTool.sheetClassTokens(in: css)
-		#expect(tokens.count == 1_503)
+		#expect(tokens.count == 1_504)
 		// a class name is collected once no matter how many rules use it.
 		#expect(Set(tokens).count == tokens.count)
 	}
@@ -124,17 +124,17 @@ struct SheetClassCodegenTests {
 		// spelling while `cssClass` is the protocol member.
 		#expect(source.contains("import WebUI\n"))
 		#expect(source.contains("public struct SheetClass: SheetClassToken, Sendable, Hashable {"))
-		#expect(source.contains("package static let allCount = 1503"))
+		#expect(source.contains("package static let allCount = 1504"))
 		#expect(source.contains("package static func allTokens() -> [String]"))
 
 		let emitted = source.components(separatedBy: "@inlinable public static var").count - 1
-		#expect(emitted == 1_503)
+		#expect(emitted == 1_504)
 		// the raw token list is the same 1,500 names, one per line.
 		let listed = source
 			.split(separator: "\n", omittingEmptySubsequences: false)
 			.filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix(String(UnicodeScalar(34))) }
 			.count
-		#expect(listed == 1_503)
+		#expect(listed == 1_504)
 		#expect(source.hasSuffix("}\n"))
 	}
 
@@ -178,13 +178,13 @@ struct SheetClassCodegenTests {
 	/// the sheet a page links is the working file composed under the utility layer
 	/// (`WebUIAssetTool` prepends `LayoutStyles.complete` inside
 	/// `@layer webui.utilities` and derives the dark pass before the minify), so its
-	/// class vocabulary is the 1,500 `SheetClass` tokens plus the 12 classes
+	/// class vocabulary is the 1,504 `SheetClass` tokens plus the 12 classes
 	/// `LayoutStyles.complete` adds that the sheet does not already declare: nine
 	/// `spacing-*` steps, `align-flex-start`, `.scrollview` and `.spacer`
 	/// (`.vstack`, `.hstack`, `.zstack`, `.grid`, `align-center` and `align-flex-end`
 	/// are already sheet tokens). pinned at 1,512 — the `Sheet.classes` set the
 	/// server-side shard guard reads.
-	@Test("the served class set is the 1,500 tokens plus 12 layout utility classes = 1,512")
+	@Test("the served class set is the 1,504 tokens plus 12 layout utility classes = 1,516")
 	func servedClassSet() throws {
 		let css = try #require(Self.sheet.isEmpty ? nil : Self.sheet)
 		let composed = "@layer webui, webui.utilities;\n\n@layer webui.utilities {\n"
@@ -195,8 +195,8 @@ struct SheetClassCodegenTests {
 		let tokens = Set(WebUIAssetTool.sheetClassTokens(in: css))
 		let utilityClasses = classes.subtracting(tokens)
 		print("served class set: \(classes.count) (SheetClass tokens \(tokens.count), extra \(utilityClasses.sorted()))")
-		#expect(tokens.count == 1_503)
-		#expect(classes.count == 1_515)
+		#expect(tokens.count == 1_504)
+		#expect(classes.count == 1_516)
 		#expect(utilityClasses == Set([
 			"align-flex-start", "scrollview", "spacer",
 			"spacing-0", "spacing-2", "spacing-4", "spacing-8", "spacing-12",

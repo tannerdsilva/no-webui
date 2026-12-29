@@ -168,8 +168,8 @@ struct StyleShardingTests {
         // utility classes `LayoutStyles.complete` adds that the sheet does not
         // already declare (9 `spacing-*` steps, `align-flex-start`, `.scrollview`,
         // `.spacer`) — the vocabulary the shard guard reads.
-        #expect(SheetClass.allCount == 1_503)
-        #expect(full.classes.count == 1_515)
+        #expect(SheetClass.allCount == 1_504)
+        #expect(full.classes.count == 1_516)
         let utilityClasses = full.classes.subtracting(SheetClass.allTokens())
         #expect(utilityClasses.count == 12)
         #expect(utilityClasses.contains("spacing-16") && utilityClasses.contains("align-flex-start"))
@@ -610,7 +610,7 @@ struct StyleShardingTests {
         let classes = CSSRulePruner.classNames(in: css)
         #expect(classes == ["plain", "only-in-is", "in-where"])
         #expect(!classes.contains("negated"), ":not() is a condition, not a styled subject")
-        #expect(DesignSystemAssets.fullSheet.classes.count == 1_515)
+        #expect(DesignSystemAssets.fullSheet.classes.count == 1_516)
     }
 
     @Test("the declared-sheet cache is bounded: 128 declarations keep at most 64, pinned sheets stay registered, an evicted tag answers nil")
