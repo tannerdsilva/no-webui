@@ -78,7 +78,8 @@ public enum FormulaEvaluator {
 		}
 	}
 
-	static func evaluateOperand(_ expression: FormulaExpr, in context: some FormulaContext) -> Operand {
+	static func evaluateOperand(_ expression: FormulaExpr, in context: some FormulaContext, depth: Int = 0) -> Operand {
+		guard depth < FormulaParser.maxDepth else { return .scalar(.error(.value)) }
 		switch expression {
 			case .number(let value):
 				return .scalar(.number(value))
@@ -95,11 +96,11 @@ public enum FormulaEvaluator {
 			case .name:
 				return .scalar(.error(.name))
 			case .unary(let op, let operand):
-				return unary(op, evaluateOperand(operand, in: context))
+				return unary(op, evaluateOperand(operand, in: context, depth: depth + 1))
 			case .binary(let op, let lhs, let rhs):
-				return binary(op, evaluateOperand(lhs, in: context), evaluateOperand(rhs, in: context))
+				return binary(op, evaluateOperand(lhs, in: context, depth: depth + 1), evaluateOperand(rhs, in: context, depth: depth + 1))
 			case .call(let name, let arguments):
-				return call(name, arguments, in: context)
+				return call(name, arguments, in: context, depth: depth + 1)
 		}
 	}
 
@@ -191,18 +192,19 @@ public enum FormulaEvaluator {
 
 	// MARK: - functions
 
-	static func call(_ name: String, _ arguments: [FormulaExpr], in context: some FormulaContext) -> Operand {
+	static func call(_ name: String, _ arguments: [FormulaExpr], in context: some FormulaContext, depth: Int = 0) -> Operand {
+		guard depth < FormulaParser.maxDepth else { return .scalar(.error(.value)) }
 		switch name {
 			case "IF":
 				guard arguments.count == 2 || arguments.count == 3 else { return .scalar(.error(.arity)) }
-				let condition = evaluateOperand(arguments[0], in: context)
+				let condition = evaluateOperand(arguments[0], in: context, depth: depth + 1)
 				if let error = condition.errorValue { return .scalar(.error(error)) }
 				let truth = boolean(condition)
 				if truth == nil { return .scalar(.error(.value)) }
 				if truth == true {
-					return evaluateOperand(arguments[1], in: context)
+					return evaluateOperand(arguments[1], in: context, depth: depth + 1)
 				}
-				return arguments.count == 3 ? evaluateOperand(arguments[2], in: context) : .scalar(.boolean(false))
+				return arguments.count == 3 ? evaluateOperand(arguments[2], in: context, depth: depth + 1) : .scalar(.boolean(false))
 			default:
 				break
 		}
@@ -210,7 +212,7 @@ public enum FormulaEvaluator {
 		var operands: [Operand] = []
 		operands.reserveCapacity(arguments.count)
 		for argument in arguments {
-			operands.append(evaluateOperand(argument, in: context))
+			operands.append(evaluateOperand(argument, in: context, depth: depth + 1))
 		}
 		for operand in operands {
 			if let error = operand.errorValue { return .scalar(.error(error)) }

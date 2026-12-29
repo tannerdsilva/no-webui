@@ -567,6 +567,40 @@ func crdtRunTrial(seed: UInt64) -> String? {
 		#expect(tree.parent(of: 3) == nil)
 	}
 
+	/// the equal-stamp tie-break: a tombstone beats a live value in either
+	/// merge direction, and both write orders at one stamp end tombstoned.
+	@Test func equalStampTieBreakIsDeterministic() {
+		let stamp = HLC(epochSeconds: 1_700_000_000, counter: 7, peerID: 3)
+
+		var liveMap = LWWMap<String, Int>()
+		liveMap.set(1, for: "k", at: stamp)
+		var tombstoneMap = LWWMap<String, Int>()
+		tombstoneMap.remove(for: "k", at: stamp)
+
+		var liveThenTombstone = liveMap
+		liveThenTombstone.merge(tombstoneMap)
+		var tombstoneThenLive = tombstoneMap
+		tombstoneThenLive.merge(liveMap)
+
+		#expect(liveThenTombstone == tombstoneThenLive)
+		#expect(liveThenTombstone.value(for: "k") == nil)
+		#expect(liveThenTombstone.entry(for: "k")?.isTombstone == true)
+		#expect(tombstoneThenLive.entry(for: "k")?.isTombstone == true)
+		#expect(liveThenTombstone.stamp(for: "k") == stamp)
+
+		// set-then-remove and remove-then-set at one stamp both end tombstoned.
+		var setThenRemove = LWWMap<String, Int>()
+		setThenRemove.set(1, for: "k", at: stamp)
+		setThenRemove.remove(for: "k", at: stamp)
+		#expect(setThenRemove.entry(for: "k")?.isTombstone == true)
+
+		var removeThenSet = LWWMap<String, Int>()
+		removeThenSet.remove(for: "k", at: stamp)
+		removeThenSet.set(1, for: "k", at: stamp)
+		#expect(removeThenSet.entry(for: "k")?.isTombstone == true)
+		#expect(removeThenSet == setThenRemove)
+	}
+
 	/// the state vector's join is a pointwise max, and its bytes round-trip.
 	@Test func stateVectorJoin() {
 		var a = StateVector()

@@ -357,6 +357,12 @@ struct FormulaLexer {
 
 /// precedence-climbing parser over ``FormulaToken``.
 struct FormulaParser {
+
+	/// the deepest nesting the parser will descend to before refusing a
+	/// formula; bounded so a pathological formula cannot overflow the wasm
+	/// client's small stack.
+	public static let maxDepth = 128
+
 	private let tokens: [FormulaToken]
 	private var index = 0
 
@@ -390,12 +396,22 @@ struct FormulaParser {
 		return true
 	}
 
-	private mutating func expression() throws -> FormulaExpr {
-		try comparison()
+	/// refuse to descend past ``maxDepth``; the offset is the parser's
+	/// current token, so the status line points at the deep nest.
+	private func checkDepth(_ depth: Int) throws {
+		if depth >= Self.maxDepth {
+			throw FormulaParseError(offset: index, message: "formula nesting exceeds maximum depth (\(Self.maxDepth))")
+		}
 	}
 
-	private mutating func comparison() throws -> FormulaExpr {
-		var left = try concatenation()
+	private mutating func expression(depth: Int = 0) throws -> FormulaExpr {
+		try checkDepth(depth)
+		return try comparison(depth: depth + 1)
+	}
+
+	private mutating func comparison(depth: Int = 0) throws -> FormulaExpr {
+		try checkDepth(depth)
+		var left = try concatenation(depth: depth + 1)
 		while let token = peek() {
 			let op: BinaryOperator
 			switch token {
@@ -408,66 +424,72 @@ struct FormulaParser {
 				default: return left
 			}
 			index += 1
-			let right = try concatenation()
+			let right = try concatenation(depth: depth + 1)
 			left = .binary(op, left, right)
 		}
 		return left
 	}
 
-	private mutating func concatenation() throws -> FormulaExpr {
-		var left = try additive()
+	private mutating func concatenation(depth: Int = 0) throws -> FormulaExpr {
+		try checkDepth(depth)
+		var left = try additive(depth: depth + 1)
 		while peek() == .ampersand {
 			index += 1
-			let right = try additive()
+			let right = try additive(depth: depth + 1)
 			left = .binary(.concatenate, left, right)
 		}
 		return left
 	}
 
-	private mutating func additive() throws -> FormulaExpr {
-		var left = try multiplicative()
+	private mutating func additive(depth: Int = 0) throws -> FormulaExpr {
+		try checkDepth(depth)
+		var left = try multiplicative(depth: depth + 1)
 		while let token = peek(), token == .plus || token == .minus {
 			index += 1
-			let right = try multiplicative()
+			let right = try multiplicative(depth: depth + 1)
 			left = .binary(token == .plus ? .add : .subtract, left, right)
 		}
 		return left
 	}
 
-	private mutating func multiplicative() throws -> FormulaExpr {
-		var left = try power()
+	private mutating func multiplicative(depth: Int = 0) throws -> FormulaExpr {
+		try checkDepth(depth)
+		var left = try power(depth: depth + 1)
 		while let token = peek(), token == .star || token == .slash {
 			index += 1
-			let right = try power()
+			let right = try power(depth: depth + 1)
 			left = .binary(token == .star ? .multiply : .divide, left, right)
 		}
 		return left
 	}
 
-	private mutating func power() throws -> FormulaExpr {
-		let base = try unary()
+	private mutating func power(depth: Int = 0) throws -> FormulaExpr {
+		try checkDepth(depth)
+		let base = try unary(depth: depth + 1)
 		if peek() == .caret {
 			index += 1
-			let exponent = try power()
+			let exponent = try power(depth: depth + 1)
 			return .binary(.power, base, exponent)
 		}
 		return base
 	}
 
-	private mutating func unary() throws -> FormulaExpr {
+	private mutating func unary(depth: Int = 0) throws -> FormulaExpr {
+		try checkDepth(depth)
 		if peek() == .minus {
 			index += 1
-			return .unary(.minus, try unary())
+			return .unary(.minus, try unary(depth: depth + 1))
 		}
 		if peek() == .plus {
 			index += 1
-			return .unary(.plus, try unary())
+			return .unary(.plus, try unary(depth: depth + 1))
 		}
-		return try postfix()
+		return try postfix(depth: depth + 1)
 	}
 
-	private mutating func postfix() throws -> FormulaExpr {
-		var value = try primary()
+	private mutating func postfix(depth: Int = 0) throws -> FormulaExpr {
+		try checkDepth(depth)
+		var value = try primary(depth: depth + 1)
 		while peek() == .percent {
 			index += 1
 			value = .unary(.percent, value)
@@ -475,7 +497,8 @@ struct FormulaParser {
 		return value
 	}
 
-	private mutating func primary() throws -> FormulaExpr {
+	private mutating func primary(depth: Int = 0) throws -> FormulaExpr {
+		try checkDepth(depth)
 		guard let token = peek() else {
 			throw FormulaParseError(offset: index, message: "unexpected end of formula")
 		}
@@ -504,7 +527,7 @@ struct FormulaParser {
 					var arguments: [FormulaExpr] = []
 					if peek() != .rightParen {
 						while true {
-							arguments.append(try expression())
+							arguments.append(try expression(depth: depth + 1))
 							if peek() == .comma { index += 1; continue }
 							break
 						}
@@ -519,7 +542,7 @@ struct FormulaParser {
 				return .name(name)
 			case .leftParen:
 				index += 1
-				let value = try expression()
+				let value = try expression(depth: depth + 1)
 				guard match(.rightParen) else {
 					throw FormulaParseError(offset: index, message: "expected ')'")
 				}

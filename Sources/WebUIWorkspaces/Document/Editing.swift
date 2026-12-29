@@ -993,9 +993,17 @@ extension RichTextDocument {
 	public func maxStamp() -> HLC? {
 		var best: HLC?
 		for block in blockIDs {
-			if best == nil || block.raw > best! { best = block.raw }
-			for atom in allAtomIDs(in: block) where best == nil || atom > best! {
-				best = atom
+			if let current = best {
+				if block.raw > current { best = block.raw }
+			} else {
+				best = block.raw
+			}
+			for atom in allAtomIDs(in: block) {
+				if let current = best {
+					if atom > current { best = atom }
+				} else {
+					best = atom
+				}
 			}
 		}
 		return best

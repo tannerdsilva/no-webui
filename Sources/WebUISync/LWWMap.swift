@@ -93,6 +93,14 @@ public struct LWWMap<Key: Hashable & Comparable & Sendable, Value: Sendable>: Se
 
 	/// merge `other` into this map, keeping the greater stamp per key.
 	///
+	/// equal-stamp tie-break, matching ``CycleFreeTree``'s deterministic
+	/// same-stamp rule: on an equal ``HLC`` stamp a tombstone beats a live
+	/// value, in either merge direction (`remove` wins the tie). ``HLC``'s
+	/// total order names one peer and one counter per stamp, so two live
+	/// values at one stamp cannot come from honest peers; on that
+	/// protocol-violating input the entry already held wins and the incoming
+	/// live value is ignored. two tombstones at one stamp are identical.
+	///
 	/// returns the number of keys whose winning entry changed.
 	@discardableResult
 	public mutating func merge(_ other: LWWMap<Key, Value>) -> Int {
@@ -103,8 +111,18 @@ public struct LWWMap<Key: Hashable & Comparable & Sendable, Value: Sendable>: Se
 		return changed
 	}
 
+	/// install `entry` when it beats the key's current entry.
+	///
+	/// the rule is the one ``merge(_:)`` documents: a greater stamp wins; on
+	/// an equal stamp a tombstone beats a live value; two live values at one
+	/// stamp keep the existing entry; two tombstones at one stamp are equal.
 	private mutating func write(_ entry: Entry, for key: Key) -> Bool {
-		if let existing = entries[key], !(entry.stamp > existing.stamp) { return false }
+		if let existing = entries[key] {
+			if entry.stamp < existing.stamp { return false }
+			if entry.stamp == existing.stamp {
+				guard entry.isTombstone, !existing.isTombstone else { return false }
+			}
+		}
 		entries[key] = entry
 		return true
 	}

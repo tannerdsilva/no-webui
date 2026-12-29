@@ -155,10 +155,9 @@ public struct CycleFreeTree<NodeID: Hashable & Comparable & Sendable>: Sendable 
 			var victimStamp: HLC? = nil
 			for node in cycle.sorted() {
 				guard let stamp = desired[node]?.stamp else { continue }
-				if victimStamp == nil || stamp < victimStamp! {
-					victimStamp = stamp
-					victim = node
-				}
+				if let best = victimStamp, !(stamp < best) { continue }
+				victimStamp = stamp
+				victim = node
 			}
 			guard let victim else { break }
 			parents[victim] = nil
