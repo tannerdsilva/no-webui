@@ -199,6 +199,8 @@ public protocol PasskeyChallengeStore: Sendable {
 
 `recordAssertion` is the concurrency point: a store must implement it as a compare-and-set
 on `signCount`, so two assertions racing on one credential cannot both move the counter.
+a persistent store rebuilds the stored value through `PasskeyCredential.updating(signCount:lastUsedAt:)`,
+which carries every other member over verbatim.
 `save` is an upsert keyed by credential id: the *ceremony* owns the duplicate refusal
 (`PasskeyError.credentialAlreadyRegistered`), because it is the only place that can tell a
 re-registration from a re-save of the same value.

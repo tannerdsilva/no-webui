@@ -102,8 +102,10 @@ extension PasskeyCredential {
 	/// the same credential with a new signature counter and last-use stamp.
 	///
 	/// the store's compare-and-set rebuilds the value through this door; every
-	/// other member is carried over verbatim.
-	func updating(signCount: UInt32, lastUsedAt: Epoch) -> PasskeyCredential {
+	/// other member is carried over verbatim. public so a persistent
+	/// `PasskeyCredentialStore` outside this module can implement
+	/// `recordAssertion` without re-encoding the credential.
+	public func updating(signCount: UInt32, lastUsedAt: Epoch) -> PasskeyCredential {
 		PasskeyCredential(
 			credentialID: credentialID,
 			identityID: identityID,

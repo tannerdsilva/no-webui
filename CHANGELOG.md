@@ -2,6 +2,15 @@
 
 all notable changes to this project are documented here.
 
+## [14.1.2] — 2026-12-28 — the passkey sign-count update door
+
+- **`PasskeyCredential.updating(signCount:lastUsedAt:)` is public:** a persistent
+  `PasskeyCredentialStore` implemented outside `WebUIAuth` (an lmdb-backed host store,
+  for example) can now implement the `recordAssertion` compare-and-set by rebuilding the
+  stored credential through this door — every other member carried over verbatim —
+  instead of round-tripping the credential through its `Codable` representation. no
+  behavior change to the in-memory store or any ceremony.
+
 ## [14.1.1] — 2026-12-28 — the https default-socket fix
 
 - **kernel https default socket:** `createWSClient.connect` derives the scheme from

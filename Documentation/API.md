@@ -2378,7 +2378,7 @@ a loopback host, never `127.0.0.1` (an ip literal is refused by the browser).
 | Type | Description |
 |---|---|
 | `PasskeyUser` | `{ id: [UInt8], name, displayName }` — `init(id:name:displayName:) throws`; `handle(for:)` derives the stable 16-byte handle |
-| `PasskeyCredential` | the stored credential: id, identity, user handle, COSE key, sign count, transports, aaguid, backup flags, timestamps |
+| `PasskeyCredential` | the stored credential: id, identity, user handle, COSE key, sign count, transports, aaguid, backup flags, timestamps; `updating(signCount:lastUsedAt:)` returns the counter-moved value for a persistent store's compare-and-set |
 | `PasskeyChallenge` / `PendingRegistration` | challenge value, ceremony, binding, expiry, pending user — `Codable` so a host store can persist it |
 | `PasskeyCredentialStore` / `PasskeyChallengeStore` | the two seams; `recordAssertion` is a compare-and-set on the counter, `consume` is single-use |
 | `InMemoryPasskeyCredentialStore` / `InMemoryPasskeyChallengeStore` | actor-backed references; the challenge store takes an injected `now` clock and budgets outstanding challenges per key |
