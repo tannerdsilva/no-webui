@@ -7,8 +7,8 @@ import WebUI
 //
 //   WebUIStat.Size.sm                  = "stat stat--sm"
 //   WebUIStat.Trend.up                 = "stat__trend--up"
-//   WebUICircularProgress.Tone.success = "ring--success"
-//   WebUICircularProgress.Tone.primary = ""                       <- empty string
+//   ring twin: Tone.success            = "ring--success"
+//   ring twin: Tone.primary            = ""                       <- empty string
 //   WebUICardInput.Brand.visa          = " card-input__brand-icon--visa"
 //
 // measured at the wave start: 15 nested `Size`, 13 nested `Variant`, 5 `State`,
@@ -44,7 +44,7 @@ import WebUI
 public typealias ControlSize = WebUIWire.ControlSize
 
 // the 1.x spellings, retired as unavailable aliases: a call site written
-// against `WebUICircularProgress.Size.medium` or `WebUIKbd.Size.large` gets a
+// against the retired ring twin's `Size.medium` or `WebUIKbd.Size.large` gets a
 // rename diagnostic instead of silently compiling.
 //
 // these are static aliases rather than enum cases on purpose: `allCases` stays

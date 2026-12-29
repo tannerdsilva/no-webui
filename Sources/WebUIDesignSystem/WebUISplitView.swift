@@ -15,6 +15,7 @@ import WebUI
 /// zero width and restores the ratio it had. the pane stays in the DOM (and
 /// its `aria-expanded` toggle stays reachable on the sash).
 public struct WebUISplitView: View {
+	/// which axis the sash divides: side by side or stacked.
 	public enum Orientation: String, Sendable {
 		case horizontal
 		case vertical
@@ -211,8 +212,8 @@ public struct WebUISplitView: View {
 /// a desktop workspace shell: a leading rail of dock apps beside the main
 /// region. the rail is navigation (buttons carrying `data-dock-app` and
 /// `aria-current` on the selected app); the workspace is the caller's column,
-/// which is where a ``WebUITabBar``, a ``WebUISplitView`` and a
-/// ``WebUIStatusBar`` compose.
+/// which is where a ``TabView`` (in its window-strip style), a
+/// ``WebUISplitView`` and a ``WebUIStatusBar`` compose.
 ///
 /// the app identity is the caller's own type (`AppID`), so a page enumerates
 /// its dock once and no call site spells an app name. each rail button's
@@ -220,6 +221,7 @@ public struct WebUISplitView: View {
 /// identity folded by the button's position — so the attribute is stable
 /// without being a readable string the page could drift onto.
 public struct WebUIDockLayout<AppID: Hashable & Sendable>: View {
+	/// one rail item: its caller-typed identity, label, glyph and selected state.
 	public struct DockApp: Sendable, Equatable {
 		public let id: AppID
 		public let label: String
@@ -294,6 +296,7 @@ public struct WebUIDockLayout<AppID: Hashable & Sendable>: View {
 /// position, encoding, clock). an item's region names its value span, so a
 /// handler can re-render one value without re-rendering the bar.
 public struct WebUIStatusBar: View {
+	/// one status value: its label, optional value text, glyph and identity.
 	public struct Item: Sendable, Equatable {
 		public let label: String
 		public let value: String?

@@ -172,7 +172,7 @@ extension View {
 
 	/// a `value` attribute, optionally only when a condition holds.
 	///
-	/// the form-control payload a change wire reads back. `WebUIToggle` carries
+	/// the form-control payload a change wire reads back. `Toggle` carries
 	/// its own; this is for the raw `<input>`/`<button>`/`<option>` spellings.
 	public consuming func value(_ text: String, when condition: Bool = true) -> ViewNode {
 		guard condition else { return viewNode }

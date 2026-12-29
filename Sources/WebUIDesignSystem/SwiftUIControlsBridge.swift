@@ -3,10 +3,10 @@ import WebUI
 // MARK: - SwiftUI controls bridge
 //
 // the twenty controls the SwiftUI surface was missing, each emitting the
-// design-system sheet's own classes — the classes the `WebUI*` twins already
-// shipped. every control here is byte-compatible with the twin it replaces:
-// the twin's renderer moved in whole, so a deprecated twin forwards to one of
-// these and the client receives the identical bytes.
+// design-system sheet's own classes — the classes the retired `WebUI*` twins
+// already shipped. every control here is byte-compatible with the twin it
+// replaced: the twin's renderer moved in whole, so the client receives the
+// identical bytes.
 //
 // each control's body is built from arena nodes: the element layer carries the
 // typed attribute bag, so a class, an id, a routing pair and an aria state
@@ -36,7 +36,7 @@ import WebUI
 
 /// a numeric stepper with a decrement and an increment button.
 ///
-/// the bytes are ``WebUIStepper``'s: `<div class="stepper">` around two
+/// the bytes are the retired stepper twin's: `<div class="stepper">` around two
 /// `stepper__btn` buttons and the `stepper__value` readout. `title` is the
 /// accessible name of the button pair; the twin's localized "Stepper" label is
 /// kept when no title is given.
@@ -132,9 +132,9 @@ public struct Stepper: View {
 /// a progress indicator: a linear bar by default, a ring under
 /// `.progressViewStyle(.circular)`.
 ///
-/// the linear form's bytes are ``WebUIProgress``'s (`progress`, the tone class,
-/// the size class, `progress__bar` with an inline width). the circular form's
-/// bytes are ``WebUICircularProgress``'s (`ring`, `ring__track`, `ring__fill`,
+/// the linear form's bytes are the retired progress twin's (`progress`, the tone
+/// class, the size class, `progress__bar` with an inline width). the circular
+/// form's bytes are the retired ring twin's (`ring`, `ring__track`, `ring__fill`,
 /// the 36-unit viewBox). the sheet declares `.ring`, not `.circular-progress`,
 /// so the ring is the circular spelling.
 public struct ProgressView: View {
@@ -401,7 +401,8 @@ public struct Gauge: View {
 // MARK: - DatePicker
 
 /// a compact day-grid date picker: a month header with previous/next buttons,
-/// a weekday row and one button per day. the bytes are ``WebUIDatePicker``'s.
+/// a weekday row and one button per day. the bytes are the retired date-picker
+/// twin's.
 public struct DatePicker: View {
 	/// one day cell's state, as the caller computed it.
 	public struct Day: Sendable {
@@ -707,9 +708,9 @@ public struct LazyHGrid: View {
 /// a navigation surface: the sheet's top application bar — brand, search slot,
 /// links, trailing actions and the narrow-breakpoint hamburger.
 ///
-/// the bytes are ``WebUINavbar``'s, byte for byte, so the navbar twin forwards
-/// here. the plan's `.nav` is not a declared class; `.navbar` is the sheet's
-/// bar and is what both the stack and ``ToolbarItem`` use.
+/// the bytes are the retired navbar twin's, byte for byte, so folding a call
+/// site here serves the same bar. the plan's `.nav` is not a declared class;
+/// `.navbar` is the sheet's bar and is what both the stack and ``ToolbarItem`` use.
 public struct NavigationStack: View {
 	/// one link in the bar.
 	public struct Link: Sendable {
@@ -915,9 +916,10 @@ public struct NavigationLink: View {
 
 /// which tab surface a ``TabView`` renders.
 ///
-/// `.content` is the in-panel tab list — ``WebUITabs``'s bytes. `.windowStrip`
-/// is the window chrome's strip — ``WebUITabBar``'s bytes: the denser,
-/// edge-to-edge row, with a close affordance on every `closable` tab.
+/// `.content` is the in-panel tab list — the retired tabs twin's bytes.
+/// `.windowStrip` is the window chrome's strip — the retired tab-bar twin's
+/// bytes: the denser, edge-to-edge row, with a close affordance on every
+/// `closable` tab.
 public enum TabViewStyle: Sendable {
 	case content
 	case windowStrip
@@ -925,9 +927,9 @@ public enum TabViewStyle: Sendable {
 
 /// a tab list with one active panel id and an optional selection handler.
 ///
-/// the default surface is the content tabs (``WebUITabs``'s `nav.tabs`,
+/// the default surface is the content tabs (the retired tabs twin's `nav.tabs`,
 /// `tabs__tab`, `--active`). `.tabViewStyle(.windowStrip)` selects the
-/// window-chrome strip instead (``WebUITabBar``'s `nav.tab-bar`,
+/// window-chrome strip instead (the retired tab-bar twin's `nav.tab-bar`,
 /// `tab-bar__tab`, `tab-bar__close`), the denser row the desktop shell draws.
 /// both surfaces read this type's tab identity, so a caller folds a bar onto a
 /// tab list without respelling its ids.
@@ -1003,9 +1005,9 @@ public struct TabView<ID: Hashable & Sendable>: View {
 		return attributes
 	}
 
-	/// one strip tab's attributes, in ``WebUITabBar``'s order: the tab class,
-	/// the data payload, the tab role with its selected state, the active class,
-	/// the derived id, then the routing pair.
+	/// one strip tab's attributes, in the retired tab-bar twin's order: the tab
+	/// class, the data payload, the tab role with its selected state, the active
+	/// class, the derived id, then the routing pair.
 	///
 	/// the per-tab token is the strip's identity folded by the tab's slot, so
 	/// the element id, the routed control id and `data-tab` all spell it.
@@ -1040,7 +1042,7 @@ public struct TabView<ID: Hashable & Sendable>: View {
 		}
 	}
 
-	/// the content surface: ``WebUITabs``'s bytes.
+	/// the content surface: the retired tabs twin's bytes.
 	private var contentBody: Element {
 		let base = id
 		let me = base.map { ElementRef.stable($0) } ?? ElementRef.stable("webui-tabs")
@@ -1057,7 +1059,7 @@ public struct TabView<ID: Hashable & Sendable>: View {
 		return Element(.nav, root) { .group(tabNodes) }
 	}
 
-	/// the window-chrome surface: ``WebUITabBar``'s bytes, including the close
+	/// the window-chrome surface: the retired tab-bar twin's bytes, including the close
 	/// affordance a `closable` tab carries.
 	private var stripBody: Element {
 		let base = id
@@ -1104,8 +1106,8 @@ public extension TabView {
 
 // MARK: - DisclosureGroup
 
-/// a native `<details>`/`<summary>` disclosure. the bytes are
-/// ``WebUIDisclosure``'s (`details.disclosure`, `summary.disclosure__summary`,
+/// a native `<details>`/`<summary>` disclosure. the bytes are the retired
+/// disclosure twin's (`details.disclosure`, `summary.disclosure__summary`,
 /// `div.disclosure__body`).
 ///
 /// the platform already knows how to open and close; what a patch would discard
@@ -1144,9 +1146,10 @@ public struct DisclosureGroup: View {
 /// a labelled form row: a label (with an optional required marker, a
 /// validation note and a counter on its row) above the control, and helper
 /// text below it. the control is whatever the caller passes as content.
-/// the bytes are ``WebUIField``'s (`field`, `field__row`, `field__label`,
+/// the bytes are the retired field twin's (`field`, `field__row`, `field__label`,
 /// `field__hint`, `field__count`, `field__helper`).
 public struct LabeledContent: View {
+	/// the tint of the label row's inline note.
 	public enum Note: String, Sendable {
 		case neutral = ""
 		case error = "field__hint--error"
@@ -1229,7 +1232,7 @@ public struct LabeledContent: View {
 // MARK: - ControlGroup
 
 /// a joined group of controls: the sheet's `button-group` container with the
-/// group role. the bytes are ``WebUIButtonGroup``'s.
+/// group role. the bytes are the retired button-group twin's.
 public struct ControlGroup: View {
 	public let children: ViewNode
 
@@ -1246,12 +1249,12 @@ public struct ControlGroup: View {
 
 public extension Toggle.ButtonToggleStyle {
 	/// the sheet's pressed-button toggle: the `chip chip--filter` button
-	/// ``WebUIToggleGroup`` draws, as a ``Toggle`` shape.
+	/// the retired toggle-group twin drew, as a ``Toggle`` shape.
 	///
 	/// the classes are the three tokens that group composes — `chip`,
 	/// `chip--filter` and, while the toggle is on, `chip--filter-active` — so a
 	/// `ControlGroup { Toggle(…).toggleStyle(.button) }` row renders the chips
-	/// the deprecated group renders. the row itself carries no class: the group's
+	/// the retired group rendered. the row itself carries no class: the group's
 	/// container has none, and its layout is the inline flex row the toggle
 	/// emits.
 	static let button = Toggle.ButtonToggleStyle(
@@ -1365,7 +1368,7 @@ public struct ToolbarItem: View {
 public extension MenuStyle {
 	/// the sheet's dropdown menu: the root and panel treatments, the header and
 	/// search rows, and every slot one row carries — the same tokens, in the same
-	/// order, the retired `WebUIMenu<ActionID>` composed, so folding a call site
+	/// order, the retired generic menu twin composed, so folding a call site
 	/// onto `Menu(items:style: .menu)` serves the identical chrome.
 	///
 	/// the initials chip is one composed token list rather than three slots:
@@ -1398,7 +1401,7 @@ public extension MenuStyle {
 
 public extension DrawerStyle {
 	/// the sheet's drawer chrome: one class per block, the tokens the retired
-	/// `WebUIDrawer` emitted, so folding a call site onto `Drawer(…, style: .drawer)`
+	/// drawer twin emitted, so folding a call site onto `Drawer(…, style: .drawer)`
 	/// serves the identical descendant structure the sheet and the browser probe
 	/// address.
 	///

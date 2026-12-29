@@ -23,7 +23,7 @@ import Logging
 // it with `popovertarget="<root-id>"`. no `data-open`, no dismiss marker.
 //
 // `roving: false` drops the marker for a menu the caller drives itself. that is
-// the items door's default, matching the retired `WebUIMenu`: a data-driven menu
+// the items door's default, matching the retired menu twin: a data-driven menu
 // the caller routes itself is not a roving group unless the caller says so.
 //
 // the root is also the `.onAction` container: items rendered inside it carry
@@ -178,14 +178,14 @@ public struct Menu: ArenaBackedView {
 // the root's `ViewNode` before the initializer returns: one `button` with the
 // `menuitem` role per item, the root's own role/dismiss bytes unchanged, and one
 // click handler that maps the clicked row back to its action. `roving` defaults
-// to `false` here — the marker the retired `WebUIMenu` shipped — so folding a
+// to `false` here — the marker the retired menu twin shipped — so folding a
 // call site onto this door does not add a `data-roving` the retired bytes never
 // carried; a caller that wants the roving group passes `roving: true`. this door
 // appends to the file and shares the private funnel; the three `Menu { ... }`
 // initializers above are untouched and stay `roving: true`.
 //
 // chrome: the door carries every menu-level and per-row slot the retired
-// `WebUIMenu<ActionID>` carried — a header, a search row, the panel treatment, a
+// generic menu twin carried — a header, a search row, the panel treatment, a
 // declared anchor placement and one extra class token at the menu level; an
 // avatar, a hint, the active treatment, a section label and a chevron flag per
 // item. two slots retired because nothing drives them: the cursor marker emits
@@ -207,7 +207,7 @@ public struct Menu: ArenaBackedView {
 ///
 /// two spellings, one derivation: a typed root folds `token.child("menu.item")`
 /// down each level, and a caller-spelled root keeps the legacy
-/// `<base>-item-<index>` spelling a folded `WebUIMenu` call site routes by. a
+/// `<base>-item-<index>` spelling a call site folded off the retired menu routes by. a
 /// root with no identity ships no row ids at all.
 enum MenuRows: Sendable {
 	/// a typed root: ids fold out of its token.
@@ -316,7 +316,7 @@ extension Menu {
 
 	/// the item-driven door for a root named by its rendered id.
 	///
-	/// rows keep the `{id}-item-{index}` spelling an existing `WebUIMenu` call
+	/// rows keep the `{id}-item-{index}` spelling an existing folded-menu call
 	/// site routes by (a nested row extends it through `{id}-sub-{index}`), so
 	/// folding one onto this door does not move its ids. a `nil` id ships no row
 	/// ids and routes nothing: there is no symbol to derive them from.
@@ -582,7 +582,7 @@ extension Menu {
 /// decorative row — the gallery's swatch and column menus carry several —
 /// declares no action at all and simply renders.
 ///
-/// the fields are the ones a folding `WebUIMenu` call site carries: a label, an
+/// the fields are the ones a call site folded off the retired menu carries: a label, an
 /// optional leading glyph or initials chip, an optional key hint and second
 /// line, the treatments a row can wear, and the nested rows beneath it (see
 /// ``submenuItems``: not rendered until the wasm submenu door lands).
@@ -625,7 +625,7 @@ public struct MenuItem<ActionID: Hashable & Sendable>: Sendable {
 
 	/// a row: its label, the action it fires (if any), and the chrome around them.
 	///
-	/// the labels keep the order the retired `WebUIMenu.Item` declared them in,
+	/// the labels keep the order the retired menu's item declared them in,
 	/// with `destructive`/`separator` standing in the `danger`/`dividerBefore`
 	/// slots, so folding a call site is a rename of the type and those two labels
 	/// — never a reshuffle of its arguments.

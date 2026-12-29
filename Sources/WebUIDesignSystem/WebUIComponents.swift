@@ -98,7 +98,7 @@ func webuiZeroPad(_ value: Int, width: Int) -> String {
 // MARK: - Typed identifier spelling
 //
 // the generic composites (`WebUITable<RowID>`, `TabView<ID>`, `WebUITree<ID>`,
-// `WebUIMenu<ActionID>`, `WebUISidebar<ItemID>`, `List<ItemID>`) carry the
+// `MenuItem<ActionID>`, `WebUISidebar<ItemID>`, `List<ItemID>`) carry the
 // caller's own identifier type, but the derived element ids they render
 // (`{base}-select-{row}`, `{base}-node-{node}`, …) are still dom strings. one
 // door spells a typed identifier, so a component never asks its caller for a
@@ -382,7 +382,7 @@ public struct WebUIBadge: View {
 }
 
 // MARK: - Tab Item
-/// one tab of a `WebUITabs`: the id it selects under and the label it shows.
+/// one tab of a `TabView`: the id it selects under and the label it shows.
 public struct TabItem: Sendable {
     public let id: String
     public let label: String
@@ -1130,6 +1130,7 @@ public struct WebUIEmptyState: View {
 /// emits no anchor attribute and no engine marker — no tooltip-specific script
 /// ships and the engine's deleted hover group is not depended on.
 public struct WebUITooltip: View {
+    /// which edge of the content the bubble sits on.
     public enum Position: String, Sendable {
         case top    = "tooltip--top"
         case bottom = "tooltip--bottom"
@@ -1530,6 +1531,7 @@ public extension WebUIPagination {
 /// error (danger dot). Renders `.timeline`.
 public struct WebUITimeline: View {
 
+    /// one timeline entry: its timestamp, title, optional detail and status.
     public struct Event: Sendable {
         public let time: String
         public let title: String
@@ -1604,6 +1606,7 @@ public struct WebUITimeline: View {
 /// only name a node the tree renders. the row ids fold `{base}-node-{id}`
 /// from ``renderedID(_:)``'s readable spelling.
 public struct WebUITree<ID: Hashable & Sendable>: View {
+    /// one tree node: its caller-typed identity, label, optional icon and children.
     public struct Node: Sendable {
         public let id: ID
         public let label: String
@@ -1734,6 +1737,7 @@ public struct WebUITree<ID: Hashable & Sendable>: View {
 /// the trail exceeds `maxItems`, the middle collapses to an ellipsis
 /// button. Renders `.breadcrumb`.
 public struct WebUIBreadcrumb: View {
+    /// one trail entry: its label and, unless it is the current page, its link.
     public struct Item: Sendable {
         public let label: String
         public let href: String?
@@ -1867,6 +1871,7 @@ public struct WebUIDescriptionList: View {
 /// older `x` spellings (`16x9-style`) stay in the sheet for legacy call sites
 /// and are not addressable from here.
 public struct WebUIAspectRatio: View {
+    /// the fixed width:height ratio the box locks to.
     public enum Ratio: String, Sendable {
         case wide = "aspect--21-9"
         case standard = "aspect--16-9"

@@ -99,6 +99,7 @@ public struct PasswordRecord: Sendable, Codable, Equatable {
 /// and are never inferred.
 public enum PasswordVerifier {
 
+	/// why a password could not be hashed or verified.
 	public enum VerifierError: Swift.Error, Equatable, Sendable {
 		case entropyUnavailable
 		case malformedEncoding(String)

@@ -251,6 +251,7 @@ public struct WebUIOTP: View {
 // MARK: WebUI MFA
 /// a multi-factor auth flow: QR, steps, recovery codes.
 public struct WebUIMFA: View {
+    /// one recovery code a caller shows after enrollment.
     public struct Recovery: Sendable { public let code: String
         public init(_ code: String) { self.code = code } }
     public let recoveryCodes: [Recovery]
@@ -301,6 +302,7 @@ public struct WebUIMFA: View {
 // MARK: WebUI Multi Select
 /// a searchable multi-value select.
 public struct WebUIMultiSelect: View {
+    /// one selectable value: its label and whether it starts selected.
     public struct Option: Sendable { public let label: String; public let selected: Bool
         public init(_ label: String, selected: Bool = false) { self.label = label; self.selected = selected } }
     public let options: [Option]
@@ -1011,7 +1013,7 @@ public struct WebUIInputGroup: View {
 
     /// this component's own class for a shared validation state — the sheet's
     /// bytes are unchanged, `none`'s empty string included. (this is why
-    /// `WebUIInput.State` resolving to the shared type is not enough by itself:
+    /// a shared `ValidationState` on its own is not enough:
     /// the raw value stopped being a class fragment, so every reader of it had
     /// to move to a `classFor` map.)
     private static func classFor(_ state: ValidationState) -> String {

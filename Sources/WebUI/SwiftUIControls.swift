@@ -685,7 +685,7 @@ public struct Toggle: ArenaBackedView {
 
 	/// the pressed-button renderer: a group row holding one chip button.
 	///
-	/// the row's layout is the inline style `WebUIToggleGroup` ships
+	/// the row's layout is the inline style the retired toggle-group twin shipped
 	/// (`display: flex; flex-wrap: wrap; gap: var(--space-2)`), spelled through
 	/// the typed `.style` door so no raw style attribute is hand-written here.
 	/// the sheet's own chip classes arrive through the style; a `nil` slot omits
