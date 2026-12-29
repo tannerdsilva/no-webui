@@ -810,6 +810,73 @@ window.WebUIEngine = (function () {
     var pongTimer = null;
     var config = {};
     var destroyed = false;
+    var opened = false;
+    var failedOpens = 0;
+    var resumePongTimer = null;
+    var listeners = [];
+    var RELOAD_AT_KEY = 'webui:reloadAt';
+    var RELOAD_COOLDOWN_MS = 15000;
+    var KERNEL_PROBE_URL = '/ui/webui-kernel.js';
+
+    function addListener(target, type, handler) {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      target.addEventListener(type, handler, false);
+      listeners.push({ target: target, type: type, handler: handler });
+    }
+
+    function removeListeners() {
+      for (var i = 0; i < listeners.length; i++) {
+        try { listeners[i].target.removeEventListener(listeners[i].type, listeners[i].handler, false); } catch (e) { }
+      }
+      listeners = [];
+    }
+
+    function reloadWhenServerReachable() {
+      var now = Date.now();
+      try {
+        var last = Number(sessionStorage.getItem(RELOAD_AT_KEY) || '0');
+        if (last && now - last < RELOAD_COOLDOWN_MS) return;
+      } catch (e) { }
+      if (typeof fetch !== 'function') return;
+      try {
+        fetch(KERNEL_PROBE_URL, { method: 'HEAD', cache: 'no-store', credentials: 'same-origin' })
+          .then(function (response) {
+            if (!response || response.status >= 500) return;
+            try { sessionStorage.setItem(RELOAD_AT_KEY, String(Date.now())); } catch (e) { }
+            location.reload();
+          }, function () { });
+      } catch (e) { }
+    }
+
+    function onResume() {
+      if (destroyed) return;
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+        reconnectAttempts = 0;
+        connect();
+        return;
+      }
+      if (resumePongTimer) { clearTimeout(resumePongTimer); }
+      var pingMsg = { type: 'ping' };
+      if (config.renderToken) pingMsg.token = config.renderToken;
+      transmit(JSON.stringify(pingMsg));
+      resumePongTimer = setTimeout(function () {
+        resumePongTimer = null;
+        if (destroyed) return;
+        log.warn('Resume ping timed out — reconnecting');
+        if (ws) { var dead = ws; ws.onclose = null; try { dead.close(); } catch (e) { } ws = null; }
+        isConnected = false;
+        reconnectAttempts = 0;
+        connect();
+      }, 4000);
+    }
+
+    addListener(document, 'visibilitychange', function () {
+      if (document.visibilityState === 'visible') onResume();
+    });
+    addListener(window, 'pageshow', function (event) {
+      if (event && event.persisted) onResume();
+    });
 
     function connect(url) {
       if (destroyed) return;
@@ -822,6 +889,7 @@ window.WebUIEngine = (function () {
       var scheme = location.protocol === 'https:' ? 'wss://' : 'ws://';
       var wsUrl = url || config.wsUrl || scheme + location.host + '/ws';
       log.info('Connecting to ' + wsUrl);
+      opened = false;
       try {
         ws = new WebSocket(wsUrl);
       } catch (err) {
@@ -833,6 +901,8 @@ window.WebUIEngine = (function () {
       ws.onopen = function () {
         if (destroyed) return;
         log.info('Connected');
+        opened = true;
+        failedOpens = 0;
         isConnected = true;
         reconnectAttempts = 0;
         flush(messageQueue);
@@ -855,9 +925,9 @@ window.WebUIEngine = (function () {
         }
         try {
           var msg = JSON.parse(e.data);
-          if (msg && msg.type === 'pong' && pongTimer) {
-            clearTimeout(pongTimer);
-            pongTimer = null;
+          if (msg && msg.type === 'pong') {
+            if (pongTimer) { clearTimeout(pongTimer); pongTimer = null; }
+            if (resumePongTimer) { clearTimeout(resumePongTimer); resumePongTimer = null; }
           }
           if (msg && msg.type === 'upgrade') { flush(messageQueue); flush(binaryQueue, 1); location.reload(); return; }
           onMessage(msg);
@@ -872,6 +942,10 @@ window.WebUIEngine = (function () {
         isConnected = false;
         stopPing();
         dispatchEvent('webui:disconnected', {});
+        if (!opened) {
+          failedOpens++;
+          if (failedOpens >= 2) reloadWhenServerReachable();
+        }
         if (config.wsReconnect) scheduleReconnect();
       };
 
@@ -881,6 +955,8 @@ window.WebUIEngine = (function () {
     function disconnect() {
       destroyed = true;
       stopPing();
+      if (resumePongTimer) { clearTimeout(resumePongTimer); resumePongTimer = null; }
+      removeListeners();
       if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
       if (ws) {
         ws.onclose = null;
@@ -1005,6 +1081,7 @@ window.WebUIEngine = (function () {
       messageQueue = [];
       binaryQueue = [];
       reconnectAttempts = 0;
+      failedOpens = 0;
     }
 
     return {

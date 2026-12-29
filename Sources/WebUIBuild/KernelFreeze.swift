@@ -108,9 +108,15 @@ public enum KernelFreeze {
 	/// +23 br to 300,629 / 83,814 / 73,693. re-pinned with the same WA-HR3 L1
 	/// policy: `headroomPin(300,629 / 83,814 / 73,693)` = 303,700 (+3,071) /
 	/// 84,700 (+886) / 74,500 (+807).
-	public static let ceilingBytes = 303_700
-	public static let ceilingGzipBytes = 84_700
-	public static let ceilingBrotliBytes = 74_500
+	/// re-measured 2026-12-29 (14.2.0 ios resume): the kernel's
+	/// `visibilitychange`/`pageshow` fast reconnect, 4 s resume-pong deadline and
+	/// `reloadWhenServerReachable` (2 refused opens, 15 s cooldown) moved the fold
+	/// +2,162 raw / +598 gz / +506 br to 302,791 / 84,412 / 74,199. re-pinned with
+	/// the same WA-HR3 L1 policy: `headroomPin(302,791 / 84,412 / 74,199)` =
+	/// 305,900 / 85,300 / 75,000.
+	public static let ceilingBytes = 305_900
+	public static let ceilingGzipBytes = 85_300
+	public static let ceilingBrotliBytes = 75_000
 
 	/// the WA-HR3 L1 headroom policy: the smallest hundred at or above
 	/// `max(measured + 100, ceil(1% of measured))`. internal — the policy the

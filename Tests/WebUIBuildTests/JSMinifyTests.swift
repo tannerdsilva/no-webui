@@ -758,8 +758,12 @@ struct JSMinifyTests {
 		// derives wss:// on https and guards new WebSocket; source 155,116 -> 155,298 B,
 		// minified 114,222 -> 114,343 B; raw 389,699 -> 389,881, minified 299,991 ->
 		// 300,112, shipped 300,832 -> 300,953.
-		#expect(rawTotal == 389_881, "assembled raw payload bytes: \(rawTotal)")
-		#expect(minifiedTotal == 300_112, "assembled minified payload bytes: \(minifiedTotal)")
-		#expect(shippedTotal == 300_953, "shipped payload bytes (passkeys served == source): \(shippedTotal)")
+		// re-measured 2026-12-29 (14.2.0 ios resume): the kernel gains
+		// visibilitychange/pageshow fast reconnect and reloadWhenServerReachable;
+		// source 155,298 -> 158,209 B; raw 389,881 -> 392,792, minified
+		// 300,112 -> 302,274, shipped 300,953 -> 303,115.
+		#expect(rawTotal == 392_792, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 302_274, "assembled minified payload bytes: \(minifiedTotal)")
+		#expect(shippedTotal == 303_115, "shipped payload bytes (passkeys served == source): \(shippedTotal)")
 	}
 }
