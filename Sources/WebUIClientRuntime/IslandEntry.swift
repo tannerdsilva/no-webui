@@ -461,6 +461,17 @@ public final class InteractiveRegionTable<I: InteractiveIsland>: Sendable {
 
 	private let regions = Mutex<[String: Region]>([:])
 
+	/// whether the table's own lock is free right now.
+	///
+	/// the probe the region-mutex tests use to prove an island callback runs
+	/// outside the lock: `withLockIfAvailable` returns `nil` when the lock is
+	/// held (by this thread or another), so a probe island can check it
+	/// synchronously inside its callback without spawning a thread or racing a
+	/// timeout. package-only, never consumer API.
+	package var isLockAvailable: Bool {
+		regions.withLockIfAvailable { _ in true } ?? false
+	}
+
 	public init() {}
 
 	/// the region's html for its current state, seeding the state from `input`

@@ -1,4 +1,3 @@
-import Dispatch
 import Foundation
 import Synchronization
 import Testing
@@ -104,26 +103,14 @@ private struct StyledPinIsland: Island {
 }
 
 // MARK: - mutex re-entry probes
+//
+// the re-entry probes are synchronous and deterministic: `isLockAvailable`
+// uses `withLockIfAvailable` on the table's own lock, so inside the callback a
+// probe can check the lock is free and then re-enter the table on this thread.
+// under the old shape (callback inside `withLock`) the check is `false` and no
+// thread ever blocks — no worker thread, no timeout, no load-dependent flake.
 
-/// run `table.render` for another region on a background thread and report
-/// whether it acquired the table's lock before `timeout` elapsed.
-///
-/// under the old shape the callback ran inside `withLock`, so the background
-/// `withLock` blocked until the timeout expired: the probe reports `false`.
-private func probeLockReleased<Probe: InteractiveIsland>(
-	table: InteractiveRegionTable<Probe>,
-	timeout: TimeInterval = 2
-) -> Bool where Probe.Input == String {
-	let semaphore = DispatchSemaphore(value: 0)
-	let region = "probe-other"
-	DispatchQueue.global().async {
-		_ = table.render(region: region, input: "0", width: nil)
-		semaphore.signal()
-	}
-	return semaphore.wait(timeout: .now() + timeout) == .success
-}
-
-/// an island whose `handle` re-enters the region table from another thread.
+/// an island whose `handle` re-enters the region table from inside the callback.
 private struct HandleProbeIsland: InteractiveIsland {
 	static let name = "handle-probe"
 
@@ -144,10 +131,11 @@ private struct HandleProbeIsland: InteractiveIsland {
 
 	static func handle(_ event: HostEvent, state: inout Int, host: inout some HostSink) {
 		state += 1
-		guard let table = hooks.table.withLock({ $0 }) else { return }
-		if probeLockReleased(table: table) {
-			hooks.reentered.withLock { $0 = true }
-		}
+		guard let table = hooks.table.withLock({ $0 }), table.isLockAvailable else { return }
+		// the lock is free here: under the old shape (callback inside
+		// `withLock`) `isLockAvailable` is false, so the probe reports nothing.
+		_ = table.render(region: "probe-other", input: "0", width: nil)
+		hooks.reentered.withLock { $0 = true }
 	}
 }
 
@@ -171,10 +159,9 @@ private struct RenderProbeIsland: InteractiveIsland {
 	}
 
 	static func render(_ state: Int, host: inout some HostSink) {
-		guard let table = hooks.table.withLock({ $0 }) else { return }
-		if probeLockReleased(table: table) {
-			hooks.reentered.withLock { $0 = true }
-		}
+		guard let table = hooks.table.withLock({ $0 }), table.isLockAvailable else { return }
+		_ = table.render(region: "probe-other", input: "0", width: nil)
+		hooks.reentered.withLock { $0 = true }
 	}
 }
 
@@ -219,14 +206,12 @@ private struct ClobberProbeIsland: InteractiveIsland {
 
 	static func handle(_ event: HostEvent, state: inout Int, host: inout some HostSink) {
 		state += 1
-		guard let table = hooks.table.withLock({ $0 }) else { return }
-		let semaphore = DispatchSemaphore(value: 0)
-		DispatchQueue.global().async {
-			let html = table.dispatch(region: "probe", wireAction: "clobber~step", value: nil)
-			hooks.dispatched.withLock { $0 = html != nil }
-			semaphore.signal()
-		}
-		_ = semaphore.wait(timeout: .now() + 2)
+		guard let table = hooks.table.withLock({ $0 }), table.isLockAvailable else { return }
+		// the lock is free during the callback, so the background dispatch runs
+		// synchronously here: it steps the region to 100 and advances the
+		// revision while `handle` still holds its snapshot's state (1).
+		let html = table.dispatch(region: "probe", wireAction: "clobber~step", value: nil)
+		hooks.dispatched.withLock { $0 = html != nil }
 	}
 }
 
