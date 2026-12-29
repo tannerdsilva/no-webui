@@ -344,7 +344,7 @@ struct SmokePageGloveTests {
 
 	// MARK: the interactive-component pin
 
-	@Test("the glove showcase adds six routed components and the smoke gate pins twenty-two")
+	@Test("the glove showcase adds six routed components and the smoke gate pins fifty")
 	func gloveShowcaseCountMatchesGate() async throws {
 		let router = EventRouter()
 		let session = RenderSessionID("glove-count")
@@ -356,9 +356,10 @@ struct SmokePageGloveTests {
 		#expect(ids.count == 6, "3 calendar nav + 1 stat card + 1 reset control + 1 drop zone, got \(ids)")
 
 		let gate = try gloveSource("Plugins/WebUIGatePlugin/WebUIGatePlugin.swift")
-		#expect(gate.contains("if interactiveCount == 22 {"), "the smoke gate must pin the new count")
-		#expect(gate.contains("expected 22 data-component-id attributes"))
-		#expect(gate.contains("served page exposes 22 interactive components"))
+		#expect(gate.contains("if interactiveCount == 50 {"), "the smoke gate must pin the new count")
+		#expect(gate.contains("expected 50 data-component-id attributes"))
+		#expect(gate.contains("served page exposes 50 interactive components"))
 		#expect(!gate.contains("interactiveCount == 16"), "the gate still pins the pre-showcase count")
+		#expect(!gate.contains("exposes 22 interactive"), "the gate message still reports the pre-calendar count")
 	}
 }

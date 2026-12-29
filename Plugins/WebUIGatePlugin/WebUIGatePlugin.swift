@@ -321,9 +321,10 @@ struct WebUIGatePlugin: CommandPlugin {
 		// the root binding) + 6 chart bars + 1 upload form + 1 island
 		// re-render control + 3 glove calendar header nav buttons + 1 tappable
 		// stat card + 1 glove reset control + 1 header-bearing drop zone
-		// = 22 routed components.
+		// = 22 routed components, plus 28 wired calendar day buttons (4 weeks x 7)
+		// = 50 routed components.
 		if interactiveCount == 50 {
-			ok("served page exposes 22 interactive components, incl. table root routing (handler wiring intact)")
+			ok("served page exposes 50 interactive components, incl. table root routing and 28 calendar day buttons (handler wiring intact)")
 		} else {
 			bad("expected 50 data-component-id attributes, found \(interactiveCount)")
 		}
