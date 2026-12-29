@@ -349,6 +349,10 @@ struct AuthDemo: Sendable {
 	/// the relying party id this demo's passkey ceremonies name; also the host
 	/// half of the origin the ws upgrade check admits.
 	let passkeyRPID: String
+	/// whether the session cookie carries `Secure`. off by default because the
+	/// demo serves plain http on localhost; opt in with `--secure-cookies` when
+	/// a TLS terminator fronts the host.
+	let secureCookies: Bool
 	let passwordRecord: PasswordRecord
 	/// the thread pool's lifetime: the service starts and stops it inside
 	/// `run()`, so this type never calls start or shutdown itself.
@@ -367,7 +371,12 @@ struct AuthDemo: Sendable {
 	/// initializer before the host they route to exists.
 	let host = HostLink()
 
-	init(passwordService: PasswordThreadPoolService, port: Int, passkeyRPID: String) throws {
+	init(
+		passwordService: PasswordThreadPoolService,
+		port: Int,
+		passkeyRPID: String,
+		secureCookies: Bool = false
+	) throws {
 		let salt = try PasswordVerifier.makeSalt()
 		let store = InMemoryAuthSessionStore()
 		let resolver = CookieSessionResolver(store: store, identities: DictionaryIdentityDirectory([
@@ -397,6 +406,7 @@ struct AuthDemo: Sendable {
 		self.resolver = resolver
 		self.secret = secret
 		self.passkeyRPID = passkeyRPID
+		self.secureCookies = secureCookies
 		self.passwordService = passwordService
 		self.passwordVerifier = BoundedPasswordVerifier(permits: 4, executor: passwordService.executor)
 		self.passwordRecord = PasswordRecord(salt: salt, hash: hash, parameters: .interactive)
@@ -409,8 +419,16 @@ struct AuthDemo: Sendable {
 	func makeService(port: Int, maxConnections: Int) -> AuthenticatedHostService {
 		// `--host` picks the bind address (default `0.0.0.0`; `::` binds both
 		// address families on linux where net.ipv6.bindv6only is off).
+		let bindHost = stringFlag("--host", fallback: "0.0.0.0")
+		// a non-loopback bind without `Secure` cookies sends the session cookie
+		// in cleartext: say so at startup, unconditionally.
+		if !secureCookies, !isLoopbackHost(bindHost) {
+			FileHandle.standardError.write(Data(
+				"warning: AuthDemo is serving http on \(bindHost) with secure cookies disabled — session cookies travel in cleartext; pass --secure-cookies behind a TLS terminator\n".utf8
+			))
+		}
 		var config = WebUIServerConfig(
-			host: stringFlag("--host", fallback: "0.0.0.0"),
+			host: bindHost,
 			port: port,
 			maxConnections: maxConnections,
 			requireRenderToken: true
@@ -435,7 +453,7 @@ struct AuthDemo: Sendable {
 			revocation: SocketRevocationBus(),
 			sessions: resolver,
 			loginPath: "/login",
-			secureCookies: false,
+			secureCookies: secureCookies,
 			config: config,
 			extraRoutes: routes,
 			unauthenticated: .redirectPreservingNext(to: "/login")
@@ -561,7 +579,7 @@ extension AuthDemo {
 			id: id, tokenHash: hash, identityID: identityID.rawValue, csrfSeed: seed,
 			createdAt: Date(), expiresAt: Date().addingTimeInterval(8 * 3600), lastSeenAt: Date()
 		))
-		return CookieSessionResolver.sessionCookie(token: token, secure: false, maxAge: 8 * 3600)
+		return CookieSessionResolver.sessionCookie(token: token, secure: secureCookies, maxAge: 8 * 3600)
 	}
 
 	func login(_ request: HTTPRequest) async -> HTTPResponse {
@@ -713,7 +731,8 @@ struct WebUIAuthExample {
 		let demo = try AuthDemo(
 			passwordService: passwordService,
 			port: port,
-			passkeyRPID: stringFlag("--passkey-rp-id", fallback: "localhost")
+			passkeyRPID: stringFlag("--passkey-rp-id", fallback: "localhost"),
+			secureCookies: boolFlag("--secure-cookies", fallback: false)
 		)
 		try await demo.run(
 			port: port,
@@ -734,4 +753,17 @@ func stringFlag(_ name: String, fallback: String) -> String {
 	      index + 1 < CommandLine.arguments.count else { return fallback }
 	let value = CommandLine.arguments[index + 1]
 	return value.isEmpty ? fallback : value
+}
+
+/// a valueless switch: present anywhere in argv turns it on.
+func boolFlag(_ name: String, fallback: Bool) -> Bool {
+	CommandLine.arguments.contains(name) || fallback
+}
+
+/// the addresses that stay on the machine: a bind there never leaves the host.
+func isLoopbackHost(_ host: String) -> Bool {
+	let bare = host.hasPrefix("[") && host.hasSuffix("]")
+		? String(host.dropFirst().dropLast())
+		: host
+	return bare == "127.0.0.1" || bare == "::1" || bare == "localhost"
 }

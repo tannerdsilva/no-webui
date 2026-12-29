@@ -150,8 +150,8 @@ func page(styled: Bool) -> String {
 	).markup.html
 }
 
-func write(_ html: String, to path: String) {
-	try! html.write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
+func write(_ html: String, to path: String) throws {
+	try html.write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
 }
 
 // MARK: - the cascade mode
@@ -163,10 +163,20 @@ func write(_ html: String, to path: String) {
 func runCascadeProbe() {
 	let args = CommandLine.arguments
 	if let i = args.firstIndex(of: "--generate"), i + 1 < args.count {
-		write(page(styled: true), to: args[i + 1])
+		do {
+			try write(page(styled: true), to: args[i + 1])
+		} catch {
+			print("error writing \(args[i + 1]): \(error)")
+			exit(1)
+		}
 		print("host page written to \(args[i + 1])")
 	} else if let i = args.firstIndex(of: "--control"), i + 1 < args.count {
-		write(page(styled: false), to: args[i + 1])
+		do {
+			try write(page(styled: false), to: args[i + 1])
+		} catch {
+			print("error writing \(args[i + 1]): \(error)")
+			exit(1)
+		}
 		print("control page written to \(args[i + 1])")
 	} else {
 		print("usage: WebUIProbe --cascade --generate <path> | --cascade --control <path>")

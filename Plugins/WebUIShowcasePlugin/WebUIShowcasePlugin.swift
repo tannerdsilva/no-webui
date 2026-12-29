@@ -1,6 +1,17 @@
 import Foundation
 import PackagePlugin
 
+/// a failed showcase generation: the tool exited non-zero, so the plugin throws
+/// and SwiftPM exits non-zero instead of reporting a silent success.
+struct ShowcasePluginError: Error, CustomStringConvertible {
+    let status: Int32
+    let outputPath: String
+
+    var description: String {
+        "Showcase generation failed with exit code \(status) (output: \(outputPath))"
+    }
+}
+
 @main
 struct WebUIShowcasePlugin: CommandPlugin {
 
@@ -35,7 +46,7 @@ struct WebUIShowcasePlugin: CommandPlugin {
             print("")
             print("Open this URL in your browser to view the showcase.")
         } else {
-            print("Error: Showcase generation failed with exit code \(process.terminationStatus)")
+            throw ShowcasePluginError(status: process.terminationStatus, outputPath: outputURL.path)
         }
     }
 }
