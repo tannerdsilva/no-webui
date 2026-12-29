@@ -13,6 +13,13 @@
 // call that lands it on a numeric one, and a datum that cannot sit on an axis
 // is skipped rather than silently drawn at zero.
 //
+// a declaration is painted as ONE family: the single-family precedence is
+// `radar > radial > sector > cartesian` (see ``ChartSpec/resolve(widthOverride:)``
+// below), and a mark of any other family is dropped from the geometry rather
+// than painted out of place. the drop is observable, not silent — the resolved
+// chart counts the excluded marks in ``ResolvedChart/droppedMarkCount`` and
+// names their families in ``ResolvedChart/droppedFamilies``.
+//
 // this file is foundation-free and logging-free by construction.
 
 import WebUIWire
@@ -22,15 +29,45 @@ extension ChartSpec {
 	///
 	/// the width is the caller's override, else the configured aspect ratio
 	/// applied to the configured height, clamped to a legible `160…4096`.
+	///
+	/// single-family precedence: a declaration paints as one family, and the
+	/// highest-precedence family any mark carries wins —
+	/// `radar > radial > sector > cartesian` (the empty state when there are
+	/// no marks at all). marks of any other family are dropped from the
+	/// geometry rather than painted out of place, and the drop is recorded:
+	/// ``ResolvedChart/droppedMarkCount`` counts the excluded marks (one unit
+	/// per ``ChartMark``) and ``ResolvedChart/droppedFamilies`` names their
+	/// families in declaration order.
 	package func resolve(widthOverride: Int? = nil) -> ResolvedChart {
 		let height = Double(max(120, config.height))
 		let requested = widthOverride ?? Int((Double(config.height) * config.aspectRatio).rounded())
 		let width = Double(min(max(requested, 160), 4096))
 		if marks.isEmpty { return emptyChart(width: width, height: height) }
-		if marks.contains(where: { $0.isPayload(.radar) }) { return radarChart(width: width, height: height) }
-		if marks.contains(where: { $0.isPayload(.radial) }) { return radialChart(width: width, height: height) }
-		if marks.contains(where: { $0.isPayload(.sector) }) { return polarChart(width: width, height: height) }
-		return cartesianChart(width: width, height: height)
+		let families = marks.map(\.payloadFamily)
+		let winning: ChartFamily
+		if families.contains(.radar) {
+			winning = .radar
+		} else if families.contains(.radial) {
+			winning = .radial
+		} else if families.contains(.polar) {
+			winning = .polar
+		} else {
+			winning = .cartesian
+		}
+		let chart: ResolvedChart
+		switch winning {
+		case .radar: chart = radarChart(width: width, height: height)
+		case .radial: chart = radialChart(width: width, height: height)
+		case .polar: chart = polarChart(width: width, height: height)
+		case .cartesian, .empty: chart = cartesianChart(width: width, height: height)
+		}
+		let dropped = families.filter { $0 != winning }
+		var resolved = chart
+		resolved.droppedMarkCount = dropped.count
+		for family in dropped where !resolved.droppedFamilies.contains(family) {
+			resolved.droppedFamilies.append(family)
+		}
+		return resolved
 	}
 
 	// MARK: frame
@@ -492,21 +529,19 @@ private func isRange(_ extent: MarkExtent) -> Bool {
 }
 
 extension ChartMark {
-	/// whether this mark carries `kind`'s payload.
-	fileprivate func isPayload(_ kind: ChartPayloadKind) -> Bool {
-		switch (payload, kind) {
-		case (.radar, .radar), (.radial, .radial), (.sector, .sector): return true
-		default: return false
+	/// the family this mark's payload paints in.
+	///
+	/// `.radar`, `.radial`, and `.sector` name their own families; every
+	/// other payload — bar, line, area, point, rect, rule — lays out on
+	/// cartesian axes, which is why cartesian is the fallthrough.
+	fileprivate var payloadFamily: ChartFamily {
+		switch payload {
+		case .radar: return .radar
+		case .radial: return .radial
+		case .sector: return .polar
+		case .bar, .line, .area, .point, .rect, .rule: return .cartesian
 		}
 	}
-}
-
-/// a payload discriminator for the family check in `resolve`, so the check does
-/// not need a closure per case.
-fileprivate enum ChartPayloadKind {
-	case sector
-	case radar
-	case radial
 }
 
 // MARK: - numeric text

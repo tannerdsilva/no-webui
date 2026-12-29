@@ -180,9 +180,10 @@ public enum ChartSVGEmitter {
 		markHook: String? = nil,
 		wiring: W
 	) -> ViewNode {
-		render(
+		renderNode(
 			spec.resolve(widthOverride: width),
 			id: spec.id,
+			root: nil,
 			ariaLabel: spec.ariaLabel,
 			markHook: markHook,
 			wiring: wiring
@@ -202,9 +203,10 @@ public enum ChartSVGEmitter {
 		markHook: String? = nil,
 		wiring: W
 	) -> ViewNode {
-		render(
+		renderNode(
 			spec.resolve(widthOverride: width),
-			root: root,
+			id: root.id,
+			root: root.token,
 			ariaLabel: spec.ariaLabel,
 			markHook: markHook,
 			wiring: wiring
@@ -223,7 +225,14 @@ public enum ChartSVGEmitter {
 		markHook: String? = nil,
 		wiring: W
 	) -> ViewNode {
-		paintNode(resolved, id: id, root: nil, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring)
+		renderNode(
+			resolved,
+			id: id,
+			root: nil,
+			ariaLabel: ariaLabel,
+			markHook: markHook,
+			wiring: wiring
+		)
 	}
 
 	/// paint an already-resolved chart under a typed root.
@@ -234,7 +243,14 @@ public enum ChartSVGEmitter {
 		markHook: String? = nil,
 		wiring: W
 	) -> ViewNode {
-		paintNode(resolved, id: root.id, root: root.token, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring)
+		renderNode(
+			resolved,
+			id: root.id,
+			root: root.token,
+			ariaLabel: ariaLabel,
+			markHook: markHook,
+			wiring: wiring
+		)
 	}
 
 	// MARK: the byte door
@@ -251,9 +267,11 @@ public enum ChartSVGEmitter {
 		render(
 			spec.resolve(widthOverride: width),
 			id: spec.id,
+			root: nil,
 			ariaLabel: spec.ariaLabel,
 			markHook: markHook,
 			wiring: wiring,
+			target: .buffer,
 			into: &buffer
 		)
 	}
@@ -269,10 +287,12 @@ public enum ChartSVGEmitter {
 	) {
 		render(
 			spec.resolve(widthOverride: width),
-			root: root,
+			id: root.id,
+			root: root.token,
 			ariaLabel: spec.ariaLabel,
 			markHook: markHook,
 			wiring: wiring,
+			target: .buffer,
 			into: &buffer
 		)
 	}
@@ -286,7 +306,16 @@ public enum ChartSVGEmitter {
 		wiring: W,
 		into buffer: inout HTMLBuffer
 	) {
-		paint(resolved, id: id, root: nil, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring, into: &buffer)
+		render(
+			resolved,
+			id: id,
+			root: nil,
+			ariaLabel: ariaLabel,
+			markHook: markHook,
+			wiring: wiring,
+			target: .buffer,
+			into: &buffer
+		)
 	}
 
 	/// stream an already-resolved chart under a typed root.
@@ -298,17 +327,62 @@ public enum ChartSVGEmitter {
 		wiring: W,
 		into buffer: inout HTMLBuffer
 	) {
-		paint(resolved, id: root.id, root: root.token, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring, into: &buffer)
+		render(
+			resolved,
+			id: root.id,
+			root: root.token,
+			ariaLabel: ariaLabel,
+			markHook: markHook,
+			wiring: wiring,
+			target: .buffer,
+			into: &buffer
+		)
 	}
 
-	// MARK: the painter
+	// MARK: the one painter body
 
-	/// the arena door: the same sink, materialized once.
+	/// where one `render` call's painted bytes land.
 	///
-	/// a `ViewNode` holds either a finished string or a closure; this one takes
-	/// the string, so the figure is painted exactly once and the arena never
-	/// re-renders it.
-	private static func paintNode<W: ChartMarkWiring>(
+	/// the eight overloads above differ only in where their inputs come from
+	/// (a declaration or an already-resolved chart, a plain identity or a
+	/// typed root) and in this target; every one of them forwards to the
+	/// shared body below, which switches on the target once.
+	private enum ChartRenderTarget {
+		/// the figure materialized into one arena node.
+		case node
+		/// the figure appended to a caller's buffer, with no whole-svg
+		/// `String` on the path.
+		case buffer
+	}
+
+	/// the shared painting body every `render` overload forwards to.
+	///
+	/// a `buffer` target paints straight into `buffer` and returns `nil` —
+	/// the bytes are already the caller's. a `node` target paints into the
+	/// scratch buffer its door handed over and returns the finished node;
+	/// ``renderNode(_:id:root:ariaLabel:markHook:wiring:)`` is the one place
+	/// that buffer and that node meet.
+	@discardableResult
+	private static func render<W: ChartMarkWiring>(
+		_ resolved: ResolvedChart,
+		id: String?,
+		root: IDToken?,
+		ariaLabel: String?,
+		markHook: String?,
+		wiring: W,
+		target: ChartRenderTarget,
+		into buffer: inout HTMLBuffer
+	) -> ViewNode? {
+		let painter = ChartSVGPainter(resolved: resolved, id: id, root: root, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring)
+		painter.paint(into: &buffer)
+		guard case .node = target else { return nil }
+		return ViewNode.trusted(buffer.finish(), from: .other("chart-svg"))
+	}
+
+	/// the `node` target's one step: a fresh buffer, the shared body, the
+	/// finished arena node. the scratch buffer and the narrowing live here,
+	/// once, so no node door repeats them.
+	private static func renderNode<W: ChartMarkWiring>(
 		_ resolved: ResolvedChart,
 		id: String?,
 		root: IDToken?,
@@ -317,23 +391,22 @@ public enum ChartSVGEmitter {
 		wiring: W
 	) -> ViewNode {
 		var buffer = HTMLBuffer(capacity: 4096)
-		paint(resolved, id: id, root: root, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring, into: &buffer)
-		return ViewNode.trusted(buffer.finish(), from: .other("chart-svg"))
-	}
-
-	/// the one painter door: a resolved chart, the figure's id spelling, and
-	/// the structural root when the marks derive from one.
-	private static func paint<W: ChartMarkWiring>(
-		_ resolved: ResolvedChart,
-		id: String?,
-		root: IDToken?,
-		ariaLabel: String?,
-		markHook: String?,
-		wiring: W,
-		into buffer: inout HTMLBuffer
-	) {
-		let painter = ChartSVGPainter(resolved: resolved, id: id, root: root, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring)
-		painter.paint(into: &buffer)
+		guard let node = render(
+			resolved,
+			id: id,
+			root: root,
+			ariaLabel: ariaLabel,
+			markHook: markHook,
+			wiring: wiring,
+			target: .node,
+			into: &buffer
+		) else {
+			// a node target paints its figure into the scratch buffer and
+			// finishes it; reaching here means the shared body broke that
+			// contract.
+			preconditionFailure("ChartSVGEmitter: a node render painted no node")
+		}
+		return node
 	}
 }
 

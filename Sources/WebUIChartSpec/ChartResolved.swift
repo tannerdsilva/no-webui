@@ -309,6 +309,22 @@ package struct ResolvedChart: Sendable, Hashable {
 	package var legendPosition: LegendPosition
 	package var donutCenter: ResolvedDonutCenter?
 	package var accessibilityTable: ResolvedAccessibilityTable?
+	/// how many declared marks the layout excluded because they belonged to a
+	/// family other than the one this chart paints.
+	///
+	/// a declaration paints as one family — the single-family precedence is
+	/// `radar > radial > sector > cartesian`, applied by
+	/// ``ChartSpec/resolve(widthOverride:)`` — and every mark of a lower
+	/// family is dropped from the geometry rather than painted out of place.
+	/// the unit is the declared mark: one ``ChartMark`` counts once whatever
+	/// its payload carries (a radar mark with six spoke values is one mark).
+	/// `0` when every mark belongs to the painted family, and for the empty
+	/// state.
+	package var droppedMarkCount: Int
+	/// the distinct families whose marks ``droppedMarkCount`` excluded, in
+	/// declaration order (first appearance in the spec's marks). empty when
+	/// nothing was dropped.
+	package var droppedFamilies: [ChartFamily]
 
 	package init(
 		metrics: ChartMetrics,
@@ -322,7 +338,9 @@ package struct ResolvedChart: Sendable, Hashable {
 		legendItems: [ResolvedLegendItem] = [],
 		legendPosition: LegendPosition = .automatic,
 		donutCenter: ResolvedDonutCenter? = nil,
-		accessibilityTable: ResolvedAccessibilityTable? = nil
+		accessibilityTable: ResolvedAccessibilityTable? = nil,
+		droppedMarkCount: Int = 0,
+		droppedFamilies: [ChartFamily] = []
 	) {
 		self.metrics = metrics
 		self.family = family
@@ -336,6 +354,8 @@ package struct ResolvedChart: Sendable, Hashable {
 		self.legendPosition = legendPosition
 		self.donutCenter = donutCenter
 		self.accessibilityTable = accessibilityTable
+		self.droppedMarkCount = droppedMarkCount
+		self.droppedFamilies = droppedFamilies
 	}
 }
 
