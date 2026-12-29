@@ -3,9 +3,12 @@
 # the ratchet fails when this list grows; the tightness test fails when it rots.
 # regenerate: WEBUI_ORPHANS_EMIT=1 swift test --filter HTMLClassValidatorTests
 align-flex-end
+bell
 button--link
 button--md
 button__icon
+calendar__day
+calendar__nav
 carousel
 carousel__dot
 carousel__dots
@@ -17,12 +20,14 @@ checkbox-group
 checkbox__box
 checkbox__input
 checkbox__label
+dropdown__trigger
 grid--2
 grid--3
 grid--4
 input-wrapper
 input__help
 input__label
+kanban__card
 menubar
 menubar__item
 menubar__link
@@ -38,6 +43,7 @@ radio__label
 sidebar__sub
 spinner
 spinner--dotted
+stepper__btn
 toast--error
 toggle--loading
 toggle__thumb
