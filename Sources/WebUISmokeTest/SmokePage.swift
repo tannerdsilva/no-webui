@@ -443,6 +443,14 @@ func gloveCalendarHTML(_ state: Binding<SmokeState>) -> String {
 				}
 				.testHook(SmokeHook.gloveCalendar)
 			})])
+		},
+		onSelectDay: { _, _ in
+			.fragments([FragmentUpdate(FragmentPatch.replace(SmokeRegion.gloveCalendar) {
+				Div(id: SmokeRegion.gloveCalendar.idToken) {
+					Raw(.trusted(gloveCalendarHTML(state)))
+				}
+				.testHook(SmokeHook.gloveCalendar)
+			})])
 		}
 	).markup.html
 }
@@ -465,7 +473,8 @@ func gloveStatCardHTML(_ state: Binding<SmokeState>) -> String {
 				}
 				.testHook(SmokeHook.gloveStatCard)
 			})])
-		}
+		},
+		ariaLabel: "Glove taps: \(taps)"
 	).markup.html
 }
 

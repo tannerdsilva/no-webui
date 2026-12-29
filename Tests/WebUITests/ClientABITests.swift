@@ -554,20 +554,20 @@ struct ClientABITests {
 		rawBytes += KernelFreeze.installerOverheadBytes
 		gzipBytes += KernelFreeze.installerOverheadGzipBytes
 		brotliBytes += KernelFreeze.installerOverheadBrotliBytes
-		#expect(rawBytes == 301_461, "the whole-js fold measured \(rawBytes) raw bytes")
+		#expect(rawBytes == 303_623, "the whole-js fold measured \(rawBytes) raw bytes")
 		#expect(rawBytes <= rawCeiling, "the whole-js fold totals \(rawBytes) raw bytes > \(rawCeiling)")
 		if missingGzip > 0 {
 			// no compressor on this host: the raw ceiling still enforced.
 			#expect(missingGzip == 15, "gzip measured \(15 - missingGzip) of 15 members")
 		} else {
-			#expect(gzipBytes == 84_079, "the whole-js fold measured \(gzipBytes) gzip bytes")
+			#expect(gzipBytes == 84_677, "the whole-js fold measured \(gzipBytes) gzip bytes")
 			#expect(gzipBytes <= gzipCeiling, "the whole-js fold totals \(gzipBytes) gzip bytes > \(gzipCeiling)")
 		}
 		if missingBrotli > 0 {
 			// no compressor on this host: the raw ceiling still enforced.
 			#expect(missingBrotli == 15, "brotli measured \(15 - missingBrotli) of 15 members")
 		} else {
-			#expect(brotliBytes == 73_929, "the whole-js fold measured \(brotliBytes) brotli bytes")
+			#expect(brotliBytes == 74_435, "the whole-js fold measured \(brotliBytes) brotli bytes")
 			#expect(brotliBytes <= brotliCeiling, "the whole-js fold totals \(brotliBytes) brotli bytes > \(brotliCeiling)")
 		}
 	}

@@ -743,7 +743,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // `createWSClient.connect` derives `wss://` on https and guards
         // `new WebSocket`; measured 114,343 raw / 29,461 gz / 25,601 br ->
         // headroomPin 115,500 (+1,157) / 29,800 (held) / 25,900 (held).
-        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 115_500, gz: 29_800, br: 25_900, measuredRaw: 114_343, measuredGz: 29_461, measuredBr: 25_601),
+        Ceiling(surface: "kernel", label: "webui-kernel.js", raw: 117_700, gz: 30_400, br: 26_400, measuredRaw: 116_505, measuredGz: 30_059, measuredBr: 26_107),
         // WA-05: the retired flat `webui-engine-ext.js` row is renamed to the
         // anchor fallback row (its replacement) with the OLD numbers kept as a
         // loose stopgap — the 127 B placeholder passes trivially. WA-21 owns the
@@ -832,7 +832,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // re-measured 2026-12-27 (14.1.0 API fit, G3-PIN — the three app-shell
         // sidebar classes from G1-SHELL-SIDEBAR): measured 254,041 raw /
         // 37,948 gz / 30,420 br -> headroomPin 256,600 / 38,400 / 30,800.
-        Ceiling(surface: "sheet", label: "design-system.css", raw: 256_600, gz: 38_400, br: 30_800, measuredRaw: 254_041, measuredGz: 37_948, measuredBr: 30_420),
+        Ceiling(surface: "sheet", label: "design-system.css", raw: 258_300, gz: 38_800, br: 31_100, measuredRaw: 255_713, measuredGz: 38_384, measuredBr: 30_699),
         // re-pinned 2026-12-24 (round 2, D-B5-2): the served measurement is
         // 3,560 raw / 1,172 gz / 1,018 br (the old pin was taken from the 4,434 B
         // source file) -> headroomPin 3,700 / 1,300 / 1,200.
@@ -958,13 +958,13 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// re-measured 2026-12-28 (14.1.1 ws scheme fix — the kernel's https wss
     /// default and guarded WebSocket constructor): fold 301,461 raw / 84,079 gz /
     /// 73,929 br -> headroomPin 304,500 (+3,039) / 85,000 (+921 gz) / 74,700 (+771).
-    private static let jsAggregateRaw = 304_500
-    private static let jsAggregateGzip = 85_000
-    private static let jsAggregateBrotli = 74_700
+    private static let jsAggregateRaw = 306_700
+    private static let jsAggregateGzip = 85_600
+    private static let jsAggregateBrotli = 75_200
     /// the measured whole-js fold the three aggregate ceilings are `headroomPin` of
     /// (D-B5-5: the row-policy check compares the pinned columns against it; D-B5-6
     /// added the gzip column's ceiling and breach path).
-    private static let jsAggregateMeasured = (raw: 301_461, gz: 84_079, br: 73_929)
+    private static let jsAggregateMeasured = (raw: 303_623, gz: 84_677, br: 74_435)
     /// the fold's member count: 7 surfaces + 7 non-retired client modules + passkeys.
     private static let jsAggregateMembers = 15
     /// the shard installer's overhead (`KernelFreeze.installerOverhead*`), held here so
@@ -1826,10 +1826,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// 16,300 / 14,000, and the page maxima (blocks-sidebar-* raw,
     /// blocks-dashboard gz/br) to 37,703 / 7,404 / 6,509 -> 38,100 / 7,600 /
     /// 6,700.
-    private static let showcaseShardMeasured = (raw: 97_862, gz: 16_076, br: 13_768)
-    private static let pageShardMeasured = (raw: 37_703, gz: 7_404, br: 6_509)
-    private static let showcaseShardCeiling = (raw: 98_900, gz: 16_300, br: 14_000)
-    private static let pageShardCeiling = (raw: 38_100, gz: 7_600, br: 6_700)
+    private static let showcaseShardMeasured = (raw: 98_878, gz: 16_412, br: 13_994)
+    private static let pageShardMeasured = (raw: 38_719, gz: 7_700, br: 6_776)
+    private static let showcaseShardCeiling = (raw: 99_900, gz: 16_600, br: 14_200)
+    private static let pageShardCeiling = (raw: 39_200, gz: 7_800, br: 6_900)
 
     /// the ceiling that applies to one page shard, by scope name.
     private static func shardCeiling(for scope: String) -> (raw: Int, gz: Int, br: Int) {
@@ -1888,8 +1888,8 @@ struct WebUIBudgetPlugin: CommandPlugin {
     private static let consumerShardName = "consumer-shard"
     /// re-measured 2026-12-27 (14.1.0 API fit, G3-PIN): the sheet growth moved
     /// the representative dashboard shard 39,376 -> 39,405 -> headroomPin 39,800.
-    private static let consumerShardMeasured = 39_405
-    private static let consumerShardCeiling = 39_800
+    private static let consumerShardMeasured = 40_421
+    private static let consumerShardCeiling = 40_900
 
     // MARK: - the row-policy check (D-B5-5)
 

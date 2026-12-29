@@ -70,7 +70,7 @@ struct StyleShardingTests {
         #expect(page.styleSharding(.full).markup.html == html)
         #expect(stylesheetLinks(in: html) == [DesignSystemAssets.stylesheetURL])
         let sha = SHA256.hex(Array(html.utf8))
-        #expect(sha == "c78a2d4208b687d8a11546d581f499938e4a7ba958cb5e37d0bedd349adca7ae", "default full page sha drifted: \(sha) bytes=\(html.utf8.count)")
+        #expect(sha == "f56cabb0ebc127eb4b753f38a0f57d1430dd1aa6e0a80dad34d096b2c4db1b26", "default full page sha drifted: \(sha) bytes=\(html.utf8.count)")
         #expect(html.utf8.count == 840)
     }
 
@@ -544,34 +544,34 @@ struct StyleShardingTests {
         // card/chart/grid/stat (+1,749) and the table family's literal variants
         // (+863); the dashboard declares `table`, so it carries the keyed table
         // family too).
-        #expect(raw == 39_405, "automatic shard raw moved: \(raw)")
+        #expect(raw == 40_421, "automatic shard raw moved: \(raw)")
         let fullRaw = DesignSystemAssets.minifiedCss.utf8.count
-        #expect(fullRaw == 254_041)
+        #expect(fullRaw == 255_713)
         let prunePct = 100.0 * (1.0 - Double(raw) / Double(fullRaw))
-        #expect(String(format: "%.1f", prunePct) == "84.5", "prune pct: \(prunePct)")
+        #expect(String(format: "%.1f", prunePct) == "84.2", "prune pct: \(prunePct)")
         #expect(prunePct >= 82.0)
         // headroomPin(39,376) = 39,800: the smallest hundred at or above
         // max(raw + 100, ceil(1% of raw)) — 39,770 -> 39,800, +424 B (the 1% term,
         // 394 B, dominates the +100 floor).
         let floor = max(raw + 100, (raw * 101 + 99) / 100)
         let pin = ((floor + 99) / 100) * 100
-        #expect(pin == 39_800)
-        #expect(39_800 - raw == 395)
-        #expect(raw <= 39_800)
+        #expect(pin == 40_900)
+        #expect(40_900 - raw == 479)
+        #expect(raw <= 40_900)
         // the budget plugin carries the same measured constant and ceiling, the
         // headroom policy check and the breach rule that trips past 39,700.
         let pluginPath = packageRoot().appendingPathComponent("Plugins/WebUIBudgetPlugin/WebUIBudgetPlugin.swift")
         let plugin = try String(contentsOf: pluginPath, encoding: .utf8)
         #expect(plugin.contains("private static let consumerShardName = \"consumer-shard\""))
-        #expect(plugin.contains("private static let consumerShardMeasured = 39_405"))
-        #expect(plugin.contains("private static let consumerShardCeiling = 39_800"))
+        #expect(plugin.contains("private static let consumerShardMeasured = 40_421"))
+        #expect(plugin.contains("private static let consumerShardCeiling = 40_900"))
         #expect(plugin.contains("breaches.append(\"consumer shard \\(consumerShardName): \\(raw) raw bytes > \\(ceiling) pinned\")"))
         #expect(plugin.contains("if ceiling != headroomPin(raw) {"))
         // the build-time page-shard rows are re-measured for the literal family
         // table too: the heaviest page shard by raw is blocks-sidebar-* (37,674)
         // and by gz/br blocks-dashboard (7,398 / 6,499); showcase 97,833 / 16,069 / 13,741.
-        #expect(plugin.contains("private static let pageShardCeiling = (raw: 38_100, gz: 7_600, br: 6_700)"))
-        #expect(plugin.contains("private static let showcaseShardCeiling = (raw: 98_900, gz: 16_300, br: 14_000)"))
+        #expect(plugin.contains("private static let pageShardCeiling = (raw: 39_200, gz: 7_800, br: 6_900)"))
+        #expect(plugin.contains("private static let showcaseShardCeiling = (raw: 99_900, gz: 16_600, br: 14_200)"))
     }
 
     @Test("the pruner's class extractor reads selector classes only")

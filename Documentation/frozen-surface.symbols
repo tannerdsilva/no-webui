@@ -17,7 +17,7 @@
 # out, so those WASI-only seams are outside the host pin; they are
 # runtime-installed, never consumer-assigned.
 #
-# re-measured 2026-12-29: 12531 symbols across 13 modules.
+# re-measured 2026-12-29: 12542 symbols across 13 modules.
 
 ## WebUIWire
 
@@ -7734,6 +7734,7 @@ SheetClass.alignStretch
 SheetClass.appShell
 SheetClass.appShellBody
 SheetClass.appShellBrand
+SheetClass.appShellContentFirst
 SheetClass.appShellFooter
 SheetClass.appShellHeader
 SheetClass.appShellMain
@@ -9477,14 +9478,18 @@ WebUIActivityFeed.body
 WebUIActivityFeed.groups
 WebUIActivityFeed.init(_:)
 WebUIAppShell
+WebUIAppShell.SidebarOrder
+WebUIAppShell.SidebarOrder.contentFirst
+WebUIAppShell.SidebarOrder.sidebarFirst
 WebUIAppShell.body
 WebUIAppShell.brand
 WebUIAppShell.content
 WebUIAppShell.footer
 WebUIAppShell.header
-WebUIAppShell.init(_:navigation:header:footer:sidebar:content:)
+WebUIAppShell.init(_:navigation:header:footer:sidebar:sidebarOrder:content:)
 WebUIAppShell.navigation
 WebUIAppShell.sidebar
+WebUIAppShell.sidebarOrder
 WebUIAspectRatio
 WebUIAspectRatio.Ratio
 WebUIAspectRatio.Ratio.init(rawValue:)
@@ -9607,10 +9612,11 @@ WebUICalendar.Day.today
 WebUICalendar.body
 WebUICalendar.days
 WebUICalendar.id
-WebUICalendar.init(month:weekdays:days:id:onChange:showNavigation:onNavigate:)
+WebUICalendar.init(month:weekdays:days:id:onChange:showNavigation:onNavigate:onSelectDay:)
 WebUICalendar.month
 WebUICalendar.onChange
 WebUICalendar.onNavigate
+WebUICalendar.onSelectDay
 WebUICalendar.showNavigation
 WebUICalendar.weekdays
 WebUICard
@@ -10317,10 +10323,11 @@ WebUIStat.trendDirection
 WebUIStat.value
 WebUIStatCard
 WebUIStatCard.accent
+WebUIStatCard.ariaLabel
 WebUIStatCard.body
 WebUIStatCard.delta
 WebUIStatCard.id
-WebUIStatCard.init(_:value:delta:trend:accent:id:onTap:)
+WebUIStatCard.init(_:value:delta:trend:accent:id:onTap:ariaLabel:)
 WebUIStatCard.label
 WebUIStatCard.onTap
 WebUIStatCard.trend
@@ -11968,8 +11975,11 @@ ForbiddenPolicy
 ForbiddenPolicy.notFound
 ForbiddenPolicy.respond(_:)
 HostAuthorizer
+HostAuthorizer.allowedOrigins
 HostAuthorizer.authorize(_:)
-HostAuthorizer.init(resolver:)
+HostAuthorizer.guardedPath
+HostAuthorizer.init(resolver:allowedOrigins:guardedPath:)
+HostAuthorizer.normalizeOrigin(_:)
 HostRenderTokenAuthorizer
 HostRenderTokenAuthorizer.init(routers:)
 HostRenderTokenAuthorizer.owns(renderToken:session:)
@@ -12078,6 +12088,7 @@ RouterTable.router(for:renderToken:)
 RouterTable.sessionCount
 SameOriginPath
 SameOriginPath.loginRedirect(loginPath:path:query:)
+SameOriginPath.percentEncode(_:)
 SameOriginPath.validate(_:)
 SessionCookie
 SessionLivenessObserver
