@@ -43,7 +43,7 @@ extension ChartSpec {
 		let requested = widthOverride ?? Int((Double(config.height) * config.aspectRatio).rounded())
 		let width = Double(min(max(requested, 160), 4096))
 		if marks.isEmpty { return emptyChart(width: width, height: height) }
-		let families = marks.map(\.payloadFamily)
+		let families = marks.map { $0.payloadFamily }
 		let winning: ChartFamily
 		if families.contains(.radar) {
 			winning = .radar
