@@ -2,6 +2,40 @@
 
 all notable changes to this project are documented here.
 
+## [14.2.0] — 2026-12-29 — mobile/iOS touch ergonomics, interactive calendar, composable host origin guard
+
+- **`WebUICalendar(onSelectDay:)`** — every day button (muted adjacent-month cells
+  included) now carries its own click routing pair plus `type="button"`,
+  `aria-pressed` and `aria-current="date"` when the handler is supplied; `nil`
+  keeps the 14.1 bytes. `onNavigate` buttons also gain `type="button"`.
+- **`WebUIKanban.Card(onSelect:)`** — a selectable card with no `href` is a
+  button (`role="button"`, `tabindex="0"`).
+- **`WebUIAppShell(sidebarOrder:)`** — `.sidebarFirst` (default, byte-identical)
+  or `.contentFirst`: `<main>` precedes `<aside>` in the DOM and
+  `.app-shell--content-first` paints the rail on the left grid track.
+- **`WebUIStatCard(ariaLabel:)`** — an explicit accessible name for the
+  interactive card; inert renders ignore it.
+- **`HostAuthorizer(resolver:allowedOrigins:guardedPath:)`** — optional `/ws`
+  `Origin` allowlist (normalized, absent origin refused), plus
+  `normalizeOrigin(_:)`. `AuthenticatedHostService.init` now preserves a
+  caller-supplied `config.authorizer`. `SameOriginPath.percentEncode(_:)` is
+  public.
+- **design sheet touch rules** — `.calendar__nav` is a flex strip (the 2rem grid
+  box that crushed its three buttons is gone), global `touch-action: manipulation`
+  and `-webkit-tap-highlight-color: transparent`, bare `<select>` min-height,
+  `@media (pointer: coarse)` 16 px fields / 44 px targets / 22 px checkboxes,
+  `:active` press feedback, and touch-sticky `:hover` rules moved inside
+  `@media (hover: hover) and (pointer: fine)`. `SheetClass` gains
+  `appShellContentFirst` (1503 → 1504 tokens).
+- **kernel iOS recovery** — `visibilitychange` / `pageshow` fast reconnect
+  (dead socket redials at once; an open one is pinged with a 4 s pong deadline),
+  and `reloadWhenServerReachable` (two refused opens while
+  `HEAD /ui/webui-kernel.js` is below 500 reload once, on a 15 s `sessionStorage`
+  cooldown).
+- **budgets re-pinned** — kernel `117,700/30,400/26,400`, sheet
+  `258,300/38,800/31,100`, whole-JS aggregate `306,700/85,600/75,200`, page
+  shard `39,200/7,800/6,900`, showcase shard `99,900/16,600/14,200`.
+
 ## [14.1.3] — 2026-12-29 — the idle-session grace window
 
 - **idle grace in `SessionStores`:** `markClosed` no longer makes a store

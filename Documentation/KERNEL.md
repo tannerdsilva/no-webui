@@ -306,3 +306,10 @@ aborts `init`.
   envelopes; both ceilings are pinned and both gates run.
 - **minifier hash granularity:** the whole `JSMinify.swift` file is hashed, so a comment
   edit requires the re-emit ceremony even when the emitted bytes are unchanged.
+
+## 14.2.0 — iOS resume and stale-token recovery
+
+`visibilitychange` / `pageshow` trigger an immediate reconnect (or a 4 s
+resume-pong probe of an open socket) and `reloadWhenServerReachable` reloads once
+after two refused opens when `HEAD /ui/webui-kernel.js` answers below 500, guarded
+by a 15 s `sessionStorage` cooldown.

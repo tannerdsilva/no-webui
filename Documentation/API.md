@@ -2637,3 +2637,9 @@ let receipts = try WebUIAssetBuilder.embed(
 - `WebUIEmbedPlugin` — the build-tool plugin: `<target>/Assets/webui-assets.json` in, one
   generated file out, every referenced file declared as an input. attach it and
   `exclude: ["Assets"]` the target so swiftpm stops warning about files it does not compile.
+
+## 14.2.0 additions
+
+`WebUICalendar(onSelectDay:)`, `WebUIKanban.Card` selectable-card button semantics,
+`WebUIAppShell.SidebarOrder` (`.contentFirst`), `WebUIStatCard(ariaLabel:)`,
+`HostAuthorizer(allowedOrigins:guardedPath:)`, and public `SameOriginPath.percentEncode(_:)`.

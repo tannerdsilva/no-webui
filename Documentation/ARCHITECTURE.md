@@ -1126,3 +1126,9 @@ runnable by one human:
 `swift test` (the frozen surface + the byte pin) plus every gate above is run
 end-to-end before a wave commits; the byte pin and the frozen surface can each
 only move in a committing change that justifies them (`STABILITY.md`).
+
+## 14.2.0 — host origin guard
+
+`HostAuthorizer` takes an optional `/ws` origin allowlist and
+`AuthenticatedHostService` keeps a caller-supplied `config.authorizer`, so a
+consumer composes the guard instead of hand-rolling a host wrapper.

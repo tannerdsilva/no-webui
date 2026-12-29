@@ -305,3 +305,9 @@ VStack(spacing: 6) {                                   // 24px
 the comments are the conversion, not decoration: a stack's number is a step of
 4px and a grid's is a pixel count. `Documentation/MIGRATION_13_0.md` carries the
 whole `px / 4` table.
+
+## 14.2.0 — content-first shell
+
+`WebUIAppShell(sidebarOrder: .contentFirst)` emits `<main>` before `<aside>` and
+`.app-shell--content-first` places the rail on the left grid track (stacked below
+768 px), so a long rail no longer pushes the page out of the Tab order.
