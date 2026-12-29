@@ -673,10 +673,7 @@ struct ShardGuardTests {
 		// guard state must not be recorded for it (refusing to guard tokenless
 		// renders is the lower-risk fix — a tokenless HTTP render has no connection
 		// to key on).
-		let server = try String(
-			contentsOf: packageRoot().appendingPathComponent("Sources/WebUIServer/WebUIServer.swift"),
-			encoding: .utf8
-		)
+		let server = try serverSource()
 		#expect(server.contains("if case .html(let markup) = response.body, !token.value.isEmpty {"))
 		#expect(!server.contains("for: token.value.isEmpty ? RenderSessionID.default : session"))
 	}
@@ -992,6 +989,22 @@ private func packageRoot() -> URL {
 		.deletingLastPathComponent()   // ShardGuardTests.swift
 		.deletingLastPathComponent()   // WebUIServerTests
 		.deletingLastPathComponent()   // Tests
+}
+
+/// every `Sources/WebUIServer/WebUIServer*.swift` file, concatenated in name
+/// order: the server source is split across sibling files, so a source pin
+/// reads them all rather than one that a declaration may have moved out of.
+private func serverSource() throws -> String {
+	let directory = packageRoot().appendingPathComponent("Sources/WebUIServer")
+	let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+		.filter { $0.hasPrefix("WebUIServer") && $0.hasSuffix(".swift") }
+		.sorted()
+	var source = ""
+	for name in names {
+		source += try String(contentsOf: directory.appendingPathComponent(name), encoding: .utf8)
+		source += "\n"
+	}
+	return source
 }
 
 /// the source of a `function name(…) { … }` declaration in `source`, braces
