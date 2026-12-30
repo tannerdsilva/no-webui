@@ -301,8 +301,8 @@ still contains the required css/js files.
   from the bytes) and `fallbackURL` (the full sheet's url) — and
   `DesignSystemAssets.sheet(tag:)` answers a `/__assets/css.<tag>` request (nil →
   the full sheet). `.automatic` suits a page whose declared-class shard stays at
-  or under 45,000 raw bytes: the representative dashboard page prunes to 39,376
-  raw of 253,515 (84.5%); the runtime table carries the flat set (31 tokens) and
+  or under 45,000 raw bytes: the representative dashboard page prunes to 40,372
+  raw of 255,665 (84.2%); the runtime table carries the flat set (31 tokens) and
   43 keyed witnesses. an explicit `.stylesheetURL(nil)` still inlines the full
   sheet. the server-side shard guard (`Sources/WebUIServer/ShardGuard.swift`)
   records the shard a session's served document linked and, on the first fragment
