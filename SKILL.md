@@ -1,7 +1,7 @@
 ---
 name: no-webui
 description: Work on the no-webui framework itself (maintainer) — repo layout, the WebApp serving door, swift build/test, the command-plugin verbs (dev/gate/showcase/budget/wasm-island), asset embedding + icon pipeline, generated files, security invariants, house style, and maintainer pitfalls. For building an APP that uses the public API, load webui-design-system instead.
-version: 1.5.0
+version: 1.6.0
 author: Tanner D'silva, Hermes Agent
 license: MIT
 platforms: [macos]
@@ -19,6 +19,82 @@ if you are building an **app** that composes no-webui's public API (an agent
 host, a dashboard, a demo), load **`webui-design-system`** — this is the
 internal skill, and the consumer-facing guidance lives there (plus the repo's
 `AGENTS.md` and `Documentation/*`, which are canonical).
+
+## Current release — 15.0.0 (three-lens hardening, surface slimming, decomposition)
+
+15.0.0 is the breaking major of the three-lens program; the full entry is
+`CHANGELOG.md` and the run record is `.hermes/runs/20261229-three-lens-hardening/`.
+the short list a maintainer needs:
+
+- **breaking — seven dead public doors removed:** `HTMLDocument.scripts` /
+  `WebUIDocument.scripts(_:)`, `devMode` / `.devMode(_:)`, `HMACSHA256`,
+  `TypedIslandEntry`, the `WebUIServer.Render` typealias,
+  `WebUIServerConfig.maxRoomCacheBytes`, and `WebUIAuth/Cookie.swift`
+  (`HTTPCookie` lives in `WebUIWire/HTTPCookie.swift`).
+- **breaking — 37 `Behavior *Attribute` twin structs folded onto the `Behavior`
+  types**, which now conform to `AttributeRepresentable` directly
+  (`extension Behavior where Self: AttributeRepresentable { public func attribute() -> Self { self } }`).
+  one type per behavior; `Behavior.serializedAttribute` is `@_disfavoredOverload`
+  so a self-conforming behavior's attribute door wins the tie. 8 non-register
+  `AttributeRepresentable` twins outside `BehaviorPrimitives.swift` remain.
+- **breaking — internal-only seams demoted** to `package` / `internal`: 6 in
+  `WebUIBlocks`, 11 in `WebUIProbe`, 9 in `WebUIBuild`, `BundleRegistry`'s
+  String-keyed overloads, `ChartSpec(title:values:)`, `IslandEntry`'s WASI
+  hooks, 9 server seams (`ArenaDiffer`, `MarkupScanProbe`, `PageDiffer`,
+  `PageSubscription`, `AcceptEncoding`, `ContentEncoding`,
+  `BuildStampHandshake`, `ShardGuard`, `RouteBuilder`), and
+  `WebUIWorkspaces.MarkKey`. six `WebUIWorkspaces` helpers stayed public because
+  surviving public signatures name them: `ResolvedComment`, `CommentStatus`,
+  `DocSelectionState`, `SheetStats`, `UnaryOperator`, `BinaryOperator`.
+- **frozen surface 12,257 symbols across 13 modules** (was 12,542; −285,
+  −2.3%; `Documentation/frozen-surface.symbols`, re-measured 2026-12-29).
+  `Documentation/promised-surface.txt` names the 247 semver-promised top-level
+  types asserted by `PromisedSurfaceTests`; compile-time API pins now cover all
+  13 pinned modules (`APISurfaceTests`, `ExpandedAPISurfacePinTests`,
+  `HostAPISurfacePinTests`, `CanvasSyncAPISurfacePinTests`), and
+  `FrozenSurfaceTests` rejects duplicate lines and header/count drift.
+- **hardening —** formula parser/evaluator depth cap 128
+  (`FormulaSyntax.maxDepth`) plus an `LWWMap` tombstone tie-break; `WebUIServer`
+  is a `Service` (a `ServiceGroup` can host it directly; `WebUIServerService`
+  remains); island math deduped onto `WebUIMath.arcTangent2` and `.trap` sites
+  gated behind `#if DEBUG || WEBUI_FAULT_INJECTION`; `StyleDecl` Decl/embedded
+  parity pins; JSONValue serialization depth bound; Argon2id PHC bounds,
+  `PasskeyCredentialStore.insertIfAbsent` (closes the passkey TOCTOU) and logout
+  token consume; HTML escaping for `<html lang>`, markdown URLs, `attrIf` and
+  `inlineSVG`; `ResolvedChart.droppedMarkCount`; the strict-mode test switch
+  (`WEBUI_STRICT_TESTS=1`) turns every availability skip guard into a failing
+  test.
+- **decomposition — 947 Swift files** (441 Sources / 490 Tests / 16 Plugins; was
+  882). the 16 monoliths split at `// MARK:` boundaries:
+  `WebUIServer.swift` → `WebUIServer+{CachedAssets,OutboundRing,ConnectedPages,InboundParts,Runner}.swift`;
+  `StyleDecl.swift` → `+Vocabularies/+Composites/+Factories/+Embedded.swift`;
+  `RenderArena.swift` → `+Construction/+Rendering/+ScopesAndWiring.swift`;
+  `BehaviorPrimitives.swift` → `+FocusDismiss/+Interactive.swift`;
+  `StyleScopeMacro.swift` → `+Sheet/+DeclFold/+Tables.swift`;
+  `WebUIComponents.swift` → `+CardBadge/+StatPagination/+Table/+ToastOverlay.swift`;
+  `Modifiers.swift` → `+Events/+Controls.swift`;
+  `Primitives.swift` → `+InputsMedia/+StructureForms.swift`;
+  `ShowcasePage.swift` → `+Navigation/+Sections.swift`;
+  `ChartLayout.swift` → `+AxesTicks/+Cartesian/+PolarRadarRadial.swift`;
+  `CanvaWorkspace.swift` → `+Interaction/+RenderExport.swift`;
+  `Editing.swift` → `+Operations/+SelectionAndUndo.swift`; the plugins, the
+  asset tool and the kernel-freeze files split too. largest Swift file: 1,797
+  lines (`Tests/WebUITests/SmokeTests.swift`); the largest production `Sources/`
+  file is 1,420 (`WebUIDesignSystem/SwiftUIControlsBridge.swift`) — the 1,789-line
+  `Sources/WebUISmokeTest/BehaviourFixturePage.swift` is a fixture.
+- **budgets —** whole-JS aggregate 303,623 / 84,677 / 74,435 B ≤ 306,700 / 85,600
+  / 75,200 (15 members + a 508 B installer); kernel-freeze fold 302,791 / 84,412
+  / 74,199 ≤ 305,900 / 85,300 / 75,000 (15 roles); sheet 255,665 / 38,368 /
+  30,717 ≤ 258,300 / 38,800 / 31,100; kernel 116,505 / 30,059 / 26,107 ≤ 117,700
+  / 30,400 / 26,400; island floor 310,891 ≤ 314,000; `budget --strict` PASS.
+- **verification —** 5,817 executed tests / 6 target runs / 0 failures under
+  `WEBUI_STRICT_TESTS=1` (5,818 `@Test` lines); known-red release-ladder gates
+  2 → 0 (browser-smoke 116/0, engine-contract 96/0); the 62 `designer/*.mjs`
+  scripts are catalogued in `designer/README.md` in four tiers (15 release-gate
+  probes, 24 domain/phase gates, 19 targeted feature probes, 4 preview/capture
+  utilities), and the probe rung inside `gate release` runs the release-gate tier.
+  new pin and coverage suites: `APISurfaceTests`, `ExpandedAPISurfacePinTests`,
+  `PromisedSurfaceTests`, `EscapingAndMarkdownHardeningTests`, `SheetTableTests`.
 
 ## Repo layout (one Package.swift)
 
@@ -421,18 +497,38 @@ still contains the required css/js files.
   and the upload headers (`WebUIDropZone` / `UploadZone` `headers:` →
   `data-upload-headers`, hidden input default `[.flag(.hidden)]`, JSON `413`
   for XHR over-limit) are `Documentation/MIGRATION_14_1.md`.
+- **the 14.2.0 doors (touch ergonomics + host origin guard).**
+  `WebUICalendar(onSelectDay:)` wires every day button (muted adjacent-month
+  cells included) with `type="button"`, `aria-pressed` and `aria-current="date"`;
+  `WebUIKanban.Card(onSelect:)` renders a button role when there is no `href`;
+  `WebUIAppShell(sidebarOrder:)` (`.sidebarFirst` default or `.contentFirst`)
+  puts `<main>` before `<aside>` in the DOM for `.contentFirst`;
+  `WebUIStatCard(ariaLabel:)`; `HostAuthorizer(resolver:allowedOrigins:guardedPath:)`
+  adds the `/ws` `Origin` allowlist (normalized; an absent origin is refused)
+  beside `normalizeOrigin(_:)`, and `AuthenticatedHostService.init` preserves a
+  caller-supplied `config.authorizer`; `SameOriginPath.percentEncode(_:)` is
+  public. the sheet's touch rules (`@media (pointer: coarse)`, `touch-action`,
+  `:active` feedback, hover rules moved into `@media (hover: hover) and
+  (pointer: fine)`) and the kernel's iOS recovery (`visibilitychange`/`pageshow`
+  fast reconnect, `reloadWhenServerReachable`) are design/kernel work, not new
+  Swift API.
 
 ## Security invariants (never weaken)
 
 CSP with per-document nonce; `sanitizeURL()` blocks `javascript:`/`data:`/
 `vbscript:`; runtime HTML sanitization (strips `<script>`, `on*`, unsafe
 `href`/`src`/`action`/`xlink:href` on real parsed nodes); prototype-pollution
-guard in `State.set()`; `htmlEscape` on all emitted attributes; stateless
+guard in `State.set()`; `htmlEscape` on all emitted attributes (including the
+`<html lang>` attribute, markdown URLs, `attrIf` and `inlineSVG` — the 15.0.0
+escaping pass); stateless
 HMAC-SHA256 CSRF tokens (single-use pre-auth via `SingleUseTokenStore` with
-`maxOutstandingPerKey`); `Mutex`-backed state; growth caps (`EventRouter`
+`maxOutstandingPerKey`; a logout CSRF token is consumed); `Mutex`-backed state; growth caps (`EventRouter`
 `maxHandlers` 10,000, `ObserverList.maxObservers`); SVG icon sanitization
 allowlist; bounded wire parsing (`JSONValue.parse` caps nesting at 128 via
-`JSONParser.maxNestingDepth`); websocket
+`JSONParser.maxNestingDepth`; `JSONValue` serialization is depth-bounded too;
+the formula parser/evaluator caps recursion at 128 via `FormulaSyntax.maxDepth`);
+Argon2id PHC bounds, `PasskeyCredentialStore.insertIfAbsent` (atomic passkey
+registration); websocket
 render binding (per-render token, `requireRenderToken` true by default); the
 accept-time upgrade gate (`requireSessionAtUpgrade`); `ProseGuard` fails the
 build on prose in served payloads. the detailed table is in
@@ -489,14 +585,17 @@ build on prose in served payloads. the detailed table is in
 - **`Logger` methods take `Logger.Message`**, not `String`; prefer unconditional
   `Logger.warning()` over `#if DEBUG` for security-relevant warnings.
 - **the smoke gate pins the interactive count with `==`.** `WebUIGatePlugin`
-  asserts exactly **22** `data-component-id` attributes on the smoke page
-  (3 counter + 2 progress + 1 echo + the column menu + **1** table root binding
-  — the table dispatches its sorted/selected/expanded controls through the
-  root binding — plus 6 chart bars, the upload form, the island re-render
-  control, 3 glove calendar header nav buttons, the tappable stat card, the
-  glove reset control and the header-bearing drop zone). add or remove an
-  interactive component there and you must update
-  the pin in `Plugins/WebUIGatePlugin/WebUIGatePlugin.swift`. count it off the
+  asserts exactly **50** `data-component-id` attributes on the smoke page
+  (22 routed components — 3 counter + 2 progress + 1 echo + the column menu +
+  **1** table root binding, since the table dispatches its sorted/selected/expanded
+  controls through the root binding, + 6 chart bars + the upload form + the
+  island re-render control + 3 glove calendar header nav buttons + the tappable
+  stat card + the glove reset control + the header-bearing drop zone — plus 28
+  wired calendar day buttons (4 weeks × 7) = 50). add or remove
+  an interactive component there and you must update
+  the pin in `Plugins/WebUIGatePlugin/WebUIGatePlugin.swift` (and the same
+  count in `skills/webui-design-system/references/interactive-table-recipe.md`).
+  count it off the
   served page rather than trusting this sentence:
   `curl -s http://127.0.0.1:9123/ | grep -o 'data-component-id=' | wc -l`.
   the fullstack driver checks named test hooks and `data-component-id` presence,
@@ -532,7 +631,7 @@ verbs table).
    `PageScope+Generated.swift`).
 2. `swift test` — the unit/contract gate (see *Build & test* for the re-count).
 3. `swift package --disable-sandbox plugin gate smoke` — served bytes, page
-   signatures, CSP, and the **22** pinned interactive components.
+   signatures, CSP, and the **50** pinned interactive components.
 4. `swift package --disable-sandbox plugin gate fullstack-smoke` — live WS
    round-trips (click/echo/redirect/optimistic).
 5. `node designer/browser-smoke.mjs` — real-DOM layout gate, headless
@@ -590,5 +689,7 @@ covers `ASSEMBLY.md` (stage map), `API.md`, `DESIGN_SYSTEM.md`, `CHARTS.md`,
 `WORKSPACES.md`, `ARCHITECTURE.md`, `AUTH_SESSIONS.md`, `BEHAVIOUR.md`,
 `GETTING_STARTED.md`, `UPLOAD.md`, `PASSKEYS.md`, `OFFLINE_SYNC.md`,
 `MIGRATION_NEXT.md` (Wave A–D cuts and new doors) and `MIGRATION_14_1.md`
-(before → after for the 14.1.0 doors). **Consumers**
+(before → after for the 14.1.0 doors); `Documentation/README.md` carries the
+lifecycle status (`contract` | `guide` | `historical` | `superseded`) of every
+article. **Consumers**
 of the public API → `webui-design-system`.

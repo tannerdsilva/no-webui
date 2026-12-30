@@ -1,7 +1,7 @@
 ---
 name: webui-design-system
 description: "Use when BUILDING a frontend in your own Swift project with the no-webui public API: add the dependency, author views/components in Swift, wire live server round-trips, apply design tokens/theming, and serve + verify the page. For any kind of app UI — a shell, a dashboard, a chat-style page, a tool — see the 'Build your UI in Swift' section and the references index. (Maintaining the no-webui package itself — its designer assets, icon pipeline, showcase generation, smoke gates — is repo work documented in the repo's README/AGENTS.md, not this skill.)"
-version: 3.0.0
+version: 3.1.0
 author: Hermes Agent
 license: MIT
 platforms: [macos]
@@ -242,12 +242,17 @@ let html = doc.markup.html
   `init(title:runtimeConfig:includeRuntime:@ViewBuilder body:)`, and every
   other field is a copy-returning modifier (`.theme(_:)`,
   `.locale(_:strings:direction:)`, `.clientFeatures(_:)`, `.stylesheets(_:)`,
-  `.pageScope(_:)`, `.head(_:)` / `.head(raw:)`, `.scripts(_:)`,
+  `.pageScope(_:)`, `.head(_:)` / `.head(raw:)`,
   `.contentSecurityPolicy(_:)` (typed) / `.contentSecurityPolicy(raw:)`,
   `.bodyAttributes(_:)`, `.checkClasses(_:)`, `.scheme(_:)`,
-  `.themeStylesheet(_:)`, `.devMode(_:)`, `.rawStyles(_:)`, `.lang(_:)`,
+  `.themeStylesheet(_:)`, `.rawStyles(_:)`, `.lang(_:)`,
   `.dir(_:)`, `.stylesheetURL(_:)`, `.styleSharding(_:declaring:)`, `.clientMode(_:)`,
   `.contentSecurityPolicyExtras(_:)`, `.contentSecurityPolicyCapabilities(_:)`).
+  the 14.x `.scripts(_:)` and `.devMode(_:)` modifier doors are **removed in
+  15.0.0** (see *Release 15.0.0* below); the other 15.0.0 removals are
+  `HTMLDocument.scripts`, `devMode`, `HMACSHA256`, `TypedIslandEntry`,
+  `WebUIServer.Render`, `WebUIServerConfig.maxRoomCacheBytes` and
+  `WebUIAuth/Cookie.swift`.
   a pre-rendered page takes a `RenderedBody` through
   `WebUIDocument(title:runtimeConfig:includeRuntime:rendered:)` — the bytes a
   render walk produced plus the manifest it harvested — so its compiled styles,
@@ -295,7 +300,7 @@ design-system sheet:
   stem closure: `.card` keeps the `.card` rules, `.card__title` only when
   declared or in the runtime table). use it when the page's declared
   shard fits the budget (≤ 45,000 raw bytes) — a representative dashboard page
-  prunes to 39,376 raw of the full 253,515 (84.5%). pass
+  prunes to 40,372 raw of the full 255,665 (84.2%). pass
   `declaring: [SheetClass.modal, SheetClass.modalHeader, …]` (typed `SheetClass`
   tokens; the `Set<String>` form stays for runtime names) for design-system
   classes a fragment branch renders without a first paint. an explicit
@@ -981,7 +986,9 @@ struct SkillApp: WebApp {
   bound, not a hard kill). cleanup lives at the end of the group's `run()` —
   there is no `shutdown()` to call.
 - **manual `ServiceGroup` starter** — a host that builds `WebUIServer` itself
-  composes the same service into its own group:
+  composes the same service into its own group. `WebUIServer` is itself a
+  `Service` (15.0.0), so it can go straight into the list; `WebUIServerService`
+  stays as the named wrapper with the framework logger:
 
   ```swift
   let server = WebUIServer(
@@ -991,7 +998,7 @@ struct SkillApp: WebApp {
   )
   let group = ServiceGroup(
       configuration: ServiceGroupConfiguration(
-          services: [WebUIServerService(server: server)],
+          services: [WebUIServerService(server: server)],   // or `server` directly
           gracefulShutdownSignals: [.sigterm, .sigint]
       )
   )
@@ -1159,6 +1166,35 @@ func makeService(port: Int) -> AuthenticatedHostService {
     }
 }
 ```
+
+## The 14.2.0 doors — touch ergonomics, interactive calendar, host origin guard
+
+- **`WebUICalendar(onSelectDay:)`** — every day button (muted adjacent-month
+  cells included) carries its own click routing pair plus `type="button"`,
+  `aria-pressed` and `aria-current="date"` when the handler is supplied; `nil`
+  keeps the 14.1 bytes. `onNavigate` buttons also gain `type="button"`.
+- **`WebUIKanban.Card(onSelect:)`** — a selectable card with no `href` is a
+  button (`role="button"`, `tabindex="0"`).
+- **`WebUIAppShell(sidebarOrder:)`** — `.sidebarFirst` (default, byte-identical)
+  or `.contentFirst`: `<main>` precedes `<aside>` in the DOM and
+  `.app-shell--content-first` paints the rail on the left grid track.
+- **`WebUIStatCard(ariaLabel:)`** — an explicit accessible name for the
+  interactive card; inert renders ignore it.
+- **`HostAuthorizer(resolver:allowedOrigins:guardedPath:)`** — optional `/ws`
+  `Origin` allowlist (normalized, absent origin refused), plus
+  `normalizeOrigin(_:)`. `AuthenticatedHostService.init` now preserves a
+  caller-supplied `config.authorizer`. `SameOriginPath.percentEncode(_:)` is
+  public.
+- **design sheet touch rules** — global `touch-action: manipulation` and
+  `-webkit-tap-highlight-color: transparent`, `@media (pointer: coarse)` 16 px
+  fields / 44 px targets / 22 px checkboxes, `:active` press feedback, and
+  touch-sticky `:hover` rules moved inside `@media (hover: hover) and
+  (pointer: fine)`; `SheetClass.appShellContentFirst` joins the token vocabulary.
+- **kernel iOS recovery** — `visibilitychange` / `pageshow` fast reconnect
+  (dead socket redials at once; an open one is pinged with a 4 s pong deadline),
+  and `reloadWhenServerReachable` (two refused opens while
+  `HEAD /ui/webui-kernel.js` is below 500 reload once, on a 15 s
+  `sessionStorage` cooldown).
 
 ## Sync & collaboration (offline)
 
@@ -1334,6 +1370,53 @@ the full inventory and old → new pairs are `Documentation/MIGRATION_NEXT.md`
   7-rung ladder (wasm-island → release build → budget → kernel freeze → probes →
   smoke → fullstack-smoke); the budget takes `--build-root <scratch>` and
   `--strict`.
+
+## Release 15.0.0 — surface slimming, hardening, decomposition (consumer notes)
+
+15.0.0 is the breaking major of the three-lens program; the full entry is
+`CHANGELOG.md` in the package checkout. what a consumer sees:
+
+- **breaking — seven dead public doors removed:** `HTMLDocument.scripts` /
+  `WebUIDocument.scripts(_:)`, `devMode` / `.devMode(_:)`, `HMACSHA256`,
+  `TypedIslandEntry`, the `WebUIServer.Render` typealias,
+  `WebUIServerConfig.maxRoomCacheBytes`, and `WebUIAuth/Cookie.swift`
+  (`HTTPCookie` lives in `WebUIWire` — `import WebUI`). every one of them was
+  dead or empty, so normal app code is unaffected.
+- **breaking — 37 `Behavior *Attribute` twin structs folded onto the `Behavior`
+  types**, which now conform to `AttributeRepresentable` directly
+  (`extension Behavior where Self: AttributeRepresentable { public func attribute() -> Self { self } }`).
+  a behavior is its own attribute now (`ScrollFollow`, `DismissStack`,
+  `FocusReturn`, `SubmitOnEnter`, `NoRestore`, …): keep using
+  `.behavior(ScrollFollow(mode: .bottom))` and `.attribute(_:)`; only code that
+  named a `*Attribute` serializer struct directly (a rare internal pattern)
+  renames `XAttribute` → `X`. 8 non-register `AttributeRepresentable` twins
+  outside `BehaviorPrimitives.swift` remain.
+- **breaking — internal-only seams demoted to `package` / `internal`:** 6
+  `WebUIBlocks` types, 11 `WebUIProbe` types, 9 `WebUIBuild` codegen types,
+  `BundleRegistry`'s String-keyed overloads, `ChartSpec(title:values:)`,
+  `IslandEntry`'s WASI hooks, 9 `WebUIServer` seams (`ArenaDiffer`,
+  `MarkupScanProbe`, `PageDiffer`, `PageSubscription`, `AcceptEncoding`,
+  `ContentEncoding`, `BuildStampHandshake`, `ShardGuard`, `RouteBuilder`) and
+  `WebUIWorkspaces.MarkKey`. a consumer that reached into those names moves
+  onto the public door; the `WebUIServer` seams were never part of an app's
+  contract. six `WebUIWorkspaces` helpers stayed public because surviving
+  signatures name them: `ResolvedComment`, `CommentStatus`, `DocSelectionState`,
+  `SheetStats`, `UnaryOperator`, `BinaryOperator`.
+- **hardening you get for free:** `WebUIServer` is a `Service` (drop it straight
+  into a `ServiceGroup`); formula parser/evaluator recursion cap 128
+  (`FormulaSyntax.maxDepth`) and the `LWWMap` tombstone tie-break; Argon2id PHC
+  bounds, `PasskeyCredentialStore.insertIfAbsent` (atomic passkey registration),
+  single-use logout CSRF; HTML escaping for the `<html lang>` attribute, markdown
+  URLs, `attrIf` and `inlineSVG`; `ResolvedChart.droppedMarkCount` on a mixed
+  chart family drop; JSONValue serialization depth bound. a mixed chart family
+  now reports the marks it could not place via `droppedMarkCount` — check it
+  when a chart renders fewer marks than expected.
+- **frozen surface:** 12,257 symbols across 13 modules (was 12,542; −285).
+  `Documentation/promised-surface.txt` (247 promised top-level types) is the
+  semver-promised subset, asserted by `PromisedSurfaceTests`.
+- **unchanged:** `WebUIDocument` / `HTMLDocument` lean inits, `WebApp` /
+  `@WebSceneBuilder`, the design-system components, `StyleDecl` / `Style` /
+  `@StyleScope`, islands / `IslandBundle`, `WebUIAuth` / `WebUIHost` ceremonies.
 
 ## The 2.0 contract (what changed)
 
