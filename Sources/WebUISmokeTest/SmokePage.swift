@@ -792,7 +792,17 @@ struct SmokePage: SceneStatefulPage {
 			// class vocabulary is part of every declaration
 			// (`DesignSystemAssets.stylesheetURL(declaring:)` unions it), so the
 			// status chip and upload tray keep their rules.
-			stylesheetURL: DesignSystemAssets.stylesheetURL(declaring: sheetClasses(in: body))
+			//
+			// the hand-rolled raw `validate` region above mounts the artifact
+			// over an EMPTY fallback, so the failing-rules state class the
+			// artifact renders at mount (`.island--error`) never enters the
+			// first-paint census; declare it explicitly so the pruned shard
+			// carries the state rule the mounted chip flips to (the typed
+			// `SmokeValidateIsland` fallback declares the ok state and the two
+			// shared span classes).
+			stylesheetURL: DesignSystemAssets.stylesheetURL(
+				declaring: sheetClasses(in: body).union([SheetClass.islandError.cssClass])
+			)
 		)
 	}
 
