@@ -1,6 +1,6 @@
 # the kernel freeze
 
-the kernel freeze is the hard ci guard on every javascript surface the framework ships.
+the kernel freeze is the hard gate on every javascript surface the framework ships.
 one checked-in manifest, `designer/assets/engine/kernel-freeze.json`, pins each shipped
 file's role, whether it is frozen, its source and served sha-256 and byte counts, its
 gzip and brotli sizes, the frozen export surface, the minifier that measured it, and the
@@ -29,12 +29,12 @@ their ceiling is what bites; their export list is empty.
 | `feature-islands` | `designer/assets/engine/features/islands.js` | ratcheted | 52,696 | 41,242 | 9,411 | 8,469 | `f690ba1373fb…` | `f5a7b79a2c8d…` |
 | `feature-selection` | `designer/assets/engine/features/selection.js` | ratcheted | 6,258 | 4,947 | 1,603 | 1,351 | `91a73cd69c1a…` | `4d4bd8dea838…` |
 | `feature-split` | `designer/assets/engine/features/split.js` | ratcheted | 5,676 | 4,043 | 1,323 | 1,152 | `7e8f09fd9c00…` | `386da0df2032…` |
-| `feature-upload` | `designer/assets/engine/features/upload.js` | ratcheted | 21,650 | 15,269 | 5,206 | 4,561 | `06ffffc2b9b5…` | `c1d491e6ed06…` |
+| `feature-upload` | `designer/assets/engine/features/upload.js` | ratcheted | 22,048 | 15,572 | 5,310 | 4,642 | `641dca3395d1…` | `944f432c3021…` |
 | `link` | `designer/assets/webui-abi-link.js` | frozen | 21,291 | 16,054 | 4,429 | 3,974 | `5655482a9ba2…` | `a4208cf2c72d…` |
 | `surface` | `designer/assets/webui-abi-surface.js` | frozen | 65,347 | 54,642 | 15,275 | 13,592 | `44a9c59f9de7…` | `85c1dcd43b4a…` |
 | `anchor-fallback` | `designer/assets/webui-anchor-fallback.js` | frozen | 3,434 | 3,381 | 1,503 | 1,326 | `8b70f9a60a98…` | `e55bfc8031f2…` |
 | `dev-hud` | `designer/assets/webui-dev-hud.js` | ratcheted | 11,306 | 8,754 | 3,192 | 2,822 | `afeb000320bb…` | `919f5e935bc7…` |
-| `kernel` | `designer/assets/webui-kernel.js` | frozen | 155,298 | 114,343 | 29,461 | 25,601 | `9df5085fc7ef…` | `a24d7991d66d…` |
+| `kernel` | `designer/assets/webui-kernel.js` | frozen | 158,209 | 116,505 | 30,059 | 26,107 | `8bd474866763…` | `c226040bda87…` |
 | `shell` | `designer/assets/webui-shell.js` | ratcheted | 4,434 | 3,560 | 1,172 | 1,018 | `0043b808ad27…` | `a190a93ed0e4…` |
 | `worker` | `designer/assets/webui-worker.js` | frozen | 10,074 | 8,245 | 2,547 | 2,281 | `c50ea1354726…` | `041d6c71a35a…` |
 
@@ -65,9 +65,9 @@ modules with):
 
 | column | measured fold | ceiling | headroom |
 |---|---:|---:|---:|
-| served (raw) | 300,629 | 303,700 | +3,071 |
-| gzip | 83,814 | 84,700 | +886 |
-| brotli | 73,693 | 74,500 | +807 |
+| served (raw) | 302,791 | 305,900 | +3,109 |
+| gzip | 84,412 | 85,300 | +888 |
+| brotli | 74,199 | 75,000 | +801 |
 
 the ceilings are pinned in code (`KernelFreeze.ceilingBytes/GzipBytes/BrotliBytes`) and
 mirrored into the manifest, which `verify` refuses if it disagrees with the code. they
@@ -98,6 +98,12 @@ https default socket in the kernel (`createWSClient.connect` derives `wss://` fr
 `location.protocol === 'https:'` and guards `new WebSocket` so a bad URL never aborts
 `init()`): +121 raw / +39 gz / +23 br (300,508 → 300,629 raw), re-pinned
 `headroomPin(300,629 / 83,814 / 73,693)` = 303,700 / 84,700 / 74,500.
+
+14.2.0 added the kernel's iOS resume and stale-token recovery (`visibilitychange` /
+`pageshow` fast reconnect, the 4 s resume-pong deadline and `reloadWhenServerReachable`
+— 2 refused opens, 15 s cooldown): +2,162 raw / +598 gz / +506 br (300,629 → 302,791
+raw), re-pinned `headroomPin(302,791 / 84,412 / 74,199)` = 305,900 / 85,300 / 75,000.
+the checked-in manifest and the code constants carry the same fold and ceilings.
 
 ## the minifier
 
@@ -217,10 +223,10 @@ and both stay green:
 
 | fold | members | raw | gzip | brotli | ceiling |
 |---|---|---:|---:|---:|---|
-| budget whole-js (`WebUIBudgetPlugin`) | 7 surfaces + 7 live client modules + passkeys + installer | 301,037 | 83,936 | 73,830 | 304,100 raw / 84,800 gzip / 74,600 brotli |
-| freeze aggregate (`KernelFreeze`) | 15 rows + installer (508/221/171) | 300,205 | 83,671 | 73,589 | 303,300 / 84,600 / 74,400 |
+| budget whole-js (`WebUIBudgetPlugin`) | 7 surfaces + 7 live client modules + passkeys + installer | 303,623 | 84,677 | 74,435 | 306,700 raw / 85,600 gzip / 75,200 brotli |
+| freeze aggregate (`KernelFreeze`) | 15 rows + installer (508/221/171) | 302,791 | 84,412 | 74,199 | 305,900 / 85,300 / 75,000 |
 
-the 832 B difference is the seven feature-shard envelopes: the budget measures the
+the 832 B difference (+265 gz / +236 br) is the seven feature-shard envelopes: the budget measures the
 wrapped `window.WebUIEngineExtModules["<name>"]=function(host){…}` fragment `ClientAssets`
 actually ships, while the freeze measures each bare `engine/features/*.js` file through
 `JSMinify`. the budget owns per-surface ceilings (kernel, anchor fallback, worker, the
@@ -245,10 +251,12 @@ runs its ladder in order in the scratch root, stopping at the first failure:
    checked-in measured manifest is verified against the tree (canonical bytes, 15 rows,
    disk hashes, unknown-file scan, routes, minifier hash, aggregate ceilings, and a fresh
    measure equals the checked-in bytes);
-5. `probes` — the tree-only node probe suite, in-process: `engine-load-smoke`,
-   `engine-shard-smoke`, `morph-probe`, `fragment-restore-probe`, `dialog-probe`,
-   `sanitizer-probe`, `dom-apply-scope-probe`, `keyboard-toast-probe`, `opfs-trim-probe`,
-   `shell-offline-probe`, `runtime-bounds-probe`. each reads the working tree or serves
+5. `probes` — the tree-only node probe suite, in-process, 14 probes:
+   `engine-load-smoke`, `engine-shard-smoke`, `morph-probe`, `fragment-restore-probe`,
+   `dialog-probe`, `sanitizer-probe`, `dom-apply-scope-probe`, `keyboard-toast-probe`,
+   `opfs-trim-probe`, `shell-offline-probe`, `runtime-bounds-probe`,
+   `surface-decoder-probe`, `ios-resume-probe`, `generic-link-probe` (`designer/README.md`
+   catalogues all 62 `designer/*.mjs` probes). each reads the working tree or serves
    its own fixture, so none runs `swift build` or touches `.build/debug` — a probe that
    did would block on the package lock `gate release` holds for its whole run;
 6. `smoke` — the in-process smoke gate (served-asset byte integrity, page signatures,

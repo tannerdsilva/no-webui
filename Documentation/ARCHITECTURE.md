@@ -697,7 +697,7 @@ body's classes (plus the engine vocabulary, the flat runtime-state classes and
 the keyed runtime families whose witness is declared) and links that
 content-addressed shard alone (`DesignSystemAssets.Sheet`
 carries `classes` and `fallbackURL`), memoised per declared class set — the
-representative blocks dashboard is 39,376 raw against 253,515. a session whose
+representative blocks dashboard is 40,372 raw against 255,665. a session whose
 document linked a shard is guarded by `WebUIServer`: the first fragment that
 names a class the shard cannot style that the full sheet can carries one
 `<link rel="stylesheet" href="<Sheet.fallbackURL>" data-webui-shard-fallback>`
@@ -1004,21 +1004,31 @@ sockets, then the handler table, then the store record.
 named here because the example still pays for them, and a doc that omitted them
 would be the rot this file is supposed to avoid:
 
-- **the login ceremony ships; the route composition is still the app's.** `WebUIHost`
+- **the login ceremony ships; the route table is the service's.** `WebUIHost`
   resolves an existing session, revokes one, and ships the composed password
   ceremony as `PasswordLoginCeremony` (`routes(login:)` returns the
   `GET login` / `POST login` / `POST logout` routes, with csrf, throttle,
-  password verification, session minting and cookie issuance). because
-  `AuthenticatedHostService` still has no extra-route door (next bullet), the
-  auth demo assembles the host and the ceremony routes itself; its `ceremony`
-  section in `Sources/WebUIExample/AuthDemo.swift` (`// MARK: - ceremony`, :473)
-  remains the worked composition example.
-- **no extra-route door on `AuthenticatedHostService`.** its primary init builds
-  the server's route table from the declared `Page`s, so an app that also serves
-  a login form assembles the host and the server itself and hosts them through
-  `init(host:server:config:)`. that door also puts the `EventRouter` choice on
-  the caller: the server must be handed `SessionPages.events`, or a rendered
-  page's controls are unreachable from its socket.
+  password verification, session minting and cookie issuance).
+  `AuthenticatedHostService`'s primary init takes `extraRoutes: [Route] = []`
+  (next bullet), so the auth demo hands the ceremony routes to the service as
+  `extraRoutes` (`Sources/WebUIExample/AuthDemo.swift:458`, its `ceremony`
+  section at `// MARK: - ceremony`, :491) rather than assembling a host wrapper —
+  one composed service owns the page route and the ceremony routes.
+- **the service composes the route table, the dispatch table and the four
+  seams.** the primary init builds the server's table from the declared `Page`s
+  and appends `extraRoutes` **after** them (a wildcard catch-all never shadows a
+  declared page), plus a `notFound` catch-all pair (`/*rest` and `/`) when one is
+  supplied; `unauthenticated` (`UnauthenticatedPolicy?`) and `forbidden`
+  (`ForbiddenPolicy`, default `.notFound`) shape the catalog's answers. the
+  server is handed `SessionPages.events` — built from `config.maxHandlers` /
+  `config.maxSessions` — so a rendered page's controls and its socket share one
+  `EventRouter` by construction rather than by the caller remembering to pass
+  it. the init also installs `HostAuthorizer` (a caller-supplied
+  `config.authorizer` is kept), `SessionLivenessObserver`,
+  `HostRenderTokenAuthorizer` and `requireSessionAtUpgrade = true`.
+  `init(host:server:config:shutdownGrace:logger:extras:)` remains the seam for a
+  composition assembled elsewhere (it is the only init that takes `extras:
+  [any Service]`).
 - **principal-aware initial state is opt-in per page.** `SessionPages.render`
   seeds a session's store from `StatefulPage.initialState(for: PageSeed(from:
   request.principal))` when a page overrides that witness (`PageSeed` carries
@@ -1031,7 +1041,7 @@ would be the rot this file is supposed to avoid:
   submit throttle on the account and its mint budget on a single process-wide
   bucket — a real deployment behind a proxy wants the address, and the field
   does not exist.
-- **upgrade-time authorization is opt-in; no Origin check.** `WebUIServerConfig.requireSessionAtUpgrade` (default off on a raw config, on via `AuthenticatedHostService`) consults `authorizer` at accept time and declines an unauthenticated upgrade with `403`; `Origin` is still never compared to `Host`. the `EventRouter` dispatch gate still holds: no frame drives a session without a live render token, so an anonymous socket can open and cannot act. adding the handshake gate belongs in `WebUIServer`, not in an app.
+- **upgrade-time authorization is opt-in; the origin allowlist is the host's.** `WebUIServerConfig.requireSessionAtUpgrade` (default off on a raw config, on via `AuthenticatedHostService`) asks `config.authorizer` at accept time and declines an unanswered upgrade with `403` before the `101`; the server itself never compares `Origin` to `Host` on `/ws`. the origin rule is a host composition: `HostAuthorizer(resolver:allowedOrigins:guardedPath:)` refuses a request on `guardedPath` (default `/ws`) whose `Origin` is absent or off the allowlist — compared after `HostAuthorizer.normalizeOrigin` (trimmed, lowercased, trailing slashes stripped) — and `allowedOrigins` defaults to nil, which disables the rule (the 14.1 behaviour). `AuthenticatedHostService` keeps a caller-supplied `config.authorizer` and otherwise installs a plain `HostAuthorizer(resolver:)`, so a deployment that wants the allowlist supplies its own authorizer (see "14.2.0 — host origin guard"). the `EventRouter` dispatch gate still holds: no frame drives a session without a live render token, so an anonymous socket can open and cannot act. two nearby origin doors are unrelated to the upgrade: `SameOriginPath` constrains a `?next=` redirect target to a same-origin path, and `UploadPolicy.requireSameOrigin` (default on) is the one place `Origin`/`Referer` is compared to `Host` — for uploads.
 - **the render-token *refresh* has no transport.** `RouterTable` keeps a forward
   chain and `AuthenticatedHost.dispatch` reports `needsRefresh`, but the server
   dispatches through its own `EventRouter` and never consults the table, so no
@@ -1074,15 +1084,20 @@ would be the rot this file is supposed to avoid:
 
 no CI in this repo's gate story (the five-step sketch in `STABILITY.md` is the
 headline subset); the full ladder is self-contained gates plus the byte pin, each
-runnable by one human:
+runnable by one human. **no gate in this table is known-red at this tree**: the two
+failures an earlier revision carried are fixed — `browser-smoke` 100 passed / 0 failed
+(16 artifact-absent skips: probes that read a prebuilt island `.wasm` skip until
+`plugin wasm-island` has run) and `engine-contract-probe` 95 passed / 0 failed / 1 skip.
+`designer/README.md` catalogues all 62 `designer/*.mjs` probes; the release ladder's
+probe rung runs 14 of them.
 
 | gate | run as | passes expected |
 |---|---|---|
 | build | `swift build --build-tests` | clean, 0 warnings in `Sources/` and `Plugins/` |
-| test | `swift test` | 5,602 executed tests over 6 test targets (`WebUITests` · `WebUIServerTests` · `WebUIAuthTests` · `WebUIWorkspaceTests` · `WebUIBuildTests` · `WebUIDesignSystemMacroTests`) — includes the frozen-surface gate and the showcase byte pin. count with `grep -rc '@Test' Tests/` (sums to 5,604; 2 of those are comment-line mentions, so the declaration recipe discounts them → 5,602 declarations) |
+| test | `swift test` | 5,817 executed tests across 6 target runs under `WEBUI_STRICT_TESTS=1` (316 + 4,060 + 628 + 138 + 320 + 355), 0 failures, over the 6 test targets (`WebUITests` · `WebUIServerTests` · `WebUIAuthTests` · `WebUIWorkspaceTests` · `WebUIBuildTests` · `WebUIDesignSystemMacroTests`) — includes the frozen-surface gate, `PromisedSurfaceTests` and the showcase byte pin. 5,818 `@Test` lines (`grep -rc '@Test' Tests/`); one of those is a comment-line mention (`Tests/WebUIServerTests/CeremonyParityTests.swift:11`), not an executed case |
 | smoke | `swift package --disable-sandbox plugin gate smoke` | 23/0 |
 | fullstack smoke | `swift package --disable-sandbox plugin gate fullstack-smoke` | 24/0 |
-| browser layout | `node designer/browser-smoke.mjs` | 113/2 — the 2 failures are the pre-existing clean-morph `scroll`/`details` checks (KNOWN-RED at the wave-A base) |
+| browser layout | `node designer/browser-smoke.mjs` | 100 passed / 0 failed, 16 artifact-absent skips (probes that read a prebuilt island `.wasm` skip when the artifact is absent) |
 | blocks sweep | `node designer/blocks-sweep.mjs` | 107/0 |
 | phase 1 desktop | `node designer/phase1-desktop-gate.mjs` | PASS (DOM/heap/pointer/keyboard/persistence) |
 | phase 2 Canva | `node designer/phase2-canva-gate.mjs` | 26/0 |
@@ -1093,7 +1108,7 @@ runnable by one human:
 | extension RPC | `node designer/extension-rpc-probe.mjs` | 68/0 |
 | desktop a11y | `node designer/a11y-desktop-audit.mjs` | 46/0 |
 | WebGL2 | `node designer/webgl2-probe.mjs` | 26/0 |
-| budget | `swift package plugin budget [--build-root <dir>] [--strict]` | PASS — every surface, the whole-js aggregate (15 members + installer, pinned 304,500 raw / 85,000 gz / 74,700 br), the sheet (256,600 raw), the consumer-shard row (39,405 ≤ 39,800) and the page/showcase shards (38,100/7,600/6,700; 98,900/16,300/14,000) under their pins; `gate release` passes `--build-root <scratch> --strict`, and `--strict` breaches on a missing or stale manifest. `--build-root` (or `WEBUI_BUDGET_BUILD_ROOT`) is the only scratch flag the plugin accepts — `--scratch-path` is swiftpm's own option and is refused as an unknown budget argument; a non-strict run prints a `note: STALE-NOT-CHECKED` / `N-A` line for every check it skipped |
+| budget | `swift package plugin budget [--build-root <dir>] [--strict]` | PASS — every surface, the whole-js aggregate (15 members + installer, 303,623 raw / 84,677 gz / 74,435 br ≤ 306,700 / 85,600 / 75,200), the sheet (255,665 raw / 38,368 gz / 30,717 br ≤ 258,300 / 38,800 / 31,100), the consumer-shard row (40,372 ≤ 40,800) and the page shards (blocks ≤ 39,100 / 7,800 / 6,900; showcase ≤ 99,900 / 16,600 / 14,200) under their pins; `gate release` passes `--build-root <scratch> --strict`, and `--strict` breaches on a missing or stale manifest. `--build-root` (or `WEBUI_BUDGET_BUILD_ROOT`) is the only scratch flag the plugin accepts — `--scratch-path` is swiftpm's own option and is refused as an unknown budget argument; a non-strict run prints a `note: STALE-NOT-CHECKED` / `N-A` line for every check it skipped |
 | journal | `python3 .hermes/tools/validate-journal.py` | PASS |
 | passkey smoke | `node designer/passkey-smoke.mjs` | 19/0 |
 | showcase ws dispatch | `node designer/showcase-ws-smoke.mjs` | 9/0 |
@@ -1105,7 +1120,7 @@ runnable by one human:
 | cascade probe | `node designer/cascade-probe.mjs` | 12/0 |
 | theme default probe | `node designer/theme-default-probe.mjs` | 40/0 |
 | engine theme default probe | `node designer/engine-theme-default-probe.mjs` | 5/0 |
-| kernel freeze probe | `node designer/kernel-freeze-probe.mjs` | 52 checks — the served `/ui/webui-kernel.js` equals the recomputed minified kernel (114,343 B, sha `a24d7991d66d…`), the source is 155,298 B (sha `9df5085fc7ef…`), the retired partial route answers 404, boots at 375/1280 on both engines |
+| kernel freeze probe | `node designer/kernel-freeze-probe.mjs` | 52 checks — the served `/ui/webui-kernel.js` equals the recomputed minified kernel (116,505 B, sha `c226040bda87…`), the source is 158,209 B (sha `8bd474866763…`), the retired partial route answers 404, boots at 375/1280 on both engines |
 | https default-socket probe | `node designer/https-default-ws-probe.mjs` | 13/0 — the default `webui-config` (no `wsUrl`) over `https://webui.test:<port>` opens a `wss://…/ws` upgrade the server answers 101, the engine connects with zero socket/mixed-content errors, and a throwing `new WebSocket` on an insecure `ws://` URL never aborts `init` |
 | morph probe | `node designer/morph-probe.mjs` | 220 checks — the clean-morph matrix, controlKey ladder, focused live value + blur adopt, hostile sanitizer morph/replace |
 | fragment restore probe | `node designer/fragment-restore-probe.mjs` | 308 checks — scroll + tabindex focus, form values/checked/caret, clean sibling adopt, `data-no-restore`, `data-focus-return`, native dialog/popover Escape, forced fallbacks |
@@ -1113,7 +1128,7 @@ runnable by one human:
 | behaviour probe | `node designer/behaviour-probe.mjs` | 194/0 |
 | dialog probe | `node designer/dialog-probe.mjs` | 28/0 |
 | keyboard-toast probe | `node designer/keyboard-toast-probe.mjs` | 88/0 |
-| engine contract probe | `node designer/engine-contract-probe.mjs` | 95/1 — the one red is the pre-existing dark-mode area-4 assertion |
+| engine contract probe | `node designer/engine-contract-probe.mjs` | 95 passed / 0 failed / 1 skip |
 | sanitizer probe | `node designer/sanitizer-probe.mjs` | 234/0 |
 | runtime bounds probe | `node designer/runtime-bounds-probe.mjs` | 53/0 |
 | dom apply scope probe | `node designer/dom-apply-scope-probe.mjs` | 66/0 |
@@ -1123,6 +1138,21 @@ runnable by one human:
 | engine shard smoke | `node designer/engine-shard-smoke.mjs` | PASS — core-only + 7 feature modules install from host |
 | engine load smoke | `node designer/engine-load-smoke.mjs` | PASS — kernel source evaluates / init / destroy |
 | **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | the pin is the in-process `WebUIDocument(title:body:includeRuntime:false)` render: exactly 172,736 bytes, asserted by `showcaseArtifactByteCountIsPinned` (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes). the `showcase` verb's committed `designer/previews/showcase.html` is a distinct artifact (it adds `rawStyles`/`styleSheets`/`stylesheetURL`; 181,995 bytes at HEAD) — re-measure it separately with `wc -c`, never conflate the two |
+
+two whole-JS folds are pinned, and both are green — they are not the same arithmetic.
+**kernel-freeze** (`KernelFreeze`, `KernelFreezeTests`) folds the 15 role rows —
+`kernel`, `anchor-fallback`, `surface`, `link`, `worker`, `shell`, `dev-hud`, the 7
+feature shards (`feature-islands`, `feature-extensions`, `feature-upload`,
+`feature-a11y-ext`, `feature-dnd`, `feature-selection`, `feature-split`) and
+`passkeys` — plus the shard installer's 508 B (221 gz / 171 br): 302,791 served /
+84,412 gzip / 74,199 brotli against ceilings 305,900 / 85,300 / 75,000. **budget**'s
+whole-js fold (`WebUIBudgetPlugin`) measures the same 15 members inside their
+`ClientAssets` envelopes plus the same 508 B installer: 303,623 / 84,677 / 74,435
+against 306,700 / 85,600 / 75,200 — 832 B raw higher (265 gz / 236 br), which is the
+seven feature-shard envelopes. the freeze owns the served/source hashes, the export
+surfaces, the route table, the minifier hash and its own aggregate ceilings; the
+budget owns the per-surface ceilings, the island artifacts and the page shards. both
+gates run on every release.
 
 `swift test` (the frozen surface + the byte pin) plus every gate above is run
 end-to-end before a wave commits; the byte pin and the frozen surface can each

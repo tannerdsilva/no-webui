@@ -62,8 +62,9 @@ left the tree. the list is generated, not hand-maintained: intentionally
 moving the surface means regenerating it (`FROZEN_SURFACE_EMIT=1 swift test
 --filter FrozenSurfaceTests` rewrites the file in place) and committing the
 regeneration in the same commit as the api change that forced it, justified.
-re-measured 2026-12-27: **12,480 symbols across 13 modules**. the 13.0 pin
-was 11,278; the step since is +1,202 symbol lines. the 13.0 string-free release
+re-measured 2026-12-29: **12,257 symbols across 13 modules** (a −285 step from the
+wave's base pin). the 13.0 pin was 11,278; the step since is +979 symbol lines. the
+13.0 string-free release
 accounted for the move before it: the numeric `Space` and the
 typed style vocabulary added 219 symbol lines (**11,059 → 11,278**) and the
 retired spacing-token vocabulary and its members left the record. the 12.0
@@ -119,6 +120,54 @@ where a type is constructed only by a demo page (`WebUIMenubar` in
 `CSPExtrasTests`, `DesignSystemAssets` in `ThemeSheetTests`), that pin catches
 a signature break but not a marker break — a demo-page construction compiles
 or it does not, and no marker is asserted there.
+
+### the thirteen pinned modules
+
+the record's modules — one section each in `frozen-surface.symbols`, and the
+`FrozenSurface.modules` list `FrozenSurfaceTests` extracts and compares:
+
+1. `WebUIWire` — the wire leaf (render protocol, render tree, primitives, element
+   layer, modifier vocabulary, the island contract)
+2. `WebUICanvas` — the 2d canvas leaf (D7)
+3. `WebUISync` — the crdt engine and the collaborative undo manager (D10)
+4. `WebUIChartSpec` — the chart grammar (the island payload reference)
+5. `WebUI` — the core (document assembly, controls, theme doors, localization, errors)
+6. `WebUIDesignSystem` — the design system (components, theming, tokens, document)
+7. `WebUIAuth` — the authentication and session surface
+8. `WebUIChart` — the declarative chart surface
+9. `WebUIServer` — the server (config, routing, hosting, streaming, uploads)
+10. `WebUIHost` — the host product (authenticated hosting and page catalog)
+11. `WebUIBuild` — the host-side build library (assets, manifest, kernel freeze)
+12. `WebUIBlocks` — the standalone page scaffolds
+13. `WebUIClientRuntime` — the island runtime and app-bundle leaf
+
+**the promised-surface manifest.** `Documentation/promised-surface.txt` writes the
+semver promise down machine-readably: **247** bare top-level public type symbols, one
+per line, grouped under a `# ---` heading per pinned module — so every one of the
+thirteen modules is covered by at least one entry.
+`Tests/WebUITests/PromisedSurfaceTests.swift` is the verifier: every entry must be a
+symbol line of **exactly one** pinned module's section (a name absent from
+`frozen-surface.symbols` is reported, and so is a name resolving to two modules), each
+pinned module must be covered, entries must be unique, and the three checkers are
+pinned non-vacuously over synthetic records. this is the machine half of "record
+versus promise" below: the record is the census `FrozenSurfaceTests` enforces, the
+promise is the exercised subset a release is bound to.
+
+**the compile-time reference pins, per module.** the record's thirteen modules are
+each referenced at compile time by a pin suite — a label or parameter-type change
+stops the build even though the record is name/label-keyed:
+
+| pin suite | modules it references |
+|---|---|
+| `Tests/WebUITests/APISurfaceTests.swift` | `WebUI`, `WebUIDesignSystem` (the W1-era suite) |
+| `Tests/WebUITests/ExpandedAPISurfacePinTests.swift` | `WebUIWire`, `WebUIChartSpec`, `WebUIBlocks`, `WebUIClientRuntime` |
+| `Tests/WebUIServerTests/HostAPISurfacePinTests.swift` | `WebUIHost`, plus `WebUIServer`'s `StorageError` |
+| `Tests/WebUIWorkspaceTests/CanvasSyncAPISurfacePinTests.swift` | `WebUICanvas`, `WebUISync` |
+| `Tests/WebUIAuthTests/COSEAndAuthCoverageTests.swift` | `WebUIAuth`'s cose vocabulary (`COSECurve`, `COSEKeyType`, `COSEAlgorithm`, `COSEKeyError`, `COSEPublicKey`) |
+| `Tests/WebUITests/SignaturePadAndBlocksCoverageTests.swift` | `WebUIBlocks`' `Block`/`BlockRoute` (plus `WebUISignaturePad`) |
+| `Tests/WebUITests/ModifierContractPinTests.swift` | the modifier contract's single decoration path |
+| `Tests/WebUITests/ChartTests.swift` | `WebUIChart` (with `WebUIChartSpec`) |
+| the `Tests/WebUIBuildTests` suites | `WebUIBuild` |
 
 the frozen surface is:
 
@@ -255,9 +304,19 @@ surface moved `12,456 → 12,480` (+24 symbols — `HandlerOutcome.unchanged`,
 `PasswordLoginCeremony.logoutToken(secret:lifetime:)`,
 `ElementAttribute.inlineStyle(_:_:)` / `inlineStyle(_:)` and
 `EmbeddedStyleDecl.padding(_:)`), with no source-breaking change on top of
-`hardening-r2` (tag `ddd0408e`). **the 14.0.0 release baseline (measured
-2026-12-27):** `swift test` **5,602 tests** across 6 target runs (5,604 `@Test`
-lines / 5,602 declarations) / 0 failures; frozen surface **12,480 symbols across 13 modules**.
+`hardening-r2` (tag `ddd0408e`). **the 14.0.0 release baseline (measured 2026-12-27):** `swift test` **5,602 tests**
+across 6 target runs (5,604 `@Test` lines / 5,602 declarations) / 0 failures; frozen
+surface **12,480 symbols across 13 modules**.
+**the current baseline (measured 2026-12-29, strict):** `swift test` under
+`WEBUI_STRICT_TESTS=1` — **5,817 executed tests** across 6 target runs
+(316 + 4,060 + 628 + 138 + 320 + 355) / 0 failures, **5,818 `@Test` lines** (one of
+those is a comment-line mention at
+`Tests/WebUIServerTests/CeremonyParityTests.swift:11`, not an executed case); frozen
+surface **12,257 symbols across 13 modules**; `Documentation/promised-surface.txt`
+carries **247** promised entries. `WEBUI_STRICT_TESTS=1` turns every availability
+guard into "run the test" — a test that would otherwise return early with a skip note
+fails loudly instead — which is what makes the count a count of executed tests rather
+than of the host's optional artifacts.
 `Documentation/MIGRATION_NEXT.md` is the guide; the 13.0 and 12.0 notes above stay
 as history.
 
@@ -596,7 +655,7 @@ deletions are the consumer's workstream, not a framework change.
 nine executables / 0 failures; frozen surface 5,546 symbols across 11 modules;
 `budget` PASS with engine 79,587 raw / 18,446 gz (pin 79,600 / 18,500),
 extension 28,558 / 6,935 (pin 28,600 / 7,000), sheet 325,766 / 45,622 (pin
-335,000 / 49,500), shell 1,514 / 539 (pin 1,700 / 650); `behaviour-probe` 128/128, `browser-smoke` 84/84, `smoke` 22/22 (27 interactive components — measured at 3.0.0; the served count is 22 at HEAD today),
+335,000 / 49,500), shell 1,514 / 539 (pin 1,700 / 650); `behaviour-probe` 128/128, `browser-smoke` 84/84, `smoke` 22/22 (27 interactive components — measured at 3.0.0; the smoke page carries 50 interactive components at this tree),
 `fullstack-smoke` 24/24, `showcase-ws-smoke` 10/10, `fragment-restore-probe`
 4/4. The byte-diff proof recorded at `2.7.0` (strip every `data-*` → fixture
 byte-identical) has no committed pre-wiring capture to diff against at this
