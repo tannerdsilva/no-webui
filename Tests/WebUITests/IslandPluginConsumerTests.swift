@@ -18,12 +18,12 @@ struct IslandPluginConsumerTests {
 		#expect(plugin.contains("[--shared-module <Module>]..."))
 		#expect(plugin.contains("--shared-module needs a module name"))
 		#expect(plugin.contains("sharedModuleFlags.append(value)"))
-		#expect(plugin.contains("private static let sharedModuleDeclarationFile = \"webui-islands.json\""))
+		#expect(plugin.contains("static let sharedModuleDeclarationFile = \"webui-islands.json\""))
 		#expect(plugin.contains("webui-islands.json"))
 		#expect(Self.linesContaining("sharedModuleDeclarationFile", in: plugin) >= 2)
 		#expect(plugin.contains("private struct SharedModuleDeclaration: Decodable"))
-		#expect(plugin.contains("private static func readSharedModuleDeclaration(packageRoot: String) throws -> [String]"))
-		#expect(plugin.contains("private static func effectiveSharedModules("))
+		#expect(plugin.contains("static func readSharedModuleDeclaration(packageRoot: String) throws -> [String]"))
+		#expect(plugin.contains("static func effectiveSharedModules("))
 		#expect(plugin.contains("is not a valid declaration (expected"))
 		#expect(plugin.contains("is not supported (this plugin reads schema 1)"))
 		#expect(plugin.contains("an island product, not a shared module"))
@@ -53,16 +53,16 @@ struct IslandPluginConsumerTests {
 		#expect(!plugin.contains("func closure(of name"))
 		#expect(plugin.contains("moduleClosure(of:"))
 		#expect(Self.occurrences(of: "moduleClosure(of:", in: plugin) >= 4)
-		#expect(plugin.contains("private static func moduleClosure(of root: Target)"))
-		#expect(Self.occurrences(of: "private static func moduleClosure(of root: Target)", in: plugin) == 1)
+		#expect(plugin.contains("static func moduleClosure(of root: Target)"))
+		#expect(Self.occurrences(of: "static func moduleClosure(of root: Target)", in: plugin) == 1)
 		#expect(plugin.contains("private static func dependencyNames(_ dependency: TargetDependency) -> [String]"))
 		#expect(Self.occurrences(of: "private static func dependencyNames(", in: plugin) == 1)
-		#expect(plugin.contains("private static func rootTarget(named name: String, in package: Package) -> Target?"))
+		#expect(plugin.contains("static func rootTarget(named name: String, in package: Package) -> Target?"))
 		#expect(plugin.contains("case .product(let product):"))
 		#expect(plugin.contains("stack.append(contentsOf: product.targets)"))
 		#expect(!plugin.contains("context.package.targets { byName"))
 		#expect(plugin.contains("auditDependencyGraph(package: Package, shared: Set<String>)"))
-		#expect(plugin.contains("private static func foreignCapabilityModules("))
+		#expect(plugin.contains("static func foreignCapabilityModules("))
 	}
 
 	@Test("the shared set threads through the build and the audits")
@@ -71,8 +71,8 @@ struct IslandPluginConsumerTests {
 		#expect(plugin.contains("let declaredShared = try Self.readSharedModuleDeclaration(packageRoot: context.package.directoryURL.path)"))
 		#expect(plugin.contains("try auditDependencyGraph(package: context.package, shared: shared)"))
 		#expect(plugin.contains("Self.foreignCapabilityModules(product: product, package: context.package, shared: shared)"))
-		#expect(plugin.contains("private func auditSymbols("))
-		#expect(plugin.contains("private func auditExports("))
+		#expect(plugin.contains("func auditSymbols("))
+		#expect(plugin.contains("func auditExports("))
 		#expect(plugin.contains("Self.rootTarget(named: product, in: context.package)"))
 	}
 
@@ -80,16 +80,16 @@ struct IslandPluginConsumerTests {
 	func pluginKeepsFrozenAuditStrings() throws {
 		let plugin = try Self.source(Self.pluginPath)
 		for pin in [
-			"private static let abiExports: Set<String> = [",
-			"private static let wireExports: Set<String> = [",
-			"private static func importEntries(",
-			"private func auditImports(",
-			"private func declaredCapabilities(product: String, package: Package) throws -> Set<String>",
+			"static let abiExports: Set<String> = [",
+			"static let wireExports: Set<String> = [",
+			"static func importEntries(",
+			"func auditImports(",
+			"func declaredCapabilities(product: String, package: Package) throws -> Set<String>",
 			"private static func capabilityTokens(in text: String) throws -> [String]?",
 			"owned.count <= 1 || owned.count <= grant.count",
-			"private static func customExports(productExposed: Set<String>, canonical: Set<String>) -> [String]",
+			"static func customExports(productExposed: Set<String>, canonical: Set<String>) -> [String]",
 			"\"webui_dispatch_event\"",
-			"private static func abiSurface(for capabilities: Set<String>) -> Set<String>",
+			"static func abiSurface(for capabilities: Set<String>) -> Set<String>",
 		] {
 			#expect(plugin.contains(pin), "missing frozen pin: \(pin)")
 		}
@@ -101,8 +101,8 @@ struct IslandPluginConsumerTests {
 	func pluginWiresTheLeanSymbolAudit() throws {
 		let plugin = try Self.source(Self.pluginPath)
 		let audit = try Self.source("Sources/WebUIBuild/LeanSymbolAudit.swift")
-		#expect(plugin.contains("private func auditLeanSymbols("))
-		#expect(Self.occurrences(of: "private func auditLeanSymbols(", in: plugin) == 1)
+		#expect(plugin.contains("func auditLeanSymbols("))
+		#expect(Self.occurrences(of: "func auditLeanSymbols(", in: plugin) == 1)
 		#expect(plugin.contains("try auditLeanSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin, context: context, unicodeFree: unicodeFree)"))
 		#expect(plugin.contains("\"wasm\", \"--lean-audit\", \"--symbols\", \"-\", \"--product\", product"))
 		#expect(plugin.contains("\"--unicode-free\""))
@@ -259,8 +259,22 @@ struct IslandPluginConsumerTests {
 
 	// MARK: - source access
 
+	/// a source read: the split monoliths (`WebUIIslandPlugin.swift`, `WebUIBudgetPlugin.swift`,
+	/// `Assets.swift`, `KernelFreeze.swift`) are now `Name.swift` plus `Name+*.swift` siblings,
+	/// so a monolith path returns its whole group in sorted filename order joined with a
+	/// newline. every other path reads one file.
 	private static func source(_ path: String) throws -> String {
-		try String(contentsOf: packageRoot.appendingPathComponent(path), encoding: .utf8)
+		let url = packageRoot.appendingPathComponent(path)
+		let dir = url.deletingLastPathComponent()
+		let base = url.deletingPathExtension().lastPathComponent
+		let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+		let group = names.filter { $0 == base + ".swift" || $0.hasPrefix(base + "+") }.sorted()
+		if group.count > 1 {
+			return try group
+				.map { try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }
+				.joined(separator: "\n")
+		}
+		return try String(contentsOf: url, encoding: .utf8)
 	}
 
 	private static func occurrences(of needle: String, in text: String) -> Int {

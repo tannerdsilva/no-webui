@@ -153,12 +153,12 @@ struct IslandUnicodeOptInTests {
 		#expect(plugin.contains("## the unicode-free opt-in (C1-C)"))
 		// webui-islands.json reader: absent key = none, wrong shape names the key/entry
 		#expect(plugin.contains("let declaredUnicodeFree = try Self.readUnicodeFreeDeclaration(packageRoot: context.package.directoryURL.path)"))
-		#expect(plugin.contains("private static func readUnicodeFreeDeclaration(packageRoot: String) throws -> [String]"))
+		#expect(plugin.contains("static func readUnicodeFreeDeclaration(packageRoot: String) throws -> [String]"))
 		#expect(plugin.contains("root[\"unicodeFree\"]"))
 		#expect(plugin.contains("key \\\"unicodeFree\\\" must be an array of product names"))
 		#expect(plugin.contains("key \\\"unicodeFree\\\" entry \\(index) must be a non-empty product name"))
 		// effective set: json entries unless --no-unicode-free, unioned with every flag
-		#expect(plugin.contains("private static func effectiveUnicodeFreeProducts("))
+		#expect(plugin.contains("static func effectiveUnicodeFreeProducts("))
 		#expect(plugin.contains("if !noUnicodeFree {"))
 		#expect(plugin.contains("effective.formUnion(declared)"))
 		#expect(plugin.contains("is not an island or bundle product"))
@@ -185,8 +185,8 @@ struct IslandUnicodeOptInTests {
 		// audit reads the opt-in and passes `--unicode-free` to the tool, whose
 		// rule table applies the conditional `unicode-table` row.
 		#expect(!plugin.contains("auditUnicodeSymbols"))
-		#expect(plugin.contains("private func auditLeanSymbols("))
-		#expect(Self.occurrences(of: "private func auditLeanSymbols(", in: plugin) == 1)
+		#expect(plugin.contains("func auditLeanSymbols("))
+		#expect(Self.occurrences(of: "func auditLeanSymbols(", in: plugin) == 1)
 		#expect(plugin.contains("unicodeFree: Bool"))
 		#expect(plugin.contains("audit.arguments?.append(\"--unicode-free\")"))
 		let toolArguments = try #require(plugin.range(of: "\"wasm\", \"--lean-audit\", \"--symbols\", \"-\", \"--product\", product"))
@@ -211,7 +211,7 @@ struct IslandUnicodeOptInTests {
 		#expect(plugin.contains("Self.run(nm, [\"--defined-only\", artifact])"))
 		// the stale-tool cross-check: a tool that skipped the conditional row
 		// still fails closed through the pinned mirror, naming product + symbol
-		#expect(plugin.contains("private static func unicodeTableViolations(in listing: String) -> [String]"))
+		#expect(plugin.contains("static func unicodeTableViolations(in listing: String) -> [String]"))
 		#expect(plugin.contains("Self.unicodeTableViolations(in: listing)"))
 		#expect(plugin.contains("the audit tool skipped the unicode-table rule"))
 		#expect(plugin.contains("  unicode-table: \\(symbol)"))
@@ -252,7 +252,7 @@ struct IslandUnicodeOptInTests {
 		#expect(hostOnly.count == 25)
 		let tab = String(UnicodeScalar(9))
 		let indent = tab + tab
-		let block = "private static let leanHostOnlyRules: [LeanHostOnlyRule] = [\n"
+		let block = "static let leanHostOnlyRules: [LeanHostOnlyRule] = [\n"
 			+ hostOnly.map {
 				indent + "LeanHostOnlyRule(name: \"\($0.name)\", prefix: \"\($0.prefix)\"),"
 			}.joined(separator: "\n")
@@ -265,9 +265,9 @@ struct IslandUnicodeOptInTests {
 		#expect(block.contains("LeanHostOnlyRule(name: \"CascadeLayer\", prefix: \"$e9WebUIWire12CascadeLayer\"),"))
 		#expect(block.contains("LeanHostOnlyRule(name: \"ClassNameAudit\", prefix: \"$e9WebUIWire14ClassNameAudit\"),"))
 		// the mirror predicate + the fail-closed cross-check wiring.
-		#expect(plugin.contains("private struct LeanHostOnlyRule {"))
+		#expect(plugin.contains("struct LeanHostOnlyRule {"))
 		#expect(plugin.contains("private static func isLeanHostOnlySymbol(_ symbol: String) -> Bool"))
-		#expect(plugin.contains("private static func leanHostOnlyViolations(in listing: String) -> [String]"))
+		#expect(plugin.contains("static func leanHostOnlyViolations(in listing: String) -> [String]"))
 		#expect(plugin.contains("let missedHostOnly = Self.leanHostOnlyViolations(in: listing)"))
 		#expect(plugin.contains("the audit tool skipped a host-only rule"))
 		// the usage header states the 26-row arithmetic.
@@ -280,8 +280,22 @@ struct IslandUnicodeOptInTests {
 
 	private static let pluginPath = "Plugins/WebUIIslandPlugin/WebUIIslandPlugin.swift"
 
+	/// a source read: the split monoliths (`WebUIIslandPlugin.swift`, `WebUIBudgetPlugin.swift`,
+	/// `Assets.swift`, `KernelFreeze.swift`) are now `Name.swift` plus `Name+*.swift` siblings,
+	/// so a monolith path returns its whole group in sorted filename order joined with a
+	/// newline. every other path reads one file.
 	private static func source(_ path: String) throws -> String {
-		try String(contentsOf: packageRoot.appendingPathComponent(path), encoding: .utf8)
+		let url = packageRoot.appendingPathComponent(path)
+		let dir = url.deletingLastPathComponent()
+		let base = url.deletingPathExtension().lastPathComponent
+		let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+		let group = names.filter { $0 == base + ".swift" || $0.hasPrefix(base + "+") }.sorted()
+		if group.count > 1 {
+			return try group
+				.map { try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }
+				.joined(separator: "\n")
+		}
+		return try String(contentsOf: url, encoding: .utf8)
 	}
 
 	private static func occurrences(of needle: String, in text: String) -> Int {

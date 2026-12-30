@@ -447,8 +447,22 @@ struct InteractiveIslandTests {
 
 	// MARK: - source access
 
+	/// a source read: the split monoliths (`WebUIIslandPlugin.swift`, `WebUIBudgetPlugin.swift`,
+	/// `Assets.swift`, `KernelFreeze.swift`) are now `Name.swift` plus `Name+*.swift` siblings,
+	/// so a monolith path returns its whole group in sorted filename order joined with a
+	/// newline. every other path reads one file.
 	private static func source(_ path: String) throws -> String {
-		try String(contentsOf: packageRoot.appendingPathComponent(path), encoding: .utf8)
+		let url = packageRoot.appendingPathComponent(path)
+		let dir = url.deletingLastPathComponent()
+		let base = url.deletingPathExtension().lastPathComponent
+		let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+		let group = names.filter { $0 == base + ".swift" || $0.hasPrefix(base + "+") }.sorted()
+		if group.count > 1 {
+			return try group
+				.map { try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }
+				.joined(separator: "\n")
+		}
+		return try String(contentsOf: url, encoding: .utf8)
 	}
 
 	private static var packageRoot: URL {

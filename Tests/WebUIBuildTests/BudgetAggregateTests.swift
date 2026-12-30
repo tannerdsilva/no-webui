@@ -210,22 +210,22 @@ struct BudgetAggregateTests {
 	@Test("the plugin's aggregate constants equal the measured fold and its headroom pins")
 	func pluginConstantsMatchTheFold() throws {
 		let plugin = try Self.read(Self.pluginPath)
-		#expect(plugin.contains("private static let jsAggregateRaw = 306_700"))
-		#expect(plugin.contains("private static let jsAggregateGzip = 85_600"))
-		#expect(plugin.contains("private static let jsAggregateBrotli = 75_200"))
-		#expect(plugin.contains("private static let jsAggregateMeasured = (raw: 303_623, gz: 84_677, br: 74_435)"))
-		#expect(plugin.contains("private static let jsAggregateMembers = 15"))
-		#expect(plugin.contains("private static let jsInstallerOverhead = (raw: 508, gz: 221, br: 171)"))
-		#expect(plugin.contains("private static let passkeysSource = \"Sources/WebUIAuth/Assets/passkeys.js\""))
-		#expect(plugin.contains("private static let passkeysType = \"PasskeysJS\""))
+		#expect(plugin.contains("static let jsAggregateRaw = 306_700"))
+		#expect(plugin.contains("static let jsAggregateGzip = 85_600"))
+		#expect(plugin.contains("static let jsAggregateBrotli = 75_200"))
+		#expect(plugin.contains("static let jsAggregateMeasured = (raw: 303_623, gz: 84_677, br: 74_435)"))
+		#expect(plugin.contains("static let jsAggregateMembers = 15"))
+		#expect(plugin.contains("static let jsInstallerOverhead = (raw: 508, gz: 221, br: 171)"))
+		#expect(plugin.contains("static let passkeysSource = \"Sources/WebUIAuth/Assets/passkeys.js\""))
+		#expect(plugin.contains("static let passkeysType = \"PasskeysJS\""))
 		// the headroom policy is in the source, with its formula.
-		#expect(plugin.contains("private static func headroomPin(_ measured: Int) -> Int {"))
+		#expect(plugin.contains("static func headroomPin(_ measured: Int) -> Int {"))
 		#expect(plugin.contains("let floor = max(measured + 100, (measured * 101 + 99) / 100)"))
 		#expect(plugin.contains("return ((floor + 99) / 100) * 100"))
 		// the fold counts the three member classes.
 		#expect(plugin.contains("if Self.jsAggregateSurfaces.contains(ceiling.surface) {"))
 		#expect(plugin.contains("fold.add(raw: raw, gz: gz, br: br)"))
-		#expect(plugin.contains("if ceiling.raw > 0 {\n                fold.add(raw: raw, gz: gz, br: br)"))
+		#expect(plugin.contains("if ceiling.raw > 0 {\n\t\t\t\tfold.add(raw: raw, gz: gz, br: br)"))
 
 		// the pinned installer overhead equals the freeze's constants.
 		#expect(KernelFreeze.installerOverheadBytes == 508)
@@ -288,7 +288,7 @@ struct BudgetAggregateTests {
 		#expect(plugin.contains("if fold.members != Self.jsAggregateMembers {"))
 		#expect(plugin.contains("member(s) folded, expected \\(Self.jsAggregateMembers) (7 surfaces + 7 client modules + passkeys)"))
 		// the retired zero rows carry no bytes and are not members.
-		#expect(plugin.contains("if ceiling.raw > 0 {\n                fold.add(raw: raw, gz: gz, br: br)"))
+		#expect(plugin.contains("if ceiling.raw > 0 {\n\t\t\t\tfold.add(raw: raw, gz: gz, br: br)"))
 	}
 
 	@Test("a nil compressed size breaches in strict mode and cannot degrade the aggregate to n/a")
@@ -322,7 +322,7 @@ struct BudgetAggregateTests {
 		#expect(plugin.contains("every pinned row carries gz and br in strict mode (M5)"))
 		#expect(plugin.contains("if fold.gzMissing > 0 && strict {"))
 		#expect(plugin.contains("if fold.brMissing > 0 && strict {"))
-		#expect(plugin.contains("if fold.brMissing > 0 {\n            aggregateBrotliVerdict = \"n/a\""))
+		#expect(plugin.contains("if fold.brMissing > 0 {\n\t\t\taggregateBrotliVerdict = \"n/a\""))
 		let writer = try Self.read("Sources/WebUITool/Assets.swift")
 		#expect(writer.contains("if present && (gz == nil || br == nil) { uncompressed.append(name) }"))
 		#expect(writer.contains("guard uncompressed.isEmpty else {"))
@@ -379,14 +379,14 @@ struct BudgetAggregateTests {
 		#expect(Self.headroomPin(38_719) == 39_200)
 		#expect(Self.headroomPin(7_700) == 7_800)
 		#expect(Self.headroomPin(6_776) == 6_900)
-		#expect(plugin.contains("private static let pageShardCeiling = (raw: 39_200, gz: 7_800, br: 6_900)"))
+		#expect(plugin.contains("static let pageShardCeiling = (raw: 39_200, gz: 7_800, br: 6_900)"))
 		// the showcase shard pin: 97,720 / 16,054 / 13,779.
 		#expect(Self.headroomPin(98_878) == 99_900)
 		#expect(Self.headroomPin(16_412) == 16_600)
 		#expect(Self.headroomPin(13_994) == 14_200)
-		#expect(plugin.contains("private static let showcaseShardCeiling = (raw: 99_900, gz: 16_600, br: 14_200)"))
+		#expect(plugin.contains("static let showcaseShardCeiling = (raw: 99_900, gz: 16_600, br: 14_200)"))
 		// the old seven-surface ceilings are gone.
-		#expect(!plugin.contains("private static let jsAggregateRaw = 363_700"))
+		#expect(!plugin.contains("static let jsAggregateRaw = 363_700"))
 		#expect(!plugin.contains("Ceiling(surface: \"kernel\", label: \"webui-kernel.js\", raw: 112_600"))
 		#expect(!plugin.contains("ClientModuleCeiling(name: \"islands\", raw: 41_400"))
 		// the off-policy pins of D-B5-1/D-B5-2 are gone.
@@ -419,10 +419,10 @@ struct BudgetAggregateTests {
 		// keyed families) -> headroomPin 39,800 (+424; 1% = 394 B dominates +100).
 		#expect(Self.headroomPin(39_405) == 39_800)
 		#expect(Self.headroomPin(39_405) - 39_405 == 395)
-		#expect(plugin.contains("private static let consumerShardName = \"consumer-shard\""))
-		#expect(plugin.contains("private static let consumerShardMeasured = 40_421"))
-		#expect(plugin.contains("private static let consumerShardCeiling = 40_900"))
-		#expect(plugin.contains("private static func consumerShardBreaches(raw: Int, ceiling: Int) -> [String] {"))
+		#expect(plugin.contains("static let consumerShardName = \"consumer-shard\""))
+		#expect(plugin.contains("static let consumerShardMeasured = 40_421"))
+		#expect(plugin.contains("static let consumerShardCeiling = 40_900"))
+		#expect(plugin.contains("static func consumerShardBreaches(raw: Int, ceiling: Int) -> [String] {"))
 		#expect(plugin.contains("if raw > ceiling {"))
 		#expect(plugin.contains("breaches.append(\"consumer shard \\(consumerShardName): \\(raw) raw bytes > \\(ceiling) pinned\")"))
 		#expect(plugin.contains("if ceiling != headroomPin(raw) {"))
@@ -430,11 +430,11 @@ struct BudgetAggregateTests {
 		// the row joins the page-shard table, raw-only (gz/br `n/a` — a declared sheet
 		// serves identity, so there is no compressed twin to pin).
 		#expect(plugin.contains("let consumerBreaches = Self.consumerShardBreaches("))
-		#expect(plugin.contains("            Self.consumerShardMeasured,\n            \"n/a\",\n            \"n/a\",\n"))
+		#expect(plugin.contains("\t\t\tSelf.consumerShardMeasured,\n\t\t\t\"n/a\",\n\t\t\t\"n/a\",\n"))
 		#expect(plugin.contains("raw≤\\(Self.consumerShardCeiling) gz n/a br n/a (render-time .automatic, blocks-dashboard)"))
 		// the build-time page-shard rows are re-measured for the literal family table.
-		#expect(plugin.contains("private static let pageShardCeiling = (raw: 39_200, gz: 7_800, br: 6_900)"))
-		#expect(plugin.contains("private static let showcaseShardCeiling = (raw: 99_900, gz: 16_600, br: 14_200)"))
+		#expect(plugin.contains("static let pageShardCeiling = (raw: 39_200, gz: 7_800, br: 6_900)"))
+		#expect(plugin.contains("static let showcaseShardCeiling = (raw: 99_900, gz: 16_600, br: 14_200)"))
 		// the breach rule: at the pin it holds; a shard past the ceiling breaches; a
 		// ceiling that stopped being the headroomPin of its measurement breaches.
 		#expect(Self.consumerShardBreaches(raw: 40_421, ceiling: 40_900).isEmpty)
@@ -525,14 +525,14 @@ struct BudgetAggregateTests {
 		#expect(Self.headroomPin(maxBr) == 6_900)
 
 		let plugin = try Self.read(Self.pluginPath)
-		#expect(plugin.contains("private static let showcaseShardMeasured = (raw: 98_878, gz: 16_412, br: 13_994)"))
-		#expect(plugin.contains("private static let pageShardMeasured = (raw: 38_719, gz: 7_700, br: 6_776)"))
+		#expect(plugin.contains("static let showcaseShardMeasured = (raw: 98_878, gz: 16_412, br: 13_994)"))
+		#expect(plugin.contains("static let pageShardMeasured = (raw: 38_719, gz: 7_700, br: 6_776)"))
 	}
 
 	@Test("the plugin's row-policy check covers every measured row and waives only single-bundle (D-B5-5)")
 	func rowPolicyCoversEveryMeasuredRow() throws {
 		let plugin = try Self.read(Self.pluginPath)
-		#expect(plugin.contains("private static func rowPolicyBreaches() -> [String] {"))
+		#expect(plugin.contains("static func rowPolicyBreaches() -> [String] {"))
 		#expect(plugin.contains("breaches.append(contentsOf: Self.rowPolicyBreaches())"))
 		#expect(plugin.contains("private static let policyWaivers: [String: String] = ["))
 		#expect(plugin.contains("\"single-bundle\": \"wave-c ratified union ceiling"))
@@ -563,8 +563,21 @@ struct BudgetAggregateTests {
 		let description: String
 	}
 
+	/// a repo read: the split monoliths (`WebUIBudgetPlugin.swift`, `Assets.swift`) are now
+	/// `Name.swift` plus `Name+*.swift` siblings, so a monolith path returns its whole group
+	/// in sorted filename order joined with a newline. every other path reads one file.
 	private static func read(_ relative: String) throws -> String {
-		try String(contentsOf: packageRoot.appendingPathComponent(relative), encoding: .utf8)
+		let url = packageRoot.appendingPathComponent(relative)
+		let dir = url.deletingLastPathComponent()
+		let base = url.deletingPathExtension().lastPathComponent
+		let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+		let group = names.filter { $0 == base + ".swift" || $0.hasPrefix(base + "+") }.sorted()
+		if group.count > 1 {
+			return try group
+				.map { try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }
+				.joined(separator: "\n")
+		}
+		return try String(contentsOf: url, encoding: .utf8)
 	}
 
 	private static var packageRoot: URL {

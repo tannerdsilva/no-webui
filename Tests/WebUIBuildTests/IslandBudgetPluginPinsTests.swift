@@ -16,8 +16,8 @@ struct IslandBudgetPluginPinsTests {
 	@Test("the plugin pins the floor ceiling and derives it from the measured floor")
 	func floorPins() throws {
 		let plugin = try Self.source(Self.pluginPath)
-		#expect(plugin.contains("private static let islandFloorMeasured = 310_652"))
-		#expect(plugin.contains("private static let islandFloorCeiling = 313_800"))
+		#expect(plugin.contains("static let islandFloorMeasured = 310_652"))
+		#expect(plugin.contains("static let islandFloorCeiling = 313_800"))
 		#expect(IslandBudgetModel.floorMeasured == 310_652)
 		#expect(IslandBudgetModel.floorCeiling == 313_800)
 		// the floor ceiling is headroomPin of the measured floor (WA-HR3 L1).
@@ -31,7 +31,7 @@ struct IslandBudgetPluginPinsTests {
 	@Test("the plugin's allowance table equals IslandBudgetModel's, entry for entry")
 	func allowanceTableMatchesModel() throws {
 		let plugin = try Self.source(Self.pluginPath)
-		let block = Self.block(after: "private static let islandModuleAllowances: [String: Int] = [", in: plugin)
+		let block = Self.block(after: "static let islandModuleAllowances: [String: Int] = [", in: plugin)
 		#expect(!block.isEmpty)
 		let entries = Self.dictionaryEntries(inBlock: block)
 		#expect(entries == IslandBudgetModel.allowancePins)
@@ -87,7 +87,7 @@ struct IslandBudgetPluginPinsTests {
 	@Test("the plugin keeps the overrides and they equal the model's")
 	func overridesMatchModel() throws {
 		let plugin = try Self.source(Self.pluginPath)
-		let block = Self.block(after: "private static let islandCeilings: [String: Int] = [", in: plugin)
+		let block = Self.block(after: "static let islandCeilings: [String: Int] = [", in: plugin)
 		#expect(!block.isEmpty)
 		let entries = Self.dictionaryEntries(inBlock: block)
 		#expect(entries == IslandBudgetModel.artifactOverrides)
@@ -122,7 +122,7 @@ struct IslandBudgetPluginPinsTests {
 		#expect(plugin.contains("195,116 B gz"))
 		#expect(plugin.contains("computed ceiling is floor-only"))
 		#expect(plugin.contains("WebUIIslandFixtures 0 + WebUISmokeFeatures 0"))
-		#expect(plugin.contains("private static let retiredArtifacts: Set<String> = [\"WebUIClient.wasm\"]"))
+		#expect(plugin.contains("static let retiredArtifacts: Set<String> = [\"WebUIClient.wasm\"]"))
 	}
 
 	@Test("the client:islands ceilings are headroomPin of the measured fragment (WA-HR3 L1)")
@@ -154,8 +154,8 @@ struct IslandBudgetPluginPinsTests {
 	@Test("the plugin computes floor + deduped closure allowances with override precedence")
 	func computedCeilingMachinery() throws {
 		let plugin = try Self.source(Self.pluginPath)
-		#expect(plugin.contains("private struct ArtifactBudget"))
-		#expect(plugin.contains("private static func islandBudget("))
+		#expect(plugin.contains("struct ArtifactBudget"))
+		#expect(plugin.contains("static func islandBudget("))
 		#expect(plugin.contains("let modules = budgetClosureModules(product: product, package: package, shared: shared)"))
 		#expect(plugin.contains("var components = \"floor \\(islandFloorCeiling)\""))
 		#expect(plugin.contains("if let pin = allowances[module] {"))
@@ -174,8 +174,8 @@ struct IslandBudgetPluginPinsTests {
 		#expect(plugin.contains("ceiling = nil"))
 		// the report names the components and the unpinned fail-closed row.
 		#expect(plugin.contains("\"UNPINNED — no allowance: \\(unknownModules.joined(separator: \", \")) (\\(components))\""))
-		#expect(plugin.contains("private static func budgetClosureModules("))
-		#expect(plugin.contains("private static func moduleClosure(of root: Target) -> Set<String>"))
+		#expect(plugin.contains("static func budgetClosureModules("))
+		#expect(plugin.contains("static func moduleClosure(of root: Target) -> Set<String>"))
 		#expect(plugin.contains("name.hasSuffix(\"Island\") || name.hasSuffix(\"Bundle\")"))
 	}
 
@@ -189,7 +189,7 @@ struct IslandBudgetPluginPinsTests {
 		#expect(plugin.contains("var modules = moduleClosure(of: target).intersection(rootNames).subtracting(shared)"))
 		// the shared layer is the island plugin's built-in set plus webui-islands.json.
 		#expect(plugin.contains("let shared = Self.builtInSharedModules.union(Self.declaredSharedModules(in: packageDir))"))
-		#expect(plugin.contains("private static func declaredSharedModules(in packageDir: URL) -> [String]"))
+		#expect(plugin.contains("static func declaredSharedModules(in packageDir: URL) -> [String]"))
 		#expect(plugin.contains("let url = packageDir.appendingPathComponent(\"webui-islands.json\")"))
 	}
 
@@ -198,12 +198,12 @@ struct IslandBudgetPluginPinsTests {
 		let plugin = try Self.source(Self.pluginPath)
 		let islandPlugin = try Self.source(Self.islandPluginPath)
 		let pluginBlock = Self.block(
-			after: "private static let builtInSharedModules: Set<String> = [",
+			after: "static let builtInSharedModules: Set<String> = [",
 			in: plugin,
-			closer: "\n    ]"
+			closer: "\n\t]"
 		)
 		let islandBlock = Self.block(
-			after: "private static let builtInSharedModules: Set<String> = [",
+			after: "static let builtInSharedModules: Set<String> = [",
 			in: islandPlugin,
 			closer: "\n\t]"
 		)
@@ -220,8 +220,8 @@ struct IslandBudgetPluginPinsTests {
 	func bundleRowsPins() throws {
 		let plugin = try Self.source(Self.pluginPath)
 		// the manifest read: both arrays, schema-gated, with the recorded bytes.
-		#expect(plugin.contains("private struct ManifestArtifact"))
-		#expect(plugin.contains("private static func islandsManifest(at url: URL) -> (islands: [ManifestArtifact], bundles: [ManifestArtifact], error: String?)"))
+		#expect(plugin.contains("struct ManifestArtifact"))
+		#expect(plugin.contains("static func islandsManifest(at url: URL) -> (islands: [ManifestArtifact], bundles: [ManifestArtifact], error: String?)"))
 		#expect(plugin.contains(".appendingPathComponent(\"wasm-islands\")"))
 		#expect(plugin.contains(".appendingPathComponent(\"IslandsManifest.json\")"))
 		#expect(plugin.contains("guard let rawBundles = root[\"bundles\"] as? [[String: Any]] else {"))
@@ -254,22 +254,22 @@ struct IslandBudgetPluginPinsTests {
 		let plugin = try Self.source(Self.pluginPath)
 		// the wave-c ratified single-bundle ceiling and the ~1.35 MB round bound —
 		// the plugin's copy equals IslandBudgetModel's.
-		#expect(plugin.contains("private static let singleBundleCeiling = 1_346_331"))
-		#expect(plugin.contains("private static let singleBundleRoundBound = 1_350_000"))
+		#expect(plugin.contains("static let singleBundleCeiling = 1_346_331"))
+		#expect(plugin.contains("static let singleBundleRoundBound = 1_350_000"))
 		#expect(IslandBudgetModel.singleBundleCeiling == 1_346_331)
 		#expect(IslandBudgetModel.singleBundleRoundBound == 1_350_000)
 		#expect(IslandBudgetModel.singleBundleCeiling <= IslandBudgetModel.singleBundleRoundBound)
 		// the slot-09 SpecAppBundle reproof constants (pinned constant with
 		// provenance — the reproof lives in the run dir, not this package).
-		#expect(plugin.contains("private static let singleBundleReproofArtifact = \"SpecAppBundle.wasm\""))
-		#expect(plugin.contains("private static let singleBundleReproofMeasured = 818_277"))
-		#expect(plugin.contains("private static let singleBundleReproofGzip = 300_257"))
-		#expect(plugin.contains("private static let singleBundleReproofMembers = 4"))
-		#expect(plugin.contains("private static let singleBundleReproofFetches = 1"))
-		#expect(plugin.contains("private static let singleBundleReproofBefore = 1_792_232"))
-		#expect(plugin.contains("private static let singleBundleBaseline = 2_085_829"))
-		#expect(plugin.contains("private static let singleBundleReproofDeltaPercent = -54.3"))
-		#expect(plugin.contains("private static let singleBundleReproofBaselineDeltaPercent = -60.8"))
+		#expect(plugin.contains("static let singleBundleReproofArtifact = \"SpecAppBundle.wasm\""))
+		#expect(plugin.contains("static let singleBundleReproofMeasured = 818_277"))
+		#expect(plugin.contains("static let singleBundleReproofGzip = 300_257"))
+		#expect(plugin.contains("static let singleBundleReproofMembers = 4"))
+		#expect(plugin.contains("static let singleBundleReproofFetches = 1"))
+		#expect(plugin.contains("static let singleBundleReproofBefore = 1_792_232"))
+		#expect(plugin.contains("static let singleBundleBaseline = 2_085_829"))
+		#expect(plugin.contains("static let singleBundleReproofDeltaPercent = -54.3"))
+		#expect(plugin.contains("static let singleBundleReproofBaselineDeltaPercent = -60.8"))
 		#expect(IslandBudgetModel.singleBundleReproofMeasured == 818_277)
 		#expect(IslandBudgetModel.singleBundleReproofGzip == 300_257)
 		#expect(IslandBudgetModel.singleBundleReproofMembers == 4)
@@ -301,7 +301,7 @@ struct IslandBudgetPluginPinsTests {
 	@Test("webui-islands.json allowances: the plugin parses the additive key and a built-in pin wins")
 	func declaredAllowancesParsingPins() throws {
 		let plugin = try Self.source(Self.pluginPath)
-		#expect(plugin.contains("private static func declaredAllowances(in packageDir: URL) -> [String: Int]"))
+		#expect(plugin.contains("static func declaredAllowances(in packageDir: URL) -> [String: Int]"))
 		#expect(plugin.contains("let url = packageDir.appendingPathComponent(\"webui-islands.json\")"))
 		#expect(plugin.contains("let raw = root[\"allowances\"] as? [String: Any]"))
 		#expect(plugin.contains("guard !module.isEmpty, let pin = value as? Int, pin >= 0 else { continue }"))
@@ -333,10 +333,10 @@ struct IslandBudgetPluginPinsTests {
 		#expect(plugin.contains("ProcessInfo.processInfo.environment[\"WEBUI_BUDGET_BUILD_ROOT\"]"))
 		#expect(plugin.contains("ProcessInfo.processInfo.environment[\"WEBUI_BUDGET_STRICT\"] == \"1\""))
 		#expect(plugin.contains("case \"--strict\":"))
-		#expect(plugin.contains("private struct Roots"))
+		#expect(plugin.contains("struct Roots"))
 		#expect(plugin.contains("var outputs: URL { scratch.appendingPathComponent(\"plugins\").appendingPathComponent(\"outputs\") }"))
-		#expect(plugin.contains("private static func servedManifest(roots: Roots) -> ServedManifest?"))
-		#expect(plugin.contains("private static func embedReceipts(roots: Roots) -> [URL]"))
+		#expect(plugin.contains("static func servedManifest(roots: Roots) -> ServedManifest?"))
+		#expect(plugin.contains("static func embedReceipts(roots: Roots) -> [URL]"))
 		#expect(plugin.contains("let roots = Roots(packageDir: packageDir, scratch: scratch)"))
 		// no hardcoded `.build` manifest lookup remains.
 		#expect(!plugin.contains("Self.servedManifest(in: packageDir)"))
@@ -377,7 +377,7 @@ struct IslandBudgetPluginPinsTests {
 		#expect(plugin.contains("named by IslandsManifest.json but no Bundle target in the package"))
 		#expect(plugin.contains("record says \\(entry.bytes) bytes, \\(expectedName) is \\(size) — stale manifest record"))
 		// page shards: the scope list page-scopes.txt declares.
-		#expect(plugin.contains("private static func pageScopeNames(in assets: URL) -> [String]"))
+		#expect(plugin.contains("static func pageScopeNames(in assets: URL) -> [String]"))
 		#expect(plugin.contains("declared by page-scopes.txt but missing from AssetsManifest.json shards[]"))
 		#expect(plugin.contains("in AssetsManifest.json shards[] but not declared by page-scopes.txt"))
 		#expect(plugin.contains("designer/assets/page-scopes.txt: missing or declares no scopes"))
@@ -421,7 +421,7 @@ struct IslandBudgetPluginPinsTests {
 	@Test("passkeys served == source (WA-HR3 M4) and the whole-js fold")
 	func passkeysServedAsSourcePins() throws {
 		let plugin = try Self.source(Self.pluginPath)
-		#expect(plugin.contains("private static let passkeysSource = \"Sources/WebUIAuth/Assets/passkeys.js\""))
+		#expect(plugin.contains("static let passkeysSource = \"Sources/WebUIAuth/Assets/passkeys.js\""))
 		#expect(plugin.contains("EmbedReceipt raw \\(receipt.raw) != source \\(passkeys.raw) — passkeys ships as its source bytes (M4)"))
 		#expect(plugin.contains("EmbedReceipt gz \\(receipt.gz) != source gz \\(gz) — passkeys ships as its source bytes (M4)"))
 		#expect(plugin.contains("fold.add(raw: data.count, gz: passkeys?.gz, br: passkeys?.br)"))
@@ -457,12 +457,12 @@ struct IslandBudgetPluginPinsTests {
 		#expect(plugin.contains("var installer: [String: Int]?"))
 		#expect(plugin.contains("shardInstaller \\(recorded[\"raw\"] ?? 0)/\\(recorded[\"gz\"] ?? 0)/\\(recorded[\"br\"] ?? 0) != pinned"))
 		// the whole-js fold: 7 surfaces + 7 live modules + passkeys + installer, 15 members.
-		#expect(plugin.contains("private static let jsAggregateRaw = 306_700"))
-		#expect(plugin.contains("private static let jsAggregateGzip = 85_600"))
-		#expect(plugin.contains("private static let jsAggregateBrotli = 75_200"))
-		#expect(plugin.contains("private static let jsAggregateMembers = 15"))
+		#expect(plugin.contains("static let jsAggregateRaw = 306_700"))
+		#expect(plugin.contains("static let jsAggregateGzip = 85_600"))
+		#expect(plugin.contains("static let jsAggregateBrotli = 75_200"))
+		#expect(plugin.contains("static let jsAggregateMembers = 15"))
 		#expect(plugin.contains("if fold.members != Self.jsAggregateMembers {"))
-		#expect(plugin.contains("private static func headroomPin(_ measured: Int) -> Int {"))
+		#expect(plugin.contains("static func headroomPin(_ measured: Int) -> Int {"))
 		// D-B5-7: the receipt rows are fail-closed on a missing ceiling, and the
 		// passkeys manifest pins its gzip ceiling (2,000 = headroomPin(1,862)).
 		#expect(plugin.contains("embed receipt carries no ceilingBytes — every embedded asset must pin a raw ceiling (D-B5-7)"))
@@ -476,13 +476,26 @@ struct IslandBudgetPluginPinsTests {
 
 	// MARK: - source access
 
+	/// the plugin's source: `WebUIBudgetPlugin.swift` split into tab-indented sibling
+	/// `WebUIBudgetPlugin+*.swift` files, so a monolith path reads its whole group,
+	/// filenames sorted and joined with a newline. every other path reads one file.
 	private static func source(_ path: String) throws -> String {
-		try String(contentsOf: packageRoot.appendingPathComponent(path), encoding: .utf8)
+		let url = packageRoot.appendingPathComponent(path)
+		let dir = url.deletingLastPathComponent()
+		let base = url.deletingPathExtension().lastPathComponent
+		let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+		let group = names.filter { $0 == base + ".swift" || $0.hasPrefix(base + "+") }.sorted()
+		if group.count > 1 {
+			return try group
+				.map { try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }
+				.joined(separator: "\n")
+		}
+		return try String(contentsOf: url, encoding: .utf8)
 	}
 
 	/// the text between a marker and the first line that is exactly `closer` (the
 	/// closing bracket of a multi-line Swift array/dictionary literal).
-	private static func block(after marker: String, in source: String, closer: String = "\n    ]") -> String {
+	private static func block(after marker: String, in source: String, closer: String = "\n\t]") -> String {
 		guard let start = source.range(of: marker) else { return "" }
 		let remainder = source[start.upperBound...]
 		guard let end = remainder.range(of: closer) else { return "" }

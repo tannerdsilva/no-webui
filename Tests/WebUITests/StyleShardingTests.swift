@@ -560,18 +560,25 @@ struct StyleShardingTests {
         #expect(raw <= 40_900)
         // the budget plugin carries the same measured constant and ceiling, the
         // headroom policy check and the breach rule that trips past 39,700.
-        let pluginPath = packageRoot().appendingPathComponent("Plugins/WebUIBudgetPlugin/WebUIBudgetPlugin.swift")
-        let plugin = try String(contentsOf: pluginPath, encoding: .utf8)
-        #expect(plugin.contains("private static let consumerShardName = \"consumer-shard\""))
-        #expect(plugin.contains("private static let consumerShardMeasured = 40_421"))
-        #expect(plugin.contains("private static let consumerShardCeiling = 40_900"))
+        // the budget plugin is split into tab-indented `WebUIBudgetPlugin*.swift` files:
+        // read the whole group in sorted filename order, joined with a newline.
+        let pluginDir = packageRoot().appendingPathComponent("Plugins/WebUIBudgetPlugin")
+        let pluginNames = try FileManager.default.contentsOfDirectory(atPath: pluginDir.path)
+            .filter { $0.hasPrefix("WebUIBudgetPlugin") && $0.hasSuffix(".swift") }
+            .sorted()
+        let plugin = try pluginNames
+            .map { try String(contentsOf: pluginDir.appendingPathComponent($0), encoding: .utf8) }
+            .joined(separator: "\n")
+        #expect(plugin.contains("static let consumerShardName = \"consumer-shard\""))
+        #expect(plugin.contains("static let consumerShardMeasured = 40_421"))
+        #expect(plugin.contains("static let consumerShardCeiling = 40_900"))
         #expect(plugin.contains("breaches.append(\"consumer shard \\(consumerShardName): \\(raw) raw bytes > \\(ceiling) pinned\")"))
         #expect(plugin.contains("if ceiling != headroomPin(raw) {"))
         // the build-time page-shard rows are re-measured for the literal family
         // table too: the heaviest page shard by raw is blocks-sidebar-* (37,674)
         // and by gz/br blocks-dashboard (7,398 / 6,499); showcase 97,833 / 16,069 / 13,741.
-        #expect(plugin.contains("private static let pageShardCeiling = (raw: 39_200, gz: 7_800, br: 6_900)"))
-        #expect(plugin.contains("private static let showcaseShardCeiling = (raw: 99_900, gz: 16_600, br: 14_200)"))
+        #expect(plugin.contains("static let pageShardCeiling = (raw: 39_200, gz: 7_800, br: 6_900)"))
+        #expect(plugin.contains("static let showcaseShardCeiling = (raw: 99_900, gz: 16_600, br: 14_200)"))
     }
 
     @Test("the pruner's class extractor reads selector classes only")

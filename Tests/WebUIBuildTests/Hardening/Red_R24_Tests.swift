@@ -28,9 +28,21 @@ import Testing
 struct HardeningRedR24Tests {
 	private static let pluginPath = "Plugins/WebUIIslandPlugin/WebUIIslandPlugin.swift"
 
+	/// the plugin's source: `WebUIIslandPlugin.swift` is now a group of tab-indented
+	/// `WebUIIslandPlugin*.swift` files read in sorted filename order, joined with a
+	/// newline, so the audit code the pins look for stays in one text.
 	private static func pluginSource() throws -> String {
 		let url = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 			.appendingPathComponent(pluginPath)
+		let dir = url.deletingLastPathComponent()
+		let base = url.deletingPathExtension().lastPathComponent
+		let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+		let group = names.filter { $0 == base + ".swift" || $0.hasPrefix(base + "+") }.sorted()
+		if group.count > 1 {
+			return try group
+				.map { try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }
+				.joined(separator: "\n")
+		}
 		return try String(contentsOf: url, encoding: .utf8)
 	}
 

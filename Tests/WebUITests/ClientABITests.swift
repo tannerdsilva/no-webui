@@ -621,9 +621,9 @@ struct ClientABITests {
 		let leaf = try Self.source("Sources/WebUIWire/HostCalls.swift")
 		let runtime = try Self.source("Sources/WebUIClientRuntime/IslandEntry.swift")
 
-		let pluginABI = Self.stringSet(in: plugin, marker: "private static let abiExports: Set<String> = [")
-		let pluginWire = Self.stringSet(in: plugin, marker: "private static let wireExports: Set<String> = [")
-		let pluginBundle = Self.stringSet(in: plugin, marker: "private static let bundleExports: Set<String> = [")
+		let pluginABI = Self.stringSet(in: plugin, marker: "static let abiExports: Set<String> = [")
+		let pluginWire = Self.stringSet(in: plugin, marker: "static let wireExports: Set<String> = [")
+		let pluginBundle = Self.stringSet(in: plugin, marker: "static let bundleExports: Set<String> = [")
 		#expect(pluginABI == Self.exposedNames(in: leaf), "the plugin's ABI set drifted from WebUIWire's @_expose names")
 		#expect(pluginWire.union(pluginBundle) == Self.exposedNames(in: runtime), "the plugin's wire ∪ bundle sets drifted from WebUIClientRuntime's @_expose names")
 		#expect(pluginWire.count == 5)
@@ -639,8 +639,8 @@ struct ClientABITests {
 		let plugin = try Self.source("Plugins/WebUIIslandPlugin/WebUIIslandPlugin.swift")
 		// the import audit reads the artifact's import section and refuses an
 		// uncovered `webui_*` import.
-		#expect(plugin.contains("private static func importEntries("))
-		#expect(plugin.contains("private func auditImports("))
+		#expect(plugin.contains("static func importEntries("))
+		#expect(plugin.contains("func auditImports("))
 		#expect(plugin.contains("entry.module.hasPrefix(\"webui_\")"))
 		#expect(plugin.contains("is not declared in HostCalls.swift"))
 		#expect(plugin.contains("needs '."))
@@ -655,7 +655,7 @@ struct ClientABITests {
 		#expect(plugin.contains("-DWEBUI_CLIENT_ABI"))
 		#expect(plugin.contains("if !capabilities.isEmpty {"))
 		#expect(plugin.contains("-DWEBUI_CLIENT_WORKER"))
-		#expect(plugin.contains("private static func abiSurface(for capabilities: Set<String>) -> Set<String>"))
+		#expect(plugin.contains("static func abiSurface(for capabilities: Set<String>) -> Set<String>"))
 		// and the runtime compiles its exports behind that same flag.
 		let runtime = try Self.source("Sources/WebUIClientRuntime/IslandEntry.swift")
 		#expect(runtime.contains("if !I.capabilities.isEmpty { ClientABI.install() }"))
@@ -670,7 +670,7 @@ struct ClientABITests {
 	@Test("the plugin reads a product's grant from its own sources")
 	func pluginReadsTheGrantFromTheProduct() throws {
 		let plugin = try Self.source("Plugins/WebUIIslandPlugin/WebUIIslandPlugin.swift")
-		#expect(plugin.contains("private func declaredCapabilities(product: String, package: Package) throws -> Set<String>"))
+		#expect(plugin.contains("func declaredCapabilities(product: String, package: Package) throws -> Set<String>"))
 		#expect(plugin.contains("private static func capabilityTokens(in text: String) throws -> [String]?"))
 		#expect(plugin.contains("capabilities: ClientCapabilities"))
 		// a multi-feature workspace product is allowed more than one capability
@@ -750,7 +750,7 @@ struct ClientABITests {
 		#expect(Self.customExports(productExposed: ["memory", "_start"], canonical: canonical).isEmpty)
 		// and the plugin carries exactly this rule.
 		let plugin = try Self.source("Plugins/WebUIIslandPlugin/WebUIIslandPlugin.swift")
-		#expect(plugin.contains("private static func customExports(productExposed: Set<String>, canonical: Set<String>) -> [String]"))
+		#expect(plugin.contains("static func customExports(productExposed: Set<String>, canonical: Set<String>) -> [String]"))
 		#expect(plugin.contains("a capability island may not add a per-app @_expose"))
 		#expect(plugin.contains("if !capabilities.isEmpty {"))
 	}
@@ -789,8 +789,22 @@ struct ClientABITests {
 		productExposed.subtracting(canonical).subtracting(["memory", "_start"]).sorted()
 	}
 
+	/// a source read: the split monoliths (`WebUIIslandPlugin.swift`, `WebUIBudgetPlugin.swift`,
+	/// `Assets.swift`, `KernelFreeze.swift`) are now `Name.swift` plus `Name+*.swift` siblings,
+	/// so a monolith path returns its whole group in sorted filename order joined with a
+	/// newline. every other path reads one file.
 	private static func source(_ path: String) throws -> String {
-		try String(contentsOf: packageRoot.appendingPathComponent(path), encoding: .utf8)
+		let url = packageRoot.appendingPathComponent(path)
+		let dir = url.deletingLastPathComponent()
+		let base = url.deletingPathExtension().lastPathComponent
+		let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+		let group = names.filter { $0 == base + ".swift" || $0.hasPrefix(base + "+") }.sorted()
+		if group.count > 1 {
+			return try group
+				.map { try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }
+				.joined(separator: "\n")
+		}
+		return try String(contentsOf: url, encoding: .utf8)
 	}
 
 	private static var packageRoot: URL {

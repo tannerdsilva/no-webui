@@ -12,16 +12,16 @@ import WebUIWire
 /// ``WebUIDesignSystem/DesignSystemAssets/stylesheetURL(declaring:)``, which
 /// derives the same set from the page's own markup at render time.
 package struct CSSPageScope: Sendable, Equatable {
-    /// the scope's name — the shard key the manifest, the budget plugin and
-    /// `DesignSystemAssets.stylesheetURL(for:)` all agree on.
-    package let name: String
-    /// the class tokens, sorted and deduplicated.
-    package let classes: [String]
+	/// the scope's name — the shard key the manifest, the budget plugin and
+	/// `DesignSystemAssets.stylesheetURL(for:)` all agree on.
+	package let name: String
+	/// the class tokens, sorted and deduplicated.
+	package let classes: [String]
 
-    package init(name: String, classes: [String]) {
-        self.name = name
-        self.classes = Array(Set(classes)).sorted()
-    }
+	package init(name: String, classes: [String]) {
+		self.name = name
+		self.classes = Array(Set(classes)).sorted()
+	}
 }
 
 // MARK: - CSSShard
@@ -32,19 +32,19 @@ package struct CSSPageScope: Sendable, Equatable {
 /// `gzip`/`brotli` are `nil` when the build host lacked the compressor — the
 /// server then serves the raw bytes rather than nothing.
 package struct CSSShard: Sendable {
-    package let name: String
-    package let classes: [String]
-    package let css: String
-    package let gzip: Data?
-    package let brotli: Data?
+	package let name: String
+	package let classes: [String]
+	package let css: String
+	package let gzip: Data?
+	package let brotli: Data?
 
-    package init(name: String, classes: [String], css: String, gzip: Data?, brotli: Data?) {
-        self.name = name
-        self.classes = classes
-        self.css = css
-        self.gzip = gzip
-        self.brotli = brotli
-    }
+	package init(name: String, classes: [String], css: String, gzip: Data?, brotli: Data?) {
+		self.name = name
+		self.classes = classes
+		self.css = css
+		self.gzip = gzip
+		self.brotli = brotli
+	}
 }
 
 // MARK: - CSSScopeFile
@@ -57,62 +57,62 @@ package struct CSSShard: Sendable {
 /// diff rather than a rewritten 4 KB line.
 package enum CSSScopeFile {
 
-    package enum Failure: Error, CustomStringConvertible {
-        case malformedLine(Int, String)
-        case emptyScope(String)
-        case continuationWithoutScope(Int)
+	package enum Failure: Error, CustomStringConvertible {
+		case malformedLine(Int, String)
+		case emptyScope(String)
+		case continuationWithoutScope(Int)
 
-        package var description: String {
-            switch self {
-            case .malformedLine(let line, let text):
-                return "page-scopes: line \(line) is not `name: class class …` — \(text)"
-            case .emptyScope(let name):
-                return "page-scopes: scope '\(name)' declares no classes"
-            case .continuationWithoutScope(let line):
-                return "page-scopes: line \(line) continues a scope that was never opened"
-            }
-        }
-    }
+		package var description: String {
+			switch self {
+			case .malformedLine(let line, let text):
+				return "page-scopes: line \(line) is not `name: class class …` — \(text)"
+			case .emptyScope(let name):
+				return "page-scopes: scope '\(name)' declares no classes"
+			case .continuationWithoutScope(let line):
+				return "page-scopes: line \(line) continues a scope that was never opened"
+			}
+		}
+	}
 
-    /// parse the file's text.
-    package static func parse(_ text: String) throws -> [CSSPageScope] {
-        do {
-            return try ScopeFile.parse(text, label: "page-scopes").map { entry in
-                CSSPageScope(name: entry.name, classes: entry.tokens)
-            }
-        } catch let failure as ScopeFile.Failure {
-            throw map(failure)
-        }
-    }
+	/// parse the file's text.
+	package static func parse(_ text: String) throws -> [CSSPageScope] {
+		do {
+			return try ScopeFile.parse(text, label: "page-scopes").map { entry in
+				CSSPageScope(name: entry.name, classes: entry.tokens)
+			}
+		} catch let failure as ScopeFile.Failure {
+			throw map(failure)
+		}
+	}
 
-    /// load a scope file from disk.
-    package static func load(from path: String) throws -> [CSSPageScope] {
-        do {
-            return try ScopeFile.load(from: path, label: "page-scopes").map { entry in
-                CSSPageScope(name: entry.name, classes: entry.tokens)
-            }
-        } catch let failure as ScopeFile.Failure {
-            throw map(failure)
-        }
-    }
+	/// load a scope file from disk.
+	package static func load(from path: String) throws -> [CSSPageScope] {
+		do {
+			return try ScopeFile.load(from: path, label: "page-scopes").map { entry in
+				CSSPageScope(name: entry.name, classes: entry.tokens)
+			}
+		} catch let failure as ScopeFile.Failure {
+			throw map(failure)
+		}
+	}
 
-    /// map a shared scope-file failure onto this file's legacy case shape.
-    private static func map(_ failure: ScopeFile.Failure) -> Failure {
-        switch failure {
-        case .malformedLine(_, let line, let text):
-            return .malformedLine(line, text)
-        case .emptyScope(_, let name):
-            return .emptyScope(name)
-        case .continuationWithoutScope(_, let line):
-            return .continuationWithoutScope(line)
-        }
-    }
+	/// map a shared scope-file failure onto this file's legacy case shape.
+	private static func map(_ failure: ScopeFile.Failure) -> Failure {
+		switch failure {
+		case .malformedLine(_, let line, let text):
+			return .malformedLine(line, text)
+		case .emptyScope(_, let name):
+			return .emptyScope(name)
+		case .continuationWithoutScope(_, let line):
+			return .continuationWithoutScope(line)
+		}
+	}
 
-    /// render a scope file — the canonical form the census test writes, so the
-    /// committed file and a regenerated one are byte-identical. tokens are
-    /// wrapped at ~96 columns with an indent that marks a continuation line.
-    package static func render(_ scopes: [CSSPageScope]) -> String {
-        let header = """
+	/// render a scope file — the canonical form the census test writes, so the
+	/// committed file and a regenerated one are byte-identical. tokens are
+	/// wrapped at ~96 columns with an indent that marks a continuation line.
+	package static func render(_ scopes: [CSSPageScope]) -> String {
+		let header = """
         # page scopes — which design-system classes each shipped page renders.
         #
         # the asset tool prunes the sheet to these sets (one shard per scope), so
@@ -124,9 +124,9 @@ package enum CSSScopeFile {
         # format: `name: class class …` (`#` starts a comment); a wrapped line is
         # indented and continues the scope above it.
         """
-        let entries = scopes.map { ScopeEntry(name: $0.name, tokens: $0.classes) }
-        return ScopeFile.render(entries, header: header)
-    }
+		let entries = scopes.map { ScopeEntry(name: $0.name, tokens: $0.classes) }
+		return ScopeFile.render(entries, header: header)
+	}
 }
 
 // MARK: - PageScope codegen
@@ -142,155 +142,155 @@ package enum CSSScopeFile {
 /// error rather than a silent fallback to the full sheet.
 package enum PageScopeCodegen {
 
-    /// one scope name and the swift member it becomes.
-    package struct Member: Sendable, Equatable {
-        /// the scope name exactly as the scope file spells it.
-        package let name: String
-        /// the swift member name: a legal identifier, never backticked.
-        package let identifier: String
+	/// one scope name and the swift member it becomes.
+	package struct Member: Sendable, Equatable {
+		/// the scope name exactly as the scope file spells it.
+		package let name: String
+		/// the swift member name: a legal identifier, never backticked.
+		package let identifier: String
 
-        package init(name: String, identifier: String) {
-            self.name = name
-            self.identifier = identifier
-        }
-    }
+		package init(name: String, identifier: String) {
+			self.name = name
+			self.identifier = identifier
+		}
+	}
 
-    /// maps a kebab-case scope name to its swift member name.
-    ///
-    /// the rule: split on `-` and `_` (and on any character outside
-    /// `[A-Za-z0-9]`), keep the first part as written, capitalize the first
-    /// character of every later part, and join — `blocks-index` becomes
-    /// `blocksIndex`, `blocks-sidebar-default` becomes `blocksSidebarDefault`.
-    /// a name that starts with a digit takes a `page` prefix (`2fa` becomes
-    /// `page2fa`), a swift keyword takes a `Value` suffix (`class` becomes
-    /// `classValue`), and a name with no identifier characters becomes
-    /// `scope`. the emitted names are never backticked, so every member is
-    /// spellable at a use site.
-    package static func identifier(for name: String) -> String {
-        var parts: [String] = []
-        var current = ""
-        func flush() {
-            guard !current.isEmpty else { return }
-            parts.append(current)
-            current = ""
-        }
-        for character in name {
-            if character.isASCII, character.isLetter || character.isNumber {
-                current.append(character)
-            } else {
-                flush()
-            }
-        }
-        flush()
-        guard let first = parts.first else { return "scope" }
-        var identifier = first
-        for part in parts.dropFirst() {
-            identifier += part.prefix(1).uppercased() + part.dropFirst()
-        }
-        if let head = identifier.first, head.isNumber {
-            identifier = "page" + identifier
-        }
-        if swiftKeywords.contains(identifier) {
-            identifier += "Value"
-        }
-        return identifier
-    }
+	/// maps a kebab-case scope name to its swift member name.
+	///
+	/// the rule: split on `-` and `_` (and on any character outside
+	/// `[A-Za-z0-9]`), keep the first part as written, capitalize the first
+	/// character of every later part, and join — `blocks-index` becomes
+	/// `blocksIndex`, `blocks-sidebar-default` becomes `blocksSidebarDefault`.
+	/// a name that starts with a digit takes a `page` prefix (`2fa` becomes
+	/// `page2fa`), a swift keyword takes a `Value` suffix (`class` becomes
+	/// `classValue`), and a name with no identifier characters becomes
+	/// `scope`. the emitted names are never backticked, so every member is
+	/// spellable at a use site.
+	package static func identifier(for name: String) -> String {
+		var parts: [String] = []
+		var current = ""
+		func flush() {
+			guard !current.isEmpty else { return }
+			parts.append(current)
+			current = ""
+		}
+		for character in name {
+			if character.isASCII, character.isLetter || character.isNumber {
+				current.append(character)
+			} else {
+				flush()
+			}
+		}
+		flush()
+		guard let first = parts.first else { return "scope" }
+		var identifier = first
+		for part in parts.dropFirst() {
+			identifier += part.prefix(1).uppercased() + part.dropFirst()
+		}
+		if let head = identifier.first, head.isNumber {
+			identifier = "page" + identifier
+		}
+		if swiftKeywords.contains(identifier) {
+			identifier += "Value"
+		}
+		return identifier
+	}
 
-    /// (scope, swift member) pairs in file order. a residual collision — two
-    /// scope spellings that flatten to one identifier — resolves with a stable
-    /// numeric suffix in file order, so the emitted names are unique and
-    /// byte-stable.
-    package static func members(for scopes: [CSSPageScope]) -> [Member] {
-        var used = Set<String>()
-        var members: [Member] = []
-        for scope in scopes {
-            var identifier = identifier(for: scope.name)
-            if !used.insert(identifier).inserted {
-                var ordinal = 2
-                while !used.insert(identifier + String(ordinal)).inserted {
-                    ordinal += 1
-                }
-                identifier += String(ordinal)
-            }
-            members.append(Member(name: scope.name, identifier: identifier))
-        }
-        return members
-    }
+	/// (scope, swift member) pairs in file order. a residual collision — two
+	/// scope spellings that flatten to one identifier — resolves with a stable
+	/// numeric suffix in file order, so the emitted names are unique and
+	/// byte-stable.
+	package static func members(for scopes: [CSSPageScope]) -> [Member] {
+		var used = Set<String>()
+		var members: [Member] = []
+		for scope in scopes {
+			var identifier = identifier(for: scope.name)
+			if !used.insert(identifier).inserted {
+				var ordinal = 2
+				while !used.insert(identifier + String(ordinal)).inserted {
+					ordinal += 1
+				}
+				identifier += String(ordinal)
+			}
+			members.append(Member(name: scope.name, identifier: identifier))
+		}
+		return members
+	}
 
-    /// emit `PageScope+Generated.swift`: one `@inlinable static var` per scope
-    /// in `scopes`, plus the count a census test can pin against the parsed
-    /// file.
-    package static func source(for scopes: [CSSPageScope]) -> String {
-        let members = members(for: scopes)
-        var lines: [String] = []
-        func emit(_ line: String = "") { lines.append(line) }
+	/// emit `PageScope+Generated.swift`: one `@inlinable static var` per scope
+	/// in `scopes`, plus the count a census test can pin against the parsed
+	/// file.
+	package static func source(for scopes: [CSSPageScope]) -> String {
+		let members = members(for: scopes)
+		var lines: [String] = []
+		func emit(_ line: String = "") { lines.append(line) }
 
-        emit("// generated by WebUIBuildPlugin from designer/assets/page-scopes.txt — do not edit.")
-        emit("//")
-        emit("// one `@inlinable static var` per page scope the build declares, in file order, so")
-        emit("// this file is byte-stable across builds.")
-        emit("")
-        emit("/// a typed reference to one page scope declared by `designer/assets/page-scopes.txt`.")
-        emit("///")
-        emit("/// the value is the scope name exactly as the file spells it:")
-        emit("/// `PageScope.blocksIndex.name == \"blocks-index\"`. a kebab-case scope name maps")
-        emit("/// to a camel-case member (`blocks-index` -> `blocksIndex`); a digit-leading name")
-        emit("/// takes a `page` prefix and a swift keyword takes a `Value` suffix, so every")
-        emit("/// member is spellable at a use site without backticks.")
-        emit("public struct PageScope: Sendable, Hashable {")
-        emit("\t/// the scope name exactly as the scope file spells it.")
-        emit("\tpublic let name: String")
-        emit("")
-        emit("\t/// the scope name as a constant: a generated member carries its spelling, so a")
-        emit("\t/// byte writer can copy it without materializing a `String`. a name spelled at")
-        emit("\t/// runtime resolves through the same table; an unknown name answers the empty")
-        emit("\t/// literal — read ``name`` for its text.")
-        emit("\t@inlinable public var staticName: StaticString {")
-        emit("\t\tswitch name {")
-        for member in members {
-            emit("\t\tcase \"\(swiftStringLiteral(member.name))\": return \"\(swiftStringLiteral(member.name))\"")
-        }
-        emit("\t\tdefault: return \"\"")
-        emit("\t\t}")
-        emit("\t}")
-        emit("")
-        emit("\t/// wraps a scope name.")
-        emit("\tpublic init(_ name: String) {")
-        emit("\t\tself.name = name")
-        emit("\t}")
-        for member in members {
-            emit("")
-            emit("\t/// the `\(member.name)` scope.")
-            emit("\t@inlinable public static var \(member.identifier): PageScope { PageScope(\"\(swiftStringLiteral(member.name))\") }")
-        }
-        emit("")
-        emit("\t/// the number of page scopes the build declares.")
-        emit("\tpackage static let allCount = \(members.count)")
-        emit("}")
-        return lines.joined(separator: "\n") + "\n"
-    }
+		emit("// generated by WebUIBuildPlugin from designer/assets/page-scopes.txt — do not edit.")
+		emit("//")
+		emit("// one `@inlinable static var` per page scope the build declares, in file order, so")
+		emit("// this file is byte-stable across builds.")
+		emit("")
+		emit("/// a typed reference to one page scope declared by `designer/assets/page-scopes.txt`.")
+		emit("///")
+		emit("/// the value is the scope name exactly as the file spells it:")
+		emit("/// `PageScope.blocksIndex.name == \"blocks-index\"`. a kebab-case scope name maps")
+		emit("/// to a camel-case member (`blocks-index` -> `blocksIndex`); a digit-leading name")
+		emit("/// takes a `page` prefix and a swift keyword takes a `Value` suffix, so every")
+		emit("/// member is spellable at a use site without backticks.")
+		emit("public struct PageScope: Sendable, Hashable {")
+		emit("\t/// the scope name exactly as the scope file spells it.")
+		emit("\tpublic let name: String")
+		emit("")
+		emit("\t/// the scope name as a constant: a generated member carries its spelling, so a")
+		emit("\t/// byte writer can copy it without materializing a `String`. a name spelled at")
+		emit("\t/// runtime resolves through the same table; an unknown name answers the empty")
+		emit("\t/// literal — read ``name`` for its text.")
+		emit("\t@inlinable public var staticName: StaticString {")
+		emit("\t\tswitch name {")
+		for member in members {
+			emit("\t\tcase \"\(swiftStringLiteral(member.name))\": return \"\(swiftStringLiteral(member.name))\"")
+		}
+		emit("\t\tdefault: return \"\"")
+		emit("\t\t}")
+		emit("\t}")
+		emit("")
+		emit("\t/// wraps a scope name.")
+		emit("\tpublic init(_ name: String) {")
+		emit("\t\tself.name = name")
+		emit("\t}")
+		for member in members {
+			emit("")
+			emit("\t/// the `\(member.name)` scope.")
+			emit("\t@inlinable public static var \(member.identifier): PageScope { PageScope(\"\(swiftStringLiteral(member.name))\") }")
+		}
+		emit("")
+		emit("\t/// the number of page scopes the build declares.")
+		emit("\tpackage static let allCount = \(members.count)")
+		emit("}")
+		return lines.joined(separator: "\n") + "\n"
+	}
 
-    /// the swift keywords a generated member must not be. a keyword gets a
-    /// `Value` suffix rather than a backtick, so every emitted name is
-    /// spellable at a use site and in a selector.
-    private static let swiftKeywords: Set<String> = [
-        "associatedtype", "class", "deinit", "enum", "extension", "fileprivate",
-        "func", "import", "init", "inout", "internal", "let", "open", "operator",
-        "private", "protocol", "public", "rethrows", "static", "struct",
-        "subscript", "typealias", "var", "break", "case", "continue", "default",
-        "defer", "do", "else", "fallthrough", "for", "guard", "if", "in",
-        "repeat", "return", "switch", "where", "while", "as", "any", "catch",
-        "false", "is", "nil", "super", "self", "Self", "throw", "throws", "true",
-        "try", "await", "actor", "async", "borrowing", "consuming", "distributed",
-        "each", "macro", "nonisolated", "package", "some", "sending", "then",
-        "isolated",
-    ]
+	/// the swift keywords a generated member must not be. a keyword gets a
+	/// `Value` suffix rather than a backtick, so every emitted name is
+	/// spellable at a use site and in a selector.
+	private static let swiftKeywords: Set<String> = [
+		"associatedtype", "class", "deinit", "enum", "extension", "fileprivate",
+		"func", "import", "init", "inout", "internal", "let", "open", "operator",
+		"private", "protocol", "public", "rethrows", "static", "struct",
+		"subscript", "typealias", "var", "break", "case", "continue", "default",
+		"defer", "do", "else", "fallthrough", "for", "guard", "if", "in",
+		"repeat", "return", "switch", "where", "while", "as", "any", "catch",
+		"false", "is", "nil", "super", "self", "Self", "throw", "throws", "true",
+		"try", "await", "actor", "async", "borrowing", "consuming", "distributed",
+		"each", "macro", "nonisolated", "package", "some", "sending", "then",
+		"isolated",
+	]
 
-    /// a scope name inside a swift string literal. scope names are
-    /// kebab-case by construction, but a literal that cannot be escaped is a
-    /// compile error the generator must never be able to cause.
-    private static func swiftStringLiteral(_ text: String) -> String {
-        text.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-    }
+	/// a scope name inside a swift string literal. scope names are
+	/// kebab-case by construction, but a literal that cannot be escaped is a
+	/// compile error the generator must never be able to cause.
+	private static func swiftStringLiteral(_ text: String) -> String {
+		text.replacingOccurrences(of: "\\", with: "\\\\")
+			.replacingOccurrences(of: "\"", with: "\\\"")
+	}
 }

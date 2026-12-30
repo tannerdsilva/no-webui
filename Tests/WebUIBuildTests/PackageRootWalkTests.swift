@@ -91,18 +91,23 @@ struct PackageRootWalkTests {
 
 	@Test("the walk covers at least 16 ancestors so a deep scratch cannot fall back to cwd")
 	func walkDepthPin() throws {
-		let source = try String(
-			contentsOf: URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-				.appendingPathComponent("Sources/WebUITool/Assets.swift"),
-			encoding: .utf8
-		)
+		// `Sources/WebUITool/Assets.swift` is split into `Assets.swift` plus sibling
+		// `Assets+*.swift` files: read the group in sorted filename order.
+		let assetsDir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+			.appendingPathComponent("Sources/WebUITool")
+		let assetsNames = try FileManager.default.contentsOfDirectory(atPath: assetsDir.path)
+			.filter { $0.hasPrefix("Assets") && $0.hasSuffix(".swift") }
+			.sorted()
+		let source = try assetsNames
+			.map { try String(contentsOf: assetsDir.appendingPathComponent($0), encoding: .utf8) }
+			.joined(separator: "\n")
 		#expect(source.contains("for _ in 0...16 {"))
 		#expect(source.contains("if FileManager.default.fileExists(atPath: directory.appendingPathComponent(\"Package.swift\").path) {"))
 		// the working directory stays the first anchor: a consumer's build runs the
 		// framework's asset tool with the manifest in the consumer's scratch and the
 		// freeze hook must verify the framework tree it was invoked from.
 		let cwdCheck = try #require(source.range(of: "if FileManager.default.fileExists(atPath: cwd.appendingPathComponent(\"Package.swift\").path) {"))
-		let manifestWalk = try #require(source.range(of: "var directory = manifest.deletingLastPathComponent()\n        for _ in 0...16 {"))
+		let manifestWalk = try #require(source.range(of: "var directory = manifest.deletingLastPathComponent()\n\t\tfor _ in 0...16 {"))
 		#expect(cwdCheck.lowerBound < manifestWalk.lowerBound)
 	}
 

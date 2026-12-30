@@ -13,10 +13,10 @@ struct IslandBundlePluginPinsTests {
 	@Test("the plugin discovers *Bundle executables beside *Island executables")
 	func pluginDiscoversBundleProducts() throws {
 		let plugin = try Self.source(Self.pluginPath)
-		#expect(plugin.contains("private static func islandProducts(in package: Package) -> [String]"))
-		#expect(plugin.contains("private static func bundleProducts(in package: Package) -> [String]"))
+		#expect(plugin.contains("static func islandProducts(in package: Package) -> [String]"))
+		#expect(plugin.contains("static func bundleProducts(in package: Package) -> [String]"))
 		#expect(plugin.contains("$0.name.hasSuffix(\"Bundle\")"))
-		#expect(plugin.contains("private static func isProductTargetName(_ name: String) -> Bool"))
+		#expect(plugin.contains("static func isProductTargetName(_ name: String) -> Bool"))
 		#expect(plugin.contains("name.hasSuffix(\"Island\") || name.hasSuffix(\"Bundle\")"))
 		// the optional filters and the one selection path
 		#expect(plugin.contains("case \"--bundle\":"))
@@ -28,7 +28,7 @@ struct IslandBundlePluginPinsTests {
 		#expect(plugin.contains("--product \\(selection.product) is not an island or bundle target"))
 		#expect(plugin.contains("excluded by the --bundle/--no-bundles filter"))
 		// the manifest name derivation strips the Bundle suffix
-		#expect(plugin.contains("private static func bundleName(for product: String) -> String"))
+		#expect(plugin.contains("static func bundleName(for product: String) -> String"))
 		#expect(plugin.contains("derivedName(for: product, suffix: \"Bundle\")"))
 		#expect(plugin.contains("Self.bundleName(for: product)"))
 		#expect(plugin.contains("let isBundle = bundleProducts.contains(product)"))
@@ -50,7 +50,7 @@ struct IslandBundlePluginPinsTests {
 		#expect(plugin.contains("if capabilities.contains(\"worker\") {"))
 		#expect(plugin.contains("buildArguments += [\"-Xswiftc\", \"-DWEBUI_CLIENT_WORKER\"]"))
 		// the union grant: the closure's declared capabilities, shared layer excluded
-		#expect(plugin.contains("private func bundleUnionGrant(product: String, package: Package, shared: Set<String>) throws -> Set<String>"))
+		#expect(plugin.contains("func bundleUnionGrant(product: String, package: Package, shared: Set<String>) throws -> Set<String>"))
 		#expect(plugin.contains("Self.moduleClosure(of: target).subtracting(shared).sorted()"))
 		#expect(plugin.contains("capabilities.formUnion(try declaredCapabilities(product: module, package: package))"))
 		#expect(plugin.contains("capabilities = try bundleUnionGrant(product: product, package: context.package, shared: shared)"))
@@ -98,7 +98,7 @@ struct IslandBundlePluginPinsTests {
 		#expect(plugin.contains("let declared = isBundle ? required : required.union(productExposed)"))
 		#expect(plugin.contains("if isBundle || !capabilities.isEmpty {"))
 		#expect(plugin.contains("isBundle ? \"bundle\" :"))
-		#expect(plugin.contains("private static let bundleExports: Set<String> = ["))
+		#expect(plugin.contains("static let bundleExports: Set<String> = ["))
 		#expect(plugin.contains("\"webui_bundle_info\""))
 		// import audit: auditImports receives the union grant
 		#expect(plugin.contains("let hostImports = try auditImports("))
@@ -111,10 +111,10 @@ struct IslandBundlePluginPinsTests {
 		// C5-C-fix: the member set is the bundle's DECLARED islands list (the
 		// `IslandBundle` conformer's `static var islands` body), not every
 		// conformer in the module closure.
-		#expect(plugin.contains("private func auditIslandNames(product: String, package: Package) throws -> [String]"))
-		#expect(plugin.contains("private struct DeclaredBundleIslands"))
-		#expect(plugin.contains("private static func declaredBundleIslands(in text: String, path: String) -> [DeclaredBundleIslands]"))
-		#expect(plugin.contains("private static func islandsTypeList(tokens: [SourceToken], bodyOpenIndex: Int, bodyCloseIndex: Int) -> [String]?"))
+		#expect(plugin.contains("func auditIslandNames(product: String, package: Package) throws -> [String]"))
+		#expect(plugin.contains("struct DeclaredBundleIslands"))
+		#expect(plugin.contains("static func declaredBundleIslands(in text: String, path: String) -> [DeclaredBundleIslands]"))
+		#expect(plugin.contains("static func islandsTypeList(tokens: [SourceToken], bodyOpenIndex: Int, bodyCloseIndex: Int) -> [String]?"))
 		#expect(plugin.contains("parsed.conformances.contains(\"IslandBundle\")"))
 		#expect(plugin.contains("if let bundleTarget = Self.sourceTarget(named: target.name, in: package) {"))
 		#expect(plugin.contains("let useDeclared = bundleConformers > 0 && !complexList"))
@@ -126,16 +126,16 @@ struct IslandBundlePluginPinsTests {
 		#expect(plugin.contains("declared member \\(conformer.typeName) (\\(conformer.path):\\(conformer.line)) does not declare a readable `static let name ="))
 		// the conformer scan is the resolution table (dependency-target modules too)
 		#expect(plugin.contains("for module in Self.moduleClosure(of: target).sorted() {"))
-		#expect(plugin.contains("private static func conformers(in text: String, path: String) -> [IslandConformer]"))
-		#expect(plugin.contains("private static func conformers(in target: SwiftSourceModuleTarget) -> [IslandConformer]"))
+		#expect(plugin.contains("static func conformers(in text: String, path: String) -> [IslandConformer]"))
+		#expect(plugin.contains("static func conformers(in target: SwiftSourceModuleTarget) -> [IslandConformer]"))
 		#expect(plugin.contains("let protocols: Set<String> = [\"Island\", \"InteractiveIsland\", \"ClientFeature\"]"))
 		#expect(plugin.contains("duplicate Island.name among the bundle's declared members"))
 		#expect(plugin.contains("name audit: \\(members.count) member(s)"))
 		#expect(plugin.contains("(declared islands list: \\(declaredSites.joined(separator: \", \")))"))
 		#expect(plugin.contains("members: members"))
 		// the scan is lexical: comments/strings masked, brace depth tracked
-		#expect(plugin.contains("private static func maskedStructure(_ characters: [Character]) -> [Character]"))
-		#expect(plugin.contains("private static func sourceTokens(_ characters: [Character], structure: [Character]) -> [SourceToken]"))
+		#expect(plugin.contains("static func maskedStructure(_ characters: [Character]) -> [Character]"))
+		#expect(plugin.contains("static func sourceTokens(_ characters: [Character], structure: [Character]) -> [SourceToken]"))
 		// the name audit runs before the cross-build
 		#expect(plugin.contains("let members = isBundle"))
 		#expect(plugin.contains("? try auditIslandNames(product: product, package: context.package)"))
@@ -158,10 +158,10 @@ struct IslandBundlePluginPinsTests {
 		#expect(!plugin.contains("auditIslandManifestName(product: product, package: context.package)"))
 		#expect(plugin.contains("let members = isBundle"))
 		#expect(plugin.contains("? try auditIslandNames(product: product, package: context.package)"))
-		#expect(plugin.contains("private func auditIslandNames(product: String, package: Package) throws -> [String]"))
+		#expect(plugin.contains("func auditIslandNames(product: String, package: Package) throws -> [String]"))
 		// the bundle manifest name is the product-derived route name: no comparison
 		// against any member's Island.name exists in the plugin
-		#expect(plugin.contains("private static func bundleName(for product: String) -> String"))
+		#expect(plugin.contains("static func bundleName(for product: String) -> String"))
 		#expect(plugin.contains("derivedName(for: product, suffix: \"Bundle\")"))
 		#expect(plugin.contains("let name = overrides[product]"))
 		#expect(plugin.contains("?? (isBundle ? Self.bundleName(for: product) : Self.capabilityName(for: product))"))
@@ -182,7 +182,7 @@ struct IslandBundlePluginPinsTests {
 	func manifestSchemaTwo() throws {
 		let plugin = try Self.source(Self.pluginPath)
 		#expect(plugin.contains("private static let manifestSchema = 2"))
-		#expect(plugin.contains("private struct BundleEntry"))
+		#expect(plugin.contains("struct BundleEntry"))
 		#expect(plugin.contains("\"bundles\": bundles,"))
 		#expect(plugin.contains("\"members\": members,"))
 		#expect(plugin.contains("bundles: builtBundles"))
@@ -249,7 +249,7 @@ struct IslandBundlePluginPinsTests {
 		// the route-segment rule mirrors the reader's (`Islands.swift` isRouteSegment).
 		let reader = try Self.source("Sources/WebUIBuild/Islands.swift")
 		#expect(reader.contains("static func isRouteSegment(_ name: String) -> Bool"))
-		#expect(plugin.contains("private static func isRouteSegment(_ name: String) -> Bool"))
+		#expect(plugin.contains("static func isRouteSegment(_ name: String) -> Bool"))
 		#expect(plugin.contains("which is not a route segment ([a-z0-9-]+) — every name owns one /__assets/webui-<name> route"))
 		// the check runs before the build loop and before buildOne: a bad override
 		// never burns the wasm cross-build.
@@ -280,8 +280,21 @@ struct IslandBundlePluginPinsTests {
 
 	// MARK: - source access
 
+	/// the plugin's source: `WebUIIslandPlugin.swift` split into tab-indented sibling
+	/// `WebUIIslandPlugin+*.swift` files, so a monolith path reads its whole group,
+	/// filenames sorted and joined with a newline. every other path reads one file.
 	private static func source(_ path: String) throws -> String {
-		try String(contentsOf: packageRoot.appendingPathComponent(path), encoding: .utf8)
+		let url = packageRoot.appendingPathComponent(path)
+		let dir = url.deletingLastPathComponent()
+		let base = url.deletingPathExtension().lastPathComponent
+		let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+		let group = names.filter { $0 == base + ".swift" || $0.hasPrefix(base + "+") }.sorted()
+		if group.count > 1 {
+			return try group
+				.map { try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }
+				.joined(separator: "\n")
+		}
+		return try String(contentsOf: url, encoding: .utf8)
 	}
 
 	private static func occurrences(of needle: String, in text: String) -> Int {

@@ -434,9 +434,9 @@ struct DevWatchAndReleaseGateTests {
 		#expect(total <= DevxPins.jsAggregate, "the seven JS surfaces measured \(total) raw bytes")
 		#expect(DevxPins.jsAggregate == 304_500)
 		#expect(DevxPins.jsAggregateGzip == 85_600)
-		let plugin = try String(contentsOf: devxPlugin("WebUIBudgetPlugin/WebUIBudgetPlugin.swift"), encoding: .utf8)
-		#expect(plugin.contains("private static let jsAggregateRaw = 306_700"))
-		#expect(plugin.contains("private static let jsAggregateGzip = 85_600"))
+		let plugin = try devxPluginGroup("WebUIBudgetPlugin/WebUIBudgetPlugin.swift")
+		#expect(plugin.contains("static let jsAggregateRaw = 306_700"))
+		#expect(plugin.contains("static let jsAggregateGzip = 85_600"))
 	}
 
 	// MARK: the plugin contracts (pins — see the file header)
@@ -531,6 +531,23 @@ func devxPlugin(_ path: String) -> URL {
 	URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 		.appendingPathComponent("Plugins")
 		.appendingPathComponent(path)
+}
+
+/// a plugin module's whole source: the split monoliths are `Name.swift` plus `Name+*.swift`
+/// siblings, so a monolith path reads its group in sorted filename order joined with a
+/// newline; every other path reads one file.
+func devxPluginGroup(_ path: String) throws -> String {
+	let url = devxPlugin(path)
+	let dir = url.deletingLastPathComponent()
+	let base = url.deletingPathExtension().lastPathComponent
+	let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+	let group = names.filter { $0 == base + ".swift" || $0.hasPrefix(base + "+") }.sorted()
+	if group.count > 1 {
+		return try group
+			.map { try String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8) }
+			.joined(separator: "\n")
+	}
+	return try String(contentsOf: url, encoding: .utf8)
 }
 
 /// run `body` with a probe socket connected to `port`, always shutting it down.
