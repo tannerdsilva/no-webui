@@ -70,7 +70,7 @@ struct StyleShardingTests {
         #expect(page.styleSharding(.full).markup.html == html)
         #expect(stylesheetLinks(in: html) == [DesignSystemAssets.stylesheetURL])
         let sha = SHA256.hex(Array(html.utf8))
-        #expect(sha == "f56cabb0ebc127eb4b753f38a0f57d1430dd1aa6e0a80dad34d096b2c4db1b26", "default full page sha drifted: \(sha) bytes=\(html.utf8.count)")
+        #expect(sha == "d248ed969813cee866ea64f665ceeb9260f520e3684e98e71b0091ab153e6330", "default full page sha drifted: \(sha) bytes=\(html.utf8.count)")
         #expect(html.utf8.count == 840)
     }
 
@@ -544,9 +544,9 @@ struct StyleShardingTests {
         // card/chart/grid/stat (+1,749) and the table family's literal variants
         // (+863); the dashboard declares `table`, so it carries the keyed table
         // family too).
-        #expect(raw == 40_421, "automatic shard raw moved: \(raw)")
+        #expect(raw == 40_372, "automatic shard raw moved: \(raw)")
         let fullRaw = DesignSystemAssets.minifiedCss.utf8.count
-        #expect(fullRaw == 255_713)
+        #expect(fullRaw == 255_665)
         let prunePct = 100.0 * (1.0 - Double(raw) / Double(fullRaw))
         #expect(String(format: "%.1f", prunePct) == "84.2", "prune pct: \(prunePct)")
         #expect(prunePct >= 82.0)
@@ -555,9 +555,9 @@ struct StyleShardingTests {
         // 394 B, dominates the +100 floor).
         let floor = max(raw + 100, (raw * 101 + 99) / 100)
         let pin = ((floor + 99) / 100) * 100
-        #expect(pin == 40_900)
-        #expect(40_900 - raw == 479)
-        #expect(raw <= 40_900)
+        #expect(pin == 40_800)
+        #expect(40_800 - raw == 428)
+        #expect(raw <= 40_800)
         // the budget plugin carries the same measured constant and ceiling, the
         // headroom policy check and the breach rule that trips past 39,700.
         // the budget plugin is split into tab-indented `WebUIBudgetPlugin*.swift` files:
@@ -570,14 +570,14 @@ struct StyleShardingTests {
             .map { try String(contentsOf: pluginDir.appendingPathComponent($0), encoding: .utf8) }
             .joined(separator: "\n")
         #expect(plugin.contains("static let consumerShardName = \"consumer-shard\""))
-        #expect(plugin.contains("static let consumerShardMeasured = 40_421"))
-        #expect(plugin.contains("static let consumerShardCeiling = 40_900"))
+        #expect(plugin.contains("static let consumerShardMeasured = 40_372"))
+        #expect(plugin.contains("static let consumerShardCeiling = 40_800"))
         #expect(plugin.contains("breaches.append(\"consumer shard \\(consumerShardName): \\(raw) raw bytes > \\(ceiling) pinned\")"))
         #expect(plugin.contains("if ceiling != headroomPin(raw) {"))
         // the build-time page-shard rows are re-measured for the literal family
         // table too: the heaviest page shard by raw is blocks-sidebar-* (37,674)
         // and by gz/br blocks-dashboard (7,398 / 6,499); showcase 97,833 / 16,069 / 13,741.
-        #expect(plugin.contains("static let pageShardCeiling = (raw: 39_200, gz: 7_800, br: 6_900)"))
+        #expect(plugin.contains("static let pageShardCeiling = (raw: 39_100, gz: 7_800, br: 6_900)"))
         #expect(plugin.contains("static let showcaseShardCeiling = (raw: 99_900, gz: 16_600, br: 14_200)"))
     }
 

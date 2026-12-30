@@ -16,13 +16,13 @@ struct IslandBudgetPluginPinsTests {
 	@Test("the plugin pins the floor ceiling and derives it from the measured floor")
 	func floorPins() throws {
 		let plugin = try Self.source(Self.pluginPath)
-		#expect(plugin.contains("static let islandFloorMeasured = 310_652"))
-		#expect(plugin.contains("static let islandFloorCeiling = 313_800"))
-		#expect(IslandBudgetModel.floorMeasured == 310_652)
-		#expect(IslandBudgetModel.floorCeiling == 313_800)
+		#expect(plugin.contains("static let islandFloorMeasured = 310_891"))
+		#expect(plugin.contains("static let islandFloorCeiling = 314_000"))
+		#expect(IslandBudgetModel.floorMeasured == 310_891)
+		#expect(IslandBudgetModel.floorCeiling == 314_000)
 		// the floor ceiling is headroomPin of the measured floor (WA-HR3 L1).
 		#expect(IslandBudgetModel.floorCeiling == Self.headroomPin(IslandBudgetModel.floorMeasured))
-		#expect(IslandBudgetModel.floorCeiling == 313_800)
+		#expect(IslandBudgetModel.floorCeiling == 314_000)
 		// the flat 400,000 default is gone; overrides are the only per-artifact pins.
 		#expect(!plugin.contains("private static let islandCeiling = "))
 		#expect(!plugin.contains("islandCeiling(for:"))
@@ -56,13 +56,13 @@ struct IslandBudgetPluginPinsTests {
 		}
 		#expect(measuredOverrides.keys.allSatisfy { $0 == "WebUISmokeBundle.wasm" || IslandBudgetModel.artifactOverrides[$0] != nil })
 		#expect(measuredOverrides == modelMeasured)
-		#expect(entries["WebUIChartSpec"] == 342_100)
-		#expect(entries["WebUIWorkspaces"] == 307_200)
-		#expect(entries["WebUICanvaWorkspace"] == 205_400)
-		#expect(entries["WebUISignaturePad"] == 84_000)
-		#expect(entries["WebUICounterIsland"] == 44_400)
-		#expect(entries["WebUIValidateIsland"] == 43_000)
-		#expect(entries["WebUIEditorIsland"] == 36_300)
+		#expect(entries["WebUIChartSpec"] == 346_000)
+		#expect(entries["WebUIWorkspaces"] == 310_300)
+		#expect(entries["WebUICanvaWorkspace"] == 208_900)
+		#expect(entries["WebUISignaturePad"] == 90_200)
+		#expect(entries["WebUICounterIsland"] == 42_500)
+		#expect(entries["WebUIValidateIsland"] == 43_100)
+		#expect(entries["WebUIEditorIsland"] == 36_100)
 		#expect(entries["WebUIIslandFixtures"] == 0)
 		#expect(entries["WebUIWidthProbeIsland"] == 0)
 		// C6-B: the smoke bundle's feature module gets a 0 row (measured module
@@ -74,13 +74,13 @@ struct IslandBudgetPluginPinsTests {
 		}
 		// the comments carry the measured deltas the pins derive from (re-derived
 		// at WA-HR2-fix from the rebuilt measurements, re-pinned at WA-25).
-		#expect(plugin.contains("// chart 649,305 − floor 310,652 = 338,653 -> headroomPin"))
-		#expect(plugin.contains("// workspaces 614,740 − floor 310,652 = 304,088 -> headroomPin"))
-		#expect(plugin.contains("// canva 513,923 − floor 310,652 = 203,271 -> headroomPin"))
-		#expect(plugin.contains("// signature 393,790 − floor 310,652 = 83,138 -> headroomPin"))
-		#expect(plugin.contains("// counter 354,565 − floor 310,652 = 43,913 -> headroomPin"))
-		#expect(plugin.contains("// validate 353,145 − floor 310,652 = 42,493 -> headroomPin"))
-		#expect(plugin.contains("// editor 650,610 − workspaces 614,740 = 35,870"))
+		#expect(plugin.contains("// chart 653,387 − floor 310,891 = 342,496 -> headroomPin"))
+		#expect(plugin.contains("// workspaces 618,080 − floor 310,891 = 307,189 -> headroomPin"))
+		#expect(plugin.contains("// canva 517,630 − floor 310,891 = 206,739 -> headroomPin"))
+		#expect(plugin.contains("// signature 400,134 − floor 310,891 = 89,243 -> headroomPin"))
+		#expect(plugin.contains("// counter 352,879 − floor 310,891 = 41,988 -> headroomPin"))
+		#expect(plugin.contains("// validate 353,480 − floor 310,891 = 42,589 -> headroomPin"))
+		#expect(plugin.contains("// editor 653,757 − workspaces 618,080 = 35,677"))
 		#expect(plugin.contains("// the smoke bundle's feature module (C6-B): not separable from the one"))
 	}
 
@@ -115,11 +115,11 @@ struct IslandBudgetPluginPinsTests {
 		// the smoke bundle override: headroomPin of the measured 474,041 B artifact;
 		// its row comment names the floor-only computed ceiling (the closure reports
 		// no unknown module).
-		#expect(entries["WebUISmokeBundle.wasm"] == 478_800)
-		#expect(IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"] == 474_024)
-		#expect(plugin.contains("\"WebUISmokeBundle.wasm\": 478_800,"))
-		#expect(plugin.contains("measured 474,024 B stripped /"))
-		#expect(plugin.contains("195,116 B gz"))
+		#expect(entries["WebUISmokeBundle.wasm"] == 480_300)
+		#expect(IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"] == 475_485)
+		#expect(plugin.contains("\"WebUISmokeBundle.wasm\": 480_300,"))
+		#expect(plugin.contains("measured 475,485 B stripped /"))
+		#expect(plugin.contains("195,307 B gz"))
 		#expect(plugin.contains("computed ceiling is floor-only"))
 		#expect(plugin.contains("WebUIIslandFixtures 0 + WebUISmokeFeatures 0"))
 		#expect(plugin.contains("static let retiredArtifacts: Set<String> = [\"WebUIClient.wasm\"]"))
@@ -293,9 +293,9 @@ struct IslandBudgetPluginPinsTests {
 		#expect(plugin.contains("pad(\"slot-09 reproof\", 18)"))
 		// the in-repo bundle row (measured 474,041 → override 478,800) is under the
 		// ceiling, so the shipped build passes the cap.
-		#expect(IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"] == 474_024)
-		#expect(IslandBudgetModel.artifactOverrides["WebUISmokeBundle.wasm"] == 478_800)
-		#expect(478_800 <= IslandBudgetModel.singleBundleCeiling)
+		#expect(IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"] == 475_485)
+		#expect(IslandBudgetModel.artifactOverrides["WebUISmokeBundle.wasm"] == 480_300)
+		#expect(480_300 <= IslandBudgetModel.singleBundleCeiling)
 	}
 
 	@Test("webui-islands.json allowances: the plugin parses the additive key and a built-in pin wins")
@@ -313,7 +313,7 @@ struct IslandBudgetPluginPinsTests {
 		// IslandBudgetModelTests.declaredAllowancesMerge: a declared row fills only a
 		// module the built-in table does not name.
 		#expect(IslandBudgetModel.effectiveAllowances(declared: ["SpecCapabilities": 12_300])["SpecCapabilities"] == 12_300)
-		#expect(IslandBudgetModel.effectiveAllowances(declared: ["WebUIChartSpec": 1])["WebUIChartSpec"] == 342_100)
+		#expect(IslandBudgetModel.effectiveAllowances(declared: ["WebUIChartSpec": 1])["WebUIChartSpec"] == 346_000)
 		// the merge is threaded into every per-artifact budget (island and bundle).
 		#expect(plugin.contains("let allowances = Self.islandModuleAllowances.merging("))
 		#expect(plugin.contains("if let pin = allowances[module] {"))

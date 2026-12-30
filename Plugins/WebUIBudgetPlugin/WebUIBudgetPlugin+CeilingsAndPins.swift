@@ -267,7 +267,10 @@ extension WebUIBudgetPlugin {
 		// re-measured 2026-12-27 (14.1.0 API fit, G3-PIN — the three app-shell
 		// sidebar classes from G1-SHELL-SIDEBAR): measured 254,041 raw /
 		// 37,948 gz / 30,420 br -> headroomPin 256,600 / 38,400 / 30,800.
-		Ceiling(surface: "sheet", label: "design-system.css", raw: 258_300, gz: 38_800, br: 31_100, measuredRaw: 255_713, measuredGz: 38_384, measuredBr: 30_699),
+		// re-measured 2026-12-29 (B3A post-cleanup — the dead duplicate `@keyframes br-spin`
+		// at :724 removed): measured 255,665 raw / 38,368 gz / 30,717 br -> headroomPin
+		// 258,300 / 38,800 / 31,100 (ceilings hold).
+		Ceiling(surface: "sheet", label: "design-system.css", raw: 258_300, gz: 38_800, br: 31_100, measuredRaw: 255_665, measuredGz: 38_368, measuredBr: 30_717),
 		// re-pinned 2026-12-24 (round 2, D-B5-2): the served measurement is
 		// 3,560 raw / 1,172 gz / 1,018 br (the old pin was taken from the 4,434 B
 		// source file) -> headroomPin 3,700 / 1,300 / 1,200.
