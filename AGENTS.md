@@ -54,12 +54,14 @@ and nothing else.
 
 framework-level prose documentation still belongs in `Documentation/*.md`;
 inline comments explain code, markdown files explain architecture and APIs.
+every `Documentation/*.md` carries a lifecycle status — `contract` | `guide` |
+`historical` | `superseded` — in the index at `Documentation/README.md`.
 
 ## build and test
 
 ```bash
 swift build             # includes WebUIBuildPlugin (auto-generates Assets+Generated.swift, DesignTokens+Generated.swift, SheetClass+Generated.swift, PageScope+Generated.swift and IconLibrary.swift; WebUIEmbedPlugin for a target shipping its own Assets/webui-assets.json)
-swift test              # 5,678 @Test lines / 5,677 executed tests — re-count rather than trust: grep -rc '@Test' Tests/ | awk -F: '{s+=$2} END {print s}'
+swift test              # 5,818 @Test lines / 5,817 executed tests (six test-target runs, WEBUI_STRICT_TESTS=1, 0 failures) — re-count rather than trust: grep -rc '@Test' Tests/ | awk -F: '{s+=$2} END {print s}'
 swift run WebUIExample  # example server on :9090
 ```
 
@@ -67,7 +69,15 @@ the wasm client is a separate product built with the official swift 6.4 wasm sdk
 (the swiftly-hosted `swift-6.4-RELEASE` toolchain — the Xcode frontend cannot
 read the sdk's prebuilt modules and lacks `swift-autolink-extract`; wasm commands
 need the swiftly shim, not `source ~/.swiftly/env.sh`, which is
-PATH-order-dependent in spawn contexts). the *native* way to produce an
+PATH-order-dependent in spawn contexts). invoking `swift package` *through*
+`~/.swiftly/bin/swift` makes the shim export `SWIFTLY_PROXY_IN_PROGRESS`, and
+the `wasm-island` plugin's own `swift` spawn then fails with
+`Circular swiftly proxy invocation`; set
+`SWIFT_BIN=$HOME/Library/Developer/Toolchains/swift-6.4.4-RELEASE.xctoolchain/usr/bin/swift`
+(the plugin's documented override — `swiftBinary(environment:)` in
+`Plugins/WebUIIslandPlugin/WebUIIslandPlugin+BuildAndSDK.swift`) and the verb
+resolves that toolchain for both the cross-build and `swift sdk list`. the
+*native* way to produce an
 island artifact is the `wasm-island` plugin verb (see below) — it wraps the raw
 invocation in an isolated scratch build root:
 
@@ -124,19 +134,23 @@ for the designer workflow.
 | `showcase` | `swift package plugin showcase --allow-writing-to-package-directory` | regenerates `designer/previews/showcase.html` directly (declared `writeToPackageDirectory`). add `--output <path>` for ad-hoc targets. |
 | `dev showcase-serve` | `swift package --disable-sandbox plugin dev showcase-serve [--port 9092]` | hosts the live swift-generated showcase server on :9092. binds require the sandbox to be disabled. |
 | `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...` | cross-builds capability island products with the wasm SDK's embedded variant (`--all` is the default; `--product X` narrows to one), each sdk in its own scratch root `.build/wasm-island-scratch/<sdk>`, gates the artifact (dependency-graph shape, symbol provenance, export surface — any violation fails the build), strips custom sections (unless `--no-strip`), pre-gzips it and records every product in `.build/wasm-islands/IslandsManifest.json`; copies the artifact to `.build/out/Products/Release-webassembly-wasm32/<product>.wasm`. `--shared-module <Module>` (or a package-root `webui-islands.json` `{"schema": 1, "sharedModules": [...]}`) declares a consumer module shared with every island — see `Documentation/ISLANDS.md`. binds require the sandbox to be disabled. |
-| `budget` | `swift package plugin budget [--build-root <dir>] [--strict]` | fails when any shipped surface (kernel, anchor fallback, design-system sheet, shell, worker, island/bundle artifact) or the whole-js aggregate (15 members + installer, pinned 304,400 raw / 84,900 gz / 74,700 br) exceeds its pinned size ceiling. runs unsandboxed since R1-D1 (POSIX directory enumeration); `--disable-sandbox` is still accepted. `--build-root`/`WEBUI_BUDGET_BUILD_ROOT` name the scratch the build used, `--strict`/`WEBUI_BUDGET_STRICT=1` breaches on a missing or stale manifest; ceilings follow the headroom policy `smallest hundred at or above max(measured+100, ceil(1%))`. read-only. |
+| `budget` | `swift package plugin budget [--build-root <dir>] [--strict]` | fails when any shipped surface (kernel, anchor fallback, design-system sheet, shell, worker, island/bundle artifact) or the whole-js aggregate (the 15 members + a 508 B installer, measured 303,623 raw / 84,677 gz / 74,435 br, pinned 306,700 raw / 85,600 gz / 75,200 — a different fold from the kernel-freeze roles below, which carry no installer overhead) exceeds its pinned size ceiling. runs unsandboxed since R1-D1 (POSIX directory enumeration); `--disable-sandbox` is still accepted. `--build-root`/`WEBUI_BUDGET_BUILD_ROOT` name the scratch the build used, `--strict`/`WEBUI_BUDGET_STRICT=1` breaches on a missing or stale manifest; ceilings follow the headroom policy `smallest hundred at or above max(measured+100, ceil(1%))`. read-only. |
 
 the **kernel freeze** is the second size gate: `designer/assets/engine/kernel-freeze.json`
 (state `measured`, schema 2) records 15 roles — kernel, anchor-fallback, surface,
 link, worker, shell, dev-hud, the 7 feature shards (islands, extensions, upload,
 plus the deferred-live `feature-a11y-ext`/`feature-dnd`/`feature-selection`/
 `feature-split`) and passkeys — with served/source hashes, the aggregate
-(300,508 served / 83,775 gzip / 73,670 brotli ≤ 303,600 / 84,700 / 74,500), the
+(302,791 served / 84,412 gzip / 74,199 brotli ≤ 305,900 / 85,300 / 75,000), the
 minifier (`jsmin/1` + `minifierSha256`) and 9 `/ui/*.js` routes; the five frozen
 surfaces (kernel, anchor-fallback, surface, link, worker) must verify against
-disk. `swift test --filter KernelFreezeTests` refuses every drift (hash, bytes,
-compressed recompute, unknown file, route, export, ceiling, minifier); the
-re-measure/re-freeze ceremony is `Documentation/KERNEL.md`.
+disk. the freeze's fold is those 15 roles alone; the `budget` verb's whole-js
+aggregate is the same 15 members plus the 508 B installer (303,623 raw / 84,677
+gz / 74,435 br ≤ 306,700 / 85,600 / 75,200) — the two triples differ by that
+installer and are never interchangeable. `swift test --filter KernelFreezeTests`
+refuses every drift (hash, bytes, compressed recompute, unknown file, route,
+export, ceiling, minifier); the re-measure/re-freeze ceremony is
+`Documentation/KERNEL.md`.
 
 svg icon toolset (an executable target, not a plugin — the plugin
 `WebUIBuildPlugin` runs `generate` automatically during every build):
@@ -187,8 +201,12 @@ the command-plugin sandbox forbids listening: `bind()` fails with `EPERM` even
 when `allowNetworkConnections(scope: .local(ports:))` is granted (that
 permission is outbound-only). `--disable-sandbox` (a global flag, placed before
 `plugin`) lifts the sandbox for the invocation, letting the plugin spawn the
-server child that binds. these verbs therefore declare no network permission —
-the flag is the only gate. a forgotten `--disable-sandbox` surfaces as
+server child that binds. `gate` and `wasm-island` declare no permission at all;
+`dev` declares only `.allowNetworkConnections(scope: .local(ports: [9123]),
+reason: "connect-probe port 9123")` in `Package.swift`, which covers the
+connect-only `dev probe` subcommand and cannot bind — so the flag remains the
+only gate for `dev serve`, `dev showcase-serve`, `dev watch`, `gate` and
+`wasm-island`. a forgotten `--disable-sandbox` surfaces as
 `server did not become ready on :9123 — run with --disable-sandbox`.
 
 ### the lock
@@ -225,8 +243,15 @@ invocation. gates host their own server, check, and tear down in one call.
 
 ### web UI framework conventions
 
-- **View protocol** — `func render(into buffer: inout HTMLBuffer)`, the sole
-  requirement, inherited from `BufferRendering`. pure function, no side effects.
+- **View protocol** — `func render(into buffer: inout HTMLBuffer)` is the sole
+  requirement of `BufferRendering`; `View` refines it and adds `body` and
+  `viewNode`, and `viewNode` is a protocol requirement, **not** an extension
+  default: an extension-only `viewNode` dispatched to the default and recursed
+  into `body` (measured: SIGTRAP), so an opaque `some View` forwards it to the
+  underlying view's witness. a primitive (`Body == Never`) has no body and
+  bridges its subtree as ONE node (its arena node when it is `ArenaBackedView`,
+  else one `ViewNode.rawRender` bridge), which is why a `@ViewBuilder` block's
+  product is always a flat `ViewNode`. pure function, no side effects.
   the materializer is `BufferRendering.markup: UnsafeMarkup` — `View` refines
   `BufferRendering`, as do `HTMLDocument`/`WebUIDocument`/`CSSStylesheet` (a
   document is not a view). `render()` is deleted — use `render(into:)` or the
@@ -335,7 +360,7 @@ invocation. gates host their own server, check, and tear down in one call.
   `designer/browser-smoke.mjs`.
 - **dark selector is dual** — the sheet carries `[data-theme="dark"]` rules and
   the system-scheme block `@media (prefers-color-scheme: dark)` on
-  `:root:not([data-theme="light"])` (`designer/assets/design-system.css:7776`);
+  `:root:not([data-theme="light"])` (`designer/assets/design-system.css:7873`);
   both paths must stay in sync.
 - **inline scripts need their nonce in the csp** — `HTMLDocument` emits the
   pre-paint theme prelude inline, so the served default policy carries the render
@@ -430,15 +455,18 @@ these must never be weakened:
 
 ### adding a new primitive view
 
-1. add the struct conforming to `View` in `Primitives.swift`
-2. add any modifier methods in `Modifiers.swift`
+1. add the struct conforming to `View` in `Sources/WebUIWire/Primitives.swift`
+   (or its `Primitives+InputsMedia.swift` / `Primitives+StructureForms.swift` siblings)
+2. add any modifier methods in `Sources/WebUI/Modifiers.swift` (or its
+   `Modifiers+Events.swift` / `Modifiers+Controls.swift` siblings)
 3. add tests in `Tests/WebUITests/`
 4. update `Documentation/API.md` with the new type and parameters
 5. run `swift test` to verify
 
 ### adding a new design system component
 
-1. add the component struct in `WebUIComponents.swift`
+1. add the component struct in `Sources/WebUIDesignSystem/WebUIComponents.swift`
+   (or its `+CardBadge` / `+StatPagination` / `+Table` / `+ToastOverlay` siblings)
 2. add CSS classes in `designer/assets/design-system.css`
 3. add tests in `Tests/WebUITests/`
 4. update `Documentation/DESIGN_SYSTEM.md` with the new component
@@ -475,7 +503,7 @@ see `Documentation/ICONS.md` for the full guide.
 
 ```bash
 swift build
-swift test                                  # 5,678 @Test lines / 5,677 executed tests — read the run's own summary
+swift test                                  # 5,818 @Test lines / 5,817 executed tests (six test-target runs) — read the run's own summary
 swift package plugin budget                 # shipped-surface ceilings: kernel/sheet/shell/islands + whole-js aggregate
 swift package --disable-sandbox plugin gate smoke
 swift package --disable-sandbox plugin gate fullstack-smoke
@@ -592,20 +620,29 @@ are measuring, and make every probe assert its own preconditions.
   exceptions. a consumer package invokes the verb through the dependency graph;
   attaching a command plugin to a target via `plugins:` is planned as a build tool and
   fails.
-- **smoke pins the interactive count** — the smoke gate asserts exactly 22
-  `data-component-id` attributes on the smoke page: 3 counter + 2 progress + 1
-  echo, 1 column menu, 1 table root binding (the table dispatches its
+- **smoke pins the interactive count** — the smoke gate asserts exactly 50
+  `data-component-id` attributes on the smoke page
+  (`WebUIGatePlugin.swift`: `interactiveCount == 50`): 3 counter + 2 progress +
+  1 echo, 1 column menu, 1 table root binding (the table dispatches its
   sorted/selected/expanded controls through the root), 6 routed chart bars, 1
   upload form, 1 island re-render control, plus the glove-API section's 3
-  calendar nav buttons (prev/next/today), 1 tappable stat card, 1 styled
-  `.control` reset and 1 header-bearing drop zone. that breakdown is a sentence and
-  sentences rot — count them off the served page before changing anything:
+  calendar header nav buttons (prev/next/today), 1 tappable stat card, 1 styled
+  `.control` reset and 1 header-bearing drop zone = 22 routed components, plus
+  28 wired calendar day buttons (4 weeks × 7) = 50. that breakdown is a sentence
+  and sentences rot — count them off the served page before changing anything:
   `curl -s http://127.0.0.1:9123/ | grep -o 'data-component-id=' | wc -l`.
   adding or removing
   an interactive component there means updating the expected count in
   `WebUIGatePlugin.swift` (the fullstack driver's `>=6` check is tolerant).
   the same page is what `browser-smoke` drives for optimistic + scroll
   survival, so keep those probes' target ids consistent with the page.
+- **`SWIFT_BIN` for `plugin wasm-island` through the swiftly shim** — when
+  `swift package` runs via `~/.swiftly/bin/swift`, the shim exports
+  `SWIFTLY_PROXY_IN_PROGRESS` and the plugin's own `swift` spawn fails with
+  `Circular swiftly proxy invocation`; set
+  `SWIFT_BIN=$HOME/Library/Developer/Toolchains/swift-6.4.4-RELEASE.xctoolchain/usr/bin/swift`
+  (the plugin's documented override) so the verb resolves that toolchain for
+  the build and `swift sdk list`.
 - **showcase permission** — the `showcase` verb declares
   `writeToPackageDirectory`; every invocation needs the approval flag
   (`--allow-writing-to-package-directory`), even with `--output /tmp/...`.
