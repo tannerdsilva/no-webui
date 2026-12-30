@@ -78,7 +78,7 @@ See `Sources/WebUIExample/main.swift` and `Documentation/GETTING_STARTED.md`.
 
 ```bash
 swift build          # WebUIBuildPlugin auto-generates Assets+Generated.swift + DesignTokens+Generated.swift + IconLibrary.swift
-swift test           # 5,602 tests across 6 test target runs (5,604 @Test lines / 5,602 declarations)
+swift test           # 5,817 executed tests across 6 test-target runs (5,818 @Test lines; WEBUI_STRICT_TESTS=1, 0 failures)
 ```
 
 all project tooling is command plugins — no shell scripts. see
@@ -199,7 +199,7 @@ every `Documentation/*.md` (35 files), indexed:
 - `Documentation/PASSKEYS.md` — WebAuthn passkey ceremonies in `WebUIAuth`
 - `Documentation/AUTH_SESSIONS.md` — authentication + sessions design and decisions
 - `Documentation/ICONS.md` — icon catalog, tooling and SVG sanitization
-- `Documentation/SHEETS_CLASS.md` — the emitted class vocabulary
+- `Documentation/SHEETS_CLASS.md` — (superseded) the 2026-10-02 sheets-class gap analysis, a proposal that was not executed; the live sheets path shipped as `WebUISheetTable` (`Documentation/WORKSPACES.md`). see the lifecycle column in `Documentation/README.md`
 - `Documentation/ASSETS.md` — shipping assets from a consumer package (`WebUIBuild`, embed plugin, budgets)
 - `Documentation/ASSEMBLY.md` — project tooling and the build/verification stage map
 - `Documentation/DESIGN_NOTES.md` — decisions made on the strength of a measurement, with the measurement written down
@@ -217,6 +217,7 @@ every `Documentation/*.md` (35 files), indexed:
 - `Documentation/MIGRATION_12_0.md` — the 12.0 retirement guide: every removed declaration and its replacement
 - `Documentation/MIGRATION_13_0.md` — the 13.0 guide: numeric `Space` (`px / 4`), the stacks' typed gap, typed `StyleDecl` declarations, `RawCSSValue`, `@StyleScope`, and the measured bench
 - `Documentation/MIGRATION_NEXT.md` — the 14.0 hardening-release guide: every breaking cut and its old → new spelling
+- `Documentation/MIGRATION_14_1.md` — the 14.1 paved-road guide: the shorter doors for an authenticated app
 - `CHANGELOG.md` (repo root) — all notable changes
 
 ## Requirements

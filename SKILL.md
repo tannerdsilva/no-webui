@@ -140,13 +140,15 @@ grep -rnE '@Test[[:space:]]*(\(|[A-Za-z_])' Tests/ | wc -l   # @Test DECLARATION
 swift test 2>&1 | grep -oE 'Test run with [0-9]+ tests' | grep -oE '[0-9]+' | awk '{s+=$1} END {print s"s executed"}'
 ```
 
-the tree carried **5,604** `@Test` lines (`grep -rc '@Test' Tests/`) and **5,602**
-declarations when last counted (2026-12-26) — the raw grep also matches two prose comments
-(`StateTests.swift`, `CeremonyParityTests.swift`), so the recipe above excludes
-them. the suite runs across six bundles; Swift Testing prints one summary line
-per test target, so the second command sums six of them, and the executed count
-is not 1:1 with the declaration count. quote either only with the recipe,
-because it rots.
+the tree carried **5,818** `@Test` lines (`grep -rc '@Test' Tests/ |
+awk -F: '{s+=$2} END {print s}'`) and **5,817** executed tests across six
+test-target runs (316 + 4,060 + 628 + 138 + 320 + 355; `WEBUI_STRICT_TESTS=1`,
+0 failures) when last counted (2026-12-29) — the raw grep also matches one
+prose comment (`CeremonyParityTests.swift`), so the recipe above excludes it
+(5,817 declarations). the suite runs across six bundles; Swift Testing prints
+one summary line per test target, so the second command sums six of them, and
+the executed count is not 1:1 with the raw line count. quote either only with
+the recipe, because it rots.
 
 the wasm products need the official swift 6.4 wasm SDK via the **swiftly shim**
 (the Xcode frontend cannot read the sdk's prebuilt modules and lacks
@@ -171,7 +173,7 @@ dispatch from their first argument.
 | `gate fullstack-smoke` | `swift package --disable-sandbox plugin gate fullstack-smoke` | live WS round-trips (click/echo/redirect/optimistic) via a node driver |
 | `gate release` | `swift package --disable-sandbox plugin gate release [--scratch .build/release-gate] [--dry-run]` | the whole release rung list (wasm-island --all → release build → budget → kernel freeze → probes → smoke → fullstack-smoke) in its own scratch root; the budget rung passes `--build-root <scratch> --strict` |
 | `showcase` | `swift package plugin showcase --allow-writing-to-package-directory [--output <path>]` | regenerates `designer/previews/showcase.html` |
-| `budget` | `swift package plugin budget [--build-root <dir>] [--strict]` | fails when any shipped surface (kernel, anchor fallback, design-system sheet, shell, worker, island/bundle artifact) or the whole-js aggregate (15 members + installer, pinned 304,100 raw / 84,800 gz / 74,600 br) exceeds its pinned size ceiling; `--build-root`/`WEBUI_BUDGET_BUILD_ROOT` name the scratch the build used, `--strict`/`WEBUI_BUDGET_STRICT=1` breaches on a missing or stale manifest. read-only, no sandbox flag; every pinned row follows the headroom policy `smallest hundred at or above max(measured+100, ceil(1%))` (the single-bundle union ceiling is the one waived row, bounded by its round bound) and the plugin enforces the equality on every measured row |
+| `budget` | `swift package plugin budget [--build-root <dir>] [--strict]` | fails when any shipped surface (kernel, anchor fallback, design-system sheet, shell, worker, island/bundle artifact) or the whole-js aggregate (15 members + a 508 B installer, measured 303,623 raw / 84,677 gz / 74,435 br, pinned 306,700 raw / 85,600 gz / 75,200 br) exceeds its pinned size ceiling; `--build-root`/`WEBUI_BUDGET_BUILD_ROOT` name the scratch the build used, `--strict`/`WEBUI_BUDGET_STRICT=1` breaches on a missing or stale manifest. read-only, no sandbox flag; every pinned row follows the headroom policy `smallest hundred at or above max(measured+100, ceil(1%))` (the single-bundle union ceiling is the one waived row, bounded by its round bound) and the plugin enforces the equality on every measured row |
 | `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--bundle \| --no-bundles] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]... [--unicode-free <Product>]... [--no-unicode-free]` | cross-builds island products with the wasm SDK into `.build/wasm-island-scratch/<sdk>/<shape>`, pre-gzips each, audits the dependency graph / symbols / imports / exports, strips custom sections unless `--no-strip`, and writes `.build/out/Products/Release-webassembly-wasm32/<product>.wasm` (+ `.gz`) and `.build/wasm-islands/IslandsManifest.json` |
 
 - **`--disable-sandbox` is mandatory for anything that binds**
@@ -264,10 +266,10 @@ still contains the required css/js files.
   `split` deferred-live; the `anchor`, `filter`, `table` and `forms` shards are
   deleted and ship zero bytes (the native anchor rules + frozen
   `webui-anchor-fallback.js` and the server behaviour own them).
-- **the kernel freeze** is the second size gate and the hard CI guard on every
+- **the kernel freeze** is the second size gate and the hard gate on every
   shipped js surface. `designer/assets/engine/kernel-freeze.json` is a *measured*
-  manifest (state `measured`, schema 2, **15 roles**, aggregate 300,205 served /
-  83,671 gzip / 73,589 brotli against ceilings 303,300 / 84,600 / 74,400,
+  manifest (state `measured`, schema 2, **15 roles**, aggregate 302,791 served /
+  84,412 gzip / 74,199 brotli against ceilings 305,900 / 85,300 / 75,000,
   minifier `jsmin/1` + `minifierSha256`, and the complete **9**-route `/ui/*.js`
   table). the five frozen drivers (`kernel`, `anchor-fallback`, `surface`,
   `link`, `worker`) must verify against disk; the four deferred feature shards
