@@ -165,6 +165,21 @@ the legend, the foreground scale, and stacking all read. `.annotation(_:position
 adds an escaped `<text>` label; `.tooltip(_:)` overrides the hover text the mark
 would otherwise derive from its value.
 
+## one family per chart
+
+a chart declaration paints as **one family**. when its marks mix families, the
+resolver picks the highest-precedence family any mark carries — `radar > radial
+> sector (the resolver's .polar family) > cartesian` — and drops every mark of
+any other family from the geometry rather than painting it out of place. a
+declaration with no marks renders the empty state.
+
+the drop is observable, not silent: `ResolvedChart.droppedMarkCount` counts the
+excluded marks (one unit per `ChartMark`, whatever its payload carries) and
+`ResolvedChart.droppedFamilies` lists the distinct excluded families in
+declaration order (empty when nothing was dropped). both fields, `ResolvedChart`
+and the `ChartSpec.resolve(widthOverride:)` solver are **`package`** access
+(diagnostics for the in-package emitter and tests, not consumer API).
+
 ## configuration — the twenty `ChartConfigurable` modifiers
 
 configuration is one protocol, `ChartConfigurable`, with twenty `consuming`

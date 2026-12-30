@@ -4,10 +4,10 @@ The WebUI design system provides the nexus token set and styled components.
 the canonical token source is `designer/assets/design-system.css` — **176** css
 custom properties declared on `:root` (plus the dark token re-keying rules) —
 embedded in the binary as `WebUIAssets.css` (the working file, verbatim:
-314,842 bytes) and minified at build time into the content-addressed sheet
-`/__assets/css.<sha256>` (immutable for a year; 253,515 bytes served as raw /
-37,855 gzip / 30,351 brotli — `plugin budget` pins the served sheet at ceilings
-of 256,100 raw / 38,300 gzip / 30,700 brotli).
+318,314 bytes) and minified at build time into the content-addressed sheet
+`/__assets/css.<sha256>` (immutable for a year; 255,665 bytes served as raw /
+38,368 gzip / 30,717 brotli — `plugin budget` pins the served sheet at ceilings
+of 258,300 raw / 38,800 gzip / 31,100 brotli).
 a page gets a **pruned shard** instead of the full sheet — a build-time shard
 when it declares a `PageScope` to the build tool, or a render-time shard under
 `.styleSharding(.automatic)` (see `delivery: page-scoped shards` below). the
@@ -1708,7 +1708,7 @@ the remaining files in the target are supporting types, not components:
 `DesignSystemAssets.swift` (the asset shim), `DesignTokenAxis.swift`,
 `DesignTokenCoding.swift`, `HTMLClassValidator.swift`, `SlotBearing.swift`,
 `StructuredElement.swift`, `SwiftUIControlsBridge.swift` (the SwiftUI-shaped core
-controls), `Theme.swift`, `ThemeContrast.swift`, `ThemeProtocol.swift`,
+controls and the ten SwiftUI-named components below), `Theme.swift`, `ThemeContrast.swift`, `ThemeProtocol.swift`,
 `ThemeReachability.swift`, `ThemeSheet.swift`, `Vocabulary.swift` and
 `Wiring.swift`.
 
@@ -1742,6 +1742,25 @@ notes:
   existing `wiredControlAttributes(...)`-backed control, or extend the
   component.
 - render-contract tests live in `Tests/WebUITests/WebUIExtrasTests.swift`.
+
+### SwiftUI-named components
+
+`SwiftUIControlsBridge.swift` also ships ten public components named for their
+SwiftUI counterparts. each is a plain `View` rendering sheet markup, with no
+client javascript.
+
+| Component | Initializer | Emits / notes |
+|---|---|---|
+| `AsyncImage` | `init(_ url: String, alt: String = "", aspect: Aspect = .widescreen)`; `Aspect` = `.square` / `.widescreen` / `.standard` | `div.aspect` + `aspect--1-1` / `--16-9` / `--4-3` wrapping `img.skeleton.skeleton--rect` with `loading="lazy"` |
+| `ColorPicker` | `init(_ title: String, value: String, id: String? = nil, onChange: OutcomeHandler? = nil)` | `<input type="color" class="input color-picker">` carrying `aria-label(title)` and `value`; an `id:` wires an `input` event to `onChange` |
+| `Gauge` | `init(_ title: String, value: Double, tone: Tone = .primary, display: String? = nil)` | `value` clamps to `0…1`; a stat row (`title` + `display`, defaulting to the percentage) above a `.progress` bar (`role="progressbar"`, `aria-valuenow`/`valuemin`/`valuemax`); `tone` picks the progress tone class |
+| `LazyHGrid` | `init(@ViewBuilder content: () -> ViewNode)` | `div.row` |
+| `LazyHStack` | `init(@ViewBuilder content: () -> ViewNode)` | `div.hstack` |
+| `LazyVGrid` | `init(columns: Int = 2, @ViewBuilder content: () -> ViewNode)` | `div.grid`, plus `grid--2` / `grid--3` / `grid--4` for 2/3/4 columns (other counts emit plain `grid`) |
+| `NavigationLink` | `init(_ title: String, destination: String, active: Bool = false, id: String? = nil)` | `a.navbar__link` (+ `navbar__link--active` and `aria-current="page"` when `active`) with optional `id` |
+| `TextEditor` | `init(_ text: String, placeholder: String = "", rows: Int = 4, id: String? = nil, onChange: OutcomeHandler? = nil)` | `<textarea class="textarea">` with `rows` (clamped `>= 1`), optional `placeholder`, and `text` as content; an `id:` wires an `input` event to `onChange` |
+| `ToolbarItem` | `init(placement: Placement = .trailing, @ViewBuilder content: () -> ViewNode)`; `Placement` = `.leading` / `.trailing` | `div.navbar__actions` with `role="group"`; both placements share the one action-slot class |
+| `VideoPlayer` | `init(_ src: String, controls: Bool = true, aspect: AsyncImage.Aspect = .widescreen)` | `div.aspect` + `aspect--…` wrapping `<video class="skeleton skeleton--rect" src>`; `controls: false` omits the `controls` flag |
 
 ### the interactive doors (14.1.0) — accessible names and tappable cards
 

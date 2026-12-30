@@ -134,6 +134,23 @@ every attribute parameter (`id`, `class`, `name`, `for`, `data-status`,
 `Form.method`, …) is html-escaped before emission. url-valued parameters
 (`Link.href`, `Image.src`, `Form.action`) pass through `sanitizeURL` first.
 
+### LabelStyle
+
+`Label` renders through `LabelStyle`, which is structural rather than a sheet
+class: the style decides which halves render (the `leading` glyph and the
+title), because no sheet token hides a child.
+
+| Type | Description |
+|---|---|
+| `LabelStyle` | protocol (`Sendable`): `showsIcon: Bool`, `showsTitle: Bool` |
+| `TitleAndIconLabelStyle` / `.titleAndIcon` | both the leading glyph and the title (the default) |
+| `TitleOnlyLabelStyle` / `.titleOnly` | the title alone |
+| `IconOnlyLabelStyle` / `.iconOnly` | the glyph alone |
+| `Label.labelStyle(_ style: some LabelStyle) -> ViewNode` | applies the style structurally — builds the span holding the glyph and title, or returns whichever half the style keeps (`Text(text)` for title-only, the glyph node for icon-only, `.empty` when neither renders) |
+
+`Label(_:systemImage:)` seeds the leading glyph from the generated `IconName`
+catalog (`Label("Saved", systemImage: .check)`).
+
 ### Element authoring
 
 `Element` and `VoidElement` are the general authoring path for an html element
@@ -683,7 +700,7 @@ the structural audit: six flat rules over rendered markup (`button-no-name`, `im
 
 | Type | Parameters | Description |
 |---|---|---|
-| `HTMLDocument` | title, body, styles, rawStyles, styleSheets, scripts, contentSecurityPolicy, contentSecurityPolicyExtras, contentSecurityPolicyCapabilities, typedContentSecurityPolicy, includeRuntime, runtimeConfig, devMode, head, headContent, bodyAttributes, htmlAttributes, lang, dir, direction, clientMode, icon, themePrelude, preMinifiedStyles, stylesheetURL, themeStylesheetURL, inlinedComponentStyles, crossOriginIsolation, clientFeatures, scheme, themeMode, linksFrameworkSheet | complete HTML document with auto-generated CSP and nonce. `crossOriginIsolation: true` emits the COOP/COEP pair for a page that renders its own response. shipped css is minified by `minifyCSS` (comments stripped, whitespace collapsed — see the CSS section) unless `preMinifiedStyles: true` embeds the caller-provided combined sheet verbatim (used by `WebUIDocument`'s hoisted sheet) |
+| `HTMLDocument` | title, body, styles, rawStyles, styleSheets, contentSecurityPolicy, contentSecurityPolicyExtras, contentSecurityPolicyCapabilities, typedContentSecurityPolicy, includeRuntime, runtimeConfig, head, headContent, bodyAttributes, htmlAttributes, lang, dir, direction, clientMode, icon, themePrelude, preMinifiedStyles, stylesheetURL, themeStylesheetURL, inlinedComponentStyles, crossOriginIsolation, clientFeatures, scheme, themeMode, linksFrameworkSheet | complete HTML document with auto-generated CSP and nonce. `crossOriginIsolation: true` emits the COOP/COEP pair for a page that renders its own response. shipped css is minified by `minifyCSS` (comments stripped, whitespace collapsed — see the CSS section) unless `preMinifiedStyles: true` embeds the caller-provided combined sheet verbatim (used by `WebUIDocument`'s hoisted sheet) |
 | `WebUIDocument` | the `HTMLDocument` parameters plus `theme: WebUITheme = .standard`, `pageScope: PageScope?`, `checkClasses: Bool = false`, `locale: String?`, `strings: WebUIStrings?`; `styleSharding: StyleSharding` is a stored field (`.full` on every init; the `.styleSharding(_:declaring:)` modifier sets `.automatic` and optional declared shard classes — see **sheet sharding** below); `stylesheetURL` defaults to `DesignSystemAssets.stylesheetURL` | HTML document with the full design system css — the record sheet (layout rules + embedded css) is minified once into `WebUIDocument.minifiedDesignStyles` and embedded verbatim on every render (`preMinifiedStyles: true`), removing the old per-render minify of ~350 kb css (~11 ms in release → <0.01 ms). a host `StyleSheet` part of the inline `<style>` block is minified even on this pre-minified path (the readable `StyleSheet.writeCSS` form is never shipped) |
 
 `contentSecurityPolicyExtras` is the seam for a host that needs one more directive than
@@ -722,7 +739,7 @@ first, then a sheet that must win collisions — same specificity, later source 
 which is why that slot exists rather than a `<link>` in `head:` (a `head` sheet
 renders *before* the base sheet and silently loses the collisions).
 
-`body` is a `@ViewBuilder` closure — `HTMLDocument(title:) { PanelPage() }` —
+`body` is a `@ViewBuilder` closure — `HTMLDocument(title:) { Text("Hello") }` —
 the public door and the spelling every in-tree page uses. a typed body renders
 through one fused walk (`ViewNode.render(into:harvesting:)`) that writes the
 bytes and fills a `DocumentManifest`: the style catalogs it passed, the island
@@ -873,8 +890,8 @@ degrades to the fallback markup (`data-webui-island-state="unmapped"`).
 grant, the artifact url, the hostcall capabilities and the resize flag;
 `IslandDescriptor(handle:)` records the same four fields, so a page's grant and
 its mount cannot drift; and `IslandHandle.componentID(region:)` folds the handle
-with the engine's region key, which is what a typed entry point seeds a region's
-event identity from (`WebUIClientRuntime.TypedIslandEntry.install(_:handle:render:)`).
+with the engine's region key, which is what the `IslandEntry` runtime seeds a
+region's event identity from (`I.handle.componentID(region:)` becomes the dispatched `EventData.component`).
 
 | Type | Members | Description |
 |---|---|---|
@@ -1021,6 +1038,7 @@ the declarations the sheet's raw rules needed, all typed and all host-only:
 | `.sheetClasses(_ tokens: [String])` | `ViewNode` | the batch door behind `.sheetClass` |
 | `.controlSize(_ size: ControlSize)` | `View`, `ViewNode` | `.sm` → `button--sm`, `.lg` → `button--lg`; `.md` and `.xl` emit **nothing** (the sheet declares no rule) |
 | `.buttonStyle(_:)` / `.toggleStyle(_:)` / `.pickerStyle(_:)` / `.progressViewStyle(_:)` | `ViewNode` | the style's `controlClasses` |
+| `.labelStyle(_ style: some LabelStyle)` | `Label` | structural, not a class: keeps the leading glyph and/or the title per `showsIcon`/`showsTitle` (see `LabelStyle` above) |
 | `.buttonStyle(_ style: ButtonStyleToken)` | `View`, `ViewNode` | the concrete overload beside the opaque `some ButtonStyle` door, so a runtime choice infers: `.buttonStyle(active ? .primary : .secondary)` resolves the ternary against `ButtonStyleToken` (its `.when(_:else:)` and the `.primary`/`.secondary`/… statics) and emits the chosen style's control classes |
 | `Binding.mutate(_:)` | `Binding<Value>` (`WebUIWire`) | read, mutate in place, write back in one commit: `var copy = wrappedValue; body(&copy); wrappedValue = copy` — replaces the `var next = state.wrappedValue; …; state.wrappedValue = next` pair, and a projected `$state.field.mutate { … }` still commits once |
 | `.region(_ target: some DOMTarget)` | `View`, `ViewNode` | `id="<target.idToken>"` — the patchable identity |
@@ -1313,14 +1331,12 @@ mirrors the typed `direction` into `dir`.
 | `.pageScope(_:)` | `pageScope` (+ `stylesheetURL`) | the typed scope wins; the sheet url becomes `DesignSystemAssets.stylesheetURL(for:)` |
 | `.head(_:)` | `headContent` | typed `HeadContent`, rendered with the render nonce |
 | `.head(raw:)` | `head` | raw `<head>` markup, verbatim (escape hatch) |
-| `.scripts(_:)` | `scripts` | caller raw scripts (dev-mode `/ui/app.js`) |
 | `.contentSecurityPolicy(_: ContentSecurityPolicy)` | `typedContentSecurityPolicy` | typed policy, rendered with the render nonce (`policy.render(nonce:)`); wins over the string door |
 | `.contentSecurityPolicy(raw:)` | `contentSecurityPolicy` | raw policy string (legacy door; labeled `raw:` so a string literal cannot pick it by accident) |
 | `.bodyAttributes(_:)` | `bodyAttributes` | `<body>` attributes, verbatim |
 | `.checkClasses(_:)` | `checkClasses` | dev-time undefined-class validation; the modifier's `enabled` defaults `true` (the document's stored default is `false`, so the lean init without the call stays off) |
 | `.scheme(_:)` | `scheme` | `data-scheme` on `<html>` |
 | `.themeStylesheet(_:)` | `themeStylesheetURL` | content-addressed theme sheet to LINK (skips the inline theme) |
-| `.devMode(_:)` | `devMode` | dev assets: `/ui/styles.css` + `/ui/app.js` (default `true`) |
 | `.rawStyles(_:)` | `rawStyles` | raw css payloads (replaces) |
 | `.lang(_:)` | `lang` | `<html lang>` (the catalog locale wins when set) |
 | `.dir(_:)` | `dir` | raw `<html dir>` (`ltr` / `rtl`); the typed direction wins |
@@ -1434,7 +1450,7 @@ decodes css escapes in selector class tokens (`sm\:flex` → `sm:flex`) and read
 `:is()`/`:where()` argument classes; a class inside `:not()`/`:has()` stays out of
 the vocabulary.
 
-the legacy 26-parameter builder init (`init(title:body:scripts:…scheme:)`) and
+the legacy 24-parameter builder init (`init(title:body:head:…scheme:)`) and
 the `body: ViewNode` init (`init(body:title:…scheme:)`) are kept as documented
 forwarding overloads so existing call sites keep compiling; the 4-parameter
 lean init + the fluent modifiers is the spelling new code uses. they carry **no**
@@ -1777,6 +1793,46 @@ Chart(sales) { d in
 - **a11y:** a `.chart__sr` data table mirrors the plotted values (one row per x
   datum, one column per series; sectors/radar/radial get their own headers), and
   bars, points, sectors, heatmap cells and radar vertices carry a `<title>`.
+
+## WebUIBlocks
+
+the standalone page scaffolds: one `Block` per shipped block page, composed from
+the framework and design-system surface and rendered as its own document with
+its own runtime boot. every block is a `View` with a `body`; a scaffold wires
+no handler and therefore ships no `data-component-id`.
+
+| Type | Members | Description |
+|---|---|---|
+| `Block` | `String` raw value, `CaseIterable`, `Sendable`; 8 cases: `dashboard`, `login`, `signup`, `sidebarDefault` (`sidebar-default`), `sidebarCollapsible` (`sidebar-collapsible`), `sidebarRail` (`sidebar-rail`), `sidebarInset` (`sidebar-inset`), `patterns`; `title: String`, `summary: String` | the shipped blocks; the raw value is the name the blocks server takes (`--block <name>`) |
+| `BlockRoute` | `RoutePath`; `static let pattern = PathPattern("/blocks/:name")`, `block: Block`, `init(_ block: Block)`, `var href: String` (`/blocks/<rawValue>`) | the block library's typed route: the pattern the blocks server answers a block under, and the href a block links to |
+| `WebUIBlocks` | `static var all: [Block]`, `page(for:dir:) -> String`, `document(for:dir:runtime:) -> WebUIDocument`, `body(for:) -> String`, `@ViewBuilder view(for:) -> some View`, `indexPage(dir:) -> String`, `indexDocument(dir:runtime:) -> WebUIDocument` | the entry points: `all` is every block in presentation order; `page`/`document` render one block's standalone page (each links the build-time pruned sheet for its `PageScope`, `blocks-<rawValue>`, with `checkClasses: true`); `body` is the page body without document chrome; `view` is the block itself; `indexPage`/`indexDocument` render the index card page (`PageScope.blocksIndex`) |
+
+`document(for:dir:runtime:)` and `indexDocument(dir:runtime:)` fold a host's
+`RuntimeConfig` into the emitted boot config; `page(for:)` and `indexPage()`
+are the string answers of the same documents.
+
+## WebUISignaturePad
+
+the signature pad's capability module: the state machine, the stroke display
+list and the region markup, foundation-free (it imports `WebUICanvas` and
+`WebUIWire`), so the server-rendered fallback, the host test rig and the wasm
+artifact run the same code. the `WebUISignatureIsland` product target is the
+`InteractiveIsland` conformance the island plugin parses and audits
+(`WebUISignatureIsland.wasm`).
+
+| Type | Members | Description |
+|---|---|---|
+| `SignaturePad` | `Sendable` enum; `islandName = "signature"`, `handle: IslandHandle` (capabilities `[.graphics, .input]`, `resizes: true`), `width = 520`, `height = 128`, `exportRequestID: UInt32 = 1`; `initialState(from:) -> SignatureState`, `reduce(_:action:)`, `capture(_:request:ok:bytes:) -> Bool`, `region(_:width:) -> ViewNode`, `handle(_:state:host:)`, `render(_:host:)` | the pad's stateless state machine and region: `handle` is the one declaration a page mounts from (`RuntimeConfig(islands:)` and `IslandMount`), so no page spells the name or the `/__assets/…` path; `region` renders the canvas (`data-webui-gfx`), the Clear/Undo/PNG controls and, after a host reply, the exported png as base64 |
+| `SignatureState` | `Sendable`, `Equatable`; `strokes: [CanvaStroke]`, `active: CanvaStroke?`, `label: String`, `exportRequested: Bool`, `export: [UInt8]?`; `init(label: String = "Signature")`, `strokeCount: Int` | one pad's state: the committed strokes, the stroke in progress, the label, and the armed host export |
+| `SignatureAction` | `DecodableAction`; `static let family = "signature"`, cases `clear`, `undo`, `export`, `verb: String`, `parts: [ActionPart]`, `init?(parts:)`; `GfxAction` extension: `wireVerb` (`signature-clear` / `signature-undo` / `signature-export`) | the pad's command vocabulary: clear the sheet, take back the last stroke, or export the sheet as a png |
+| `SignatureStyle` | `@StyleScope` enum with no members (`allStyles == []`, `writeStyles` appends nothing) | the pad's `Styles` witness; every rule its markup needs is a design-system sheet selector (`.sigpad`, `.sigpad__canvas`, `.sigpad__tools`), so the catalog is empty |
+
+`capture(_:request:ok:bytes:)` spends the armed export request on any host
+reply (`true` only for a successful non-empty png answer), so a second render
+does not re-fire the capture and a failed export cannot leave the pad exporting
+forever. `render(_:host:)` flushes the stroke frame first, arms the surface
+export when requested, then flushes the same frame again, so the capture
+replays the sheet on screen.
 
 ## WebUIIcon
 
