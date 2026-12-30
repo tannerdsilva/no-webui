@@ -4,7 +4,8 @@ import WebUIDesignSystem
 
 // MARK: - U22: typed identity across the non-generic core controls
 //
-// `WebUIComponents.swift`'s non-generic controls used to name their roots with
+// the design system's non-generic controls (`WebUIComponents*.swift`) used to
+// name their roots with
 // a caller-supplied `String?` and, when the caller named none, with whatever the
 // pass's counter happened to mint. this suite pins the two properties the typed
 // doors exist for:

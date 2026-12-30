@@ -4,18 +4,18 @@ import WebUIChart
 
 // MARK: - The block set
 //
-// A block is a page *scaffold*: a composed arrangement of the existing
+// a block is a page *scaffold*: a composed arrangement of the existing
 // framework + design-system surface, rendered standalone (its own document,
-// no dependency on the showcase). Blocks are deliberately static; where a
+// no dependency on the showcase). blocks are deliberately static; where a
 // block needs application wiring the consumer supplies the handlers, which is
 // what keeps a block a library view rather than an app.
 //
-// Every block is a `View` with a `body` — the composition is the block, and the
-// page's document is the only thing that materializes it. Nothing here is
+// every block is a `View` with a `body` — the composition is the block, and the
+// page's document is the only thing that materializes it. nothing here is
 // presentational-only by accident: a scaffold ships no `data-component-id`
 // because it registers no handler, which is what `BlocksTests` pins.
 //
-// Everything here composes classes that already exist in the sheet, so the
+// everything here composes classes that already exist in the sheet, so the
 // orphan-class ratchet is unaffected by this target.
 
 // MARK: - The blocks' identity vocabulary
@@ -45,7 +45,7 @@ enum BlocksRegion {
 	case sidebar
 }
 
-/// The shipped blocks. The raw value is the name the blocks server takes
+/// the shipped blocks. the raw value is the name the blocks server takes
 /// (`--block <name>`).
 public enum Block: String, CaseIterable, Sendable {
 	case dashboard
@@ -57,7 +57,7 @@ public enum Block: String, CaseIterable, Sendable {
 	case sidebarInset = "sidebar-inset"
 	case patterns
 
-	/// Human title (document title + index page).
+	/// human title (document title + index page).
 	public var title: String {
 		switch self {
 		case .dashboard: return "Dashboard"
@@ -71,11 +71,11 @@ public enum Block: String, CaseIterable, Sendable {
 		}
 	}
 
-	/// One line describing what the block demonstrates.
+	/// one line describing what the block demonstrates.
 	public var summary: String {
 		switch self {
 		case .dashboard: return "Stat row, a charted trend and a data table in a padded content column."
-		case .login: return "A centered auth card: two fiddlesticks fields, a primary action and a secondary link."
+		case .login: return "A centered auth card: two fields, an email and a password, a primary action and a secondary link."
 		case .signup: return "Registration with validation states (error, success, requirements)."
 		case .sidebarDefault: return "A fixed navigation sidebar beside the content column."
 		case .sidebarCollapsible: return "The same shell with a header toggle for the collapsed state."
@@ -157,16 +157,16 @@ enum NavItem: String, Hashable, Sendable, CustomStringConvertible {
 
 public enum WebUIBlocks {
 
-	/// Every shipped block, in presentation order.
+	/// every shipped block, in presentation order.
 	public static var all: [Block] { Block.allCases }
 
-	/// A complete standalone document for one block (its own runtime boot, so
+	/// a complete standalone document for one block (its own runtime boot, so
 	/// the socket-backed status chip and the theme toggle behave like a page).
 	public static func page(for block: Block, dir: String? = nil) -> String {
 		document(for: block, dir: dir).markup.html
 	}
 
-	/// The block's document, as a value: the same page `page(for:)` renders,
+	/// the block's document, as a value: the same page `page(for:)` renders,
 	/// with a host's `RuntimeConfig` (render token, build stamp, capabilities)
 	/// folded in — the door a `WebApp` page serves.
 	public static func document(
@@ -189,12 +189,12 @@ public enum WebUIBlocks {
 		)
 	}
 
-	/// The block's page body (no document chrome).
+	/// the block's page body (no document chrome).
 	public static func body(for block: Block) -> String {
 		view(for: block).markup.html
 	}
 
-	/// The block itself: the view its page (and any host embedding it) renders.
+	/// the block itself: the view its page (and any host embedding it) renders.
 	@ViewBuilder public static func view(for block: Block) -> some View {
 		switch block {
 		case .dashboard: DashboardBlock()
@@ -208,12 +208,12 @@ public enum WebUIBlocks {
 		}
 	}
 
-	/// The blocks index: one card per block, linking to its standalone page.
+	/// the blocks index: one card per block, linking to its standalone page.
 	public static func indexPage(dir: String? = nil) -> String {
 		indexDocument(dir: dir).markup.html
 	}
 
-	/// The index page's document, as a value: `indexPage()` with a host's
+	/// the index page's document, as a value: `indexPage()` with a host's
 	/// `RuntimeConfig` folded in.
 	public static func indexDocument(dir: String? = nil, runtime: RuntimeConfig? = nil) -> WebUIDocument {
 		WebUIDocument(

@@ -153,105 +153,105 @@ struct WebUIShowcaseApp: WebApp {
 /// writes land inside the timed region — the first version of this bench did
 /// that and inflated every number.
 func renderBench(n: Int) {
-    let state = ShowcaseState()
-    let router = EventRouter()
-    let ctx = RenderContext(router: router)
+	let state = ShowcaseState()
+	let router = EventRouter()
+	let ctx = RenderContext(router: router)
 
-    func report(_ label: String, iterations: Int, _ body: () -> Void) {
-        body()  // warm
-        let t0 = Date().timeIntervalSince1970
-        for _ in 0..<iterations { body() }
-        let ms = (Date().timeIntervalSince1970 - t0) * 1000 / Double(iterations)
-        print(label.padding(toLength: 38, withPad: " ", startingAt: 0) + String(format: "%9.3f ms", ms))
-    }
+	func report(_ label: String, iterations: Int, _ body: () -> Void) {
+		body()  // warm
+		let t0 = Date().timeIntervalSince1970
+		for _ in 0..<iterations { body() }
+		let ms = (Date().timeIntervalSince1970 - t0) * 1000 / Double(iterations)
+		print(label.padding(toLength: 38, withPad: " ", startingAt: 0) + String(format: "%9.3f ms", ms))
+	}
 
-    print("=== page render (server-shaped: RenderContext present) ===")
-    for check in [true, false] {
-        report("page, class-check \(check ? "on " : "off")", iterations: n) {
-            _ = RenderContext.$current.withValue(ctx) {
-                showcaseDocument(ShowcasePage(state: state).viewNode, nil, checkClasses: check).markup.html
-            }
-        }
-    }
+	print("=== page render (server-shaped: RenderContext present) ===")
+	for check in [true, false] {
+		report("page, class-check \(check ? "on " : "off")", iterations: n) {
+			_ = RenderContext.$current.withValue(ctx) {
+				showcaseDocument(ShowcasePage(state: state).viewNode, nil, checkClasses: check).markup.html
+			}
+		}
+	}
 
-    print("=== synthetic tree: generic per-node cost ===")
-    let nodes = 2000
-    let tree = VStack(spacing: 0) {
-        ForEach(0..<nodes) { i in
-            Div { Text("row \(i)") }
-        }
-    }
-    report("synthetic \(nodes) div+text nodes", iterations: max(5, n / 4)) {
-        _ = RenderContext.$current.withValue(ctx) { tree.markup.html }
-    }
+	print("=== synthetic tree: generic per-node cost ===")
+	let nodes = 2000
+	let tree = VStack(spacing: 0) {
+		ForEach(0..<nodes) { i in
+			Div { Text("row \(i)") }
+		}
+	}
+	report("synthetic \(nodes) div+text nodes", iterations: max(5, n / 4)) {
+		_ = RenderContext.$current.withValue(ctx) { tree.markup.html }
+	}
 
-    // the same shape, but every node carries one handler — this is the row that
-    // makes the modifier path a number instead of an argument. one handler per
-    // node costs one router registration per node per render, so keep the
-    // iteration count where `renders * 1000` stays under the router's 10_000
-    // handler cap: past it every registration logs a warning inside the timed
-    // region and the number becomes noise.
-    let handlerNodes = 1000
-    let handlerTree = VStack(spacing: 0) {
-        ForEach(0..<handlerNodes) { i in
-            Div { Text("row \(i)") }.on(.click, outcome: { _ in .fragments([]) })
-        }
-    }
-    report("synthetic \(handlerNodes) onClick nodes", iterations: max(5, n / 4)) {
-        _ = RenderContext.$current.withValue(ctx) { handlerTree.markup.html }
-    }
+	// the same shape, but every node carries one handler — this is the row that
+	// makes the modifier path a number instead of an argument. one handler per
+	// node costs one router registration per node per render, so keep the
+	// iteration count where `renders * 1000` stays under the router's 10_000
+	// handler cap: past it every registration logs a warning inside the timed
+	// region and the number becomes noise.
+	let handlerNodes = 1000
+	let handlerTree = VStack(spacing: 0) {
+		ForEach(0..<handlerNodes) { i in
+			Div { Text("row \(i)") }.on(.click, outcome: { _ in .fragments([]) })
+		}
+	}
+	report("synthetic \(handlerNodes) onClick nodes", iterations: max(5, n / 4)) {
+		_ = RenderContext.$current.withValue(ctx) { handlerTree.markup.html }
+	}
 
-    print("=== micro paths the render leans on ===")
-    report("nextComponentID (mutex + string alloc)", iterations: 200_000) {
-        _ = router.nextComponentID()
-    }
-    // uppercase on purpose: the orphan ratchet scans every token in Sources/,
-    // so a lowercase sample containing a real class name would mark that class
-    // reachable and fail the baseline-tightness test.
-    let clean = "PLAIN_PROSE 12345 MIXED_CASE_TOKENS"
-    report("htmlEscape (nothing to escape)", iterations: 200_000) {
-        _ = htmlEscape(clean)
-    }
-    let dirty = "<A HREF=\"X\">TOM & JERRY'S</A>"
-    report("htmlEscape (escapables present)", iterations: 200_000) {
-        _ = htmlEscape(dirty)
-    }
-    let pieces = (0..<2850).map { "chunk\($0)_abcdefghij" }
-    report("string growth: 2850 plain appends", iterations: 200) {
-        var s = ""
-        for p in pieces { s += p }
-        _ = s.utf8.count
-    }
-    report("string growth: same + reserveCapacity", iterations: 200) {
-        var s = ""
-        s.reserveCapacity(60_000)
-        for p in pieces { s += p }
-        _ = s.utf8.count
-    }
+	print("=== micro paths the render leans on ===")
+	report("nextComponentID (mutex + string alloc)", iterations: 200_000) {
+		_ = router.nextComponentID()
+	}
+	// uppercase on purpose: the orphan ratchet scans every token in Sources/,
+	// so a lowercase sample containing a real class name would mark that class
+	// reachable and fail the baseline-tightness test.
+	let clean = "PLAIN_PROSE 12345 MIXED_CASE_TOKENS"
+	report("htmlEscape (nothing to escape)", iterations: 200_000) {
+		_ = htmlEscape(clean)
+	}
+	let dirty = "<A HREF=\"X\">TOM & JERRY'S</A>"
+	report("htmlEscape (escapables present)", iterations: 200_000) {
+		_ = htmlEscape(dirty)
+	}
+	let pieces = (0..<2850).map { "chunk\($0)_abcdefghij" }
+	report("string growth: 2850 plain appends", iterations: 200) {
+		var s = ""
+		for p in pieces { s += p }
+		_ = s.utf8.count
+	}
+	report("string growth: same + reserveCapacity", iterations: 200) {
+		var s = ""
+		s.reserveCapacity(60_000)
+		for p in pieces { s += p }
+		_ = s.utf8.count
+	}
 
-    // A/B on identical input: the retired Swift-Regex scanner against the
-    // shipped byte scanner, each doing the same work (tokenize the page, then
-    // subtract the sheet's classes). the first bench reported the difference
-    // between these two as ~42 ms, but that comparison was polluted by log
-    // writes inside the timed region — this one is not.
-    let html = RenderContext.$current.withValue(ctx) {
-        showcaseDocument(ShowcasePage(state: state).viewNode, nil, checkClasses: false).markup.html
-    }
-    let defined = HTMLClassValidator.definedClasses()
-    let retired = /class\s*=\s*["']([^"']*)["']/
-    report("validation, RETIRED regex form", iterations: max(3, n / 4)) {
-        var tokens = Set<String>()
-        for match in html.matches(of: retired) {
-            for token in match.output.1.split(whereSeparator: \.isWhitespace) {
-                tokens.insert(String(token))
-            }
-        }
-        _ = defined.subtracting(tokens).count
-    }
-    report("validation, SHIPPED byte form", iterations: max(3, n / 4)) {
-        _ = HTMLClassValidator.undefinedClasses(in: html).count
-    }
-    print("   (page under test: \(html.utf8.count) bytes, sheet: \(defined.count) classes)")
+	// A/B on identical input: the retired Swift-Regex scanner against the
+	// shipped byte scanner, each doing the same work (tokenize the page, then
+	// subtract the sheet's classes). the first bench reported the difference
+	// between these two as ~42 ms, but that comparison was polluted by log
+	// writes inside the timed region — this one is not.
+	let html = RenderContext.$current.withValue(ctx) {
+		showcaseDocument(ShowcasePage(state: state).viewNode, nil, checkClasses: false).markup.html
+	}
+	let defined = HTMLClassValidator.definedClasses()
+	let retired = /class\s*=\s*["']([^"']*)["']/
+	report("validation, RETIRED regex form", iterations: max(3, n / 4)) {
+		var tokens = Set<String>()
+		for match in html.matches(of: retired) {
+			for token in match.output.1.split(whereSeparator: \.isWhitespace) {
+				tokens.insert(String(token))
+			}
+		}
+		_ = defined.subtracting(tokens).count
+	}
+	report("validation, SHIPPED byte form", iterations: max(3, n / 4)) {
+		_ = HTMLClassValidator.undefinedClasses(in: html).count
+	}
+	print("   (page under test: \(html.utf8.count) bytes, sheet: \(defined.count) classes)")
 }
 
 // MARK: - the process door
@@ -259,13 +259,13 @@ func renderBench(n: Int) {
 /// the showcase server's entry: `--render-bench <n>` profiles and returns,
 /// anything else hosts the app.
 struct WebUIShowcaseServer {
-    static func run(port: Int) async throws {
-        if let i = CommandLine.arguments.firstIndex(of: "--render-bench"),
-           i + 1 < CommandLine.arguments.count,
-           let n = Int(CommandLine.arguments[i + 1]) {
-            renderBench(n: n)
-            return
-        }
-        try await WebUIShowcaseApp(port: port).run()
-    }
+	static func run(port: Int) async throws {
+		if let i = CommandLine.arguments.firstIndex(of: "--render-bench"),
+		   i + 1 < CommandLine.arguments.count,
+		   let n = Int(CommandLine.arguments[i + 1]) {
+			renderBench(n: n)
+			return
+		}
+		try await WebUIShowcaseApp(port: port).run()
+	}
 }

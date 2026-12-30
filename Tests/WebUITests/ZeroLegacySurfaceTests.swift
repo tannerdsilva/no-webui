@@ -75,7 +75,7 @@ struct ZeroLegacySurfaceTests {
 			sample: #"let probe: ClassName = ClassName("probe")"#,
 			allowances: [
 				Allowance(
-					path: "Sources/WebUI/Modifiers.swift",
+					path: "Sources/WebUI/Modifiers+Controls.swift",
 					count: 8,
 					why: """
 						the overlay and sheet modifiers name `modal-overlay`, `modal`, `alert`, \
@@ -99,14 +99,14 @@ struct ZeroLegacySurfaceTests {
 						"""
 				),
 				Allowance(
-					path: "Sources/WebUIBlocks/ShowcasePage.swift",
+					path: "Sources/WebUIBlocks/ShowcasePage+Navigation.swift",
 					count: 1,
 					why: """
 						`"swatch swatch-<token>"`, built by lowercasing a token name at render \
 						time — the family is composed from that name, so the class is one of the \
 						sheet's `swatch-*` words only after interpolation; no static token names \
 						the result.
-						"""
+						""",
 				),
 			]
 		),
@@ -195,7 +195,7 @@ struct ZeroLegacySurfaceTests {
 			sample: #"let probe: [any View] = []"#,
 			allowances: [
 				Allowance(
-					path: "Sources/WebUIDesignSystem/WebUIComponents.swift",
+					path: "Sources/WebUIDesignSystem/WebUIComponents+Table.swift",
 					count: 6,
 					why: """
 						`WebUITable.rows` / `.footer` / `.rowDetails` and their initializer \
@@ -215,7 +215,7 @@ struct ZeroLegacySurfaceTests {
 						"""
 				),
 				Allowance(
-					path: "Sources/WebUIWire/Primitives.swift",
+					path: "Sources/WebUIWire/Primitives+StructureForms.swift",
 					count: 1,
 					why: """
 						`Table.init(headers:rows: [[any View]])` — the deprecated compatibility \
@@ -249,7 +249,7 @@ struct ZeroLegacySurfaceTests {
 			sample: #"let probe = Div { Text("x") }.attribute("data-probe", "1")"#,
 			allowances: [
 				Allowance(
-					path: "Sources/WebUIBlocks/ShowcasePage.swift",
+					path: "Sources/WebUIBlocks/ShowcasePage+Navigation.swift",
 					count: 1,
 					why: """
 						`.attribute("style", "box-shadow: var(…)")` — a `var()` reference \
@@ -299,7 +299,7 @@ struct ZeroLegacySurfaceTests {
 					why: "the whitespace-pinned inline style described in the door note."
 				),
 				Allowance(
-					path: "Sources/WebUIDesignSystem/WebUIComponents.swift",
+					path: "Sources/WebUIDesignSystem/WebUIComponents+CardBadge.swift",
 					count: 2,
 					why: "the whitespace-pinned inline style described in the door note."
 				),

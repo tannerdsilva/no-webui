@@ -2,7 +2,7 @@ import Testing
 import WebUI
 import WebUIDesignSystem
 
-// F4a: every `WebUI*` component in `WebUIComponents.swift` renders through
+// F4a: every `WebUI*` component in `WebUIComponents*.swift` renders through
 // `View.body` built from arena nodes. these tests pin each component's root
 // class and, for the controls that route, the `data-component-id`/`data-event`
 // pair the server dispatches on. the exact-markup pins are the byte contract

@@ -48,6 +48,8 @@ struct ModifierContractPinTests {
 	static let modifierScope = [
 		"Sources/WebUI/ConcreteModifiers.swift",
 		"Sources/WebUI/Icon.swift",
+		"Sources/WebUI/Modifiers+Controls.swift",
+		"Sources/WebUI/Modifiers+Events.swift",
 		"Sources/WebUI/Modifiers.swift",
 	]
 
@@ -75,6 +77,8 @@ struct ModifierContractPinTests {
 		files.filter { file in
 			guard file.path.hasPrefix("Sources/WebUI/") else { return false }
 			if file.path.hasSuffix("Modifiers.swift") { return true }
+			// the split files of the same vocabulary: `Modifiers+…swift`.
+			if file.path.hasPrefix("Sources/WebUI/Modifiers+") { return true }
 			return file.text.contains(": ViewModifier") || file.text.contains(", ViewModifier")
 		}
 	}
