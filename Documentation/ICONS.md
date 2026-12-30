@@ -215,7 +215,7 @@ geometry are parsed by hand — matching the codebase convention.
 | verb | what it does | flags |
 |---|---|---|
 | `generate` | manifest → `IconLibrary.swift` (the build path) | `--manifest <path> --swift-output <path>` |
-| `lint` | validate the manifest + report issues (CI gate) | `--manifest <path>` |
+| `lint` | validate the manifest + report issues (gate check) | `--manifest <path>` |
 | `list` | print the catalog for discovery | `--manifest <path> [--grep <s>] [--category <c>] [--json]` |
 | `stats` | coverage + payload report | `--manifest <path> [--json]` |
 | `render-preview` | emit a self-contained visual QA page (all icons × 3 sizes, light/dark) | `--manifest <path> --output <file.html>` |

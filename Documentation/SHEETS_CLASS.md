@@ -1,8 +1,13 @@
 # sheets-class target — capability gap analysis and phased path
 
-_status: proposal (not executed) · 2026-10-02 · cross-references
-`STABILITY.md` (#7, the applet harness) and the `CHANGELOG.md` unreleased block
-(fragment ops)._
+_status: **superseded historical proposal (2026-10-02)** — kept as the record of
+the 2026-10-02 gap analysis only. the engine-first restart retired the paths and
+modules it measured (`Sources/WebUICore`, `Sources/WebUIDesignSystemCore`,
+`Sources/WebUISharedCore`, `designer/assets/webui-engine.js` — annotated in place
+below), the `SheetCore`/grid arc it sketches was never started, and
+`Documentation/STABILITY.md` #7 (the applet harness) is likewise historical.
+cross-references: `STABILITY.md` (#7, the applet harness) and the `CHANGELOG.md`
+unreleased block (fragment ops)._
 
 > cause this document exists: the engine-first restart settles *what the default
 > client is*. it does not answer *what the framework must grow so a sheets-class
@@ -37,12 +42,22 @@ structurally below rtt, not one interaction earlier.
 one piece landed *in support of* this: the fragment envelope already carries
 patch ops (`replace` / `append` / `text`), queued application, and
 collapse-to-newest semantics (`CHANGELOG.md` unreleased;
-`Sources/WebUICore/WebSocketProtocol.swift:10-54`;
-`designer/assets/webui-engine.js:732-752`). a cell write is now expressible as a
+`Sources/WebUICore/WebSocketProtocol.swift:10-54` **[deleted in the engine-first
+restart]**; `designer/assets/webui-engine.js:732-752` **[deleted in the
+engine-first restart]**). a cell write is now expressible as a
 `text` op — a characterData write, zero element churn. a grid still lacks the
 server-side diffing and the row/range ops, not the envelope.
 
 ## 2. measured today (evidence)
+
+> **historical record.** every path and module named in this table that no longer
+> exists — `Sources/WebUICore` (`WebSocketProtocol.swift`, `RuntimeConfig.swift`),
+> `Sources/WebUIDesignSystemCore` (`WebUIComponents.swift`),
+> `Sources/WebUISharedCore` and `designer/assets/webui-engine.js` — was **deleted in
+> the engine-first restart**. their successors are `WebUIWire` / `WebUIServer`,
+> `WebUIDesignSystem` and the kernel `designer/assets/webui-kernel.js`. the
+> numbers below remain the 2026-10-02
+> measurement of that tree and are not re-baselined.
 
 | measurement | number | evidence |
 |---|---|---|
@@ -53,7 +68,7 @@ server-side diffing and the row/range ops, not the envelope.
 | island event wiring | `input` only, via `data-island-input` → full region re-render | `webui-engine.js:1395-1410` |
 | island capability gate | fetch-time only; the `capabilities` / `persistence` config seams are no-ops on the engine path | `webui-engine.js:1384`; `Sources/WebUICore/RuntimeConfig.swift:20-28` |
 | shipped island (validate) | 164,447 B stripped — the kB tier landed (336× from the 52.8 mb full-sdk build) | measured p2 outcome |
-| table rendering | server-rendered; a sort/select/expand re-emits the whole table as one fragment (`me.update(...)`) | `Sources/WebUIDesignSystemCore/WebUIComponents.swift:832,903-909,976-980` |
+| table rendering | server-rendered; a sort/select/expand re-emits the whole table as one fragment (`me.update(...)`) | `Sources/WebUIDesignSystemCore/WebUIComponents.swift:832,903-909,976-980` **[deleted in the engine-first restart]**; the file is now `Sources/WebUIDesignSystem/WebUIComponents.swift` |
 | table cost (measured) | 29–47 B per cell simple, 196 B per cell rich; 71–143 B per simple row, 825 B per rich row | measured 2026-10-02 on `designer/previews/showcase.html` (14 tables) |
 | virtualization primitives | none (`(?i)virtual` over `Sources/` = 0 hits) | measured 2026-10-02 |
 | input debounce defaults | 300 ms trailing, 1,000 ms max-wait; `change`/`blur`/`submit` immediate | `designer/assets/webui-engine.js`; `RuntimeConfig.swift:10-11` |
@@ -188,7 +203,7 @@ path does not depend on them.
 4. **"the foundation-free subset will fight calc."** it will tax it: the island
    build is the scalar-clean stdlib (no `Character(...)` canonicalization, no
    `String(decoding:as:)`), so number/date formatting is hand-rolled.
-   `WebUISharedCore` shows the pattern (json, escaping, validation at 164 kb);
+   `WebUISharedCore` **[deleted in the engine-first restart]** shows the pattern (json, escaping, validation at 164 kb);
    budget the formatting work explicitly in s1.
 5. **"two runtimes double the test surface."** mitigated the way the engine-first
    restart mitigated it: the island abi stays narrow and the base path stays
@@ -208,7 +223,9 @@ path does not depend on them.
 
 ## appendix — source measurements (2026-10-02, this machine)
 
-- `wc -c designer/assets/webui-engine.js` → 52,433 B, 1,579 lines.
+- `wc -c designer/assets/webui-engine.js` → 52,433 B, 1,579 lines. **[deleted in
+  the engine-first restart — the kernel `designer/assets/webui-kernel.js` is the
+  default client now]**
 - showcase table census (python over `designer/previews/showcase.html`): 14
   tables; simple rows 71–143 B (29–47 B/cell), the rich routed table 825 B
   per row (196 B/cell).

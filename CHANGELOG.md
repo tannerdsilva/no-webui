@@ -2,6 +2,78 @@
 
 all notable changes to this project are documented here.
 
+## [15.0.0] — 2026-12-29 — three-lens hardening, surface slimming and decomposition
+
+the breaking major of the three-lens program (Wave 1 architecture, Wave 2 surface
+cut, Wave 3 docs and verification). measured on the post-cleanup tree at
+`2beb5cdb`.
+
+- **breaking — seven dead public doors removed:** `HTMLDocument.scripts` /
+  `WebUIDocument.scripts(_:)`, `devMode` / `.devMode(_:)`, `HMACSHA256`,
+  `TypedIslandEntry`, the `WebUIServer.Render` typealias,
+  `WebUIServerConfig.maxRoomCacheBytes`, and `WebUIAuth/Cookie.swift`.
+- **breaking — 37 `Behavior *Attribute` twin structs folded** onto the `Behavior`
+  types, which now conform to `AttributeRepresentable` — one type per behavior
+  instead of the duplicate struct (~700 lines retired).
+- **breaking — internal-only seams demoted** to `package` / `internal`: 6 in
+  `WebUIBlocks`, 11 in `WebUIProbe`, 9 in `WebUIBuild`, `BundleRegistry`'s
+  String-keyed overloads, `ChartSpec(title:values:)`, `IslandEntry`'s WASI hooks,
+  the server seams, and `WebUIWorkspaces`'s `MarkKey`. six `WebUIWorkspaces`
+  helpers stayed public because surviving public signatures name them:
+  `ResolvedComment`, `CommentStatus`, `DocSelectionState`, `SheetStats`,
+  `UnaryOperator`, `BinaryOperator`.
+- **frozen surface: 12,542 → 12,257 symbols (−285, −2.3%) across 13 modules**
+  (`Documentation/frozen-surface.symbols`, re-measured 2026-12-29). compile-time
+  API surface pins now cover all 13 pinned modules (was 6 of 13), and
+  `Documentation/promised-surface.txt` names the 247 semver-promised top-level
+  types asserted by `PromisedSurfaceTests`; `FrozenSurfaceTests` hardened.
+- **hardening —** formula parser/evaluator depth cap 128 (`FormulaSyntax.maxDepth`)
+  plus an `LWWMap` tombstone tie-break; `WebUIServer` is a `Service` (the ad-hoc
+  stop tasks are gone); island math deduped onto `WebUIMath.arcTangent2` and the
+  `.trap` sites gated behind `#if DEBUG || WEBUI_FAULT_INJECTION`; `StyleDecl`
+  Decl/embedded parity pins; Argon2id PHC bounds, `PasskeyCredentialStore.insertIfAbsent`
+  (closes the passkey TOCTOU) and logout token consume; HTML escaping for the
+  `<html lang>` attribute, markdown URLs, `attrIf` and `inlineSVG`; chart
+  dropped-mark diagnostics (`ResolvedChart.droppedMarkCount`); the strict-mode
+  test switch (`WEBUI_STRICT_TESTS=1`).
+- **decomposition —** the 16 monoliths (>1,200 lines, 33,805 LOC at baseline)
+  split into cohesive files across the plugin/tool/build layer, `WebUIServer`,
+  the wire and macro layer, UI/design-system/blocks and charts/workspaces —
+  `StyleDecl`, `RenderArena`, `BehaviorPrimitives` and `StyleScopeMacro` among
+  them — plus tab-normalization and doc-comment scrubbing. new pin and coverage
+  suites (`APISurfaceTests`, `ExpandedAPISurfacePinTests`, `PromisedSurfaceTests`,
+  `EscapingAndMarkdownHardeningTests`, `SheetTableTests`).
+- **code shape: 882 → 947 Swift files** (Sources 403 → 441, Tests 472 → 490,
+  Plugins 7 → 16); **LOC Sources 140,918 → 141,442 (+524), Tests 134,194 →
+  140,027 (+5,833), Plugins 8,572 → 8,703 (+131), total 283,684 → 290,172
+  (+6,488)**. largest Swift file 3,643 → 1,797 lines
+  (`Tests/WebUITests/SmokeTests.swift`); the largest `Sources/` file is the
+  1,789-line fixture `Sources/WebUISmokeTest/BehaviourFixturePage.swift` (largest
+  production `Sources/` file 1,420, `WebUIDesignSystem/SwiftUIControlsBridge.swift`);
+  largest Plugins file 904 (`Plugins/WebUIDevPlugin/WebUIDevPlugin.swift`).
+- **budgets —** whole-JS aggregate 303,623 / 84,677 / 74,435 B ≤ 306,700 / 85,600
+  / 75,200 (15 members + 508 B installer); kernel-freeze fold 302,791 / 84,412 /
+  74,199 ≤ 305,900 / 85,300 / 75,000 (15 roles); sheet 255,713 / 38,384 / 30,699
+  → 255,665 / 38,368 / 30,717 ≤ 258,300 / 38,800 / 31,100; kernel 116,505 /
+  30,059 / 26,107 ≤ 117,700 / 30,400 / 26,400. the working sheet lost the dead
+  duplicate `@keyframes br-spin` (318,371 → 318,314 B) and its
+  `prefers-color-scheme: dark` block now sits at
+  `designer/assets/design-system.css:7873`. islands: floor 310,891 → ceiling
+  314,000, 9 artifacts measured (chart 653,387 ≤ 660,000, canva 517,630 ≤ 522,900,
+  signature 400,134 ≤ 404,200, workspaces 618,080 ≤ 624,300, editor 653,757 ≤
+  660,300, counter 352,879 ≤ 356,500, validate 353,480 ≤ 357,100, width-probe
+  310,891 ≤ 314,000, smoke bundle 475,485 ≤ 480,300); `budget --strict` PASS.
+- **verification —** 5,817 executed tests across 6 target runs / 0 failures
+  (baseline 5,705) under `WEBUI_STRICT_TESTS=1`, 5,818 `@Test` lines (baseline
+  5,706); known-red release-ladder gates 2 → 0 (baseline `browser-smoke` 112
+  passed / 3 failed, `engine-contract-probe` 95 passed / 1 failed); the smoke
+  page's interactive-component count is 50; every one of the 62
+  `designer/*.mjs` scripts is catalogued in `designer/README.md` in four tiers
+  (15 release-gate probes, 24 domain/phase gates, 19 targeted feature probes,
+  4 preview/capture utilities), with the probe rung inside `gate release`.
+  `Documentation/ASSEMBLY.md` gains the `Hardening/Red_R*` crosswalk (22
+  red-first reproducer files across 5 test targets).
+
 ## [14.2.0] — 2026-12-29 — mobile/iOS touch ergonomics, interactive calendar, composable host origin guard
 
 - **`WebUICalendar(onSelectDay:)`** — every day button (muted adjacent-month cells

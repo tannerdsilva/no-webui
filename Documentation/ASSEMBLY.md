@@ -86,8 +86,8 @@ and the category enum, consumed by `WebUIIcon` / `WebUIIconCustom`.
 
 the generator is deterministic (same manifest → same bytes), so the build
 plugin's output never drifts from the manifest and produces no spurious diffs.
-the same tool backs the standalone `WebUITool icons` verbs (`lint` for a CI
-gate, `list` for discovery, `stats` for the payload report, `render-preview`
+the same tool backs the standalone `WebUITool icons` verbs (`lint` for a gate
+check, `list` for discovery, `stats` for the payload report, `render-preview`
 for the visual QA page). to update the catalog: edit
 `designer/icons/icon-manifest.json`, run
 `swift run WebUITool icons lint --manifest designer/icons/icon-manifest.json`,
@@ -95,9 +95,10 @@ then `swift build`. see `Documentation/ICONS.md`.
 
 ## stage 2 — unit verification
 
-`swift test` — 5,602 executed tests (six test targets: `WebUITests`,
+`swift test` — 5,817 executed tests across 6 target runs (0 failures under
+`WEBUI_STRICT_TESTS=1`; 5,818 `@Test` lines) in six test targets: `WebUITests`,
 `WebUIServerTests`, `WebUIAuthTests`, `WebUIWorkspaceTests`, `WebUIBuildTests`,
-`WebUIDesignSystemMacroTests`) covering views, modifiers, event
+`WebUIDesignSystemMacroTests`, covering views, modifiers, event
 routing, sanitization, the svg icon catalog + api, design-system components,
 web-ui hardening (url sanitization, escaping, the icon allowlist, the json
 nesting cap), the `ConnectionGate`, the `WebUIAuth` authentication
@@ -108,6 +109,39 @@ credential/challenge stores, the views and the js bridge),
 plus end-to-end ceremony tests that boot the real auth server over raw
 sockets (session-gated upgrade, render-token ws binding, byte-complete
 delivery, accept-time connection cap).
+
+### `Hardening/Red_R*` test files — crosswalk
+
+every `Tests/<target>/Hardening/Red_R*_Tests.swift` file is a red-first
+reproducer kept as the regression pin for the defect it names (22 files: 13 in
+`WebUITests`, 5 in `WebUIServerTests`, 2 in `WebUIAuthTests`, 1 in
+`WebUIBuildTests`, 1 in `WebUIWorkspaceTests`). each subject below is read from
+that file's own header comment; the `R` number is the hardening opportunity id.
+
+| file | target | subject (from the file's header) |
+|---|---|---|
+| `Hardening/Red_R01_Tests.swift` | `WebUITests` | `system-dark-prefers-color-scheme` — the stylesheet must resolve the engine's verbatim `data-theme="system"` |
+| `Hardening/Red_R02_Tests.swift` | `WebUITests` | debounced-input flush bypasses `sendFrame`, so the frame carries no `renderToken` |
+| `Hardening/Red_R03_Tests.swift` | `WebUITests` | consumer skill teaches a hand-rolled NIO host instead of `WebApp` / `@WebSceneBuilder` |
+| `Hardening/Red_R04_Tests.swift` | `WebUIServerTests` | `fragment-handler-registration` — a component mounted by a patch routes its first click |
+| `Hardening/Red_R06_Tests.swift` | `WebUITests` | `style-literal-css-vocab` — `StyleDecl.raw`, public `HTMLBuffer.finish()`, the `CSSProperty` census |
+| `Hardening/Red_R08_Tests.swift` | `WebUIServerTests` | `region-policy-redirect-reload` — a vanished region patches the nearest tracked ancestor, never a redirect-reload |
+| `Hardening/Red_R09_Tests.swift` | `WebUITests` | `a11y-keyboard-runtime` — the keymap runtime must not fire inside editable targets |
+| `Hardening/Red_R11_Tests.swift` | `WebUITests` | `styled-fold-ruleless-class` — a chained `.styled` composite ships a class token with no rule |
+| `Hardening/Red_R12_Tests.swift` | `WebUIServerTests` | `websocket-upgrade-request-identity` — the `/ws` authorizer sees the upgrade's cookies |
+| `Hardening/Red_R13_Tests.swift` | `WebUITests` | `lightbox-datasheet-css-drift` — dead `.lightbox__prev`/`.lightbox__next` rules and `.lightbox__close` painting |
+| `Hardening/Red_R14_Tests.swift` | `WebUITests` | `docs-stale-deleted-types` — gate-owned docs and skills still name deleted types and event modifiers |
+| `Hardening/Red_R22_Tests.swift` | `WebUIServerTests` | `page-region-document-attributes` — a refresh that moves `<html lang dir>` delivers a document frame first |
+| `Hardening/Red_R23_Tests.swift` | `WebUIAuthTests` | `token-budget-prune` — expired pending reservations must release their issuer's outstanding budget |
+| `Hardening/Red_R24_Tests.swift` | `WebUIBuildTests` | `wasm-island-consumer-audit` — `auditExports` must follow `.target` edges in the package graph |
+| `Hardening/Red_R26_Tests.swift` | `WebUITests` | `checkbox-value-vs-checked` — the engine sends `{value, checked}` on a checkbox change |
+| `Hardening/Red_R27_Tests.swift` | `WebUIWorkspaceTests` | `clipboard-empty-field-coercion` — an empty tsv field clears the cell instead of writing `.text("")` |
+| `Hardening/Red_R32_Tests.swift` | `WebUIAuthTests` | `passkey-button-consumer-surface` — `PasskeyButton.body` must emit one wrapping root |
+| `Hardening/Red_R36_Tests.swift` | `WebUIServerTests` | `csp-response-header-missing` — an `.html` response echoes the resolved policy as a `Content-Security-Policy` header |
+| `Hardening/Red_R38_Tests.swift` | `WebUITests` | `island-consumer-doc-path` — `ISLANDS.md` must describe the consumer path for an out-of-repo package |
+| `Hardening/Red_R40_Tests.swift` | `WebUITests` | `split-view-narrow-collapse` — `WebUISplitView` collapses a pane at 375px and uses generated attribute tokens |
+| `Hardening/Red_R44_Tests.swift` | `WebUITests` | `raw-send-funnel` — `sendFrame` is the only producer of an event frame (debounced flush, `popstate`) |
+| `Hardening/Red_R45_Tests.swift` | `WebUITests` | `fragment-op-isolation` — per-op patch isolation and the wrapper-id post-condition |
 
 ## stage 3 — the server
 

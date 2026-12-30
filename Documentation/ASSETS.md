@@ -240,7 +240,7 @@ print("emitted \(receipt.typeName): \(receipt.bytes) bytes, \(receipt.gzipBytes 
 ```
 
 …wired from a small plugin of the consumer's own (its declared tool dependency is what
-lets it run), or run by hand in CI. the emitted type is served exactly like a manifest
+lets it run), or run by hand as a gate check. the emitted type is served exactly like a manifest
 type: `WebUIAsset(MySheet.self, path: "/ui/style.css")`. `WebUIBuild` also exports
 `gzip(_:)` and `brotli(_:)` so a consumer's tool can produce compressed twins the same way
 the framework's own tool does.
