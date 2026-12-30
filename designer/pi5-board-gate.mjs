@@ -23,7 +23,8 @@
 //                        3. 600 requestAnimationFrame deltas, sorted,
 //                           nearest-rank p50 / p95 / p99.
 //                      print one JSON record and write it to
-//                      designer/pi5-board-<timestamp>.json.
+//                      designer/pi5-board-<YYYYMMDDTHHMMSSZ>.json (repo-root relative;
+//                      the gate computes the path as join(<repo>/designer, 'pi5-board-<stamp>.json')).
 //
 // honesty rules: a metric that cannot be read is null and named in `skipped`;
 // the run prints SKIP (reason) and exits 3. this file never synthesises a
@@ -641,7 +642,7 @@ async function dryRun(options) {
   console.log(`       ${options.frames} requestAnimationFrame deltas (${options.frames + 1} rAF callbacks), sorted ascending,`);
   console.log(`       nearest-rank p50/p95/p99 (index = ceil(p*n)-1), plus max`);
   console.log(`  8. record`);
-  console.log(`       one JSON line on stdout + designer/pi5-board-<timestamp>.json; a missing metric is null + SKIP (reason)`);
+  console.log(`       one JSON line on stdout + designer/pi5-board-<YYYYMMDDTHHMMSSZ>.json (repo root); a missing metric is null + SKIP (reason)`);
   console.log("");
   console.log("output schema:");
   console.log(JSON.stringify(SCHEMA, null, 2));

@@ -181,7 +181,7 @@ function decodeEntities(s) {
 
 const trimWS = (s) => s.replace(/^\s+|\s+$/g, "");
 
-// --- the six rules (mirrors of Sources/WebUICore/A11y.swift) ---
+// --- the six rules (mirrors of Sources/WebUI/A11y.swift) ---
 
 function indexByID(roots) {
   const map = new Map();

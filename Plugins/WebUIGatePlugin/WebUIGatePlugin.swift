@@ -590,12 +590,23 @@ struct WebUIGatePlugin: CommandPlugin {
 	/// (`kernel-freeze-probe`, `behaviour-probe`, `bundle-probe`,
 	/// `overlay-positioning-probe`) run outside the ladder in a normal root; see
 	/// `Documentation/KERNEL.md`.
+	///
+	/// W3-6 wired three more core contract probes here:
+	/// `surface-decoder-probe` (zero-browser surface-shim conformance),
+	/// `ios-resume-probe` (stdlib server + `designer/assets/webui-kernel.js`),
+	/// `generic-link-probe` (stdlib server + `designer/assets/webui-abi-link.js`).
+	/// `wasm-kernel-probe` is NOT wired: its synthetic wasm module drives a `dom_apply`
+	/// stream at `_start` against ids outside the calling module's mounted region, which
+	/// the region-scoped `dom_apply` contract (`Documentation/BEHAVIOUR.md`) refuses —
+	/// its fixture predates that hardening, so wiring it would fail the rung in a clean
+	/// tree until the probe itself is reworked.
 	private func probeSuite(context: PluginContext) async -> Int32 {
 		let root = context.package.directoryURL
 		let probes = [
 			"engine-load-smoke", "engine-shard-smoke", "morph-probe", "fragment-restore-probe",
 			"dialog-probe", "sanitizer-probe", "dom-apply-scope-probe", "keyboard-toast-probe",
 			"opfs-trim-probe", "shell-offline-probe", "runtime-bounds-probe",
+			"surface-decoder-probe", "ios-resume-probe", "generic-link-probe",
 		]
 		print("=== WebUI probe suite ===")
 		print("  probes: " + probes.joined(separator: ", "))

@@ -479,25 +479,34 @@ if (chamberDeferred.settled === "11") ok("a default patch lands too (transition 
 else bad(`default patch never landed: ${JSON.stringify(chamberDeferred)}`);
 
 // 5. Save/restore hardening: a scrollable element inside a patched fragment
-// keeps its scroll position across the replacement.
+// keeps its scroll position across a replacement that leaves its inner html
+// unchanged. the kernel's restoreInputStateIn re-applies a scroller's offset
+// only while the server's new inner html matches the captured one — a changed
+// fragment starts at the top by contract (fragment-restore-probe.mjs §12 pins
+// both directions). the patch carries transition:false so the replace and its
+// restore run in the calling turn, like the policy probes above.
 const scrollProbe = await page.evaluate((runName) => {
   const holder = document.createElement("div");
   holder.id = "scroll-probe";
   holder.style.cssText = "overflow:auto;height:40px;width:200px;";
-  holder.innerHTML = '<div style="height:200px">a<br>b<br>c</div>';
+  const inner = '<div style="height:200px">a<br>b<br>c</div>';
+  holder.innerHTML = inner;
   document.body.appendChild(holder);
   holder.scrollTop = 30;
   const before = holder.scrollTop;
   const inst = window[runName]._getInstance();
-  inst.patch(
-    [{ id: "scroll-probe", html: '<div id="scroll-probe" style="overflow:auto;height:40px;width:200px"><div style="height:200px">x<br>y<br>z</div></div>' }]
-  );
+  const root = 'id="scroll-probe" style="overflow:auto;height:40px;width:200px"';
+  inst.patch([{ id: "scroll-probe", html: `<div ${root}>${inner}</div>`, transition: false }]);
   const after = document.getElementById("scroll-probe").scrollTop;
-  holder.remove();
-  return { before, after };
+  inst.patch([{ id: "scroll-probe", html: `<div ${root}><div style="height:200px">x<br>y<br>z</div></div>`, transition: false }]);
+  const afterChange = document.getElementById("scroll-probe").scrollTop;
+  document.getElementById("scroll-probe").remove();
+  return { before, after, afterChange };
 }, "WebUIEngine");
 if (scrollProbe.before === 30 && scrollProbe.after === 30) ok("scroll position survives a fragment patch");
 else bad(`scroll not preserved across patch: ${JSON.stringify(scrollProbe)}`);
+if (scrollProbe.afterChange === 0) ok("a changed fragment starts at the top (scroll is not inherited across a content change)");
+else bad(`scroll was inherited across a content change: ${JSON.stringify(scrollProbe)}`);
 
 // 6. Chart interactivity (SVG-safe runtime walk + targetId dispatch):
 // clicking a bar must route to the stable container handler and re-render
@@ -991,25 +1000,36 @@ else bad(`reduced-motion patch failed: ${JSON.stringify(vtPatch)}`);
 
 // 6c-ter. details open state is user state: a replace patch must not close a
 // row the user opened (nor re-open one they closed). captured per stable key
-// (data-webui-key / id / structural index) and re-applied after the swap.
+// (id / data-webui-key / name) and re-applied after the swap. the clean-morph
+// contract compares the live state against the last SERVER value the engine
+// recorded for the control (`__webuiServer`), and a server-rendered <details>
+// has no defaultValue to fall back to — so one morph pass with the same server
+// markup stamps the baseline (closed) first, the setup fragment-restore-probe.mjs
+// §12 uses before it toggles the reader's state.
 {
   const detailsState = await page.evaluate(async () => {
     const inst = window.WebUIEngine._getInstance();
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const html = '<div id="details-probe"><details class="probe-details" id="probe-a"><summary>a</summary><div>body</div></details><details class="probe-details" id="probe-b"><summary>b</summary><div>body2</div></details></div>';
+    const htmlOpen = '<div id="details-probe"><details class="probe-details" id="probe-a" open><summary>a</summary><div>body</div></details><details class="probe-details" id="probe-b"><summary>b</summary><div>body2</div></details></div>';
     const host = document.createElement("div");
     host.innerHTML = html;
     document.body.appendChild(host.firstChild);
     const a = () => document.getElementById("probe-a");
     const b = () => document.getElementById("probe-b");
+    // stamp the server baseline (both rows closed) synchronously
+    inst.patch([{ id: "details-probe", op: "morph", html, transition: false }]);
     a().open = true;
     await sleep(120);
     inst.patch([{ id: "details-probe", html }]);
     await sleep(120);
     const afterReplace = { aOpen: a().open, bOpen: b().open };
+    // the server now sends probe-a open: the reader's closed state must win
+    inst.patch([{ id: "details-probe", html: htmlOpen }]);
+    await sleep(120);
     a().open = false;
     await sleep(120);
-    inst.patch([{ id: "details-probe", html }]);
+    inst.patch([{ id: "details-probe", html: htmlOpen }]);
     await sleep(120);
     const afterClose = { aOpen: a().open, bOpen: b().open };
     a().open = true;
@@ -1022,7 +1042,7 @@ else bad(`reduced-motion patch failed: ${JSON.stringify(vtPatch)}`);
   });
   if (detailsState.afterReplace.aOpen === true && detailsState.afterReplace.bOpen === false) ok("an open details survives a replace patch; a closed sibling stays closed");
   else bad(`details open state across patch: ${JSON.stringify(detailsState.afterReplace)}`);
-  if (detailsState.afterClose.aOpen === false) ok("a user-closed details stays closed across a patch");
+  if (detailsState.afterClose.aOpen === false) ok("a user-closed details stays closed across a patch whose server markup is open");
   else bad(`closed details re-opened: ${JSON.stringify(detailsState.afterClose)}`);
   if (detailsState.afterDrop.count === 1 && detailsState.afterDrop.bOpen === false) ok("a dropped details row loses its captured state without crashing the patch");
   else bad(`dropped-row handling: ${JSON.stringify(detailsState.afterDrop)}`);

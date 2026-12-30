@@ -10,7 +10,8 @@
 //   3. checkbox        a checkbox/Toggle sends EventData.checked; the server echoes it; the box
 //                      keeps its state, on and off.
 //   4. dark-mode       emulated OS dark mode (prefers-color-scheme) resolves the dark tokens on a
-//                      page without data-theme; explicit data-theme="light" wins over the media query.
+//                      page without data-theme (mode "system" -> resolved data-theme light/dark);
+//                      explicit data-theme="light" wins over the media query.
 //   5. follow-reverse  a flex-direction:column-reverse data-follow scroller stays pinned at its
 //                      visual end when a new row arrives and detaches when scrolled away.
 //   6. modal           a native <dialog data-dialog> boots through showModal()
@@ -61,6 +62,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 
 let pass = 0;
 let fail = 0;
+let skip = 0;
 const perArea = new Map();
 const areaOf = (area) => {
   if (!perArea.has(area)) perArea.set(area, { pass: 0, fail: 0 });
@@ -81,6 +83,7 @@ const check = (area, condition, okMessage, badMessage) => {
   else bad(area, badMessage);
 };
 const skipWithReason = (area, message) => {
+  skip++;
   areaOf(area);
   console.log(`  SKIP [${area}] ${message}`);
 };
@@ -627,6 +630,9 @@ async function readTheme(page) {
     const root = document.documentElement;
     return {
       theme: root.getAttribute("data-theme"),
+      // BEHAVIOUR.md: `data-theme` is the RESOLVED theme (light or dark);
+      // `data-theme-mode` carries the stored preference (light/dark/system).
+      mode: root.getAttribute("data-theme-mode"),
       colorScheme: getComputedStyle(root).colorScheme,
       background: getComputedStyle(document.body).backgroundColor,
       color: getComputedStyle(document.body).color,
@@ -656,9 +662,15 @@ async function areaDarkMode(stubContext) {
   const forcedDark = await readTheme(explicitDark.page);
   await explicitDark.page.close();
 
-  check(area, dark.theme === "system" && light.theme === "system",
-    'a page without data-theme boots to data-theme="system" on both emulated schemes',
-    `observed data-theme light=${JSON.stringify(light.theme)} dark=${JSON.stringify(dark.theme)} — expected "system"`);
+  // the theme contract (Documentation/BEHAVIOUR.md, "theme attributes split"):
+  // `data-theme` is the RESOLVED theme (`light` or `dark`) and `data-theme-mode`
+  // carries the preference (`light`, `dark` or `system`). a page with no stored
+  // choice boots to mode "system" and resolves it against prefers-color-scheme.
+  check(area,
+    light.mode === "system" && dark.mode === "system"
+      && light.theme === "light" && dark.theme === "dark",
+    'a page without data-theme boots to data-theme-mode="system" on both emulated schemes and resolves data-theme to the OS preference (light/dark)',
+    `observed light data-theme=${JSON.stringify(light.theme)} mode=${JSON.stringify(light.mode)} dark data-theme=${JSON.stringify(dark.theme)} mode=${JSON.stringify(dark.mode)} — expected mode "system" and resolved theme light/dark (Documentation/BEHAVIOUR.md: data-theme is the resolved theme, data-theme-mode the preference)`);
   check(area, /dark/.test(dark.colorScheme),
     `emulated OS dark mode resolves :root color-scheme to include dark (${dark.colorScheme})`,
     `emulated dark produced color-scheme ${JSON.stringify(dark.colorScheme)} — expected it to include "dark"`);
@@ -1244,6 +1256,14 @@ async function areaIsland404Page(realContext) {
   const missing = record.responses.filter((response) => response.url.includes("webui-never-built.wasm"));
   const status404 = missing.some((response) => response.status === 404);
   const warnings = record.consoleWarnings.filter((warning) => warning.includes("never-built"));
+  // the sibling-island mount assertion needs the built counter artifact
+  // (`.build/out/Products/Release-webassembly-wasm32/`, gitignored): on a clean
+  // tree the smoke bundle 404s and the counter region takes its documented
+  // "unmapped" degrade — an environmental gap, not a pass, so it is a SKIP with
+  // the artifact present/absent state asserted in both directions.
+  const counterArtifact = record.responses.filter((response) =>
+    /\/__assets\/webui-(?:counter|smoke)[.-]/i.test(response.url));
+  const counterArtifactPresent = counterArtifact.some((response) => response.status === 200);
   check(area, status404,
     `the never-built island artifact was requested and answered 404 (${missing.map((response) => response.status).join(",")})`,
     `observed never-built responses ${JSON.stringify(missing)} — expected a 404 for /__assets/webui-never-built.wasm`);
@@ -1259,9 +1279,15 @@ async function areaIsland404Page(realContext) {
   check(area, networkIdle && state.ready === "complete",
     "the page reached networkidle/complete — no hung request after the 404",
     `observed networkIdle=${networkIdle} readyState=${JSON.stringify(state.ready)} — expected networkidle and complete`);
-  check(area, state.counter === "mounted",
-    'the other islands on the page still mounted (counter state "mounted")',
-    `observed counter island state ${JSON.stringify(state.counter)} — expected "mounted" (the 404 settle must not break sibling islands)`);
+  if (counterArtifactPresent) {
+    check(area, state.counter === "mounted",
+      'the other islands on the page still mounted (counter state "mounted")',
+      `observed counter island state ${JSON.stringify(state.counter)} — expected "mounted" (the 404 settle must not break sibling islands)`);
+  } else if (state.counter === "unmapped") {
+    skipWithReason(area, 'the sibling-island mount check needs the built counter artifact (run `plugin wasm-island --all`); the absent artifact degraded the sibling counter to "unmapped" as documented');
+  } else {
+    bad(area, `observed counter island state ${JSON.stringify(state.counter)} — expected "mounted" (counter artifact present) or the documented "unmapped" degrade (artifact absent)`);
+  }
   check(area, record.pageErrors.length === 0 && state.unhandled.length === 0,
     "zero uncaught pageerror and zero unhandledrejection",
     `observed pageErrors=${JSON.stringify(record.pageErrors)} unhandled=${JSON.stringify(state.unhandled)}`);
@@ -1419,20 +1445,20 @@ console.log(`=== engine contract probe: ${ENGINE} ===`);
 const launcher = ENGINE === "webkit" ? webkit : ENGINE === "chromium" ? chromium : null;
 if (!launcher) {
   bad("boot", `unknown BROWSER=${JSON.stringify(ENGINE)} — expected "chromium" or "webkit"`);
-  console.log(`\n=== summary: ${pass} passed, ${fail} failed ===`);
+  console.log(`\n=== summary: ${pass} passed, ${fail} failed${skip > 0 ? `, ${skip} skipped` : ""} ===`);
   process.exit(1);
 }
 
 if (await somethingServing()) {
   bad("boot", `probe precondition: something is already serving :${PORT} — a stale server would invalidate this probe; kill it and re-run`);
-  console.log(`\n=== summary: ${pass} passed, ${fail} failed ===`);
+  console.log(`\n=== summary: ${pass} passed, ${fail} failed${skip > 0 ? `, ${skip} skipped` : ""} ===`);
   process.exit(1);
 }
 
 const binPath = await smokeServerBinary();
 if (!binPath) {
   bad("boot", "the WebUISmokeTest binary could not be located or built (run `swift build --build-tests` first)");
-  console.log(`\n=== summary: ${pass} passed, ${fail} failed ===`);
+  console.log(`\n=== summary: ${pass} passed, ${fail} failed${skip > 0 ? `, ${skip} skipped` : ""} ===`);
   process.exit(1);
 }
 
@@ -1455,7 +1481,7 @@ const ready = await waitForServer(BASE, nonce);
 if (!ready) {
   bad("boot", `server did not become ready with the probe's own identity on :${PORT} (kill any WebUISmokeTest holding :${PORT} and re-run)`);
   await stopServer();
-  console.log(`\n=== summary: ${pass} passed, ${fail} failed ===`);
+  console.log(`\n=== summary: ${pass} passed, ${fail} failed${skip > 0 ? `, ${skip} skipped` : ""} ===`);
   process.exit(1);
 }
 ok("boot", `server ready on :${PORT} (nonce-matched child)`);
@@ -1497,7 +1523,7 @@ try {
 }
 
 console.log("");
-console.log(`=== summary: ${pass} passed, ${fail} failed ===`);
+console.log(`=== summary: ${pass} passed, ${fail} failed${skip > 0 ? `, ${skip} skipped` : ""} ===`);
 for (const [area, counts] of perArea) {
   console.log(`  area ${area}: ${counts.pass} pass, ${counts.fail} fail`);
 }
