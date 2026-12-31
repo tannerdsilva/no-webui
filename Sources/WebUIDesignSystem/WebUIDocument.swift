@@ -129,6 +129,20 @@ public struct WebUIDocument: View {
 	/// the render pass (no public symbol).
 	private(set) var declaredShardClasses: Set<String>
 
+	/// whether the harvested `@layer host` styles are emitted inline (the
+	/// default). `false` suppresses the block without discarding the manifest's
+	/// islands or features: a page whose linked stylesheet ships the app's
+	/// style catalog sets it with `.inlineHarvestedStyles(false)`, or
+	/// `.themeStylesheet(_:includesAppStyles: true)` for the theme-sheet case.
+	private(set) var inlineHarvestedStyles: Bool = true
+
+	/// whether the linked ``themeStylesheetURL`` sheet already ships the app's
+	/// `@StyleScope` catalog, so the harvested inline `@layer host` block is
+	/// omitted. default false: every `.themeStylesheet(url)` caller keeps the
+	/// block byte-identically. set it with
+	/// `.themeStylesheet(_:includesAppStyles:)`.
+	private(set) var themeSheetIncludesAppStyles: Bool = false
+
 	/// the designated storage initializer: one body, either pre-rendered markup
 	/// or a typed node materialized at render time. every public door forwards
 	/// here, so no door is implemented in terms of another deprecated one.
@@ -554,6 +568,17 @@ public struct WebUIDocument: View {
 		// browser caches it and a second navigation transfers zero theme bytes. inlining is
 		// what made the theme ride every page (the plan's B7).
 		let linksThemeSheet = themeStylesheetURL != nil
+		// whether the harvested `@layer host` styles ride the page inline:
+		// the default emits them; `.inlineHarvestedStyles(false)` turns the
+		// block off outright, and `.themeStylesheet(_:includesAppStyles: true)`
+		// turns it off for the linked-sheet case because that sheet already
+		// ships the app's `@StyleScope` catalog. the manifest keeps its islands,
+		// features and framework-markup facts either way — `withoutStyles()`
+		// clears only the styles — so the island grant and the client feature
+		// shard below still fold.
+		let emitsHarvestedStyles =
+			inlineHarvestedStyles && !(linksThemeSheet && themeSheetIncludesAppStyles)
+		let emittedManifest = emitsHarvestedStyles ? manifest : manifest.withoutStyles()
 		// the styles the body harvested, compiled once by the walk into one
 		// `@layer host` block. the sheet is self-contained — its order statement
 		// fixes `host` last wherever the bytes land — so it rides right after the
@@ -569,7 +594,7 @@ public struct WebUIDocument: View {
 		var inlineSheets: [UInt8] = []
 		var inlineParts = 0
 		let compiledStart = inlineSheets.count
-		manifest.writeCompiledStyles(into: &inlineSheets)
+		emittedManifest.writeCompiledStyles(into: &inlineSheets)
 		if inlineSheets.count > compiledStart { inlineParts += 1 }
 		if !linksThemeSheet {
 			let themeStart = inlineSheets.count
@@ -592,8 +617,10 @@ public struct WebUIDocument: View {
 		// grant, and declaring it is the whole grant. the walk recorded every
 		// mount, so this reads descriptors instead of scanning the finished
 		// markup for a `data-webui-island` attribute. a body that mounts nothing
-		// stays byte-identical: no islands, no config touched.
-		let islands = manifest.islands
+		// stays byte-identical: no islands, no config touched. `emittedManifest`
+		// carries the same islands/features as `manifest` — omitting the
+		// harvested styles never drops them.
+		let islands = emittedManifest.islands
 		let effectiveRuntimeConfig: RuntimeConfig?
 		let effectiveClientMode: ClientBoot?
 		if islands.isEmpty {
@@ -634,7 +661,9 @@ public struct WebUIDocument: View {
 			// manifest this document harvested so the client features (.islands
 			// and the manifest's declared features), the wasm csp grant and the
 			// framework-markup diagnostics resolve exactly as a typed body's.
-			bodyManifest: manifest,
+			// the emitted manifest: harvested styles cleared when this page
+			// opted out, islands/features/usesIcons/usesDesignSystem intact.
+			bodyManifest: emittedManifest,
 			styles: CSSStylesheet([]),
 			rawStyles: rawStyles,
 			styleSheets: styleSheets,
@@ -668,7 +697,7 @@ public struct WebUIDocument: View {
 			// shipped sheet never carries them. without this the validator
 			// reports every folded modifier as an undefined design-system class
 			// (`[WebUIShowcase] undefined design-system class on showcase: w-…`).
-			let ownTokens = Set(manifest.styles.map { $0.token.cssClass })
+			let ownTokens = Set(emittedManifest.styles.map { $0.token.cssClass })
 			let extra = ownTokens.union(Self.sheetClasses(styleSheets))
 			HTMLClassValidator.report(html: html, extra: extra)
 		}
@@ -863,9 +892,28 @@ extension WebUIDocument {
 
 	/// a content-addressed theme catalog url to LINK after the base sheet; the
 	/// inline theme is skipped when set.
-	public func themeStylesheet(_ url: String) -> WebUIDocument {
+	///
+	/// pass `includesAppStyles: true` when the external sheet already ships the
+	/// app's `@StyleScope` catalog: the harvested inline `@layer host` styles
+	/// are then omitted, WITHOUT discarding `manifest.islands` or
+	/// `manifest.features` (the island grant and the client feature shard still
+	/// fold into the page). the default `false` keeps the harvested block, so
+	/// every existing `.themeStylesheet(url)` call renders byte-identically.
+	public func themeStylesheet(_ url: String?, includesAppStyles: Bool = false) -> WebUIDocument {
 		var copy = self
 		copy.themeStylesheetURL = url
+		copy.themeSheetIncludesAppStyles = includesAppStyles
+		return copy
+	}
+
+	/// whether the harvested inline `@layer host` styles are emitted (the
+	/// default). `false` suppresses the block regardless of whether a theme
+	/// sheet url is set — for a page whose own external stylesheet already
+	/// ships the app's style catalog — while the manifest's islands, features
+	/// and framework-markup facts still fold into the page.
+	public func inlineHarvestedStyles(_ enabled: Bool) -> WebUIDocument {
+		var copy = self
+		copy.inlineHarvestedStyles = enabled
 		return copy
 	}
 

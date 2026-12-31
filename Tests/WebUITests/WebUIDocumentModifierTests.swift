@@ -157,6 +157,66 @@ struct WebUIDocumentModifierTests {
 		#expect(!html.contains("--color-bg: #FAFAFA;"), "a linked theme sheet must not also be inlined")
 	}
 
+	@Test("themeStylesheet(includesAppStyles: true) drops the harvested @layer host block")
+	func themeStylesheetIncludesAppStyles() {
+		let style = probeStyle
+		let body = ViewNode.styleScope(
+			[style],
+			children: ViewNode.element(
+				tag: .div,
+				attributes: [.class(ClassName("probe"))],
+				children: .text("x")
+			)
+		)
+		let url = "/__assets/theme.app-styles.js"
+
+		// the default keeps the harvested block: existing callers are unchanged
+		let plain = WebUIDocument(body: body, title: "t").themeStylesheet(url)
+		#expect(plain.themeStylesheetURL == url)
+		#expect(plain.markup.html.contains("@layer host{"))
+		#expect(plain.markup.html.contains(".\(style.token.cssClass){"))
+
+		// the external sheet ships the app catalog: no inline style block at all
+		let external = WebUIDocument(body: body, title: "t").themeStylesheet(url, includesAppStyles: true)
+		let html = external.markup.html
+		#expect(external.themeStylesheetURL == url)
+		#expect(html.contains("href=\"\(url)\""))
+		#expect(!html.contains("<style"), "the harvested block must not be inlined when the linked sheet ships it")
+		#expect(!html.contains("@layer host"))
+		#expect(!html.contains(style.token.cssClass))
+	}
+
+	@Test("inlineHarvestedStyles(false) suppresses the harvested block with or without a theme sheet")
+	func inlineHarvestedStylesToggle() {
+		let style = probeStyle
+		let body = ViewNode.styleScope(
+			[style],
+			children: ViewNode.element(
+				tag: .div,
+				attributes: [.class(ClassName("probe"))],
+				children: .text("x")
+			)
+		)
+
+		// no theme sheet at all: the toggle alone drops the block
+		let bare = WebUIDocument(body: body, title: "t").inlineHarvestedStyles(false)
+		#expect(!bare.markup.html.contains("@layer host"))
+		#expect(!bare.markup.html.contains(style.token.cssClass))
+
+		// with a linked theme sheet: still dropped
+		let themed = WebUIDocument(body: body, title: "t")
+			.themeStylesheet("/__assets/theme.probe.js")
+			.inlineHarvestedStyles(false)
+		let html = themed.markup.html
+		#expect(html.contains("href=\"/__assets/theme.probe.js\""))
+		#expect(!html.contains("@layer host"))
+
+		// the default (true) is the pre-toggle render
+		let kept = WebUIDocument(body: body, title: "t").inlineHarvestedStyles(true).markup.html
+		#expect(kept.contains("@layer host{"))
+		#expect(kept.contains(".\(style.token.cssClass){"))
+	}
+
 	@Test("locale modifier sets locale, strings and direction in one call")
 	func localeModifier() {
 		let doc = WebUIDocument(title: "t") { LocalizedProbe() }

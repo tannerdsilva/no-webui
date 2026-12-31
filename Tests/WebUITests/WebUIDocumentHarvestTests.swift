@@ -302,6 +302,40 @@ struct WebUIDocumentHarvestTests {
 		#expect(page.contains("p{color:red}"))
 	}
 
+	// MARK: - the external theme sheet's app styles
+
+	@Test("includesAppStyles omits the harvested @layer host block but keeps the island grant and feature shard")
+	func includesAppStylesKeepsIslandAndFeatures() throws {
+		let style = Style([.padding(2)])
+		var manifest = DocumentManifest()
+		manifest.record(styles: [style])
+		manifest.compileStyles()
+		manifest.record(island: IslandDescriptor(name: "chart"), resizes: false)
+		manifest.record(feature: .upload)
+		let rendered = RenderedBody(markup: .trusted("<p>x</p>"), manifest: manifest)
+		let url = "/__assets/theme.app-styles.js"
+
+		let document = WebUIDocument(title: "harvest", rendered: rendered)
+			.themeStylesheet(url, includesAppStyles: true)
+		let html = document.markup.html
+		#expect(!html.contains("@layer host"), "the app styles belong to the linked sheet")
+		#expect(!html.contains(style.token.cssClass))
+		#expect(html.contains("href=\"\(url)\""))
+
+		// the manifest's islands and features still fold into the page
+		let config = try #require(Self.config(from: html))
+		#expect(config.contains(#""capabilities":["chart"]"#))
+		#expect(config.contains(#""islandURLs":{"chart":"/__assets/webui-chart.wasm"}"#))
+		let shard = ClientAssets.shard(for: [.upload, .islands, .core])
+		#expect(!shard.js.isEmpty)
+		#expect(html.contains(shard.url), "the client feature shard still links")
+
+		// the default keeps the harvested block: existing callers are unchanged
+		let kept = WebUIDocument(title: "harvest", rendered: rendered).themeStylesheet(url).markup.html
+		#expect(kept.contains("@layer host{"))
+		#expect(kept.contains("." + style.token.cssClass + "{"))
+	}
+
 	// MARK: - helpers
 
 	/// one element carrying one style catalog — the shape a component's

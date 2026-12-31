@@ -191,6 +191,70 @@ struct DocumentManifestTests {
 		#expect(!empty.markup.html.contains("Content-Security-Policy"))
 	}
 
+	@Test("a typed policy folds 'wasm-unsafe-eval' from a mounted island and drops it for a plain body")
+	func typedPolicyFoldsWasm() throws {
+		var policy = ContentSecurityPolicy()
+		policy[.defaultSrc] = [.selfSource]
+		policy[.scriptSrc] = [.selfSource]
+
+		let islandNode = ViewNode.islandMount(IslandDescriptor(name: "chart"), children: .text("x"))
+		let island = HTMLDocument(title: "t", body: { islandNode }, typedContentSecurityPolicy: policy)
+		let nonce = try #require(island.nonce)
+		let expected = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'nonce-\(nonce)'"
+		#expect(island.markup.html.contains("content=\"\(expected)\""), "the meta carries the wasm grant")
+		#expect(island.resolvedContentSecurityPolicy() == expected, "the header agrees with the meta")
+
+		// no island, no grant: the typed policy keeps the pre-wasm bytes
+		let plain = HTMLDocument(title: "t", body: { Raw(.trusted("<p>x</p>")) }, typedContentSecurityPolicy: policy)
+		let plainNonce = try #require(plain.nonce)
+		let plainExpected = "default-src 'self'; script-src 'self' 'nonce-\(plainNonce)'"
+		#expect(plain.resolvedContentSecurityPolicy() == plainExpected)
+		#expect(!plain.markup.html.contains("wasm-unsafe-eval"))
+	}
+
+	// MARK: - withoutStyles
+
+	@Test("withoutStyles() clears the harvested styles and compiled sheet, keeping islands and features")
+	func withoutStylesKeepsIslandsAndFeatures() throws {
+		let node = ViewNode.group([
+			ViewNode.styleScope(
+				[Self.pinned],
+				children: ViewNode.element(
+					tag: .div,
+					attributes: [.class(ClassName("icon"))],
+					children: .text("x")
+				)
+			),
+			ViewNode.islandMount(IslandDescriptor(name: "chart"), children: .text("y")),
+			ViewNode.element(
+				tag: .div,
+				attributes: [.custom(name: "data-upload-to", value: "bucket")],
+				children: .text("z")
+			),
+		])
+		let full = try Self.harvested(node)
+		#expect(!full.styles.isEmpty)
+		#expect(full.compiledStyles.ruleCount > 0)
+		#expect(!full.compiledStyles.css.isEmpty)
+		#expect(full.islands.map(\.name) == ["chart"])
+		#expect(full.usesIcons)
+		#expect(full.usesDesignSystem)
+		#expect(!full.features.isEmpty)
+
+		let stripped = full.withoutStyles()
+		#expect(stripped.styles.isEmpty)
+		#expect(stripped.compiledStyles.ruleCount == 0)
+		#expect(stripped.compiledStyles.css.isEmpty)
+		#expect(stripped.islands == full.islands)
+		#expect(stripped.features == full.features)
+		#expect(stripped.usesIcons == full.usesIcons)
+		#expect(stripped.usesDesignSystem == full.usesDesignSystem)
+
+		// the receiver is a value: the original manifest is untouched
+		#expect(!full.styles.isEmpty)
+		#expect(full.compiledStyles.ruleCount > 0)
+	}
+
 	// MARK: - the array head door
 
 	@Test("[HeadItem] and the @HeadContentBuilder head produce the same bytes")

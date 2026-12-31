@@ -56,6 +56,10 @@ public enum CSPSource: Sendable, Hashable {
 	case unsafeInline
 	/// `'unsafe-eval'` — dynamic code evaluation.
 	case unsafeEval
+	/// `'wasm-unsafe-eval'` — wasm compilation; the narrow grant a capability
+	/// island needs (and the one a typed policy folds in when its document
+	/// declares an island).
+	case wasmUnsafeEval
 	/// `'strict-dynamic'` — trust propagated from a nonced script.
 	case strictDynamic
 	/// `'nonce-<value>'` — one minted nonce.
@@ -72,6 +76,7 @@ public enum CSPSource: Sendable, Hashable {
 		case .none: return "'none'"
 		case .unsafeInline: return "'unsafe-inline'"
 		case .unsafeEval: return "'unsafe-eval'"
+		case .wasmUnsafeEval: return "'wasm-unsafe-eval'"
 		case .strictDynamic: return "'strict-dynamic'"
 		case .nonce(let value): return "'nonce-\(value)'"
 		case .scheme(let value): return value
@@ -127,7 +132,15 @@ public struct ContentSecurityPolicy: Sendable, Equatable {
 	/// the markup that carries it must agree. an empty or non-token nonce is
 	/// ignored: the csp grammar has no quoting to escape, so a value carrying
 	/// whitespace, a quote or a semicolon could rewrite the policy.
-	public func render(nonce: String? = nil) -> String {
+	///
+	/// `wasm` is the wasm-compilation grant. `false` (the default) renders the
+	/// policy's own sources, byte for byte; `true` appends `'wasm-unsafe-eval'`
+	/// to `script-src` once — before the nonce source, matching
+	/// `ClientBoot.csp(nonce:wasm:)`, and creating the directive when the
+	/// policy named none — so a typed policy grants wasm exactly when the
+	/// document declares a capability island. a policy that already names
+	/// `.wasmUnsafeEval` is left untouched.
+	public func render(nonce: String? = nil, wasm: Bool = false) -> String {
 		var lines: [String] = []
 		for directive in CSPDirective.allCases {
 			if directive == .upgradeInsecureRequests {
@@ -135,9 +148,14 @@ public struct ContentSecurityPolicy: Sendable, Equatable {
 				continue
 			}
 			var sources = directives[directive] ?? []
-			if directive == .scriptSrc, let nonce, Self.isInjectable(nonce: nonce) {
-				let source = CSPSource.nonce(nonce)
-				if !sources.contains(source) { sources.append(source) }
+			if directive == .scriptSrc {
+				if wasm, !sources.contains(.wasmUnsafeEval) {
+					sources.append(.wasmUnsafeEval)
+				}
+				if let nonce, Self.isInjectable(nonce: nonce) {
+					let source = CSPSource.nonce(nonce)
+					if !sources.contains(source) { sources.append(source) }
+				}
 			}
 			guard !sources.isEmpty else { continue }
 			lines.append(directive.rawValue + " " + sources.map { $0.rendered }.joined(separator: " "))

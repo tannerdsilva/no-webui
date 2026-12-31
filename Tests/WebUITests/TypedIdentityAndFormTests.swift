@@ -172,6 +172,32 @@ struct TypedIdentityAndFormTests {
 		#expect(bare.render() == "default-src 'self'")
 	}
 
+	@Test("CSPSource.wasmUnsafeEval renders the wasm-unsafe-eval token")
+	func cspWasmUnsafeEvalToken() {
+		#expect(CSPSource.wasmUnsafeEval.rendered == "'wasm-unsafe-eval'")
+	}
+
+	@Test("render(nonce:wasm:) is byte-identical by default and injects 'wasm-unsafe-eval' once when asked")
+	func cspWasmInjection() {
+		let policy = ContentSecurityPolicy([.defaultSrc: [.selfSource], .scriptSrc: [.selfSource]])
+		// wasm == false (the default) is the pre-wasm render, byte for byte
+		#expect(policy.render(nonce: "abc123") == "default-src 'self'; script-src 'self' 'nonce-abc123'")
+		#expect(policy.render(nonce: "abc123", wasm: false) == policy.render(nonce: "abc123"))
+		let wasm = policy.render(nonce: "abc123", wasm: true)
+		#expect(wasm == "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'nonce-abc123'")
+		#expect(wasm.components(separatedBy: "'wasm-unsafe-eval'").count == 2, "exactly one wasm source")
+
+		// a policy that already names it never duplicates it
+		let named = ContentSecurityPolicy([.scriptSrc: [.selfSource, .wasmUnsafeEval]])
+		#expect(named.render(wasm: true) == "script-src 'self' 'wasm-unsafe-eval'")
+
+		// no script-src named: the directive is created, as the nonce source is
+		let bare = ContentSecurityPolicy([.defaultSrc: [.selfSource]])
+		#expect(bare.render(nonce: "abc123", wasm: true) == "default-src 'self'; script-src 'wasm-unsafe-eval' 'nonce-abc123'")
+		#expect(bare.render(wasm: true) == "default-src 'self'; script-src 'wasm-unsafe-eval'")
+		#expect(bare.render(wasm: false) == "default-src 'self'")
+	}
+
 	@Test("csp keeps a valueless upgrade-insecure-requests and drops empty fetch directives")
 	func cspValuelessDirective() {
 		let policy = ContentSecurityPolicy([

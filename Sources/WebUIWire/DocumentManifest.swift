@@ -132,6 +132,23 @@ public struct DocumentManifest: Sendable {
 	/// an empty manifest: nothing rendered yet.
 	public init() {}
 
+	/// a copy of this manifest with the harvested styles and their compiled
+	/// `@layer host` bytes cleared: `styles`, the compiled sheet and its rule
+	/// count, and the dedupe set are empty. every other fact — `islands`,
+	/// `features`, `usesIcons`, `usesDesignSystem`, in their recorded order —
+	/// is preserved, so a page whose external stylesheet already ships the
+	/// app's `@StyleScope` catalog can omit the inline harvest without losing
+	/// its island grants or client features. the receiver is a value and is
+	/// left untouched.
+	public func withoutStyles() -> DocumentManifest {
+		var copy = self
+		copy.styles = []
+		copy.compiledStyleBytes = []
+		copy.compiledStyleRuleCount = 0
+		copy.seenStyleTokens = []
+		return copy
+	}
+
 	// MARK: harvest doors
 	//
 	// package-scoped: the fused walk is the only producer. a caller reads the

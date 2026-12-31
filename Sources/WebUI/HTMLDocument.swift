@@ -373,7 +373,12 @@ public struct HTMLDocument: Sendable, BufferRendering {
         // 'nonce-…'`), which is not a policy any host declared.
         if let typedContentSecurityPolicy {
             guard !typedContentSecurityPolicy.isEmpty else { return nil }
-            let rendered = typedContentSecurityPolicy.render(nonce: nonce)
+            // the wasm grant is a render fact: a page that declares a
+            // capability island (a mounted island in the manifest or body
+            // markup, a capability grant, or the `.wasm` csp capability) gets
+            // `'wasm-unsafe-eval'`; a page that mounts none does not.
+            let wasm = clientMode != nil && declaresWasm(clientMode, manifest: manifest, bodyMarkup: bodyMarkup)
+            let rendered = typedContentSecurityPolicy.render(nonce: nonce, wasm: wasm)
             return rendered.isEmpty ? nil : rendered
         }
         if let csp = contentSecurityPolicy {

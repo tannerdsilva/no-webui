@@ -1,6 +1,7 @@
 import Testing
 import WebUI
 import WebUIDesignSystem
+import WebUIIslandFixtures
 
 // MARK: - scoped wasm csp
 //
@@ -113,5 +114,44 @@ struct WasmCSPScopingTests {
 		let plain = WebUIDocument(title: "t", body: { Raw(.trusted("<p>x</p>")) }).markup.html
 		#expect(policy(island).contains("'wasm-unsafe-eval'"))
 		#expect(!policy(plain).contains("'wasm-unsafe-eval'"))
+	}
+
+	// MARK: - the typed policy folds the wasm grant
+
+	@Test("a typed policy gains 'wasm-unsafe-eval' when the body mounts an IslandView, and the header agrees")
+	func typedPolicyFoldsMountedIsland() throws {
+		let typed = ContentSecurityPolicy([.defaultSrc: [.selfSource], .scriptSrc: [.selfSource]])
+		let island = HTMLDocument(
+			title: "t",
+			body: { IslandView(WebUIIslandFixtures.ValidateIsland.self, input: "a") },
+			typedContentSecurityPolicy: typed
+		)
+		let nonce = try #require(island.nonce)
+		let expected = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'nonce-\(nonce)'"
+		#expect(policy(island.markup.html).contains("content=\"\(expected)\""), "the meta carries the grant")
+		#expect(island.resolvedContentSecurityPolicy() == expected, "the header agrees with the meta")
+	}
+
+	@Test("a typed policy gains 'wasm-unsafe-eval' from a wasm capability grant and omits it without one")
+	func typedPolicyFoldsCapabilityGrant() throws {
+		let typed = ContentSecurityPolicy([.defaultSrc: [.selfSource], .scriptSrc: [.selfSource]])
+		let granted = HTMLDocument(
+			title: "t",
+			body: { Raw(.trusted("<p>x</p>")) },
+			typedContentSecurityPolicy: typed,
+			contentSecurityPolicyCapabilities: [.wasm]
+		)
+		let nonce = try #require(granted.nonce)
+		let expected = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'nonce-\(nonce)'"
+		#expect(policy(granted.markup.html).contains("content=\"\(expected)\""))
+		#expect(granted.resolvedContentSecurityPolicy() == expected)
+
+		let plain = HTMLDocument(
+			title: "t",
+			body: { Raw(.trusted("<p>x</p>")) },
+			typedContentSecurityPolicy: typed
+		)
+		#expect(!policy(plain.markup.html).contains("wasm-unsafe-eval"))
+		#expect(plain.resolvedContentSecurityPolicy()?.contains("wasm-unsafe-eval") == false)
 	}
 }
