@@ -452,7 +452,7 @@ struct StyleShardingTests {
         let families = DesignSystemAssets.runtimeFamilyClasses
         let keyedTokens = Set(families.values.flatMap { $0 })
         let reachable = flat.union(keyedTokens)
-        #expect(emitted.count == 141, "census population moved: \(emitted.count)")
+        #expect(emitted.count == 143, "census population moved: \(emitted.count)")
         // every literal-emitted token is reachable: unconditionally (flat) or
         // through a keyed family whose witness class the page declares. a new
         // literal class name fails here until it is classified.
@@ -485,7 +485,7 @@ struct StyleShardingTests {
         ".type(", ".name(", ".id(", ".value(", ".data(", ".role(", ".aria(", ".title(",
         "domain:", ".child(", ".childID(", ".child(spelling:", ".spelling", "DataIdentity(",
         "rawTextNames", ".language:", "language:", "title:", ".placeholder(", ".tabindex(", ".colspan(",
-        "ariaLabel", "precondition(",
+        "ariaLabel", "precondition(", ".custom(",
     ]
 
     /// the string literals on one source line (escaped quotes skipped).
