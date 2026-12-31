@@ -18,6 +18,19 @@ private func htmlAttribute(_ name: String, in html: String) -> String? {
 	return String(tail[..<end])
 }
 
+/// every `data-component-id` value in markup order.
+private func componentIDs(in html: String) -> [String] {
+	var ids: [String] = []
+	var search = html.startIndex
+	while let start = html.range(of: "data-component-id=\"", range: search..<html.endIndex) {
+		let rest = html[start.upperBound...]
+		guard let end = rest.firstIndex(of: "\"") else { break }
+		ids.append(String(rest[..<end]))
+		search = end
+	}
+	return ids
+}
+
 @Suite("KanbanReorderTests")
 struct KanbanReorderTests {
 
@@ -239,5 +252,194 @@ struct KanbanReorderTests {
 		#expect(!html.contains("data-event=\"reorder\""), "no reorder event without a handler: \(html)")
 		#expect(!html.contains("data-component-id="), "no component id without a handler: \(html)")
 		#expect(router.handlerCount == 0)
+	}
+
+	// MARK: - MoveIntent and the keyboard Move menu
+
+	@Test("MoveIntent names the card, source and target columns, and defaults its reason")
+	func moveIntentShape() {
+		let intent = WebUIKanban.MoveIntent(cardID: "c1", fromColumnID: "todo", toColumnID: "done")
+		#expect(intent.cardID == "c1")
+		#expect(intent.fromColumnID == "todo")
+		#expect(intent.toColumnID == "done")
+		#expect(intent.reason == WebUIKanban.MoveIntent.menuReason)
+		#expect(intent == WebUIKanban.MoveIntent(cardID: "c1", fromColumnID: "todo", toColumnID: "done", reason: "move-menu"))
+		#expect(intent != WebUIKanban.MoveIntent(cardID: "c1", fromColumnID: "todo", toColumnID: "done", reason: "keyboard"))
+		#expect(intent.description == "c1:todo->done (move-menu)")
+	}
+
+	@Test("onMove renders a native keyboard Move menu per card with the sheet's menu and button classes")
+	func onMoveRendersMoveMenus() {
+		let router = EventRouter()
+		let board = WebUIKanban(
+			columns: [
+				.init("Todo", id: "todo", cards: [.init("A", id: "c1")]),
+				.init("Done", id: "done", cards: [.init("B", id: "c2")]),
+			],
+			id: "board"
+		).onMove { _ in .refresh }
+		let html = RenderContext.$current.withValue(RenderContext(router: router)) {
+			board.markup.html
+		}
+
+		// one disclosure per card, its summary a sheet button with the card in its name
+		#expect(html.contains("<details class=\"menu\"><summary class=\"button button--ghost\" aria-label=\"Move A\">Move</summary>"), "\(html)")
+		#expect(html.contains("<details class=\"menu\"><summary class=\"button button--ghost\" aria-label=\"Move B\">Move</summary>"), "\(html)")
+		// the menu panel is a menu role named for the card
+		#expect(html.contains("<div class=\"menu__panel\" role=\"menu\" aria-label=\"Move A\">"), "\(html)")
+		// every entry is a menuitem button wearing the button class (the 44 px coarse target) and the menu row class
+		#expect(html.contains("class=\"menu__item button button--ghost\" type=\"button\" role=\"menuitem\" aria-label=\"Move A to Done\""), "\(html)")
+		#expect(html.contains("class=\"menu__item button button--ghost\" type=\"button\" role=\"menuitem\" aria-label=\"Move B to Todo\""), "\(html)")
+		#expect(html.contains(">Move to Done</button>"), "\(html)")
+		#expect(html.contains(">Move to Todo</button>"), "\(html)")
+		// no inline styles are introduced
+		#expect(!html.contains("style="), "\(html)")
+		// drag-and-drop wiring is still armed
+		#expect(html.contains("data-reorder=\"i-"), "\(html)")
+		#expect(html.contains("draggable=\"true\""), "\(html)")
+		#expect(html.contains("data-drag-source=\"dg-"), "\(html)")
+		#expect(router.handlerCount == 2)
+
+		// a board without onMove renders no Move menu
+		let plain = boardHTML(WebUIKanban(
+			columns: [
+				.init("Todo", id: "todo", cards: [.init("A", id: "c1")]),
+				.init("Done", id: "done", cards: [.init("B", id: "c2")]),
+			],
+			id: "board"
+		))
+		#expect(!plain.contains("<details"), "\(plain)")
+		#expect(!plain.contains("role=\"menuitem\""), "\(plain)")
+	}
+
+	@Test("a one-column board renders no Move menu even with onMove")
+	func onMoveSingleColumnHasNoMenu() {
+		let router = EventRouter()
+		let board = WebUIKanban(
+			columns: [.init("Todo", id: "todo", cards: [.init("A", id: "c1")])],
+			id: "board"
+		).onMove { _ in .refresh }
+		let html = RenderContext.$current.withValue(RenderContext(router: router)) {
+			board.markup.html
+		}
+		#expect(!html.contains("<details"), "\(html)")
+		#expect(!html.contains("menuitem"), "\(html)")
+		#expect(router.handlerCount == 0)
+	}
+
+	@Test("choosing a Move menu entry hands the handler a MoveIntent for that card and target column")
+	func onMoveDispatchesMoveIntent() async throws {
+		let router = EventRouter()
+		let seen = Mutex<[WebUIKanban.MoveIntent]>([])
+		let board = WebUIKanban(
+			columns: [
+				.init("Todo", id: "todo", cards: [.init("A", id: "c1")]),
+				.init("Done", id: "done", cards: [.init("B", id: "c2")]),
+				.init("Hold", id: "hold", cards: []),
+			],
+			id: "board"
+		).onMove { intent in
+			seen.withLock { $0.append(intent) }
+			return .refresh
+		}
+		let html = RenderContext.$current.withValue(RenderContext(router: router)) {
+			board.markup.html
+		}
+		let ids = componentIDs(in: html)
+		// card A can move to Done and Hold; card B can move to Todo and Hold.
+		#expect(ids.count == 4, "\(html)")
+		#expect(router.handlerCount == 4)
+
+		for id in ids {
+			let component = try #require(ComponentID(domID: id))
+			_ = await router.dispatch(EventData(component: component, event: .click, data: [:]))
+		}
+		let intents = seen.withLock { $0 }
+		#expect(intents.contains(WebUIKanban.MoveIntent(cardID: "c1", fromColumnID: "todo", toColumnID: "done")))
+		#expect(intents.contains(WebUIKanban.MoveIntent(cardID: "c1", fromColumnID: "todo", toColumnID: "hold")))
+		#expect(intents.contains(WebUIKanban.MoveIntent(cardID: "c2", fromColumnID: "done", toColumnID: "todo")))
+		#expect(intents.contains(WebUIKanban.MoveIntent(cardID: "c2", fromColumnID: "done", toColumnID: "hold")))
+		#expect(intents.allSatisfy { $0.reason == WebUIKanban.MoveIntent.menuReason })
+		#expect(intents.count == 4)
+	}
+
+	@Test("onMove reports the board's minted ids when the caller names no card or column ids")
+	func onMoveReportsMintedIDs() async throws {
+		let router = EventRouter()
+		let seen = Mutex<WebUIKanban.MoveIntent?>(nil)
+		let board = WebUIKanban(
+			columns: [
+				.init("Todo", cards: [.init("A")]),
+				.init("Done", cards: []),
+			],
+			id: "board"
+		).onMove { intent in
+			seen.withLock { $0 = intent }
+			return .refresh
+		}
+		let html = RenderContext.$current.withValue(RenderContext(router: router)) {
+			board.markup.html
+		}
+		let ids = componentIDs(in: html)
+		#expect(ids.count == 1, "\(html)")
+		let firstID = try #require(ids.first)
+		let component = try #require(ComponentID(domID: firstID))
+		_ = await router.dispatch(EventData(component: component, event: .click, data: [:]))
+
+		let token = MintedDOMTarget("board").token
+		let intent = try #require(seen.withLock { $0 })
+		#expect(intent.cardID == token.child("kanban.card").child(0).child(0).domID)
+		#expect(intent.fromColumnID == token.child("kanban.column").child(0).domID)
+		#expect(intent.toColumnID == token.child("kanban.column").child(1).domID)
+		#expect(intent.reason == WebUIKanban.MoveIntent.menuReason)
+	}
+
+	@Test("onMove preserves onReorder: both the Move menu and the drag reorder event are wired")
+	func onMovePreservesOnReorder() async throws {
+		let router = EventRouter()
+		let moved = Mutex<WebUIKanban.MoveIntent?>(nil)
+		let reordered = Mutex<WebUIKanban.Order?>(nil)
+		let board = WebUIKanban(
+			columns: [
+				.init("Todo", id: "todo", cards: [.init("A", id: "c1")]),
+				.init("Done", id: "done", cards: [.init("B", id: "c2")]),
+			],
+			id: "board"
+		)
+		.onReorder { _, order in
+			reordered.withLock { $0 = order }
+			return .refresh
+		}
+		.onMove { intent in
+			moved.withLock { $0 = intent }
+			return .refresh
+		}
+		let html = RenderContext.$current.withValue(RenderContext(router: router)) {
+			board.markup.html
+		}
+		#expect(html.contains("data-event=\"reorder\""), "\(html)")
+		#expect(html.contains("<details class=\"menu\">"), "\(html)")
+		#expect(html.contains("draggable=\"true\""), "\(html)")
+		// one reorder handler plus one click control per card.
+		#expect(router.handlerCount == 3)
+
+		let orderOutcome = await router.dispatch(EventData(
+			component: ComponentID(seed: "board"),
+			event: .custom("reorder"),
+			data: [
+				"order": .array([.string("done"), .string("todo")]),
+				"cards": .object(["body": .array([.string("c1")])]),
+			]
+		))
+		if case .refresh = orderOutcome {} else {
+			Issue.record("expected .refresh from reorder, got \(orderOutcome)")
+		}
+		#expect(reordered.withLock { $0 } == WebUIKanban.Order(columns: ["done", "todo"], cards: ["body": ["c1"]]))
+
+		let moveIDs = componentIDs(in: html).filter { $0 != ComponentID(seed: "board").value }
+		let moveID = try #require(moveIDs.first)
+		let component = try #require(ComponentID(domID: moveID))
+		_ = await router.dispatch(EventData(component: component, event: .click, data: [:]))
+		#expect(moved.withLock { $0 } == WebUIKanban.MoveIntent(cardID: "c1", fromColumnID: "todo", toColumnID: "done"))
 	}
 }

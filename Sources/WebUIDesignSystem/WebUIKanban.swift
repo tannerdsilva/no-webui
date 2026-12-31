@@ -19,6 +19,14 @@ import WebUI
 /// dispatches it after a drop with the written arrangement, the component
 /// decodes it into an `Order`, and the closure receives the board's `ElementRef`
 /// plus that `Order`.
+///
+/// `onMove(_:)` adds a built-in, server-rendered keyboard Move menu to every
+/// card: a native `<details>` disclosure using the sheet's existing menu and
+/// button classes (44 px touch targets, zero new JavaScript) with one entry per
+/// other column. choosing an entry dispatches a click to the server, which
+/// hands the handler a ``MoveIntent`` naming the card, the column it left and
+/// the column it should land in. drag-and-drop `onReorder` is untouched when
+/// both are attached.
 public struct WebUIKanban: View {
     public struct Card: Sendable {
         public let id: String?
@@ -115,13 +123,43 @@ public struct WebUIKanban: View {
             return (columns, cards)
         }
     }
+    /// a request from a card's built-in keyboard Move menu: the card id, the
+    /// column it currently sits in, the column it should land in, and the
+    /// affordance that asked for the move (the built-in menu reports
+    /// ``menuReason``).
+    public struct MoveIntent: Sendable, Equatable, Hashable, CustomStringConvertible {
+        /// the rendered id of the card being moved.
+        public let cardID: String
+        /// the rendered id of the column the card currently sits in.
+        public let fromColumnID: String
+        /// the rendered id of the column the card should land in.
+        public let toColumnID: String
+        /// why the move was asked for; the built-in keyboard Move menu reports
+        /// ``menuReason``.
+        public let reason: String
+
+        /// the reason the built-in keyboard Move menu reports.
+        public static let menuReason = "move-menu"
+
+        /// a move of `cardID` from `fromColumnID` to `toColumnID`; `reason`
+        /// defaults to ``menuReason``.
+        public init(cardID: String, fromColumnID: String, toColumnID: String, reason: String = MoveIntent.menuReason) {
+            self.cardID = cardID; self.fromColumnID = fromColumnID
+            self.toColumnID = toColumnID; self.reason = reason
+        }
+
+        /// `cardID:fromColumnID->toColumnID (reason)`.
+        public var description: String { "\(cardID):\(fromColumnID)->\(toColumnID) (\(reason))" }
+    }
     /// the typed reorder handler: the board's own `ElementRef` and the new order.
     public typealias ReorderHandler = @Sendable (_ me: ElementRef, _ order: Order) async throws -> HandlerOutcome
+    /// the typed move handler: one ``MoveIntent`` from a card's keyboard Move menu.
+    public typealias MoveHandler = @Sendable (_ intent: MoveIntent) async throws -> HandlerOutcome
 
     public let columns: [Column]
-    /// stable board id. when set (or when `reorderInputID` is, or `onReorder` is)
-    /// the board emits `data-reorder` and a hidden input the new column order is
-    /// written into.
+    /// stable board id. when set (or when `reorderInputID` is, or `onReorder` /
+    /// `onMove` is) the board emits `data-reorder` and a hidden input the new
+    /// column order is written into.
     public let id: String?
     /// the hidden input the engine writes the dragged order into. `nil` mints one
     /// at a declaration site — the reorder target and the input's own `id=` are
@@ -130,19 +168,32 @@ public struct WebUIKanban: View {
     public let reorderInputID: String?
     /// the wired reorder handler, when `onReorder(_:)` was called.
     private let reorderHandler: ReorderHandler?
+    /// the wired move handler, when `onMove(_:)` was called.
+    private let moveHandler: MoveHandler?
 
     public init(columns: [Column], id: String? = nil, reorderInputID: String? = nil) {
-        self.init(columns: columns, id: id, reorderInputID: reorderInputID, reorderHandler: nil)
+        self.init(columns: columns, id: id, reorderInputID: reorderInputID, reorderHandler: nil, moveHandler: nil)
     }
 
-    private init(columns: [Column], id: String?, reorderInputID: String?, reorderHandler: ReorderHandler?) {
-        self.columns = columns; self.id = id; self.reorderInputID = reorderInputID; self.reorderHandler = reorderHandler
+    private init(columns: [Column], id: String?, reorderInputID: String?, reorderHandler: ReorderHandler?, moveHandler: MoveHandler?) {
+        self.columns = columns; self.id = id; self.reorderInputID = reorderInputID
+        self.reorderHandler = reorderHandler; self.moveHandler = moveHandler
     }
 
     /// attach a typed reorder handler: the board registers one `reorder` event
     /// on its own root and hands the decoded `Order` to `handler`.
     public func onReorder(_ handler: @escaping ReorderHandler) -> WebUIKanban {
-        WebUIKanban(columns: columns, id: id, reorderInputID: reorderInputID, reorderHandler: handler)
+        WebUIKanban(columns: columns, id: id, reorderInputID: reorderInputID,
+                    reorderHandler: handler, moveHandler: moveHandler)
+    }
+
+    /// attach a move handler: every card renders a built-in accessible keyboard
+    /// Move menu — a collapsed native `<details>` disclosure of the sheet's
+    /// menu and button classes — and choosing a destination hands `handler` a
+    /// ``MoveIntent``. the board's drag-and-drop `onReorder` is preserved.
+    public func onMove(_ handler: @escaping MoveHandler) -> WebUIKanban {
+        WebUIKanban(columns: columns, id: id, reorderInputID: reorderInputID,
+                    reorderHandler: reorderHandler, moveHandler: handler)
     }
 
     /// one board's minted identity: the root every child token derives from, the
@@ -167,7 +218,7 @@ public struct WebUIKanban: View {
     private var board: Board {
         let named: String? = (id?.isEmpty ?? true) ? nil : id
         let callerInput: String? = (reorderInputID?.isEmpty ?? true) ? nil : reorderInputID
-        let wired = reorderHandler != nil
+        let wired = reorderHandler != nil || moveHandler != nil
         // an `ElementID` hashes its declaration site, so both minted inputs name
         // the salt they carried in `WebUIExtrasData.swift` (`#fileID` line 477 /
         // line 487): splitting the type into its own file must not re-mint the
@@ -188,14 +239,27 @@ public struct WebUIKanban: View {
         )
     }
 
+    /// the rendered id of the column at `index`: the caller's ``Column/id`` or
+    /// the board's minted column id.
+    private func renderedColumnID(at index: Int, board: Board) -> String {
+        let caller = (columns[index].id?.isEmpty ?? true) ? nil : columns[index].id
+        return caller ?? board.identity.token.child("kanban.column").child(index).domID
+    }
+
+    /// the rendered id of the card at `column`/`index`: the caller's ``Card/id``
+    /// or the board's minted card id.
+    private func renderedCardID(_ card: Card, column: Int, index: Int, board: Board) -> String {
+        let caller = (card.id?.isEmpty ?? true) ? nil : card.id
+        return caller ?? board.identity.token.child("kanban.card").child(column).child(index).domID
+    }
+
     /// the rendered body id → column id map the board's own handler uses to
     /// resolve a drop back onto the column ids a consumer knows. the body and
     /// column ids are the same ones `columnNode` mints below.
     private func bodyToColumnIDs(for board: Board) -> [String: String] {
         var map: [String: String] = [:]
         for index in columns.indices {
-            let caller = (columns[index].id?.isEmpty ?? true) ? nil : columns[index].id
-            let columnID = caller ?? board.identity.token.child("kanban.column").child(index).domID
+            let columnID = renderedColumnID(at: index, board: board)
             let bodyID = board.identity.token.child("kanban.body").child(index).domID
             map[bodyID] = columnID
         }
@@ -263,9 +327,7 @@ public struct WebUIKanban: View {
         var columnAttributes: [ElementAttribute] = [.sheetClass(SheetClass.kanbanColumn)]
         var bodyAttributes: [ElementAttribute] = [.sheetClass(SheetClass.kanbanBody)]
         if board.reorders {
-            let caller = (column.id?.isEmpty ?? true) ? nil : column.id
-            let columnID = caller ?? board.identity.token.child("kanban.column").child(index).domID
-            columnAttributes.append(.id(columnID))
+            columnAttributes.append(.id(renderedColumnID(at: index, board: board)))
         }
         if let group = board.group {
             bodyAttributes.append(.idToken(board.identity.token.child("kanban.body").child(index)))
@@ -284,23 +346,23 @@ public struct WebUIKanban: View {
         }.viewNode
     }
 
-    /// one card: its id (caller's or minted), the drag flag, the tag strip and
-    /// the meta foot.
+    /// one card: its id (caller's or minted), the drag flag, the tag strip, the
+    /// meta foot and — when `onMove(_:)` is attached — its built-in keyboard
+    /// Move menu.
     private func cardNode(_ card: Card, column: Int, index: Int, board: Board) -> ViewNode {
         let wipClass = card.wip ? " " + SheetClass.kanbanCardWip.css : ""
         var attributes: [ElementAttribute] = [
             .class(ClassName(SheetClass.kanbanCard.css + wipClass)),
         ]
+        let cardID = renderedCardID(card, column: column, index: index, board: board)
+        let callerCardID = (card.id?.isEmpty ?? true) ? nil : card.id
         if board.group != nil {
-            let caller = (card.id?.isEmpty ?? true) ? nil : card.id
-            let cardID = caller ?? board.identity.token.child("kanban.card").child(column).child(index).domID
             attributes.append(.id(cardID))
             attributes.append(.draggable(true))
         }
         if let onSelect = card.onSelect {
-            let caller = (card.id?.isEmpty ?? true) ? nil : card.id
-            if let caller {
-                attributes += wiredControlAttributeList(id: caller, event: .click, outcome: onSelect)
+            if let callerCardID {
+                attributes += wiredControlAttributeList(id: callerCardID, event: .click, outcome: onSelect)
             } else {
                 let token = board.identity.token.child("kanban.card").child(column).child(index)
                 attributes += wiredControlAttributeList(token: token, event: .click, outcome: onSelect)
@@ -313,6 +375,7 @@ public struct WebUIKanban: View {
             attributes.append(.role(.button))
             attributes.append(.tabindex(0))
         }
+        let moveHandler = self.moveHandler
         return Element(.div, attributes) {
             if let href = card.href {
                 Element(.a, [.href(href)]) { Text(card.title) }
@@ -330,6 +393,49 @@ public struct WebUIKanban: View {
             if !card.meta.isEmpty {
                 Element(.div, [.sheetClass(SheetClass.kanbanCardFoot)]) {
                     Element(.span, [.sheetClass(SheetClass.kanbanCardMeta)]) { Text(card.meta) }
+                }
+            }
+            if let moveHandler, columns.count > 1 {
+                moveMenu(card, cardID: cardID, column: column, index: index, board: board, handler: moveHandler)
+            }
+        }.viewNode
+    }
+
+    /// the built-in keyboard Move menu for one card: a collapsed native
+    /// `<details>` whose summary and entries wear the sheet's existing button
+    /// and menu classes. every entry is a server-wired click handing the move
+    /// handler one ``MoveIntent`` for another column on this board, so a
+    /// keyboard or switch reader can move a card without dragging.
+    private func moveMenu(_ card: Card, cardID: String, column: Int, index: Int, board: Board, handler: @escaping MoveHandler) -> ViewNode {
+        let fromColumnID = renderedColumnID(at: column, board: board)
+        let label = "Move \(card.title)"
+        return Element(.details, [.sheetClass(SheetClass.menu)]) {
+            Element(.summary, [
+                .class(ClassName(SheetClass.button.css + " " + SheetClass.buttonGhost.css)),
+                .aria([.label(label)]),
+            ]) { Text("Move") }
+            Element(.div, [
+                .sheetClass(SheetClass.menuPanel),
+                .role(.menu),
+                .aria([.label(label)]),
+            ]) {
+                columns.indices.filter { $0 != column }.map { target in
+                    let targetID = renderedColumnID(at: target, board: board)
+                    let intent = MoveIntent(cardID: cardID, fromColumnID: fromColumnID, toColumnID: targetID)
+                    let token = board.identity.token.child("kanban.card").child(column).child(index)
+                        .child("kanban.move").child(target)
+                    var item: [ElementAttribute] = [
+                        .class(ClassName(
+                            SheetClass.menuItem.css + " " + SheetClass.button.css + " " + SheetClass.buttonGhost.css
+                        )),
+                        .type("button"),
+                        .role(.menuitem),
+                        .aria([.label("Move \(card.title) to \(columns[target].title)")]),
+                    ]
+                    item += wiredControlAttributeList(token: token, event: .click, outcome: { _ in
+                        try await handler(intent)
+                    })
+                    return Element(.button, item) { Text("Move to \(columns[target].title)") }
                 }
             }
         }.viewNode
