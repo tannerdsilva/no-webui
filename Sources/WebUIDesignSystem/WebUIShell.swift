@@ -26,12 +26,32 @@ public struct WebUISidebarItem<ItemID: Hashable & Sendable>: Sendable, Equatable
     }
 }
 
+/// one labelled group of navigation rows in a grouped ``WebUISidebar``. the
+/// title renders through the existing `.sidebar__section-label` class; a
+/// `nil` title renders the group with no heading.
+public struct WebUISidebarSection<ItemID: Hashable & Sendable>: Sendable {
+    public let title: String?
+    public let items: [WebUISidebarItem<ItemID>]
+
+    public init(title: String? = nil, items: [WebUISidebarItem<ItemID>]) {
+        self.title = title
+        self.items = items
+    }
+}
+
 /// a vertical navigation sidebar. `.rail` collapses the sidebar to an
 /// icon-only nav rail (labels + section header hidden); `.full` renders the
 /// label rows with an optional section header. every item routes a click to
 /// the single `onSelect` handler, dispatched on `event.data["targetId"]`
 /// (the clicked row's id). the row's children are `pointer-events: none` so
 /// clicks resolve to the row itself.
+///
+/// the flat `items:` initializer keeps its historical bytes, including the
+/// active row (`sidebar__item--active`, no `aria-current`). the grouped
+/// `sections:` initializer renders one `.sidebar__section` per group and marks
+/// the active row with `aria-current="page"` so assistive tech can announce
+/// the current page. `itemClass` appends a caller class to every row (an
+/// extension point — no sheet class is required).
 public struct WebUISidebar<ItemID: Hashable & Sendable>: View {
 
     public enum Style: String, Sendable {
@@ -40,12 +60,20 @@ public struct WebUISidebar<ItemID: Hashable & Sendable>: View {
     }
 
     public let items: [WebUISidebarItem<ItemID>]
+    /// the grouped form's sections; the flat form is one unlabelled/`header`
+    /// section so both render through the same walk.
+    public let sections: [WebUISidebarSection<ItemID>]
     public let activeID: ItemID?
     /// stable component id — the routing anchor that survives fragment
     /// re-renders (see ``controlAttributes``).
     public let id: String
     public let style: Style
     public let header: String?
+    /// caller-supplied extra class applied to every row.
+    public let itemClass: ClassName?
+    /// whether the active row also announces `aria-current="page"`: the
+    /// grouped door opts in; the flat door keeps its 15.0 bytes.
+    private let announcesCurrentPage: Bool
     public let onSelect: OutcomeHandler?
 
     public init(
@@ -54,13 +82,38 @@ public struct WebUISidebar<ItemID: Hashable & Sendable>: View {
         id: String,
         style: Style = .full,
         header: String? = nil,
+        itemClass: ClassName? = nil,
         onSelect: OutcomeHandler? = nil
     ) {
         self.items = items
+        self.sections = [WebUISidebarSection(title: header, items: items)]
         self.activeID = activeID
         self.id = id
         self.style = style
         self.header = header
+        self.itemClass = itemClass
+        self.announcesCurrentPage = false
+        self.onSelect = onSelect
+    }
+
+    /// the grouped door: one `.sidebar__section` per section, with
+    /// `aria-current="page"` on the active row.
+    public init(
+        sections: [WebUISidebarSection<ItemID>],
+        activeID: ItemID? = nil,
+        id: String,
+        style: Style = .full,
+        itemClass: ClassName? = nil,
+        onSelect: OutcomeHandler? = nil
+    ) {
+        self.items = sections.flatMap(\.items)
+        self.sections = sections
+        self.activeID = activeID
+        self.id = id
+        self.style = style
+        self.header = sections.first?.title
+        self.itemClass = itemClass
+        self.announcesCurrentPage = true
         self.onSelect = onSelect
     }
 
@@ -68,37 +121,47 @@ public struct WebUISidebar<ItemID: Hashable & Sendable>: View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.sidebar)]
         if style == .rail { root.append(.sheetClass(SheetClass.sidebarCollapsed)) }
         root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, outcome: onSelect))
-        var sectionNodes: [ViewNode] = []
-        if let header, style == .full {
-            sectionNodes.append(Element(.div, [.sheetClass(SheetClass.sidebarSectionLabel)]) {
-                Text(header)
+        var groupNodes: [ViewNode] = []
+        for section in sections {
+            var sectionNodes: [ViewNode] = []
+            if let title = section.title, style == .full {
+                sectionNodes.append(Element(.div, [.sheetClass(SheetClass.sidebarSectionLabel)]) {
+                    Text(title)
+                }.viewNode)
+            }
+            for item in section.items {
+                var attrs: [ElementAttribute] = [.sheetClass(SheetClass.sidebarItem)]
+                if item.id == activeID {
+                    attrs.append(.sheetClass(SheetClass.sidebarItemActive))
+                }
+                if let itemClass { attrs.append(.class(itemClass)) }
+                if item.id == activeID, announcesCurrentPage {
+                    attrs.append(.aria([.current(.page)]))
+                }
+                var tag: Tag = .div
+                if let href = item.href {
+                    attrs.append(.href(href))
+                    tag = .a
+                } else {
+                    attrs.append(.id(renderedID(item.id)))
+                }
+                var children: [ViewNode] = [
+                    Element(.span, [.sheetClass(SheetClass.sidebarIcon), .sheetClass(SheetClass.fillSlot)]) {
+                        WebUIIcon(item.icon, size: .slot)
+                    }.viewNode,
+                    Element(.span, [.sheetClass(SheetClass.sidebarItemLabel)]) { Text(item.label) }.viewNode,
+                ]
+                if let badge = item.badge {
+                    children.append(Element(.span, [.sheetClass(SheetClass.sidebarItemBadge)]) { Text(badge) }.viewNode)
+                }
+                sectionNodes.append(Element(tag, attrs) { .group(children) }.viewNode)
+            }
+            groupNodes.append(Element(.div, [.sheetClass(SheetClass.sidebarSection)]) {
+                .group(sectionNodes)
             }.viewNode)
         }
-        for item in items {
-            var attrs: [ElementAttribute] = [.sheetClass(SheetClass.sidebarItem)]
-            if item.id == activeID { attrs.append(.sheetClass(SheetClass.sidebarItemActive)) }
-            var tag: Tag = .div
-            if let href = item.href {
-                attrs.append(.href(href))
-                tag = .a
-            } else {
-                attrs.append(.id(renderedID(item.id)))
-            }
-            var children: [ViewNode] = [
-                Element(.span, [.sheetClass(SheetClass.sidebarIcon), .sheetClass(SheetClass.fillSlot)]) {
-                    WebUIIcon(item.icon, size: .slot)
-                }.viewNode,
-                Element(.span, [.sheetClass(SheetClass.sidebarItemLabel)]) { Text(item.label) }.viewNode,
-            ]
-            if let badge = item.badge {
-                children.append(Element(.span, [.sheetClass(SheetClass.sidebarItemBadge)]) { Text(badge) }.viewNode)
-            }
-            sectionNodes.append(Element(tag, attrs) { .group(children) }.viewNode)
-        }
         return Element(.nav, root) {
-            Element(.div, [.sheetClass(SheetClass.sidebarSection)]) {
-                .group(sectionNodes)
-            }
+            .group(groupNodes)
         }
     }
 }

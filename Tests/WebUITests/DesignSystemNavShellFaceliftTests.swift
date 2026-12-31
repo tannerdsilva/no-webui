@@ -321,6 +321,105 @@ private let menuItems: [MenuItem<String>] = [
 }
 // MARK: - the geometry pin
 
+// MARK: - Wave 2 additive API pins
+
+private enum FaceliftAnchor: String, Hashable, Sendable, ScrollspyAnchor {
+    case tasks
+    case discussion
+    var anchorLabel: String {
+        switch self {
+            case .tasks: return "Tasks"
+            case .discussion: return "Discussion"
+        }
+    }
+}
+
+@Test func groupedSidebarEmitsSectionsAriaCurrentAndItemClass() {
+    let html = WebUISidebar<String>(
+        sections: [
+            WebUISidebarSection(title: "Main", items: [
+                .init(id: "home", label: "Home", icon: .settings, href: "/"),
+                .init(id: "inbox", label: "Inbox", icon: .x, badge: "2"),
+            ]),
+            WebUISidebarSection(title: "More", items: [
+                .init(id: "settings", label: "Settings", icon: .settings),
+            ]),
+        ],
+        activeID: "inbox",
+        id: "side",
+        itemClass: ClassName("sidebar-wide"),
+        onSelect: tapOutcome
+    ).markup.html
+    #expect(html.contains("<div class=\"sidebar__section\"><div class=\"sidebar__section-label\">Main</div>"), "got: \(html)")
+    #expect(html.contains("<div class=\"sidebar__section\"><div class=\"sidebar__section-label\">More</div>"), "got: \(html)")
+    #expect(html.contains("class=\"sidebar__item sidebar__item--active sidebar-wide\" aria-current=\"page\" id=\"inbox\""), "got: \(html)")
+    #expect(html.components(separatedBy: "aria-current=\"page\"").count - 1 == 1, "only the active row is current: \(html)")
+}
+
+@Test func flatSidebarKeepsByteIdentityWithoutAriaCurrent() {
+    let html = WebUISidebar<String>(
+        items: [.init(id: "inbox", label: "Inbox", icon: .x)],
+        activeID: "inbox", id: "side"
+    ).markup.html
+    #expect(!html.contains("aria-current"), "flat sidebar moved: \(html)")
+    #expect(html.contains("<div class=\"sidebar__item sidebar__item--active\" id=\"inbox\">"), "got: \(html)")
+}
+
+@Test func bottomNavGroupLandmarkRendersRealHrefsAndAriaCurrent() {
+    let html = WebUIBottomNav(
+        items: [
+            .init("Home", icon: .settings, href: "/home", active: true),
+            .init("Docs", icon: .x, href: "/docs"),
+            .init("Bad", icon: .x, href: "javascript:alert(1)"),
+        ],
+        landmark: .group, id: "bn", onSelect: tapOutcome
+    ).markup.html
+    #expect(html.hasPrefix("<div class=\"bottom-nav\""), "got: \(html)")
+    #expect(html.contains("role=\"group\""), "got: \(html)")
+    #expect(!html.hasPrefix("<nav"), "got: \(html)")
+    #expect(html.contains("href=\"/home\""), "got: \(html)")
+    #expect(html.contains("href=\"/docs\""), "got: \(html)")
+    #expect(!html.contains("javascript:"), "unsafe href leaked: \(html)")
+    #expect(html.contains("class=\"bottom-nav__item bottom-nav__item--active\" id=\"bn-item-0\" href=\"/home\" aria-current=\"page\""), "got: \(html)")
+    #expect(html.components(separatedBy: "aria-current=\"page\"").count - 1 == 1, "got: \(html)")
+}
+
+@Test func bottomNavDefaultNavLandmarkIsUnchanged() {
+    let html = WebUIBottomNav(
+        items: [.init("Home", icon: .settings, active: true)],
+        id: "bn", onSelect: tapOutcome
+    ).markup.html
+    #expect(html.hasPrefix("<nav class=\"bottom-nav\""), "got: \(html)")
+    #expect(!html.contains("role=\"group\""), "got: \(html)")
+    #expect(!html.contains("aria-current"), "default nav moved: \(html)")
+    #expect(html.contains("href=\"#\""), "got: \(html)")
+}
+
+@Test func emptyStateLinkActionRendersAnchor() {
+    let html = WebUIEmptyState(
+        title: "No projects", message: "Create one to get started.",
+        linkAction: ("New project", "/projects/new")
+    ).markup.html
+    #expect(html.contains("<a class=\"button button--primary\" href=\"/projects/new\">New project</a>"), "got: \(html)")
+    let unsafe = WebUIEmptyState(title: "T", message: "M", linkAction: ("Click", "javascript:alert(1)")).markup.html
+    #expect(!unsafe.contains("javascript:"), "unsafe href leaked: \(unsafe)")
+    #expect(unsafe.contains("<a class=\"button button--primary\">Click</a>"), "got: \(unsafe)")
+    let button = WebUIEmptyState(title: "T", message: "M", action: ("Retry", "retry-btn")).markup.html
+    #expect(button.contains("<button class=\"button button--primary\" id=\"retry-btn\">Retry</button>"), "got: \(button)")
+}
+
+@Test func scrollspyAnchorCouplesTocAndSectionIDs() {
+    let toc = WebUIToc(title: "On this page", anchors: [FaceliftAnchor.tasks, FaceliftAnchor.discussion]).markup.html
+    #expect(toc.contains("<nav class=\"toc-rail\" aria-label=\"Table of contents\"><div class=\"toc-rail__title\">On this page</div>"), "got: \(toc)")
+    #expect(toc.contains("<a class=\"toc-rail__item\" href=\"#tasks\">Tasks</a>"), "got: \(toc)")
+    #expect(toc.contains("<a class=\"toc-rail__item\" href=\"#discussion\">Discussion</a>"), "got: \(toc)")
+    let active = WebUIToc(anchors: [FaceliftAnchor.tasks, FaceliftAnchor.discussion], active: .discussion).markup.html
+    #expect(active.contains("<a class=\"toc-rail__item toc-rail__item--active\" href=\"#discussion\">Discussion</a>"), "got: \(active)")
+    let section = Text("tasks body").scrollSection(FaceliftAnchor.tasks).markup.html
+    #expect(section.hasPrefix("<section id=\"tasks\" aria-label=\"Tasks\">"), "got: \(section)")
+    #expect(section.contains("tasks body"), "got: \(section)")
+}
+
 @Test func splitViewKeepsItsDesktopAttributes() {
     // the Phase-1 desktop split view: the ratio and its constraints ship as
     // data attributes, `--split-ratio` seeds the pane width, and the sash

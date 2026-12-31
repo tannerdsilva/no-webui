@@ -94,41 +94,62 @@ enum NavChildIdentity: Sendable {
 
 // MARK: WebUI Bottom Nav
 /// mobile bottom navigation bar with icons, labels, and badges.
+///
+/// `landmark` picks the outer landmark: `.nav` (the default) is a
+/// `<nav aria-label="Primary">`, `.group` is a `<div role="group">` for a bar
+/// that is not the page's primary navigation landmark. in the `.group` form an
+/// active item announces `aria-current="page"`; items may carry a real `href`
+/// (sanitized through `sanitizeURL` like every other link) instead of `#`.
 public struct WebUIBottomNav: View {
+    /// the outer landmark the bar renders as.
+    public enum Landmark: String, Sendable {
+        /// `<nav>` — the historical landmark, byte-identical to 15.0.
+        case nav
+        /// `<div role="group">` — a bar that is not a navigation landmark.
+        case group
+    }
+
     public struct Item: Sendable {
         public let label: String
         public let icon: IconName
         public let badge: String?
+        /// the item's real destination; `nil` keeps the historical `#`.
+        public let href: String?
         public let active: Bool
-        public init(_ label: String, icon: IconName, badge: String? = nil, active: Bool = false) {
-            self.label = label; self.icon = icon; self.badge = badge; self.active = active
+        public init(_ label: String, icon: IconName, badge: String? = nil, href: String? = nil, active: Bool = false) {
+            self.label = label; self.icon = icon; self.badge = badge; self.href = href; self.active = active
         }
     }
     public let items: [Item]
+    /// the outer landmark: `.nav` default, `.group` emits `<div role="group">`.
+    public let landmark: Landmark
     /// the identity the items derive from — a caller-spelled string or a typed
     /// target. when set with `onSelect` each item self-wires.
     let identity: NavChildIdentity?
     public let onSelect: OutcomeHandler?
     /// the caller-spelled base id, when the string door built this value.
     public var id: String? { identity?.baseID }
-    public init(items: [Item], id: String? = nil, onSelect: OutcomeHandler? = nil) {
-        self.items = items; self.identity = id.map(NavChildIdentity.legacy); self.onSelect = onSelect
+    public init(items: [Item], landmark: Landmark = .nav, id: String? = nil, onSelect: OutcomeHandler? = nil) {
+        self.items = items; self.landmark = landmark; self.identity = id.map(NavChildIdentity.legacy); self.onSelect = onSelect
     }
 
     /// the typed door: one target names the bar, and every item folds out of it.
-    public init(items: [Item], target: some DOMTarget, onSelect: OutcomeHandler? = nil) {
-        self.items = items; self.identity = .token(target.token); self.onSelect = onSelect
+    public init(items: [Item], landmark: Landmark = .nav, target: some DOMTarget, onSelect: OutcomeHandler? = nil) {
+        self.items = items; self.landmark = landmark; self.identity = .token(target.token); self.onSelect = onSelect
     }
 
     /// the typed door for a bar named by a declaration site.
-    public init(items: [Item], target: ElementID, onSelect: OutcomeHandler? = nil) {
-        self.items = items; self.identity = .token(target.token); self.onSelect = onSelect
+    public init(items: [Item], landmark: Landmark = .nav, target: ElementID, onSelect: OutcomeHandler? = nil) {
+        self.items = items; self.landmark = landmark; self.identity = .token(target.token); self.onSelect = onSelect
     }
 
     public var body: some View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.bottomNav)]
         if let identity {
             root.append(contentsOf: identity.wire(onSelect))
+        }
+        if landmark == .group {
+            root.append(.role(.group))
         }
         root.append(.aria([.label(RenderContext.currentStrings.primary)]))
         var itemNodes: [ViewNode] = []
@@ -137,7 +158,10 @@ public struct WebUIBottomNav: View {
                 .class(ClassName(SheetClass.bottomNavItem.css + (item.active ? " " + SheetClass.bottomNavItemActive.css : ""))),
             ]
             if let identity { attrs.append(.id(identity.childID("item", index))) }
-            attrs.append(.href("#"))
+            attrs.append(.href(item.href ?? "#"))
+            if item.active, landmark == .group {
+                attrs.append(.aria([.current(.page)]))
+            }
             itemNodes.append(Element(.a, attrs) {
                 Element(.span, [.sheetClass(SheetClass.bottomNavIcon)]) {
                     WebUIIcon(item.icon, size: .medium)
@@ -148,7 +172,7 @@ public struct WebUIBottomNav: View {
                 Element(.span, [.sheetClass(SheetClass.bottomNavLabel)]) { Text(item.label) }
             }.viewNode)
         }
-        return Element(.nav, root) {
+        return Element(landmark == .group ? .div : .nav, root) {
             .group(itemNodes)
         }
     }
@@ -374,6 +398,37 @@ public struct WebUISplitButton: View {
     }
 }
 
+// MARK: Scrollspy Anchor
+/// a section that a ``WebUIToc`` can link to and that can render itself with
+/// the matching DOM `id`: one value drives both the section's `<section id>`
+/// and the table-of-contents `href="#..."`, so the two can never drift.
+///
+/// a string-backed enum conforms by declaring `anchorLabel`; its raw value is
+/// the fragment slug unless it overrides `fragmentSlug`.
+public protocol ScrollspyAnchor: AnchorScope {
+    /// the label the table of contents shows for this section.
+    var anchorLabel: String { get }
+}
+
+public extension ScrollspyAnchor where Self: RawRepresentable, RawValue == String {
+    /// a string-backed enum's raw value is its fragment slug.
+    var fragmentSlug: String { rawValue }
+}
+
+public extension View {
+    /// wrap this content in a `<section>` whose DOM `id` is the anchor's
+    /// fragment slug — the exact `#fragment` a ``WebUIToc(title:anchors:)``
+    /// built from the same anchor links to.
+    func scrollSection<Anchor: ScrollspyAnchor>(_ anchor: Anchor) -> some View {
+        Element(.section, [
+            .anchorID(anchor.fragmentSlug),
+            .aria([.label(anchor.anchorLabel)]),
+        ]) {
+            self.viewNode
+        }
+    }
+}
+
 // MARK: WebUI Toc
 /// a table-of-contents rail.
 public struct WebUIToc: View {
@@ -389,6 +444,20 @@ public struct WebUIToc: View {
     public let entries: [Entry]
     public let title: String
     public init(title: String = WebUIStrings.english.onThisPage, entries: [Entry]) { self.title = title; self.entries = entries }
+
+    /// the coupled door: one `ScrollspyAnchor` per section renders the row's
+    /// label and its `href="#<fragmentSlug>"`; `active` names the section
+    /// currently in force.
+    public init<Anchor: ScrollspyAnchor>(
+        title: String = WebUIStrings.english.onThisPage,
+        anchors: [Anchor],
+        active: Anchor? = nil
+    ) {
+        self.title = title
+        self.entries = anchors.map { anchor in
+            Entry(anchor.anchorLabel, href: "#" + anchor.fragmentSlug, active: active == anchor)
+        }
+    }
 
     public var body: some View {
         var entryNodes: [ViewNode] = []

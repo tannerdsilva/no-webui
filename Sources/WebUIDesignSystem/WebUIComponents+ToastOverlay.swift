@@ -93,22 +93,30 @@ public struct WebUIToast: View, Dismissible {
 
 // MARK: - WebUI Empty State
 /// the placeholder a page shows when a collection holds nothing: icon, title, message and one optional action.
+///
+/// the action can be a wired `<button>` (`action:`) or a real navigation link
+/// (`linkAction:`), whose `href` runs through `sanitizeURL` like every other
+/// link in the system.
 public struct WebUIEmptyState: View {
 	public let icon: IconName
 	public let title: String
 	public let message: String
 	public let action: (label: String, id: String)?
+	/// a navigation action: `(label, href)` renders an `<a class="button button--primary">`.
+	public let linkAction: (label: String, href: String)?
 
 	public init(
 		icon: IconName = .inbox,
 		title: String,
 		message: String,
-		action: (String, String)? = nil
+		action: (String, String)? = nil,
+		linkAction: (String, String)? = nil
 	) {
 		self.icon = icon
 		self.title = title
 		self.message = message
 		self.action = action
+		self.linkAction = linkAction
 	}
 
 	public var body: some View {
@@ -120,6 +128,9 @@ public struct WebUIEmptyState: View {
 			Element(.p, [.sheetClass(SheetClass.emptyStateMessage)]) { Text(message) }
 			if let (label, actionId) = action {
 				Element(.button, [.class("button button--primary"), .id(actionId)]) { Text(label) }
+			}
+			if let (label, href) = linkAction {
+				Element(.a, [.class("button button--primary"), .href(href)]) { Text(label) }
 			}
 		}
 	}

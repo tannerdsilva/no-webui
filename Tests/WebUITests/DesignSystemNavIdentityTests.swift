@@ -294,4 +294,56 @@ struct DesignSystemNavIdentityTests {
 		#expect(NavTarget.primary.token != NavScopeTarget.primary.token)
 		#expect(NavTarget.primary.token.domID != NavScopeTarget.primary.token.domID)
 	}
+
+	// MARK: - grouped nav, grouped sidebar, scrollspy anchors
+
+	private enum NavAnchor: String, Hashable, Sendable, ScrollspyAnchor {
+		case tasks
+		var anchorLabel: String { "Tasks" }
+	}
+
+	@Test("bottom nav: the group landmark folds typed item ids and keeps real hrefs")
+	func bottomNavGroupLandmarkTypedTarget() {
+		let html = markup(WebUIBottomNav(
+			items: [
+				.init("Home", icon: .star, href: "/home", active: true),
+				.init("Other", icon: .x, href: "/other"),
+			],
+			landmark: .group,
+			target: NavTarget.primary,
+			onSelect: tapOutcome
+		))
+		let base = NavTarget.primary.token
+		#expect(html.hasPrefix("<div class=\"bottom-nav\""), "got: \(html)")
+		#expect(html.contains("role=\"group\""), "got: \(html)")
+		#expect(html.contains("data-component-id=\"\(base.domID)\" data-event=\"click\""), "got: \(html)")
+		#expect(html.contains("id=\"\(base.child("item").child(0).domID)\""), "got: \(html)")
+		#expect(html.contains("id=\"\(base.child("item").child(1).domID)\""), "got: \(html)")
+		#expect(html.contains("href=\"/home\""), "got: \(html)")
+		#expect(html.contains("aria-current=\"page\""), "got: \(html)")
+	}
+
+	@Test("sidebar: grouped sections render item ids and link hrefs")
+	func sidebarGroupedSectionsRenderIDsAndHrefs() {
+		let html = markup(WebUISidebar<String>(
+			sections: [
+				WebUISidebarSection(title: "Main", items: [
+					.init(id: "home", label: "Home", icon: .star, href: "/home"),
+					.init(id: "inbox", label: "Inbox", icon: .x),
+				]),
+			],
+			activeID: "home",
+			id: "side",
+			onSelect: tapOutcome
+		))
+		#expect(html.contains("aria-current=\"page\" href=\"/home\""), "got: \(html)")
+		#expect(html.contains("id=\"inbox\""), "got: \(html)")
+		#expect(!html.contains("id=\"home\""), "a link row must not also carry a row id: \(html)")
+	}
+
+	@Test("scrollspy anchor: the section id is the readable slug, not a mint")
+	func scrollspyAnchorSectionID() {
+		let section = markup(Text("body").scrollSection(NavAnchor.tasks))
+		#expect(section.hasPrefix("<section id=\"tasks\""), "got: \(section)")
+	}
 }
