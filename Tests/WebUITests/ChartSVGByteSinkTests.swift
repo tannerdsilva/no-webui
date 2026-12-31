@@ -203,9 +203,6 @@ enum ChartGoldenBytes {
 		"island-bar": #"""
 <figure class="chart" id="bar-chart" style="--chart-w:640px" role="img" aria-label="Chart with 4 marks"><div class="chart__plot"><svg class="chart__svg" viewBox="0 0 640 320" width="640" height="320" role="presentation"><line class="chart__grid" x1="44" y1="280" x2="624" y2="280"/><line class="chart__grid" x1="44" y1="215" x2="624" y2="215"/><line class="chart__grid" x1="44" y1="150" x2="624" y2="150"/><line class="chart__grid" x1="44" y1="85" x2="624" y2="85"/><line class="chart__grid" x1="44" y1="20" x2="624" y2="20"/><line class="chart__grid chart__grid--v" x1="177.24" y1="20" x2="177.24" y2="280"/><line class="chart__grid chart__grid--v" x1="490.76" y1="20" x2="490.76" y2="280"/><line class="chart__baseline" x1="44" y1="280" x2="624" y2="280"/><g><title>Sales: 12</title><rect class="chart__mark chart__c1 chart__bar" id="bar-chart-mark-Jan-Atlas" data-island-action="chart-select~x~@SmFu" x="59.68" y="124" width="235.14" height="156" rx="0"/><g class="chart__tip" aria-hidden="true"><rect x="139.32" y="94" width="75.85" height="20" rx="4"/><text x="177.24" y="108" text-anchor="middle">Sales: 12</text></g></g><g><title>Sales: 8</title><rect class="chart__mark chart__c2 chart__bar" id="bar-chart-mark-Jan-Boreas" data-island-action="chart-select~x~@SmFu" x="59.68" y="20" width="235.14" height="104" rx="0"/><g class="chart__tip" aria-hidden="true"><rect x="142.64" y="-10" width="69.2" height="20" rx="4"/><text x="177.24" y="4" text-anchor="middle">Sales: 8</text></g></g><g><title>Sales: 20</title><rect class="chart__mark chart__c1 chart__bar" id="bar-chart-mark-Feb-Atlas" data-island-action="chart-select~x~@RmVi" x="373.19" y="20" width="235.14" height="260" rx="0"/><g class="chart__tip" aria-hidden="true"><rect x="452.83" y="-10" width="75.85" height="20" rx="4"/><text x="490.76" y="4" text-anchor="middle">Sales: 20</text></g></g><g><title>Sales: 15</title><rect class="chart__mark chart__c2 chart__bar" id="bar-chart-mark-Feb-Boreas" data-island-action="chart-select~x~@RmVi" x="373.19" y="20" width="235.14" height="0" rx="0"/><g class="chart__tip" aria-hidden="true"><rect x="452.83" y="-10" width="75.85" height="20" rx="4"/><text x="490.76" y="4" text-anchor="middle">Sales: 15</text></g></g><text class="chart__axis-label chart__axis-label--x" x="177.24" y="296" text-anchor="middle">Jan</text><text class="chart__axis-label chart__axis-label--x" x="490.76" y="296" text-anchor="middle">Feb</text><text class="chart__axis-label" x="38" y="283" text-anchor="end">0</text><text class="chart__axis-label" x="38" y="218" text-anchor="end">5</text><text class="chart__axis-label" x="38" y="153" text-anchor="end">10</text><text class="chart__axis-label" x="38" y="88" text-anchor="end">15</text><text class="chart__axis-label" x="38" y="23" text-anchor="end">20</text></svg></div><figcaption class="chart__legend chart__legend--bottom"><span class="chart__legend-item"><span class="chart__swatch chart__c1"></span>Atlas</span><span class="chart__legend-item"><span class="chart__swatch chart__c2"></span>Boreas</span></figcaption><table class="chart__sr" role="presentation"><caption>Chart data</caption><thead><tr><th scope="col">Category</th><th scope="col">Atlas</th><th scope="col">Boreas</th></tr></thead><tbody><tr><th scope="row">Jan</th><td>12</td><td>8</td></tr><tr><th scope="row">Feb</th><td>20</td><td>15</td></tr></tbody></table></figure>
 """#,
-		"routed-bar": #"""
-<figure class="chart" id="bar-chart" style="--chart-w:640px" role="img" aria-label="Chart with 4 marks"><div class="chart__plot"><svg class="chart__svg" viewBox="0 0 640 320" width="640" height="320" role="presentation"><line class="chart__grid" x1="44" y1="280" x2="624" y2="280"/><line class="chart__grid" x1="44" y1="215" x2="624" y2="215"/><line class="chart__grid" x1="44" y1="150" x2="624" y2="150"/><line class="chart__grid" x1="44" y1="85" x2="624" y2="85"/><line class="chart__grid" x1="44" y1="20" x2="624" y2="20"/><line class="chart__grid chart__grid--v" x1="177.24" y1="20" x2="177.24" y2="280"/><line class="chart__grid chart__grid--v" x1="490.76" y1="20" x2="490.76" y2="280"/><line class="chart__baseline" x1="44" y1="280" x2="624" y2="280"/><g><title>Sales: 12</title><rect class="chart__mark chart__c1 chart__bar" id="bar-chart-mark-Jan-Atlas" data-component-id="\#(ComponentID(seed: "bar-chart-mark-Jan-Atlas").value)" data-event="click" x="59.68" y="124" width="235.14" height="156" rx="0"/><g class="chart__tip" aria-hidden="true"><rect x="139.32" y="94" width="75.85" height="20" rx="4"/><text x="177.24" y="108" text-anchor="middle">Sales: 12</text></g></g><g><title>Sales: 8</title><rect class="chart__mark chart__c2 chart__bar" id="bar-chart-mark-Jan-Boreas" data-component-id="\#(ComponentID(seed: "bar-chart-mark-Jan-Boreas").value)" data-event="click" x="59.68" y="20" width="235.14" height="104" rx="0"/><g class="chart__tip" aria-hidden="true"><rect x="142.64" y="-10" width="69.2" height="20" rx="4"/><text x="177.24" y="4" text-anchor="middle">Sales: 8</text></g></g><g><title>Sales: 20</title><rect class="chart__mark chart__c1 chart__bar" id="bar-chart-mark-Feb-Atlas" data-component-id="\#(ComponentID(seed: "bar-chart-mark-Feb-Atlas").value)" data-event="click" x="373.19" y="20" width="235.14" height="260" rx="0"/><g class="chart__tip" aria-hidden="true"><rect x="452.83" y="-10" width="75.85" height="20" rx="4"/><text x="490.76" y="4" text-anchor="middle">Sales: 20</text></g></g><g><title>Sales: 15</title><rect class="chart__mark chart__c2 chart__bar" id="bar-chart-mark-Feb-Boreas" data-component-id="\#(ComponentID(seed: "bar-chart-mark-Feb-Boreas").value)" data-event="click" x="373.19" y="20" width="235.14" height="0" rx="0"/><g class="chart__tip" aria-hidden="true"><rect x="452.83" y="-10" width="75.85" height="20" rx="4"/><text x="490.76" y="4" text-anchor="middle">Sales: 15</text></g></g><text class="chart__axis-label chart__axis-label--x" x="177.24" y="296" text-anchor="middle">Jan</text><text class="chart__axis-label chart__axis-label--x" x="490.76" y="296" text-anchor="middle">Feb</text><text class="chart__axis-label" x="38" y="283" text-anchor="end">0</text><text class="chart__axis-label" x="38" y="218" text-anchor="end">5</text><text class="chart__axis-label" x="38" y="153" text-anchor="end">10</text><text class="chart__axis-label" x="38" y="88" text-anchor="end">15</text><text class="chart__axis-label" x="38" y="23" text-anchor="end">20</text></svg></div><figcaption class="chart__legend chart__legend--bottom"><span class="chart__legend-item"><span class="chart__swatch chart__c1"></span>Atlas</span><span class="chart__legend-item"><span class="chart__swatch chart__c2"></span>Boreas</span></figcaption><table class="chart__sr" role="presentation"><caption>Chart data</caption><thead><tr><th scope="col">Category</th><th scope="col">Atlas</th><th scope="col">Boreas</th></tr></thead><tbody><tr><th scope="row">Jan</th><td>12</td><td>8</td></tr><tr><th scope="row">Feb</th><td>20</td><td>15</td></tr></tbody></table></figure>
-"""#,
 		"hooked-bar": #"""
 <figure class="chart" id="bar-chart" style="--chart-w:640px" role="img" aria-label="Chart with 4 marks"><div class="chart__plot"><svg class="chart__svg" viewBox="0 0 640 320" width="640" height="320" role="presentation"><line class="chart__grid" x1="44" y1="280" x2="624" y2="280"/><line class="chart__grid" x1="44" y1="215" x2="624" y2="215"/><line class="chart__grid" x1="44" y1="150" x2="624" y2="150"/><line class="chart__grid" x1="44" y1="85" x2="624" y2="85"/><line class="chart__grid" x1="44" y1="20" x2="624" y2="20"/><line class="chart__grid chart__grid--v" x1="177.24" y1="20" x2="177.24" y2="280"/><line class="chart__grid chart__grid--v" x1="490.76" y1="20" x2="490.76" y2="280"/><line class="chart__baseline" x1="44" y1="280" x2="624" y2="280"/><g><title>Sales: 12</title><rect class="chart__mark chart__c1 chart__bar" id="i-1a1hm8i6" data-testid="smoke-chart-mark-Jan-Atlas" x="59.68" y="124" width="235.14" height="156" rx="0"/><g class="chart__tip" aria-hidden="true"><rect x="139.32" y="94" width="75.85" height="20" rx="4"/><text x="177.24" y="108" text-anchor="middle">Sales: 12</text></g></g><g><title>Sales: 8</title><rect class="chart__mark chart__c2 chart__bar" id="i-36tgx8qh" data-testid="smoke-chart-mark-Jan-Boreas" x="59.68" y="20" width="235.14" height="104" rx="0"/><g class="chart__tip" aria-hidden="true"><rect x="142.64" y="-10" width="69.2" height="20" rx="4"/><text x="177.24" y="4" text-anchor="middle">Sales: 8</text></g></g><g><title>Sales: 20</title><rect class="chart__mark chart__c1 chart__bar" id="i-l5smrq36" data-testid="smoke-chart-mark-Feb-Atlas" x="373.19" y="20" width="235.14" height="260" rx="0"/><g class="chart__tip" aria-hidden="true"><rect x="452.83" y="-10" width="75.85" height="20" rx="4"/><text x="490.76" y="4" text-anchor="middle">Sales: 20</text></g></g><g><title>Sales: 15</title><rect class="chart__mark chart__c2 chart__bar" id="i-7gaur5b9" data-testid="smoke-chart-mark-Feb-Boreas" x="373.19" y="20" width="235.14" height="0" rx="0"/><g class="chart__tip" aria-hidden="true"><rect x="452.83" y="-10" width="75.85" height="20" rx="4"/><text x="490.76" y="4" text-anchor="middle">Sales: 15</text></g></g><text class="chart__axis-label chart__axis-label--x" x="177.24" y="296" text-anchor="middle">Jan</text><text class="chart__axis-label chart__axis-label--x" x="490.76" y="296" text-anchor="middle">Feb</text><text class="chart__axis-label" x="38" y="283" text-anchor="end">0</text><text class="chart__axis-label" x="38" y="218" text-anchor="end">5</text><text class="chart__axis-label" x="38" y="153" text-anchor="end">10</text><text class="chart__axis-label" x="38" y="88" text-anchor="end">15</text><text class="chart__axis-label" x="38" y="23" text-anchor="end">20</text></svg></div><figcaption class="chart__legend chart__legend--bottom"><span class="chart__legend-item"><span class="chart__swatch chart__c1"></span>Atlas</span><span class="chart__legend-item"><span class="chart__swatch chart__c2"></span>Boreas</span></figcaption><table class="chart__sr" role="presentation"><caption>Chart data</caption><thead><tr><th scope="col">Category</th><th scope="col">Atlas</th><th scope="col">Boreas</th></tr></thead><tbody><tr><th scope="row">Jan</th><td>12</td><td>8</td></tr><tr><th scope="row">Feb</th><td>20</td><td>15</td></tr></tbody></table></figure>
 """#,
@@ -237,8 +234,8 @@ struct ChartSVGByteSinkTests {
 		ChartSVGEmitter.render(spec, wiring: StaticChartWiring(), into: &sink)
 		#expect(sink.bytes == bytes, "\(name): the byte sink drifted")
 
-		#expect(Chart(spec).markup.html == pinned, "\(name): the host view drifted")
-		#expect(Chart(spec).viewNode.markup.html == pinned, "\(name): the host arena node drifted")
+		#expect(Chart(spec).chartStatic().markup.html == pinned, "\(name): the host view drifted")
+		#expect(Chart(spec).chartStatic().viewNode.markup.html == pinned, "\(name): the host arena node drifted")
 	}
 
 	@Test func barIsByteIdentical() {
@@ -300,16 +297,21 @@ struct ChartSVGByteSinkTests {
 		#expect(sink.bytes == Array(pinned.utf8), "the island's byte door drifted")
 	}
 
-	@Test func routedMarksAreByteIdentical() {
-		let pinned = golden("routed-bar")
-		let chart = Chart(ChartByteFixtures.bar()).onSelectMark { _, _ in [] }
-		#expect(chart.markup.html == pinned, "the routed host view drifted")
-		#expect(chart.viewNode.markup.html == pinned, "the routed arena node drifted")
+	/// the default host view mounts the island: a resizable region whose WUI1
+	/// v2 frame carries the declaration and whose marks select locally.
+	@Test func defaultHostChartMountsTheIsland() throws {
+		let html = Chart(ChartByteFixtures.bar()).markup.html
+		#expect(html.contains("data-webui-island=\"chart\""))
+		#expect(html.contains("data-webui-island-resize=\"true\""))
+		#expect(html.contains("data-webui-args='{&quot;frame&quot;:&quot;V1VJ"))
+		#expect(html.contains("data-island-action=\"chart-select~x~"))
+		#expect(!html.contains("data-component-id"))
+		#expect(Chart(ChartByteFixtures.bar()).viewNode.markup.html == html, "the two doors disagree")
 	}
 
 	@Test func hookedMarksAreByteIdentical() {
 		let pinned = golden("hooked-bar")
-		let chart = Chart(ChartByteFixtures.bar()).chartMarkHook(ChartByteSinkHook.smokeChartMark)
+		let chart = Chart(ChartByteFixtures.bar()).chartStatic().chartMarkHook(ChartByteSinkHook.smokeChartMark)
 		#expect(chart.markup.html == pinned, "the hooked host view drifted")
 		#expect(chart.viewNode.markup.html == pinned, "the hooked arena node drifted")
 	}
@@ -317,6 +319,7 @@ struct ChartSVGByteSinkTests {
 	@Test func typedRootMarksAreByteIdentical() {
 		let pinned = golden("rooted-bar")
 		let chart = Chart(ChartByteFixtures.bar(), root: CaptureRoot.smoke)
+			.chartStatic()
 			.chartMarkHook(ChartByteSinkHook.smokeChartMark)
 		#expect(chart.markup.html == pinned, "the typed-root host view drifted")
 		#expect(chart.viewNode.markup.html == pinned, "the typed-root arena node drifted")
@@ -344,13 +347,13 @@ struct ChartSVGByteSinkTests {
 		#expect(sink.bytes == Array(expected.utf8), "two renders in one buffer drifted")
 	}
 
-	/// the pinned table covers every fixture plus the four transport cases; a
+	/// the pinned table covers every fixture plus the three transport cases; a
 	/// new fixture without a pin fails here rather than passing silently.
 	@Test func everyFixtureIsPinned() {
 		let pinnedNames = Set(ChartGoldenBytes.svg.keys)
 		for (name, _) in ChartByteFixtures.all() {
 			#expect(pinnedNames.contains(name), "\(name) has no pinned bytes")
 		}
-		#expect(pinnedNames.count == ChartByteFixtures.all().count + 4, "the pin table's shape changed")
+		#expect(pinnedNames.count == ChartByteFixtures.all().count + 3, "the pin table's shape changed")
 	}
 }

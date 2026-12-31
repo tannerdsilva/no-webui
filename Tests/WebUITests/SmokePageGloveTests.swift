@@ -344,7 +344,7 @@ struct SmokePageGloveTests {
 
 	// MARK: the interactive-component pin
 
-	@Test("the glove showcase adds six routed components and the smoke gate pins fifty")
+	@Test("the glove showcase adds six routed components and the smoke gate pins forty-five")
 	func gloveShowcaseCountMatchesGate() async throws {
 		let router = EventRouter()
 		let session = RenderSessionID("glove-count")
@@ -356,10 +356,23 @@ struct SmokePageGloveTests {
 		#expect(ids.count == 6, "3 calendar nav + 1 stat card + 1 reset control + 1 drop zone, got \(ids)")
 
 		let gate = try gloveSource("Plugins/WebUIGatePlugin/WebUIGatePlugin.swift")
-		#expect(gate.contains("if interactiveCount == 50 {"), "the smoke gate must pin the new count")
-		#expect(gate.contains("expected 50 data-component-id attributes"))
-		#expect(gate.contains("served page exposes 50 interactive components"))
+		#expect(gate.contains("if interactiveCount == 45 {"), "the smoke gate must pin the post-chart-island count")
+		#expect(gate.contains("expected 45 data-component-id attributes"))
+		#expect(gate.contains("served page exposes 45 interactive components"))
+		#expect(!gate.contains("interactiveCount == 50"), "the gate still pins the pre-chart-island count")
 		#expect(!gate.contains("interactiveCount == 16"), "the gate still pins the pre-showcase count")
 		#expect(!gate.contains("exposes 22 interactive"), "the gate message still reports the pre-calendar count")
+	}
+
+	// MARK: the chart island default and the SVG click witness
+
+	@Test("the smoke page mounts the chart as a default island and keeps an inline svg click witness")
+	func smokePageChartIslandAndSVGControl() throws {
+		let source = try gloveSource("Sources/WebUISmokeTest/SmokePage.swift")
+		#expect(!source.contains("onSelect" + "Mark"), "the retired server-routed mark handler must be gone")
+		#expect(!source.contains("chartSelected"), "the server-owned chart selection state must be gone")
+		#expect(source.contains("chartMarkHook(SmokeHook.smokeChartMark)"), "the smoke chart must still hook its marks")
+		#expect(source.contains(".control(id: SmokeRegion.smokeSVGControl.idToken)"), "the inline svg control must route its click over the websocket")
+		#expect(source.contains("case smokeSVGControl = \"smoke-svg-control\""), "the gate addresses the svg control by its data-testid")
 	}
 }

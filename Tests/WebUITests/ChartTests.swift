@@ -112,7 +112,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		#expect(ChartMath.fixed(-0.001, decimals: 2) == 0)
 		#expect(ChartMath.fixed(3.14159, decimals: 2) == 3.14)
 		// and the emitted text carries no fraction on a whole coordinate.
-		let html = Chart([.bar(x: .value("M", "Jan"), y: .value("V", 5.0))]).markup.html
+		let html = Chart([.bar(x: .value("M", "Jan"), y: .value("V", 5.0))]).chartStatic().markup.html
 		#expect(html.contains("<line class=\"chart__baseline\" x1=\"44\" y1=\"280\" x2=\"624\" y2=\"280\"/>"))
 	}
 
@@ -140,7 +140,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		let html = Chart(marks)
 			.chartXScale(.linear(domain: x))
 			.chartYScale(.linear(domain: y))
-			.markup.html
+			.chartStatic().markup.html
 		return capture(#/d="([^"]+)"/#, in: html) ?? ""
 	}
 
@@ -200,7 +200,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 	}
 
 	private func piePath(_ marks: [ChartMark]) -> String {
-		Chart(marks).markup.html
+		Chart(marks).chartStatic().markup.html
 	}
 
 	@Test func pieSectorCoversRightSweep() {
@@ -237,7 +237,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 
 @Suite struct ChartBarTests {
 	@Test func emptyChartRendersEmptyState() {
-		let html = Chart([]).markup.html
+		let html = Chart([]).chartStatic().markup.html
 		#expect(html.contains("chart--empty"))
 		#expect(html.contains("No data"))
 		#expect(!html.contains("<svg"))
@@ -247,7 +247,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		let chart = Chart([("Jan", 5.0), ("Feb", 9.0)]) { d in
 			.bar(x: .value("M", d.0), y: .value("V", d.1))
 		}
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("chart__bar"))
 		#expect(occ(out, "chart__bar\"") == 2, "one bar rect per datum (tips add rects of their own)")
 		// two bars, both inside the plot (viewBox 0 0 640 320, plot x 44…624)
@@ -266,7 +266,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		let chart = Chart([("A", 10.0), ("A", 20.0), ("B", 5.0), ("B", 15.0)]) { d in
 			.bar(x: .value("M", d.0), y: .value("V", d.1), stacking: .unstacked).foregroundStyle(by: d.0)
 		}
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("chart__c1"))
 		#expect(out.contains("chart__c2"))
 		#expect(out.contains("chart__legend"))
@@ -278,7 +278,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 			.bar(x: .value("M", d.0), y: .value("V", d.1)).foregroundStyle(by: d.0)
 		}
 		.chartLegend(LegendConfig(position: .hidden))
-		#expect(!chart.markup.html.contains("chart__legend"))
+		#expect(!chart.chartStatic().markup.html.contains("chart__legend"))
 	}
 
 	@Test func stackedBarsSumPerCategory() {
@@ -287,7 +287,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		}
 		.chartYScale(.linear(domain: 0...40))
 		.chartID("bars")
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(occ(out, "chart__bar") >= 4)
 		#expect(occ(out, "<title>") >= 4)
 		// the Feb "B" segment (20…35) sits directly on the Feb "A" segment (0…20):
@@ -308,7 +308,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		let chart = Chart([("Q1", -5.0), ("Q2", 8.0), ("Q3", 3.0)]) { d in
 			.bar(x: .value("Q", d.0), y: .value("V", d.1))
 		}
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(occ(out, "chart__bar\"") == 3, "one bar rect per datum")
 	}
 
@@ -317,7 +317,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 			.bar(x: .value("M", d.0), y: .value("V", d.1))
 		}
 		.chartYScale(.linear(domain: 0...10))
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		// domain 0…10 maps to y 280 (bottom) … 20 (top):
 		// value 9 → 280 − 0.9·260 = 46, value 1 → 280 − 0.1·260 = 254
 		let ys = barChunks(out).map { doubleAttribute(#/y="([0-9.]+)"/#, in: $0) }
@@ -341,7 +341,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 				.point(x: .value("X", p.0), y: .value("Y", p.1)).foregroundStyle(by: "s"),
 			]
 		}
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("chart__area"))
 		#expect(out.contains("chart__line"))
 		#expect(occ(out, "chart__point") >= 2)
@@ -358,7 +358,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		let chart = Chart(marks)
 			.chartXScale(.linear(domain: 0...5))
 			.chartYScale(.linear(domain: 0...12))
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("chart__line"))
 		#expect(out.contains("<path"))
 		#expect(occ(out, "chart__point") >= 4)
@@ -368,7 +368,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		let out = Chart([.line(x: .value("X", 1.0), y: .value("Y", 5.0))])
 			.chartXScale(.linear(domain: 0...4))
 			.chartYScale(.linear(domain: 0...12))
-			.markup.html
+			.chartStatic().markup.html
 		#expect(out.contains("chart__line"))
 	}
 
@@ -378,7 +378,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		}
 		.chartXScale(.linear(domain: 0...4))
 		.chartYScale(.linear(domain: 0...8))
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("chart__area"))
 		#expect(out.contains("Z\""))  // closed path
 	}
@@ -387,11 +387,11 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		let smooth = Chart([(1.0, 2.0), (2.0, 9.0), (3.0, 4.0)]) { d in
 			.line(x: .value("X", d.0), y: .value("Y", d.1), interpolation: .catmullRom)
 		}
-		#expect(smooth.markup.html.contains(" C"))
+		#expect(smooth.chartStatic().markup.html.contains(" C"))
 		let stepped = Chart([(1.0, 2.0), (2.0, 9.0), (3.0, 4.0)]) { d in
 			.line(x: .value("X", d.0), y: .value("Y", d.1), interpolation: .stepEnd)
 		}
-		let d = capture(#/d="([^"]+)"/#, in: stepped.markup.html)!
+		let d = capture(#/d="([^"]+)"/#, in: stepped.chartStatic().markup.html)!
 		// stepEnd (data units → viewBox): horizontal to the next x, then a
 		// vertical jump AT that x: x domain 1…3 → x=2 sits at viewBox 334
 		#expect(d.range(of: "L334,280 L334,") != nil)
@@ -401,7 +401,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		let chart = Chart([(1.0, 2.0), (2.0, 9.0)]) { d in
 			.line(x: .value("X", d.0), y: .value("Y", d.1), lineStyle: ChartLineStyle(width: 3, dash: [4, 2]))
 		}
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("stroke-width=\"3\""))
 		#expect(out.contains("stroke-dasharray=\"4 2\""))
 	}
@@ -415,7 +415,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 			.point(x: .value("X", 5.0), y: .value("Y", 9.0), symbol: .circle),
 		])
 		.chartXScale(.linear(domain: 0...6))
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("<rect"))
 		#expect(occ(out, "<path") >= 3, "triangle, diamond and cross paint paths")
 		#expect(out.contains("<circle"))
@@ -434,7 +434,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 	}
 
 	@Test func pieRendersThreeSectorsFromTwelveOClock() {
-		let out = Chart(pieMarks).markup.html
+		let out = Chart(pieMarks).chartStatic().markup.html
 		#expect(out.contains("chart--pie"))
 		#expect(occ(out, "chart__sector") >= 3)
 		// the first sector's outer arc starts at 12 o'clock (top of the circle):
@@ -454,7 +454,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 				innerRadiusRatio: 0.62
 			)
 		}
-		let out = Chart(donut).markup.html
+		let out = Chart(donut).chartStatic().markup.html
 		#expect(out.contains("chart__donut-center"))
 		#expect(out.contains("100"))
 		#expect(out.contains("Total"))
@@ -464,7 +464,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 	@Test func pieCategoriesTakeDistinctPaletteSlots() {
 		// a sector named only by its category still reads as its own slice: the
 		// legacy SectorMark treated the category as the series for this reason.
-		let out = Chart(pieMarks).markup.html
+		let out = Chart(pieMarks).chartStatic().markup.html
 		#expect(out.contains("chart__mark chart__c1 chart__sector"))
 		#expect(out.contains("chart__mark chart__c2 chart__sector"))
 		#expect(out.contains("chart__mark chart__c3 chart__sector"))
@@ -472,19 +472,19 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 	}
 
 	@Test func sectorSelectionHighlightsTheMark() {
-		let out = Chart(pieMarks).chartXSelection(.category("Y")).markup.html
+		let out = Chart(pieMarks).chartXSelection(.category("Y")).chartStatic().markup.html
 		#expect(out.contains("chart__mark--selected"))
 		#expect(occ(out, "chart__mark--selected") == 1)
 	}
 
 	@Test func zeroTotalPieIsSafe() {
-		let out = Chart([.sector(angle: .value("V", 0.0), category: "X")]).markup.html
+		let out = Chart([.sector(angle: .value("V", 0.0), category: "X")]).chartStatic().markup.html
 		#expect(out.contains("chart--pie"))
 		#expect(!out.contains("chart__sector"))
 	}
 
 	@Test func singleSectorPieIsFullCircle() {
-		let out = Chart([.sector(angle: .value("V", 10.0), category: "Only")]).markup.html
+		let out = Chart([.sector(angle: .value("V", 10.0), category: "Only")]).chartStatic().markup.html
 		#expect(out.contains("chart__sector"))
 		// a full turn is two semicircles, never one degenerate 360° arc
 		#expect(occ(out, "A148,148") >= 2)
@@ -502,7 +502,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		])
 		.chartXScale(.linear(domain: 0...6))
 		.chartYScale(.linear(domain: 0...10))
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("chart__rule"))
 		#expect(occ(out, "chart__rule--v") == 0)
 	}
@@ -514,7 +514,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		])
 		.chartXScale(.linear(domain: 0...6))
 		.chartYScale(.linear(domain: 0...10))
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("chart__rule--v"))
 	}
 
@@ -526,7 +526,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		])
 		.chartXScale(.linear(domain: 0...6))
 		.chartYScale(.linear(domain: 0...10))
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("style=\"stroke:var(--color-chart-2)\""))
 		#expect(out.contains("stroke-dasharray=\"6 4\""))
 		#expect(out.contains("stroke-width=\"2\""))
@@ -546,7 +546,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		let chart = Chart(marks)
 			.chartXScale(.linear(domain: 0...4))
 			.chartYScale(.linear(domain: 0...3))
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(occ(out, "chart__rect") >= 12)
 		// every cell rect sits inside the plot
 		for chunk in out.components(separatedBy: "<g") where chunk.contains("chart__rect") {
@@ -570,7 +570,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 			.rect(xStart: .value("C", 2.0), xEnd: .value("C", 3.0),
 			      yStart: .value("R", 0.0), yEnd: .value("R", 1.0)),
 		]
-		let out = Chart(marks).markup.html
+		let out = Chart(marks).chartStatic().markup.html
 		#expect(out.contains("fill-opacity: 0.25"))
 		// a cell whose intensity is 1 (or absent) paints fully opaque
 		let cells = out.components(separatedBy: "<g class=\"chart__mark").dropFirst().filter { $0.contains("chart__rect") }
@@ -588,7 +588,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		}
 		.chartYScale(.linear(domain: 0...1))
 		.chartYAxis(AxisConfig(labelFormat: .percent))
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("0%"))
 		#expect(out.contains("20%"))
 		#expect(out.contains("100%"))
@@ -600,7 +600,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		}
 		.chartXScale(.linear(domain: 0...4))
 		.chartXAxis(AxisConfig(explicitValues: [0, 1, 2, 3, 4]))
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains(">0<"))
 		#expect(out.contains(">4<"))
 	}
@@ -610,7 +610,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 			.line(x: .value("X", d.0), y: .value("Y", d.1))
 		}
 		.chartXScale(.linear(domain: 0.5...3.5))
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		// collect the x-axis tick label texts
 		var labels = [String]()
 		var search: Substring = out[...]
@@ -634,7 +634,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		}
 		.chartXAxis(AxisConfig(axisLabel: "Month"))
 		.chartYAxis(AxisConfig(axisLabel: "Units"))
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("chart__axis-title"))
 		#expect(out.contains("Month"))
 		#expect(out.contains("Units"))
@@ -645,7 +645,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 			.bar(x: .value("M", d.0), y: .value("V", d.1))
 				.annotation(d.0 == "A" ? "<i>1</i>" : "2")
 		}
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("chart__annotation"))
 		#expect(out.contains("&lt;i&gt;1&lt;/i&gt;"))
 		#expect(!out.contains("<i>1</i>"))
@@ -657,7 +657,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		}
 		.chartXScale(.linear(domain: 0...4))
 		.chartXAxis(AxisConfig(labelFormat: .hidden))
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(!out.contains("chart__axis-label--x"))  // x labels suppressed
 		#expect(out.contains("chart__axis-label\""))     // y labels still render
 	}
@@ -671,7 +671,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 			.bar(x: .value("M", d.0), y: .value("V", d.1)).foregroundStyle(by: "s")
 		}
 		.chartID("sales")
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("id=\"sales\""))
 		#expect(out.contains("id=\"sales-mark-Jan-s\""))
 		#expect(out.contains("id=\"sales-mark-Feb-s\""))
@@ -681,7 +681,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		let out = Chart([("Jan", 5.0)]) { d in
 			.bar(x: .value("M", d.0), y: .value("V", d.1))
 		}
-		.markup.html
+		.chartStatic().markup.html
 		#expect(!out.contains("-mark-"))
 	}
 
@@ -690,7 +690,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 			.bar(x: .value("M", d.0), y: .value("V", d.1))
 		}
 		.chartXSelection(.category("Feb"))
-		#expect(chart.markup.html.contains("chart__selection"))
+		#expect(chart.chartStatic().markup.html.contains("chart__selection"))
 	}
 
 	@Test func ariaLabelAndTitle() {
@@ -699,7 +699,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		}
 		.chartTitle("Title")
 		.chartAccessibilityLabel("Custom accessible name")
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("aria-label=\"Custom accessible name\""))
 		#expect(out.contains("chart__title"))
 		#expect(out.contains("Title"))
@@ -709,7 +709,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		let chart = Chart([("A", 12.0), ("B", 7.0)]) { d in
 			.bar(x: .value("M", d.0), y: .value("V", d.1)).foregroundStyle(by: "s")
 		}
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(out.contains("chart__sr"))
 		#expect(out.contains("12"))
 		#expect(out.contains("7"))
@@ -723,7 +723,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		.chartTitle(payload)
 		.chartAccessibilityLabel(payload)
 		.chartID("x-" + payload)
-		let out = chart.markup.html
+		let out = chart.chartStatic().markup.html
 		#expect(!out.contains("<img"))                    // no raw tag
 		#expect(out.contains("&lt;img"))                   // payload is escaped
 		#expect(!out.contains("alert(1)\">"))              // the `>` is neutralized: the
@@ -735,7 +735,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		// caller aria-label raw into `aria-label="...">`, emitting
 		// `<figure ... aria-label="x" onload="alert(1)">`.
 		let payload = "x\" onload=\"alert(1)"
-		let out = Chart([]).chartAccessibilityLabel(payload).markup.html
+		let out = Chart([]).chartAccessibilityLabel(payload).chartStatic().markup.html
 		#expect(!out.contains("onload=\"alert(1)\""))
 		#expect(out.contains("aria-label=\"x&quot; onload=&quot;alert(1)\""))
 	}
@@ -744,21 +744,21 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		let chart = Chart([("A", 1.0)]) { d in
 			.bar(x: .value("M", d.0), y: .value("V", d.1)).foregroundStyle(.danger)
 		}
-		#expect(chart.markup.html.contains("--chart-mark-color:var(--color-danger)"))
+		#expect(chart.chartStatic().markup.html.contains("--chart-mark-color:var(--color-danger)"))
 	}
 
 	@Test func opacityEmitsPresentationAttribute() {
 		let chart = Chart([("A", 1.0)]) { d in
 			.bar(x: .value("M", d.0), y: .value("V", d.1)).opacity(0.5)
 		}
-		#expect(chart.markup.html.contains("opacity=\"0.5\""))
+		#expect(chart.chartStatic().markup.html.contains("opacity=\"0.5\""))
 	}
 
 	@Test func renderingIsDeterministic() {
 		let chart = Chart([("A", 1.0), ("B", 2.0)]) { d in
 			.bar(x: .value("M", d.0), y: .value("V", d.1)).foregroundStyle(by: "s")
 		}
-		#expect(chart.markup.html == chart.markup.html)
+		#expect(chart.chartStatic().markup.html == chart.chartStatic().markup.html)
 	}
 }
 
@@ -773,7 +773,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 			.bar(x: .value("M", d.0), y: .value("V", d.1))
 		}
 		.chartTitle("Revenue by quarter")
-		.markup.html
+		.chartStatic().markup.html
 		#expect(out.contains("aria-label=\"Revenue by quarter\""))
 	}
 
@@ -783,7 +783,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		}
 		.chartTitle("Revenue by quarter")
 		.chartAccessibilityLabel("Custom accessible name")
-		.markup.html
+		.chartStatic().markup.html
 		#expect(out.contains("aria-label=\"Custom accessible name\""))
 		#expect(!out.contains("aria-label=\"Revenue by quarter\""))
 	}
@@ -792,13 +792,13 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		let one = Chart([("A", 1.0)]) { d in
 			.bar(x: .value("M", d.0), y: .value("V", d.1))
 		}
-		.markup.html
+		.chartStatic().markup.html
 		#expect(one.contains("aria-label=\"Chart with 1 mark\""))
 
 		let two = Chart([("A", 1.0), ("B", 2.0)]) { d in
 			.bar(x: .value("M", d.0), y: .value("V", d.1))
 		}
-		.markup.html
+		.chartStatic().markup.html
 		#expect(two.contains("aria-label=\"Chart with 2 marks\""))
 	}
 
@@ -807,12 +807,12 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 			.bar(x: .value("M", d.0), y: .value("V", d.1))
 		}
 		.chartTitle("   ")
-		.markup.html
+		.chartStatic().markup.html
 		#expect(out.contains("aria-label=\"Chart with 1 mark\""))
 	}
 
 	@Test func emptyChartUsesTitleAsAccessibleName() {
-		let out = Chart([]).chartTitle("No data yet").markup.html
+		let out = Chart([]).chartTitle("No data yet").chartStatic().markup.html
 		#expect(out.contains("chart--empty"))
 		#expect(out.contains("aria-label=\"No data yet\""))
 	}
@@ -820,7 +820,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 	@Test func polarFigureUsesTitleAsAccessibleName() {
 		let out = Chart([.sector(angle: .value("share", 30.0), category: "web")], id: "pie")
 			.chartTitle("Platform share")
-			.markup.html
+			.chartStatic().markup.html
 		#expect(out.contains("aria-label=\"Platform share\""))
 	}
 
@@ -830,7 +830,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 			.bar(x: .value("M", d.0), y: .value("V", d.1))
 		}
 		.chartTitle(payload)
-		.markup.html
+		.chartStatic().markup.html
 		#expect(!out.contains("onload=\"alert(1)\""))
 		#expect(out.contains("aria-label=\"x&quot; onload=&quot;alert(1)\""))
 	}
@@ -846,7 +846,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		let out = Chart([("A", 1.0)]) { d in
 			.bar(x: .value("M", d.0), y: .value("V", d.1))
 		}
-		.markup.html
+		.chartStatic().markup.html
 		#expect(out.contains("style=\"--chart-w:640px\""))
 	}
 
@@ -855,7 +855,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 			.bar(x: .value("M", d.0), y: .value("V", d.1))
 		}
 		.chartHeight(180)
-		.markup.html
+		.chartStatic().markup.html
 		#expect(out.contains("style=\"--chart-w:360px\""))
 	}
 
@@ -865,12 +865,12 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 		let bar = Chart([("A", 1.0)]) { d in
 			.bar(x: .value("M", d.0), y: .value("V", d.1))
 		}
-		.markup.html
-		let pie = Chart([.sector(angle: .value("share", 30.0), category: "web")], id: "pie").markup.html
+		.chartStatic().markup.html
+		let pie = Chart([.sector(angle: .value("share", 30.0), category: "web")], id: "pie").chartStatic().markup.html
 		let radar = Chart([.radar([("speed", 3.0), ("cost", 5.0), ("reach", 4.0)], series: "s")],
-			id: "radar").markup.html
+			id: "radar").chartStatic().markup.html
 		let radial = Chart([.radial(value: 72, of: 100, series: "cpu")],
-			id: "gauge").markup.html
+			id: "gauge").chartStatic().markup.html
 		#expect(occ(bar, "class=\"chart__plot\"") == 1, "bar plot is wrapped")
 		#expect(occ(pie, "class=\"chart__plot\"") == 1, "pie plot is wrapped")
 		#expect(occ(radar, "class=\"chart__plot\"") == 1, "radar plot is wrapped")
@@ -878,7 +878,7 @@ private func doubleAttribute(_ pattern: Regex<(Substring, Substring)>, in chunk:
 	}
 
 	@Test func emptyStateRendersNoPlot() {
-		let out = Chart([]).markup.html
+		let out = Chart([]).chartStatic().markup.html
 		#expect(out.contains("chart--empty"))
 		#expect(!out.contains("chart__plot"))
 	}
@@ -948,42 +948,6 @@ private struct CapturingChartWiring: ChartMarkWiring {
 		#expect(!calm.contains("data-island-action"))
 	}
 
-	// MARK: the island door
-
-	@Test func islandMountsTheChartAsAResizableTypedRegion() throws {
-		let chart = Chart(["a", "b"]) { month in
-			.bar(x: .value("M", month), y: .value("V", 3.0))
-		}
-		.chartID("sales")
-		.island()
-		let html = chart.markup.html
-		#expect(html.contains("data-webui-island=\"chart\""))
-		#expect(html.contains("data-webui-island-resize=\"true\""))
-		#expect(html.contains("data-webui-args='{&quot;frame&quot;:&quot;"))
-		#expect(html.contains("data-chart-width=\"640\""), "the first paint is the nil-width render")
-		#expect(!html.contains("data-island-action"), "an island without interactive selection paints static wiring")
-
-		let args = try #require(IslandTests.decodedArgs(from: html))
-		let mount: (payload: ChartSpec, width: Int?)? = IslandEnvelope.decodeMount(args)
-		#expect(mount?.payload.id == "sales")
-		#expect(mount?.payload.config.enablesIslandSelection == false)
-	}
-
-	@Test func islandInteractiveEnablesLocalMarkSelection() throws {
-		let chart = Chart(["a", "b"]) { month in
-			.bar(x: .value("M", month), y: .value("V", 3.0))
-		}
-		.chartID("sales")
-		.island(interactive: true)
-		let html = chart.markup.html
-		#expect(html.contains("data-island-action=\"chart-select~x~a\""))
-		#expect(!html.contains("data-component-id"))
-
-		let args = try #require(IslandTests.decodedArgs(from: html))
-		let mount: (payload: ChartSpec, width: Int?)? = IslandEnvelope.decodeMount(args)
-		#expect(mount?.payload.config.enablesIslandSelection == true)
-	}
-
 	/// every interactive mark family offers a hit — bars, sectors, points,
 	/// heatmap cells, radar vertices and radial rings.
 	@Test func everyInteractiveFamilyProducesAHit() {
@@ -1002,5 +966,71 @@ private struct CapturingChartWiring: ChartMarkWiring {
 			#expect(!recorder.hits.isEmpty, "\(name) offered no hit")
 			#expect(recorder.hits.allSatisfy { $0.markID.hasPrefix("fam-mark-") }, "\(name) hit id drifted")
 		}
+	}
+
+	// MARK: the island default
+
+	/// a plain `Chart(...)` mounts as the resizable, interactive chart island:
+	/// the resizable region, a WUI1 v2 frame, per-mark client-local selection
+	/// actions, and zero server-routed controls.
+	@Test func defaultChartMountsAsAResizableInteractiveIsland() throws {
+		let chart = Chart(["a", "b"]) { month in
+			.bar(x: .value("M", month), y: .value("V", 3.0))
+		}
+		.chartID("sales")
+		let html = chart.markup.html
+		#expect(html.contains("data-webui-island=\"chart\""))
+		#expect(html.contains("data-webui-island-resize=\"true\""))
+		#expect(html.contains("data-webui-args='{&quot;frame&quot;:&quot;V1VJ"))
+		#expect(html.contains("data-island-action=\"chart-select~x~a\""))
+		#expect(!html.contains("data-component-id"), "the default chart registers no server-routed control")
+		#expect(html.contains("data-chart-width=\"640\""), "the first paint is the nil-width render")
+		#expect(html.contains("<figure class=\"chart\" id=\"sales\""), "the fallback figure paints inside the region")
+		#expect(chart.viewNode.markup.html == html, "the two doors disagree")
+
+		let args = try #require(IslandTests.decodedArgs(from: html))
+		let mount: (payload: ChartSpec, width: Int?)? = IslandEnvelope.decodeMount(args)
+		#expect(mount?.payload.id == "sales")
+		#expect(mount?.payload.config.enablesIslandSelection == true)
+	}
+
+	/// `.chartStatic()` opts out of the island: the bare figure, no region,
+	/// no per-mark action, and the same bytes through both doors.
+	@Test func chartStaticPaintsOnlyTheFigure() {
+		let chart = Chart(["a", "b"]) { month in
+			.bar(x: .value("M", month), y: .value("V", 3.0))
+		}
+		.chartID("sales")
+		.chartStatic()
+		let html = chart.markup.html
+		#expect(html.hasPrefix("<figure class=\"chart\" id=\"sales\""))
+		#expect(!html.contains("data-webui-island"))
+		#expect(!html.contains("data-chart-width"))
+		#expect(!html.contains("data-island-action"))
+		#expect(!html.contains("data-component-id"))
+		#expect(chart.viewNode.markup.html == html, "the two doors disagree")
+
+		// the flag round-trips: a static chart stays static until turned off.
+		#expect(chart.chartStatic(false).markup.html.contains("data-webui-island=\"chart\""))
+	}
+
+	/// `.chartInteractive(false)` keeps the resizable island but paints static
+	/// marks: the region and its frame stay, the per-mark actions go.
+	@Test func chartInteractiveFalseKeepsTheIslandWithoutSelection() throws {
+		let chart = Chart(["a", "b"]) { month in
+			.bar(x: .value("M", month), y: .value("V", 3.0))
+		}
+		.chartID("sales")
+		.chartInteractive(false)
+		let html = chart.markup.html
+		#expect(html.contains("data-webui-island=\"chart\""))
+		#expect(html.contains("data-webui-island-resize=\"true\""))
+		#expect(!html.contains("data-island-action"))
+		#expect(!html.contains("data-component-id"))
+		#expect(chart.viewNode.markup.html == html, "the two doors disagree")
+
+		let args = try #require(IslandTests.decodedArgs(from: html))
+		let mount: (payload: ChartSpec, width: Int?)? = IslandEnvelope.decodeMount(args)
+		#expect(mount?.payload.config.enablesIslandSelection == false)
 	}
 }

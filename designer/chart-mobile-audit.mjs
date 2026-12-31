@@ -98,8 +98,12 @@ const MEASURE = () => {
       // horizontal ink outside the svg box is reachable by panning the plot.
       if (r.left < svgBox.left - 1 || r.right > svgBox.right + 1) { pannedTips++; }
     });
+    const region = fig.closest('[data-webui-island="chart"]');
+    const marker = region ? region.querySelector("[data-chart-width]") : null;
     figures.push({
       title: (fig.querySelector(".chart__title") || {}).textContent || "(untitled)",
+      islandState: region ? (region.getAttribute("data-webui-island-state") ?? null) : null,
+      chartWidth: marker ? (parseFloat(marker.getAttribute("data-chart-width")) || null) : null,
       designW: parseFloat(fig.style.getPropertyValue("--chart-w")) || null,
       viewBoxW: svg ? parseFloat((svg.getAttribute("viewBox") || "").split(/\s+/)[2]) : null,
       svgW: svgR ? Math.round(svgR.width) : null,
@@ -161,6 +165,12 @@ for (const theme of THEMES) {
       document.documentElement.setAttribute("data-theme", t);
     }, theme);
     await page.locator("#charts").scrollIntoViewIfNeeded().catch(() => {});
+    // the showcase charts are island-by-default now: wait for the engine to
+    // mount the `chart` capability region before measuring its re-laid layout.
+    await page.waitForFunction(() => {
+      const regions = Array.from(document.querySelectorAll('#charts [data-webui-island="chart"]'));
+      return regions.length > 0 && regions.every((r) => r.getAttribute("data-webui-island-state") === "mounted");
+    }, { timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(500);
 
     const m = await page.evaluate(MEASURE);
@@ -177,6 +187,28 @@ for (const theme of THEMES) {
 
     if (m.overflow > 1) { bad(slide + ": page overflows horizontally by " + m.overflow + "px"); }
     else { ok(slide + ": no page overflow"); }
+
+    // the island contract: every showcase chart mounts the `chart` capability
+    // island and re-lays at the measured container width, so a chart neither
+    // scales its text down nor pans.
+    const unmounted = m.figures.filter((f) => f.islandState !== "mounted");
+    if (unmounted.length) {
+      bad(slide + ": " + unmounted.length + " chart(s) did not mount the chart island, e.g. '" +
+          unmounted[0].title.trim() + "' state " + unmounted[0].islandState);
+    } else { ok(slide + ": every chart mounted the live chart island"); }
+
+    if (vp.w >= 390) {
+      const panning = m.figures.filter((f) => f.pans);
+      if (panning.length) {
+        bad(slide + ": " + panning.length + " chart(s) pan at this width, e.g. '" + panning[0].title.trim() + "'");
+      } else { ok(slide + ": 0 charts pan"); }
+
+      const unscaled = m.figures.filter((f) => f.svgW !== null && (f.chartWidth === null || Math.abs(f.svgW - f.chartWidth) > 3));
+      if (unscaled.length) {
+        bad(slide + ": " + unscaled.length + " chart(s) not re-laid at the mounted container width, e.g. '" +
+            unscaled[0].title.trim() + "' svgW " + unscaled[0].svgW + " vs chartWidth " + unscaled[0].chartWidth);
+      } else { ok(slide + ": every chart re-laid out at the mounted container width"); }
+    }
 
     // fitting is the other half of the contract: from 390px up the page must
     // give every chart enough room, so nothing hides behind a pan. 320px is

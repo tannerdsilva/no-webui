@@ -646,7 +646,8 @@ func chartSpecPins() {
 		tooltips: false,
 		height: 280,
 		aspectRatio: 1.5,
-		enablesIslandSelection: true
+		enablesIslandSelection: true,
+		markHook: "probe-mark"
 	)
 	#expect(config.title == "Sales")
 	#expect(config.xScale == .categorical(domain: ["jan"]))
@@ -665,6 +666,10 @@ func chartSpecPins() {
 	#expect(config.height == 280)
 	#expect(config.aspectRatio == 1.5)
 	#expect(config.enablesIslandSelection == true)
+	#expect(config.markHook == "probe-mark")
+	// the defaults the island-first chart relies on: selection on, no hook.
+	#expect(ChartConfig().enablesIslandSelection == true, "island selection is on by default")
+	#expect(ChartConfig().markHook == nil, "no mark hook ships by default")
 
 	// the twenty fluent modifiers live on `ChartConfigurable`, so the spec and
 	// the host `Chart` view cannot drift apart.

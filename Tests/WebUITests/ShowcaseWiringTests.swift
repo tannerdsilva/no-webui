@@ -82,7 +82,16 @@ import WebUIBlocks
 //
 // 172,827 → 172,736 (WA-11b): the toast, banner and attachment roots dropped
 // the retired `data-dismiss` marker (the toast's close control keeps its own).
-private let showcaseBytePin = 172736
+//
+// 172,736 → 187,888 (16.0, W2-2 chart-island-default): +15,152 bytes, `Chart`
+// becoming island-by-default. each of the 12 showcase charts now mounts the
+// resizable chart island — a `<div data-webui-island="chart"
+// data-webui-island-resize="true" data-webui-args='{"frame":"V1VJ…"}'>` region
+// around the fallback figure, an `<div class="island-chart"
+// data-chart-width="…">` width marker, and one `data-island-action="chart-select~…"`
+// per data mark (client-local selection). no non-chart element changed and
+// every figure's own bytes are unchanged.
+private let showcaseBytePin = 187888
 
 // pins the showcase's live interactive surface. if a wiring migration (like
 // the WebUIButton onTap flip, or a component dropping its typed handler)

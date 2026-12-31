@@ -68,7 +68,7 @@ struct ChartMarkHookTests {
 	// MARK: (a) the pinned spelling + (b) the minted id
 
 	@Test func hookedMarkShipsItsTestIDBesideAMintedID() {
-		let html = Self.hookedChart().markup.html
+		let html = Self.hookedChart().chartStatic().markup.html
 		let tag = markTag(html, label: "Jan-Atlas")
 		#expect(tag?.contains("data-testid=\"smoke-chart-mark-Jan-Atlas\"") == true)
 
@@ -86,7 +86,7 @@ struct ChartMarkHookTests {
 		let out = Chart([
 			.bar(x: .value("Month", "Jan"), y: .value("Sales", 12)),
 			.bar(x: .value("Month", "Feb"), y: .value("Sales", 20)),
-		], id: "sales").markup.html
+		], id: "sales").chartStatic().markup.html
 		#expect(out == Self.legacyUnhookedMarkup)
 		#expect(!out.contains("data-testid"))
 	}
@@ -94,7 +94,7 @@ struct ChartMarkHookTests {
 	// MARK: (d) every mark of a multi-mark chart gets its own hook
 
 	@Test func everyMarkOfAMultiMarkChartGetsItsOwnHook() {
-		let html = Self.hookedChart().markup.html
+		let html = Self.hookedChart().chartStatic().markup.html
 		for label in Self.markLabels {
 			#expect(html.contains("data-testid=\"smoke-chart-mark-\(label)\""))
 		}
@@ -107,16 +107,14 @@ struct ChartMarkHookTests {
 		#expect(ids.allSatisfy { $0.hasPrefix("i-") && $0.count == 10 })
 	}
 
-	// MARK: the hook does not move the routing pair
+	// MARK: the hook rides the island's client-local action
 
-	@Test func hookedMarkKeepsTheLegacyRoutingPair() {
-		let html = Self.hookedChart()
-			.onSelectMark { _, _ in [] }
-			.markup.html
+	@Test func hookedMarkCarriesItsHookAndTheIslandAction() {
+		let html = Self.hookedChart().markup.html
 		let tag = markTag(html, label: "Jan-Atlas")
-		#expect(tag?.contains("data-component-id=\"\(ComponentID(seed: "smoke-chart-mark-Jan-Atlas").value)\"") == true)
-		#expect(tag?.contains("data-event=\"click\"") == true)
 		#expect(tag?.contains("data-testid=\"smoke-chart-mark-Jan-Atlas\"") == true)
+		#expect(tag?.contains("data-island-action=\"chart-select~x~") == true, "the hooked mark lost its island action")
+		#expect(!html.contains("data-component-id"), "the default chart registers no server-routed control")
 	}
 
 	// MARK: the typed-root door keeps its structural id and gains the hook
@@ -126,6 +124,7 @@ struct ChartMarkHookTests {
 			.bar(x: .value("Month", d.month), y: .value("Sales", d.sales))
 				.foregroundStyle(by: d.product)
 		}
+		.chartStatic()
 		.chartMarkHook(ChartMarkHookSpelling.smokeChartMark)
 		.markup.html
 
@@ -134,6 +133,19 @@ struct ChartMarkHookTests {
 		let id = tag.flatMap { attribute("id", of: $0) }
 		#expect(id?.hasPrefix("i-") == true)
 		#expect(id?.count == 10)
+	}
+
+	// MARK: the hook reaches the default island's fallback and its WUI1 frame
+
+	@Test func hookedChartCarriesTheHookIntoTheIslandFrameAndTheFallback() throws {
+		let html = Self.hookedChart().markup.html
+		#expect(html.contains("data-webui-island=\"chart\""), "the chart mounts as the default island")
+		for label in Self.markLabels {
+			#expect(html.contains("data-testid=\"smoke-chart-mark-\(label)\""), "fallback mark \(label) lost its hook")
+		}
+		let args = try #require(IslandTests.decodedArgs(from: html))
+		let mount: (payload: ChartSpec, width: Int?)? = IslandEnvelope.decodeMount(args)
+		#expect(mount?.payload.config.markHook == ChartMarkHookSpelling.smokeChartMark.testID)
 	}
 
 	// MARK: - the pinned pre-change render

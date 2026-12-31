@@ -84,6 +84,10 @@ enum SmokeRegion {
 	case gloveDropZone
 	/// the drop zone's routing key.
 	case gloveUpload
+	/// the standalone inline-svg control (routed click over the websocket).
+	case smokeSVGControl
+	/// the inline-svg control's tap counter readout.
+	case smokeSVGOut
 }
 
 /// the readable `data-testid` names the smoke and full-stack gates address.
@@ -148,6 +152,10 @@ enum SmokeHook: String, TestHook {
 	case gloveReset = "glove-reset"
 	/// the glove showcase's drop-zone region.
 	case gloveDropZone = "glove-drop-zone"
+	/// the standalone inline-svg control (routed click over the websocket).
+	case smokeSVGControl = "smoke-svg-control"
+	/// the inline-svg control's tap counter readout.
+	case smokeSVGOut = "smoke-svg-out"
 }
 
 // MARK: - Shared state
@@ -166,9 +174,9 @@ struct SmokeState: Sendable {
 	var tableSortAsc = true
 	var tableSelected: Set<SmokeRow> = []
 	var tableExpanded: Set<SmokeRow> = []
-	/// interactive chart demo (chart selection: click a bar → server re-renders)
 	var hiddenColumns: Set<SmokeColumn> = []
-	var chartSelected: String? = nil
+	/// the inline-svg control's routed click count (server-owned).
+	var smokeSVGTaps = 0
 	/// glove showcase: months from the demo's today month (december 2026).
 	var gloveMonthOffset = 0
 	/// glove showcase: how many times the stat card has been tapped.
@@ -371,7 +379,7 @@ let smokeChartData: [(month: String, product: String, sales: Double)] = [
 	("Mar", "Atlas", 16), ("Mar", "Boreas", 24),
 ]
 
-func smokeChartHTML(_ state: Binding<SmokeState>) -> String {
+func smokeChartHTML() -> String {
 	Chart(smokeChartData) { d in
 		.bar(x: .value("Month", d.month), y: .value("Sales", d.sales), stacking: .unstacked)
 			.foregroundStyle(by: d.product)
@@ -380,16 +388,28 @@ func smokeChartHTML(_ state: Binding<SmokeState>) -> String {
 		.chartTitle("Quarterly sales by product")
 		.chartAccessibilityLabel("Bar chart of quarterly sales by product")
 		.chartYScale(.linear(domain: 0...28))
-		.chartXSelection(state.chartSelected.wrappedValue.map { Plottable.category($0) })
 		// the gate addresses the bars by hook, not by id: every mark ships
-		// `data-testid` beside a minted `i-…` id, while the routable component
-		// id a click dispatches keeps the legacy mark spelling.
+		// `data-testid` beside a minted `i-…` id. the chart is island-by-default:
+		// the region re-lays at the measured width and a bar click toggles the
+		// selection client-locally with no websocket frame.
 		.chartMarkHook(SmokeHook.smokeChartMark)
-		.onSelectMark { me, category in
-			var next = state.wrappedValue
-			next.chartSelected = (next.chartSelected == category) ? nil : category
-			state.wrappedValue = next
-			return [me.replace(with: smokeChartHTML(state))]
+		.markup.html
+}
+
+/// the standalone inline-svg control: one `<svg>` element whose click routes
+/// over the websocket to `smokeSVGTaps`, proving SVG event routing stays wired
+/// independently of the chart island's client-local selection.
+func smokeSVGControlHTML(_ state: Binding<SmokeState>) -> String {
+	let svg = "<svg data-testid=\"\(SmokeHook.smokeSVGControl.testID)\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" role=\"img\" aria-label=\"SVG control\"><rect x=\"2\" y=\"2\" width=\"20\" height=\"20\" rx=\"4\"/></svg>"
+	return Raw(.trusted(svg))
+		.control(id: SmokeRegion.smokeSVGControl.idToken) { _ in
+			state.smokeSVGTaps.wrappedValue += 1
+			return .fragments([FragmentUpdate(FragmentPatch.replace(SmokeRegion.smokeSVGOut) {
+				Div(id: SmokeRegion.smokeSVGOut.idToken) {
+					Text("\(state.smokeSVGTaps.wrappedValue)")
+				}
+				.testHook(SmokeHook.smokeSVGOut)
+			})])
 		}
 		.markup.html
 }
@@ -948,23 +968,27 @@ struct SmokePage: SceneStatefulPage {
 					.testHook(SmokeHook.interactiveTableAnchor)
 				}
 					.styled(SmokeStyle.card)
-				// Interactive chart card — WebUIChart bar chart; clicking a
-				// bar routes through the runtime (SVG-safe parentNode walk)
-				// to the container handler, which toggles the x-selection
-				// and re-renders the figure (server is the source of truth).
-				// The stable #smoke-chart-anchor div carries the routing
-				// anchor (data-component-id="smoke-chart") and is NEVER
-				// patched; the inner figure is re-patched in place by its own
-				// id (the runtime replaces the element the fragment names).
+				// Chart card — a plain `Chart(...)`, island-by-default: the
+				// region re-lays at the measured width and a bar click toggles
+				// the selection client-locally (no websocket frame). beside it
+				// sits the standalone inline-svg control whose click routes
+				// over the websocket, so SVG event routing stays gated.
 				WebUICard(elevation: .elevated) {
 					Heading("Chart (bars · selection)", level: .h3)
 					Div(id: SmokeRegion.chartAnchor) {
-						Raw(.trusted(smokeChartHTML(state)))
+						Raw(.trusted(smokeChartHTML()))
 					}
 					.styled(SmokeStyle.chart)
 					.testHook(SmokeHook.smokeChartAnchor)
 					Div {
-						Text("Click a bar to toggle its selection.")
+						Raw(.trusted(smokeSVGControlHTML(state)))
+					}
+					Div(id: SmokeRegion.smokeSVGOut) {
+						Text("\(state.smokeSVGTaps.wrappedValue)")
+					}
+					.testHook(SmokeHook.smokeSVGOut)
+					Div {
+						Text("Click a bar to toggle its selection locally; click the svg control to route a click to the server.")
 					}
 					.styled(SmokeStyle.hint)
 				}

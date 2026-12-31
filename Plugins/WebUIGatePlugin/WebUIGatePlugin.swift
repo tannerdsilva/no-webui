@@ -318,15 +318,17 @@ struct WebUIGatePlugin: CommandPlugin {
 		let interactiveCount = html.components(separatedBy: "data-component-id=\"").count - 1
 		// 3 counter + 2 progress + 1 echo + 1 column menu + 1 table root
 		// (the table dispatches its sorted/selected/expanded controls through
-		// the root binding) + 6 chart bars + 1 upload form + 1 island
-		// re-render control + 3 glove calendar header nav buttons + 1 tappable
-		// stat card + 1 glove reset control + 1 header-bearing drop zone
-		// = 22 routed components, plus 28 wired calendar day buttons (4 weeks x 7)
-		// = 50 routed components.
-		if interactiveCount == 50 {
-			ok("served page exposes 50 interactive components, incl. table root routing and 28 calendar day buttons (handler wiring intact)")
+		// the root binding) + 1 inline svg control (the standalone SVG
+		// click-routing witness — the chart is a client-local island now and
+		// mints no routed bar) + 1 upload form + 1 island re-render control +
+		// 3 glove calendar header nav buttons + 1 tappable stat card + 1 glove
+		// reset control + 1 header-bearing drop zone = 17 routed components,
+		// plus 28 wired calendar day buttons (4 weeks x 7) = 45 routed
+		// components.
+		if interactiveCount == 45 {
+			ok("served page exposes 45 interactive components, incl. inline svg control, table root routing and 28 calendar day buttons (handler wiring intact)")
 		} else {
-			bad("expected 50 data-component-id attributes, found \(interactiveCount)")
+			bad("expected 45 data-component-id attributes, found \(interactiveCount)")
 		}
 
 		if html.contains("http-equiv=\"Content-Security-Policy\"") {

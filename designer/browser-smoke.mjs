@@ -508,20 +508,33 @@ else bad(`scroll not preserved across patch: ${JSON.stringify(scrollProbe)}`);
 if (scrollProbe.afterChange === 0) ok("a changed fragment starts at the top (scroll is not inherited across a content change)");
 else bad(`scroll was inherited across a content change: ${JSON.stringify(scrollProbe)}`);
 
-// 6. Chart interactivity (SVG-safe runtime walk + targetId dispatch):
-// clicking a bar must route to the stable container handler and re-render
-// the figure with a selection indicator.
-const chartBar = await page.$('[data-testid="smoke-chart-mark-Jan-Atlas"]');
-if (chartBar) {
-	await chartBar.click();
-	await page.waitForTimeout(250);
-	const hasSelection = await page.evaluate(
-		() => document.querySelector('[data-testid="smoke-chart-anchor"]')?.innerHTML.includes("chart__selection") ?? false
-	);
-	if (hasSelection) ok("chart bar click → WS round-trip → selection rendered (SVG routing intact)");
-	else bad("chart bar click did not produce a selection render");
+// 6. SVG event routing (SVG-safe runtime walk + targetId dispatch): the
+// standalone inline `<svg>` control carries `data-component-id` +
+// `data-event="click"`, so clicking it must route over the websocket to the
+// server-owned tap counter and patch the `smoke-svg-out` readout. the chart
+// beside it is a client-local island now (probed below), so this is the
+// independent witness that SVG clicks still cross the wire.
+const readSVGOut = () => page.evaluate(() => document.querySelector('[data-testid="smoke-svg-out"]')?.textContent.trim() ?? null);
+const svgControl = await page.$('[data-testid="smoke-svg-control"]');
+if (svgControl) {
+	const framesBeforeSVG = wsFrames.length;
+	await svgControl.click();
+	let svgOut = null;
+	for (let i = 0; i < 40; i++) {
+		await page.waitForTimeout(50);
+		svgOut = await readSVGOut();
+		if (svgOut === "1") break;
+	}
+	const svgFrames = wsFrames.slice(framesBeforeSVG).filter((f) => !/"type"\s*:\s*"ping"/.test(f));
+	if (svgOut === "1" && svgFrames.length >= 1) {
+		ok("inline svg control click → WS frame → server patch (SVG routing intact)");
+	} else if (svgOut === "1") {
+		bad("inline svg control click patched the readout but sent no websocket frame");
+	} else {
+		bad(`inline svg control click did not patch the readout: ${JSON.stringify({ svgOut, frames: svgFrames.slice(0, 3) })}`);
+	}
 } else {
-	bad('chart bar [data-testid="smoke-chart-mark-Jan-Atlas"] not found in DOM');
+	bad('inline svg control [data-testid="smoke-svg-control"] not found in DOM');
 }
 
 // 6b. Capability islands (engine mode only): a declared validate island mounts
@@ -832,6 +845,88 @@ if (chartAfterDeselect && !chartAfterDeselect.selected && chartFramesAfterDesele
   skipWithReason("chart deselect zero-frame assertion needs the mounted module");
 } else {
   bad(`chart deselect sent ${chartFramesAfterDeselect.length} websocket frame(s): ${JSON.stringify(chartFramesAfterDeselect.slice(0, 3))}`);
+}
+
+// 6b-quater-ter. the default-mounted chart island (W2-2): a plain
+// `Chart(...)` in the smoke page mounts the same resizable chart island —
+// `[data-testid="smoke-chart-anchor"]` carries a `[data-webui-island="chart"]`
+// region with a WUI1 v2 frame, re-renders at the measured container width, and
+// selects a bar locally with 0 websocket frames.
+const readSmokeChart = () => page.evaluate(() => {
+  const anchor = document.querySelector('[data-testid="smoke-chart-anchor"]');
+  const el = anchor ? anchor.querySelector('[data-webui-island="chart"]') : null;
+  if (!el) return null;
+  const marker = el.querySelector("[data-chart-width]");
+  const bar = el.querySelector("rect.chart__bar");
+  return {
+    state: el.getAttribute("data-webui-island-state") ?? null,
+    width: marker ? marker.getAttribute("data-chart-width") : null,
+    bars: el.querySelectorAll("rect.chart__bar").length,
+    selected: !!el.querySelector(".chart__selection"),
+    action: bar ? bar.getAttribute("data-island-action") : null,
+    args: el.getAttribute("data-webui-args") ?? null,
+  };
+});
+await page.waitForSelector('[data-testid="smoke-chart-anchor"] [data-webui-island-state]', { timeout: 15000 }).catch(() => {});
+await page.waitForTimeout(300);
+const smokeChartInitial = await readSmokeChart();
+if (smokeChartInitial && smokeChartInitial.state === "mounted" &&
+    Number(smokeChartInitial.width) > 0 && smokeChartInitial.bars === 6 &&
+    smokeChartInitial.args && smokeChartInitial.args.indexOf('{"frame":"V1VJ') === 0) {
+  ok(`default Chart(...) mounted as the resizable chart island (${smokeChartInitial.width}px, ${smokeChartInitial.bars} bars, WUI1 v2 frame)`);
+} else if (chartFetchDegrade && smokeChartInitial && smokeChartInitial.state === "unmapped") {
+  skipWithReason("default Chart island DEGRADED to its server fallback (chart artifact absent)");
+} else {
+  bad(`default Chart did not mount as the chart island: ${JSON.stringify(smokeChartInitial)}`);
+}
+
+await page.setViewportSize({ width: 700, height: 900 });
+await page.waitForTimeout(500);
+const smokeChartResized = await readSmokeChart();
+if (smokeChartInitial && smokeChartResized && smokeChartResized.state === "mounted" &&
+    smokeChartResized.width !== smokeChartInitial.width && smokeChartResized.bars === 6) {
+  ok(`default chart island re-rendered on resize (${smokeChartInitial.width}px -> ${smokeChartResized.width}px)`);
+} else if (chartFetchDegrade && smokeChartInitial?.state === "unmapped") {
+  skipWithReason("default chart island resize needs the mounted module");
+} else {
+  bad(`default chart island did not follow the resize: ${JSON.stringify({ before: smokeChartInitial, after: smokeChartResized })}`);
+}
+await page.setViewportSize({ width: 1280, height: 900 });
+await page.waitForTimeout(500);
+
+const smokeChartBefore = await readSmokeChart();
+if (smokeChartBefore && smokeChartBefore.state === "mounted" &&
+    smokeChartBefore.action && smokeChartBefore.action.startsWith("chart-select~x~") && !smokeChartBefore.selected) {
+  ok(`default chart island bars carry their local category action (${smokeChartBefore.action}, no selection yet)`);
+} else if (chartFetchDegrade && smokeChartBefore && smokeChartBefore.state === "unmapped") {
+  skipWithReason("default chart local selection needs the mounted module");
+} else {
+  bad(`default chart island did not expose a selectable bar: ${JSON.stringify(smokeChartBefore)}`);
+}
+
+const smokeFramesBefore = wsFrames.length;
+await page.locator('[data-testid="smoke-chart-anchor"] rect.chart__bar').first().click({ position: { x: 8, y: 20 } });
+let smokeChartAfter = smokeChartBefore;
+for (let i = 0; i < 40; i++) {
+  await page.waitForTimeout(50);
+  smokeChartAfter = await readSmokeChart();
+  if (smokeChartAfter && smokeChartAfter.selected) break;
+}
+if (smokeChartBefore && smokeChartAfter && smokeChartAfter.state === "mounted" && smokeChartAfter.selected) {
+  ok(`default chart bar click painted .chart__selection locally (zero websocket, width ${smokeChartAfter.width}px)`);
+} else if (chartFetchDegrade && smokeChartBefore?.state === "unmapped") {
+  skipWithReason("default chart local selection needs the mounted module");
+} else {
+  bad(`default chart bar click did not select locally: ${JSON.stringify({ before: smokeChartBefore, after: smokeChartAfter })}`);
+}
+const smokeFramesInWindow = wsFrames.slice(smokeFramesBefore)
+  .filter((f) => !/"type"\s*:\s*"ping"/.test(f));
+if (smokeChartBefore && smokeChartAfter && smokeChartAfter.selected && smokeFramesInWindow.length === 0) {
+  ok("default chart bar click sent 0 websocket frames (window: click -> selected DOM)");
+} else if (smokeChartBefore?.state === "unmapped") {
+  skipWithReason("default chart zero-frame assertion needs the mounted module");
+} else {
+  bad(`default chart bar click sent ${smokeFramesInWindow.length} websocket frame(s): ${JSON.stringify(smokeFramesInWindow.slice(0, 3))}`);
 }
 
 // 6b-quinquies. the interactive island (W7): a click on the region's

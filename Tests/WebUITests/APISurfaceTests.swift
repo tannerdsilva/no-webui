@@ -839,6 +839,51 @@ func renderBufferAdditionsPin() {
 	#expect(wrapped.finish() == "<b>z</b>")
 }
 
+// MARK: - the host chart surface (WebUIChart)
+
+/// the smoke-gate spelling for the mark hook door.
+private enum ChartSurfaceHook: String, TestHook {
+	case surface = "surface-chart-mark"
+}
+
+/// the host `Chart` surface: island-by-default (resizable region, WUI1 v2
+/// frame, client-local per-mark selection) with the two explicit opt-outs —
+/// `.chartStatic()` (the bare figure) and `.chartInteractive(false)` (the
+/// island with static marks) — and the `.chartMarkHook(_:)` gate door.
+@Test("the host Chart surface pins the island default and its opt-outs")
+func hostChartSurfacePins() {
+	let chart: Chart = Chart([("Jan", 5.0), ("Feb", 9.0)]) { d in
+		.bar(x: .value("M", d.0), y: .value("V", d.1))
+			.foregroundStyle(by: "s")
+	}
+	.chartID("sales")
+
+	// the default: the resizable, interactive chart island.
+	let island = chart.markup.html
+	#expect(island.contains("data-webui-island=\"chart\""))
+	#expect(island.contains("data-webui-island-resize=\"true\""))
+	#expect(island.contains("data-webui-args='{&quot;frame&quot;:&quot;V1VJ"))
+	#expect(island.contains("data-island-action=\"chart-select~x~@SmFu\""))
+	#expect(!island.contains("data-component-id"))
+
+	// `.chartStatic()`: the bare figure, no region and no per-mark action.
+	let figure = chart.chartStatic().markup.html
+	#expect(figure.hasPrefix("<figure class=\"chart\" id=\"sales\""))
+	#expect(!figure.contains("data-webui-island"))
+	#expect(!figure.contains("data-island-action"))
+	#expect(figure.contains("<svg"))
+
+	// `.chartInteractive(false)`: the island stays, the per-mark actions go.
+	let calm = chart.chartInteractive(false).markup.html
+	#expect(calm.contains("data-webui-island=\"chart\""))
+	#expect(calm.contains("data-webui-island-resize=\"true\""))
+	#expect(!calm.contains("data-island-action"))
+
+	// `.chartMarkHook(_:)`: the hook rides the fallback marks and the frame.
+	let hooked = chart.chartMarkHook(ChartSurfaceHook.surface).markup.html
+	#expect(hooked.contains("data-testid=\"surface-chart-mark-Jan-s\""))
+}
+
 // MARK: - variadic content shapes (design D)
 //
 // every pin below is compile-time first: the annotation (`WebUICard`, no
