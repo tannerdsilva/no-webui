@@ -1,7 +1,7 @@
 ---
 name: no-webui
 description: Work on the no-webui framework itself (maintainer) — repo layout, the WebApp serving door, swift build/test, the command-plugin verbs (dev/gate/showcase/budget/wasm-island), asset embedding + icon pipeline, generated files, security invariants, house style, and maintainer pitfalls. For building an APP that uses the public API, load webui-design-system instead.
-version: 1.6.0
+version: 1.7.0
 author: Tanner D'silva, Hermes Agent
 license: MIT
 platforms: [macos]
@@ -20,7 +20,35 @@ host, a dashboard, a demo), load **`webui-design-system`** — this is the
 internal skill, and the consumer-facing guidance lives there (plus the repo's
 `AGENTS.md` and `Documentation/*`, which are canonical).
 
-## Current release — 15.0.0 (three-lens hardening, surface slimming, decomposition)
+## Current release — 15.1.0 (additive core + design-system ergonomics)
+
+15.1.0 is an additive minor in four slices — wire/state, theme/styles, nav/toc
+and components; the full entry is `CHANGELOG.md`. the short list a maintainer
+needs:
+
+- **wire/state:** `FieldScope` (UTF-8 byte-loop prefix match) with
+  `FieldValues.clear(scope:)`, `FieldValues[bool:]` and `FieldValues[raw:]`;
+  `RouteValue: RoutePath` (`init?(params:)`, `match(path:)` with the traversal
+  guard); `Button` `outcome:` inits; `Input`/`TextArea`/`Select` draft-binding
+  and `outcome:` doors plus `Input` `class:`/`ariaLabel:`/`style:` slots;
+  `Select.noRestore()`; `StateBinding.fieldBinding(_:)`.
+- **theme/styles:** `ThemeSheetCompression` (`.none`/`.minified`/`.lightDark`),
+  `WebUITheme.stylesheet(scope:compression:)`, `ThemeSheet` `compression:`;
+  `Style.merged(with:)`, `Style.shrinkSafe`; `StyleDecl` `.order`,
+  `.appearance`, `.gridColumn`, `.gridRow`, `.columns`, `.colorScheme` with
+  `AppearanceValue`/`ColorSchemeValue`/`GridLineValue`.
+- **nav/toc:** `WebUISidebarSection` + grouped sidebar with
+  `aria-current="page"`; `WebUIBottomNav.Landmark` (`.nav`/`.group`),
+  `Item.href`, `aria-current`; `WebUIEmptyState(linkAction:)`;
+  `ScrollspyAnchor`, `WebUIToc(title:anchors:active:)`, `View.scrollSection(_:)`.
+- **components:** `WebUICard` `headingLevel:`/`lead:`; `DisclosureGroup`
+  `summaryClass:`/`contentClass:`/`.onToggle(_:)`; `TextEditor` `name`,
+  `ariaLabel`, `class`, `autogrow`; `WebUIStatCard` `selected:`/typed `Trend`/
+  single-target door and `WebUIStatStrip`; new `WebUIFacetFilterBar.swift`
+  (`FilterFacet`, `FacetFilterBar`) and `WebUISectionList.swift`
+  (`WebUISectionList`).
+
+## Previous release — 15.0.0 (three-lens hardening, surface slimming, decomposition)
 
 15.0.0 is the breaking major of the three-lens program; the full entry is
 `CHANGELOG.md` and the run record is `.hermes/runs/20261229-three-lens-hardening/`.

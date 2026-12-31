@@ -183,6 +183,20 @@ protocols are deliberately different sizes:
 the button size class covers, so `.controlSize(.sm)`/`.lg` emit
 `button--sm`/`button--lg` and `.md`/`.xl` emit nothing.
 
+15.1.0 adds two style-composition helpers and six layout factories:
+`Style.merged(with:)` overlays another style declaration-by-declaration in
+place (a same-property declaration replaces the original slot; unseen
+properties append; branches append once), and `Style.shrinkSafe` drops
+declarations shadowed by a later declaration of the same property (the result
+keeps authored order and branches; shorthand/longhand pairs are untouched).
+`StyleDecl.order(_:)`, `.appearance(_:)`, `.gridColumn(_:)`, `.gridRow(_:)`,
+`.columns(_:)` and `.colorScheme(_:)` cover `order`, `appearance`,
+`grid-column`, `grid-row`, `columns` and `color-scheme` with the new
+`AppearanceValue` (`.none`/`.auto`/`.textfield`/`.menulistButton`),
+`ColorSchemeValue` (`.normal`/`.light`/`.dark`/`.lightDark`) and
+`GridLineValue` (`.auto`/`.line(_:)`/`.span(_:)`/`.lines(start:end:)`)
+vocabularies.
+
 ### where the catalog is not reachable
 
 `SheetClass` lives in `WebUIDesignSystem`. three targets cannot import it —
@@ -346,6 +360,16 @@ let theme = WebUITheme(
 )
 let css = theme.stylesheet(scope: .root)
 ```
+
+15.1.0 adds `ThemeSheetCompression` to that door:
+`theme.stylesheet(scope:compression:)` takes `.none` (default, the authored
+sheet byte for byte), `.minified` (through the css minifier), or `.lightDark`
+(light/dark token pairs folded into one `:root` block with
+`color-scheme: light dark` and `light-dark(…)` values, then minified; a pair
+whose value carries a comma falls back to the media pass). the `ThemeSheet`
+catalog init (`ThemeSheet(theme:mode:compression:)`) and the `DesignTheme`
+init take the same `compression:` argument; `ThemeSheet(theme:compression:)`
+is the value-init twin.
 
 a theme carries **both modes** plus a default, and can inherit:
 
@@ -938,6 +962,12 @@ CSS classes: `card card--{elevation}`
 a card with a `title` renders its root as `<section class="card …">` — a
 landmark region; an untitled card stays a `<div>`. the classes are unchanged.
 
+15.1.0 adds two optional slots: `headingLevel: HeadingLevel?` renders the
+`title` on a real `<h2>`/`<h3>` (same `card__title` class; `nil` keeps the
+legacy `<div>`), and `lead: String?` renders an opening
+`<p class="card__desc">` above the body. both default to `nil`, so unchanged
+cards keep their bytes.
+
 ### Landmarks
 
 the shell components carry their landmark tags by default: `WebUIPanel` is a
@@ -1421,6 +1451,10 @@ WebUIEmptyState(icon: .package, title: "Empty", message: "Add your first item", 
 CSS classes: `empty-state`, `empty-state__icon`, `empty-state__title`,
 `empty-state__message`.
 
+`linkAction: (label, href)?` (15.1.0) renders a real navigation action —
+`<a class="button button--primary" href="…">`, href sanitized through
+`sanitizeURL` — beside the wired `action:` button door.
+
 ### WebUITooltip
 
 ```swift,illustrative="abridged-example"
@@ -1686,7 +1720,7 @@ across `WebUIComponents.swift`, the `WebUIExtras*` files, `WebUIShell.swift`,
 the documented css class structure, so it inherits the tokens, dark mode, and
 hover/focus states for free.
 
-the module declares **98** public `WebUI*` structs across thirteen files:
+the module declares the public `WebUI*` structs below across fifteen files:
 
 | file | public `WebUI*` structs (count) |
 |---|---|
@@ -1696,12 +1730,14 @@ the module declares **98** public `WebUI*` structs across thirteen files:
 | `WebUIExtrasNavOverlay.swift` | `WebUIBottomNav`, `WebUIFab`, `WebUIWizard`, `WebUITransfer`, `WebUISplitButton`, `WebUIToc`, `WebUIAccordion`, `WebUIActionSheet`, `WebUIHoverCard`, `WebUILightbox`, `WebUIDropdown`, `WebUIComboBox`, `WebUICommandPalette`, `WebUIKbd`, `WebUIScrollTop` (15) |
 | `WebUIExtrasData.swift` | `WebUICalendar`, `WebUITimeZonePicker`, `WebUICountryPicker`, `WebUIGantt`, `WebUIKanban`, `WebUIDataSheet`, `WebUIJsonTree`, `WebUIDiff`, `WebUITerminal`, `WebUICodeBlock`, `WebUIMasonry` (11) |
 | `WebUIExtrasForm.swift` | `WebUIOTP`, `WebUIMFA`, `WebUIMultiSelect`, `WebUIValidation`, `WebUIDropZone`, `WebUISignature`, `WebUIInlineEdit`, `WebUIMasked`, `WebUIRating`, `WebUITag`, `WebUIChipInput`, `WebUICardInput`, `WebUIInputGroup` (13) |
-| `WebUIExtrasCommsState.swift` | `WebUIMention`, `WebUIReactions`, `WebUITypingIndicator`, `WebUINotification`, `WebUIToastStack`, `WebUIBell`, `WebUIStatCard`, `WebUIDelta`, `WebUISkeletonCard`, `WebUIAvatarStack`, `WebUIBadgeStatus`, `WebUIBadgeCount`, `WebUIRadioGroup`, `WebUICheckboxGroup`, `WebUIBanner`, `WebUIActivityFeed`, `WebUIMessageScroller`, `WebUIMarker`, `WebUIAttachment`, `WebUIChatBubble`, `WebUIMessage` (21) |
+| `WebUIExtrasCommsState.swift` | `WebUIMention`, `WebUIReactions`, `WebUITypingIndicator`, `WebUINotification`, `WebUIToastStack`, `WebUIBell`, `WebUIStatCard`, `WebUIStatStrip`, `WebUIDelta`, `WebUISkeletonCard`, `WebUIAvatarStack`, `WebUIBadgeStatus`, `WebUIBadgeCount`, `WebUIRadioGroup`, `WebUICheckboxGroup`, `WebUIBanner`, `WebUIActivityFeed`, `WebUIMessageScroller`, `WebUIMarker`, `WebUIAttachment`, `WebUIChatBubble`, `WebUIMessage` (22) |
 | `WebUIExtrasLongTail.swift` | `WebUICarousel`, `WebUIMenubar` (2) |
+| `WebUIFacetFilterBar.swift` | `FacetFilterBar` (1; plus `FilterFacet` and its `Option`) |
+| `WebUISectionList.swift` | `WebUISectionList` (1) |
 | `WebUISheetTable.swift` | `WebUISheetTable` (1) |
-| `WebUIShell.swift` | `WebUISidebarItem`, `WebUISidebar`, `WebUISegmentedItem`, `WebUISegmentedControl`, `WebUISearchField`, `WebUIListItem`, `WebUIComposer`, `WebUIPanel`, `WebUIEngineStatus`, `WebUIThemeToggle`, `WebUIItem` (11) |
+| `WebUIShell.swift` | `WebUISidebarItem`, `WebUISidebarSection`, `WebUISidebar`, `WebUISegmentedItem`, `WebUISegmentedControl`, `WebUISearchField`, `WebUIListItem`, `WebUIComposer`, `WebUIPanel`, `WebUIEngineStatus`, `WebUIThemeToggle`, `WebUIItem` (12) |
 | `WebUISplitView.swift` | `WebUISplitView`, `WebUIDockLayout`, `WebUIStatusBar` (3) |
-| `WebUITheme.swift` | `WebUITheme` (1; plus the supporting `ThemeMode`, `ThemePalette`, `ThemeScope`, `TokenAlias`, `ThemeEntry`, `WebUIThemeProvider`, `ThemeCatalog`) |
+| `WebUITheme.swift` | `WebUITheme` (1; plus the supporting `ThemeMode`, `ThemePalette`, `ThemeScope`, `TokenAlias`, `ThemeEntry`, `WebUIThemeProvider`, `ThemeCatalog`, `ThemeSheetCompression`) |
 | `WebUITurn.swift` | `WebUIReasoningBlock`, `WebUIToolStep`, `WebUITurnSummary` (3) |
 
 the remaining files in the target are supporting types, not components:
@@ -1758,7 +1794,7 @@ client javascript.
 | `LazyHStack` | `init(@ViewBuilder content: () -> ViewNode)` | `div.hstack` |
 | `LazyVGrid` | `init(columns: Int = 2, @ViewBuilder content: () -> ViewNode)` | `div.grid`, plus `grid--2` / `grid--3` / `grid--4` for 2/3/4 columns (other counts emit plain `grid`) |
 | `NavigationLink` | `init(_ title: String, destination: String, active: Bool = false, id: String? = nil)` | `a.navbar__link` (+ `navbar__link--active` and `aria-current="page"` when `active`) with optional `id` |
-| `TextEditor` | `init(_ text: String, placeholder: String = "", rows: Int = 4, id: String? = nil, onChange: OutcomeHandler? = nil)` | `<textarea class="textarea">` with `rows` (clamped `>= 1`), optional `placeholder`, and `text` as content; an `id:` wires an `input` event to `onChange` |
+| `TextEditor` | `init(_ text: String, placeholder: String = "", rows: Int = 4, id: String? = nil, name: String? = nil, ariaLabel: String? = nil, class: ClassName? = nil, autogrow: Bool = false, onChange: OutcomeHandler? = nil)` | `<textarea class="textarea">` with `rows` (clamped `>= 1`), optional `placeholder`, and `text` as content; an `id:` wires an `input` event to `onChange`. 15.1.0 slots: `name` for form posts, `ariaLabel` for an unlabelled field, `class` composed after `textarea`, and `autogrow` (`data-autogrow`; the server falls back to the text's line count clamped up to `rows`) |
 | `ToolbarItem` | `init(placement: Placement = .trailing, @ViewBuilder content: () -> ViewNode)`; `Placement` = `.leading` / `.trailing` | `div.navbar__actions` with `role="group"`; both placements share the one action-slot class |
 | `VideoPlayer` | `init(_ src: String, controls: Bool = true, aspect: AsyncImage.Aspect = .widescreen)` | `div.aspect` + `aspect--…` wrapping `<video class="skeleton skeleton--rect" src>`; `controls: false` omits the `controls` flag |
 
@@ -1794,6 +1830,45 @@ new argument names something the markup previously could not express.
   the card title as an `<a href>`; `onSelect: OutcomeHandler?` wires the card
   root's click (the card self-wires like every interactive extra).
 
+### the 15.1.0 doors — grouped navigation, filters and section lists
+
+every door here is additive and defaults to the 15.0.0 bytes when unused:
+
+- **`WebUISidebar(sections:activeID:id:style:itemClass:onSelect:)`** — grouped
+  sidebar: one `WebUISidebarSection<ItemID>(title:items:)` per group rendered as
+  a `.sidebar__section` with the existing section-label class, and
+  `aria-current="page"` on the active row. the flat `items:` door keeps its
+  15.0.0 bytes (no `aria-current`) and gains `itemClass:` for one caller class
+  on every row.
+- **`WebUIBottomNav`** — `landmark: Landmark = .nav` (`.nav` is the historical
+  `<nav>`; `.group` renders `<div class="bottom-nav" role="group">` and puts
+  `aria-current="page"` on the active item); `Item(_:icon:badge:href:active:)`
+  takes a real sanitized `href` instead of `#`.
+- **`WebUIEmptyState(linkAction:)`** — a navigation action
+  `(label, href)` rendered as `<a class="button button--primary" href="…">`
+  (href sanitized), beside the existing wired `action:` button.
+- **`ScrollspyAnchor` + `WebUIToc(title:anchors:active:)` + `.scrollSection(_:)`** —
+  one anchor value (an `AnchorScope` with `anchorLabel`; a string-backed enum
+  gets `fragmentSlug` from its raw value) drives both the TOC rows
+  (`href="#<fragmentSlug>"`, active row marked) and the section's
+  `<section id="<fragmentSlug>">` wrapper, with an `aria-label` from
+  `anchorLabel`.
+- **`WebUIStatCard`** — `selected:` adds the accent ring and `aria-pressed`;
+  a typed `trend: Trend?` gives `.up`/`.down`/`.flat` (`delta--flat`);
+  the single-identity `target: some DOMTarget` / `target: ElementID` door names
+  the dom id, routing id and handler registration once. `WebUIStatStrip(_:id:columns:content:)`
+  is a labelled responsive row (`grid grid--N`, `aria-label`) of cards.
+- **`FilterFacet` / `FacetFilterBar`** (`WebUIFacetFilterBar.swift`) — one
+  labelled `<select>` per facet, active chips derived from the same
+  `FilterFacet` values (`activeChips`, e.g. `"Status: Open"`), and one-tap
+  clear while any facet is active. `FilterFacet(_:label:options:selected:anyLabel:)`
+  takes `[String]` for multi-select or `selected: String?` for single-select;
+  `FacetFilterBar(facets:id:label:activeLabel:clearLabel:onChange:onClear:)` wires
+  each select as `{id}-{key}` and clear as `{id}-clear`.
+- **`WebUISectionList`** (`WebUISectionList.swift`) — titled section of rows
+  with an empty sentence rendered iff `items` is empty; `headingLevel:` picks
+  the heading rank (`.h2` default), `row:` builds each `list__item`.
+
 ### `DisclosureGroup` — a thin layer over the headless `Details`
 
 `DisclosureGroup` does not build its markup by hand: it renders through
@@ -1810,6 +1885,12 @@ component contribute only its class vocabulary (and a wrapper, where the design
 needs one). a component that re-spells `role`/`aria-*` beside the primitive is a
 second source of truth for the same contract — the duplication this layering
 removed.
+
+15.1.0 adds `summaryClass:` and `contentClass:` (caller classes composed after
+`disclosure__summary` / `disclosure__body`) and a fluent `.onToggle(_:)` that
+wires the native `toggle` event under the disclosure's identity (`id:` or a
+minted one), returning the handler's own `HandlerOutcome`. without
+`onToggle` the markup keeps its 15.0.0 bytes.
 
 ### `WebUIDropdown` — the trigger is the click boundary
 

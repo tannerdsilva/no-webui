@@ -2,6 +2,55 @@
 
 all notable changes to this project are documented here.
 
+## [15.1.0] — 2026-12-30 — additive core + design-system ergonomics
+
+the additive minor after the 15.0.0 cut: four landed slices — wire/state,
+theme/styles, nav/toc and components — with no breaking changes.
+
+- **wire/state —** `FieldScope` (a literal prefix match over the id's utf-8
+  bytes, no Foundation or locale, empty scope matches every field) with
+  `FieldValues.clear(scope:)`, `FieldValues[bool:]` (reads the browser
+  checkbox spellings and writes `"true"`/`"false"`) and `FieldValues[raw:]`
+  for a `RawRepresentable where RawValue == String`. `RouteValue: RoutePath`
+  (`init?(params:)`) adds `match(path:)`, which percent-decodes captures and
+  rejects `.`/`..`, decoded `/`, `\` and NUL. `Button` gains builder-label and
+  title inits with `outcome: OutcomeHandler`; `Input` gains
+  `class:`/`ariaLabel:`/`style:` slots, `FormField<V> + Binding<V>` and
+  `FieldID + Binding<String>` draft doors, and `FormField<V>`/`FieldID`
+  `outcome:` doors; `TextArea` gains the draft and `outcome:` doors plus a
+  stateless `FormField<V>` init; `Select` gains `selection:` draft doors,
+  `outcome:` doors and `noRestore()` that preserves a settled control;
+  `StateBinding.fieldBinding(_:)` projects a two-way `Binding<Subject>?`.
+- **theme/styles —** `ThemeSheetCompression` (`.none` byte-identical,
+  `.minified`, `.lightDark` folding light/dark token pairs into `light-dark()`
+  and minifying), `WebUITheme.stylesheet(scope:compression:)`, `compression:`
+  on the `ThemeSheet` `DesignTheme` init and a `WebUITheme` value init;
+  `Style.merged(with:)` (in-place per-property merge, branches appended once)
+  and `Style.shrinkSafe` (drops declarations shadowed by a later same-property
+  one); `StyleDecl` factories `.order`, `.appearance`, `.gridColumn`,
+  `.gridRow`, `.columns`, `.colorScheme` with the `AppearanceValue`,
+  `ColorSchemeValue` and `GridLineValue` vocabularies.
+- **nav/toc —** `WebUISidebarSection<ItemID>` and grouped
+  `WebUISidebar(sections:activeID:id:style:itemClass:onSelect:)` with
+  `aria-current="page"` on the active row, plus `itemClass:` on the flat init;
+  `WebUIBottomNav.Landmark` (`.nav` default / `.group` →
+  `<div class="bottom-nav" role="group">`), `Item.href` (sanitized) and
+  `aria-current="page"` on the active item; `WebUIEmptyState(linkAction:)`
+  rendering a sanitized `<a class="button button--primary" href="…">`; the
+  `ScrollspyAnchor` protocol (refines `AnchorScope`, adds `anchorLabel`),
+  `WebUIToc(title:anchors:active:)` and `View.scrollSection(_:)`.
+- **components —** `WebUICard` gains `headingLevel: HeadingLevel?` (real
+  `<h2>`/`<h3>` carrying `card__title`) and `lead: String?`
+  (`<p class="card__desc">`); `DisclosureGroup` gains
+  `summaryClass:`/`contentClass:` and a fluent `.onToggle(_:)`; `TextEditor`
+  gains `name`, `ariaLabel`, `class` and `autogrow` (`data-autogrow` plus a
+  line-count `rows` fallback); `WebUIStatCard` gains `selected:`
+  (`aria-pressed` + accent ring), a typed `trend: Trend?` (including
+  `delta--flat`), a single-`DOMTarget`/`ElementID` door and `WebUIStatStrip`;
+  `Sources/WebUIDesignSystem/WebUIFacetFilterBar.swift` adds `FilterFacet`
+  (options, single/multi selection, `activeChips`) and `FacetFilterBar`;
+  `Sources/WebUIDesignSystem/WebUISectionList.swift` adds `WebUISectionList`.
+
 ## [15.0.0] — 2026-12-29 — three-lens hardening, surface slimming and decomposition
 
 the breaking major of the three-lens program (Wave 1 architecture, Wave 2 surface

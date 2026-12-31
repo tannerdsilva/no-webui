@@ -1,7 +1,7 @@
 ---
 name: webui-design-system
 description: "Use when BUILDING a frontend in your own Swift project with the no-webui public API: add the dependency, author views/components in Swift, wire live server round-trips, apply design tokens/theming, and serve + verify the page. For any kind of app UI — a shell, a dashboard, a chat-style page, a tool — see the 'Build your UI in Swift' section and the references index. (Maintaining the no-webui package itself — its designer assets, icon pipeline, showcase generation, smoke gates — is repo work documented in the repo's README/AGENTS.md, not this skill.)"
-version: 3.1.0
+version: 3.2.0
 author: Hermes Agent
 license: MIT
 platforms: [macos]
@@ -1370,6 +1370,62 @@ the full inventory and old → new pairs are `Documentation/MIGRATION_NEXT.md`
   7-rung ladder (wasm-island → release build → budget → kernel freeze → probes →
   smoke → fullstack-smoke); the budget takes `--build-root <scratch>` and
   `--strict`.
+
+## The 15.1.0 doors — draft controls, themed sheets, grouped navigation, filters
+
+15.1.0 is additive: every door below defaults to the 15.0.0 bytes when unused.
+the short list for a consumer app:
+
+- **draft-bound controls.** `Input(_ field: FormField<V>, value: Binding<V>)`,
+  `Input(field: FieldID, value: Binding<String>)`, the same `value:`/`selection:`
+  doors on `TextArea` and `Select`, and the matching `outcome:` doors (on
+  `Button`, `Input`, `TextArea`, `Select`, `FormField<V>` and `FieldID`) let a
+  control write its decoded value back through a `Binding` (answering
+  `.refresh`) or hand the change to an `OutcomeHandler` that returns its own
+  `HandlerOutcome`. `StateBinding.fieldBinding(_ keyPath:)` projects one state
+  field to a `Binding<Subject>?`; `Select.noRestore()` preserves a settled
+  control across patch re-renders. `Input` also takes `class:`, `ariaLabel:`
+  and `style:`.
+- **field batches and typed routes.** `FieldScope("billing-")` with
+  `values.clear(scope:)` clears a prefix group; `values[bool: field]` reads
+  browser checkbox spellings and writes `"true"`/`"false"`; `values[raw: field]`
+  round-trips a `RawRepresentable where RawValue == String`. A
+  `RouteValue: RoutePath` type adds `init?(params:)` and `match(path:)` to
+  parse a path back into the route value (percent-decodes captures; rejects
+  `.`/`..`, decoded `/`, `\` and NUL).
+- **theme sheet compression.** `WebUITheme.stylesheet(scope:compression:)` and
+  `ThemeSheet(theme:mode:compression:)` take `ThemeSheetCompression`: `.none`
+  (default, byte-identical), `.minified`, or `.lightDark` (folds light/dark
+  token pairs into `light-dark()` and minifies; comma-bearing pairs fall back
+  to the media pass). `ThemeSheet(theme:compression:)` is the value-init twin.
+- **style composition.** `Style.merged(with:)` merges another style in place
+  per property and appends unseen branches once; `Style.shrinkSafe` drops
+  declarations shadowed by a later same-property declaration. `StyleDecl`
+  gains `.order`, `.appearance`, `.gridColumn`, `.gridRow`, `.columns` and
+  `.colorScheme` with `AppearanceValue`, `ColorSchemeValue` and
+  `GridLineValue`.
+- **navigation.** `WebUISidebar(sections:activeID:id:style:itemClass:onSelect:)`
+  with `WebUISidebarSection(title:items:)` renders grouped sections and marks
+  the active row `aria-current="page"`; the flat sidebar takes `itemClass:`.
+  `WebUIBottomNav(items:landmark:...)` takes `Landmark.nav` (default) or
+  `.group` (`<div role="group">`, active item `aria-current="page"`), and
+  `Item` takes a real (sanitized) `href`. `WebUIEmptyState(linkAction:)` renders
+  a real `<a class="button button--primary" href="…">`. A `ScrollspyAnchor`
+  type (refines `AnchorScope`, adds `anchorLabel`) feeds both
+  `WebUIToc(title:anchors:active:)` and `.scrollSection(_:)`, so TOC hrefs and
+  section ids cannot drift.
+- **components.** `WebUICard` takes `headingLevel:` (a real `<h2>`/`<h3>` for
+  the title with `card__title`) and `lead:` (`<p class="card__desc">`);
+  `DisclosureGroup` takes `summaryClass:`/`contentClass:` and a fluent
+  `.onToggle(_:)`; `TextEditor` takes `name`, `ariaLabel`, `class` and
+  `autogrow:` (native `data-autogrow`, with the text's line count as the
+  `rows` fallback); `WebUIStatCard` takes `selected:` (`aria-pressed` + accent
+  ring), a typed `trend: Trend?` (`.up`/`.down`/`.flat`), and a single
+  `target: some DOMTarget` / `ElementID` door, with `WebUIStatStrip` wrapping
+  a row of cards. New `FilterFacet` / `FacetFilterBar` render one labelled
+  select per facet, derive their active chips (`activeChips`) and a one-tap
+  clear; new `WebUISectionList` renders a titled row section with an empty
+  sentence when `items` is empty.
 
 ## Release 15.0.0 — surface slimming, hardening, decomposition (consumer notes)
 
