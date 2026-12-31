@@ -4,7 +4,7 @@ import WebUI
 import WebUIDesignSystem
 import WebUIServer
 import WebUIAuth
-import WebUIHost
+@testable import WebUIHost
 
 // MARK: - the hosted document and its harvested manifest
 //
@@ -157,6 +157,124 @@ struct SessionDocumentTests {
 		let shard = try #require(DesignSystemAssets.sheet(tag: String(url.dropFirst("/__assets/css.".count))))
 		#expect(shard.classes.contains("card"))
 		#expect(shard.classes.contains("tr--selected"))
+	}
+
+	// MARK: - WebUIDocument(hosted:) theme sheet + island manifest
+
+	/// a capability island mounted under the vended name `chart`, so the
+	/// manifest's island fold addresses the framework's content-addressed
+	/// artifact instead of a descriptor alias.
+	private struct ChartProbeIsland: Island {
+		static let name = "chart"
+		static func body(_ input: String, width: Int?) -> ViewNode {
+			ViewNode.element(tag: .span, attributes: [], children: .text("chart \(input)"))
+		}
+	}
+
+	/// one walk of a styled element beside a chart island mount: the body bytes
+	/// and the manifest the walk harvested (a style rule, the island, `.islands`).
+	private static func walkedChartBody() throws -> (bytes: String, manifest: DocumentManifest) {
+		let node = ViewNode.group([
+			ViewNode.styleScope(
+				[style],
+				children: ViewNode.element(
+					tag: .div,
+					attributes: [.styled(style)],
+					children: .text("styled body")
+				)
+			),
+			IslandView(ChartProbeIsland.self, input: "seed").viewNode,
+		])
+		var manifest: DocumentManifest? = DocumentManifest()
+		var buffer = HTMLBuffer()
+		node.render(into: &buffer, harvesting: &manifest)
+		return (buffer.finish(), try #require(manifest))
+	}
+
+	/// the decoded `webui-config` meta content — what the engine reads.
+	private static func decodedConfig(from html: String) -> String? {
+		guard let start = html.range(of: #"name="webui-config" content=""#)?.upperBound,
+		      let end = html[start...].range(of: #"">"#) else { return nil }
+		return String(html[start..<end.lowerBound])
+			.replacingOccurrences(of: "&quot;", with: "\"")
+			.replacingOccurrences(of: "&#39;", with: "'")
+			.replacingOccurrences(of: "&lt;", with: "<")
+			.replacingOccurrences(of: "&gt;", with: ">")
+			.replacingOccurrences(of: "&amp;", with: "&")
+	}
+
+	/// the warning a blanked hosted island manifest must produce, verbatim.
+	private static let islandManifestWarning =
+		"WebUIHost: a hosted body carries data-webui-island regions but its DocumentManifest records no islands — the island grant, its artifact url and the .islands feature shard will not fold into the page. pass the manifest the render walk harvested to HostedDocument(body:renderToken:manifest:) instead of an empty DocumentManifest(); a page linking an external theme sheet calls themeStylesheet(_:includesAppStyles: true), which omits the harvested inline styles without discarding the island manifest"
+
+	@Test("hosted themeStylesheet(includesAppStyles:) emits no inline style while folding the island manifest, shard and wasm CSP")
+	func hostedThemeStylesheetPreservesIslandManifest() throws {
+		let token = RenderToken("hosted-theme")
+		let walked = try Self.walkedChartBody()
+		let hosted = HostedDocument(body: walked.bytes, renderToken: token, manifest: walked.manifest)
+		let url = "/__assets/theme.x"
+
+		// the fixture harvests a style rule and an island mount
+		#expect(!walked.manifest.styles.isEmpty)
+		#expect(walked.manifest.islands.map(\.name) == ["chart"])
+
+		let html = WebUIDocument(hosted: hosted, title: "Reports")
+			.themeStylesheet(url, includesAppStyles: true)
+			.markup.html
+
+		#expect(!html.contains("<style"), "the external sheet ships the app styles: no inline <style> block")
+		#expect(!html.contains("@layer host"))
+		#expect(!html.contains(Self.rule))
+		#expect(html.contains("href=\"\(url)\""))
+		#expect(html.contains("data-webui-island=\"chart\""))
+
+		// the island manifest still folds: capability, vended artifact url and shard
+		let config = try #require(Self.decodedConfig(from: html))
+		#expect(config.contains(#""capabilities":["chart"]"#))
+		#expect(config.contains("\"islandURLs\":{\"chart\":\"\(FrameworkIslands.chart.hashedPath)\"}"))
+		let shard = ClientAssets.shard(for: [.islands, .core])
+		#expect(!shard.js.isEmpty)
+		#expect(html.contains(shard.url), "the .islands feature shard still links")
+		#expect(html.contains("<script src=\"\(shard.url)\" data-webui-client></script>"))
+		#expect(html.contains("'wasm-unsafe-eval'"), "a manifest island grants the wasm CSP source")
+
+		// the default keeps the harvested inline block
+		let kept = WebUIDocument(hosted: hosted, title: "Reports").themeStylesheet(url).markup.html
+		#expect(kept.contains("<style"))
+		#expect(kept.contains("@layer host{"))
+	}
+
+	@Test("a hosted body with data-webui-island and an empty manifest warns naming themeStylesheet(includesAppStyles: true)")
+	func hostedIslandManifestMismatchWarns() throws {
+		let islandHTML = #"<div data-webui-island="chart"></div>"#
+		let empty = DocumentManifest()
+
+		let warning = try #require(
+			WebUIDocument.hostedIslandManifestWarning(html: islandHTML, manifest: empty)
+		)
+		#expect(warning == Self.islandManifestWarning)
+		#expect(warning.contains("themeStylesheet(_:includesAppStyles: true)"))
+
+		// single-quoted attributes are the same declaration
+		#expect(
+			WebUIDocument.hostedIslandManifestWarning(
+				html: "<div data-webui-island='chart'></div>",
+				manifest: empty
+			) == Self.islandManifestWarning
+		)
+
+		// a body with no island regions and an empty manifest is silent
+		#expect(WebUIDocument.hostedIslandManifestWarning(html: "<div>plain payload</div>", manifest: empty) == nil)
+
+		// an island body with its harvested manifest is silent
+		let walked = try Self.walkedChartBody()
+		#expect(WebUIDocument.hostedIslandManifestWarning(html: walked.bytes, manifest: walked.manifest) == nil)
+
+		// the hosted door still builds the document (the warning does not block it)
+		let token = RenderToken("blank-manifest")
+		let hosted = HostedDocument(body: islandHTML, renderToken: token, manifest: empty)
+		let html = WebUIDocument(hosted: hosted, title: "Reports").markup.html
+		#expect(html.contains(islandHTML))
 	}
 
 	// MARK: - SessionPages.render

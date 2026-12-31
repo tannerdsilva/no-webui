@@ -369,6 +369,16 @@ public final class SessionPages: Sendable {
 
 	/// the document a hosted page is wrapped in: the body, the render token and
 	/// the manifest the render walk harvested.
+	///
+	/// a builder that reaches for ``WebUIDocument/init(hosted:title:includeRuntime:)``
+	/// keeps the harvested manifest. when the app's styles ride an external theme
+	/// sheet, call `themeStylesheet(_:includesAppStyles: true)` on that document:
+	/// the page then emits no inline `<style>` block (0 B of harvested app styles)
+	/// while the manifest's islands (capability, artifact url,
+	/// `'wasm-unsafe-eval'`) and client feature shard still fold. passing an
+	/// empty `DocumentManifest()` for a body carrying `data-webui-island`
+	/// regions logs a structured warning naming that fix instead of dropping the
+	/// island manifest silently.
 	public typealias DocumentBuilder = @Sendable (HostedDocument) -> String
 
 	/// the route declaration for `page`: a `Page` that renders the session's
@@ -420,6 +430,17 @@ public final class SessionPages: Sendable {
 	/// the rendered body's classes (plus the engine's vocabulary and the
 	/// framework's runtime-state classes) and links that content-addressed
 	/// shard alone.
+	///
+	/// this default builder emits the harvested catalog inline. a page whose
+	/// app styles live in an external theme sheet replaces it with a
+	/// `DocumentBuilder` over ``WebUIDocument/init(hosted:title:includeRuntime:)``
+	/// and `.themeStylesheet(_:includesAppStyles: true)`: that door emits no
+	/// inline `<style>` block (0 B of harvested app styles) while the manifest's
+	/// islands and features still fold into the page. a hosted body carrying
+	/// `data-webui-island` regions while its manifest records no islands has
+	/// lost its harvest (an empty `DocumentManifest()`), and the hosted document
+	/// build logs a structured warning naming the fix rather than dropping the
+	/// island grant silently.
 	public static func plainDocument(
 		title: String,
 		styleSharding: StyleSharding = .full
