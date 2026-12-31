@@ -64,3 +64,83 @@ struct BindingMutateTests {
 		#expect(binding.wrappedValue == 3)
 	}
 }
+
+// MARK: - StateBinding.fieldBinding
+//
+// the instance-shaped twin of `Binding.page(_:as:)`: a render that already
+// holds its `StateBinding` projects one field of the bound state into a
+// two-way `Binding` without re-reading the ambient scope.
+
+@Suite("state binding field binding")
+struct StateBindingFieldBindingTests {
+
+	private struct Box: Sendable {
+		var value = 0
+		var name = ""
+	}
+
+	private final class Store: Sendable {
+		let state: Mutex<Box>
+		let commits: Mutex<Int>
+		let revision: Mutex<UInt64>
+
+		init(_ box: Box = Box()) {
+			self.state = Mutex(box)
+			self.commits = Mutex(0)
+			self.revision = Mutex(1)
+		}
+
+		func binding() -> StateBinding<Box> {
+			StateBinding<Box>(
+				revision: revision.withLock { $0 },
+				read: { self.state.withLock { $0 } },
+				currentRevision: { self.revision.withLock { $0 } },
+				commit: { body in
+					self.state.withLock { body(&$0) }
+					self.commits.withLock { $0 += 1 }
+					self.revision.withLock { $0 += 1 }
+				}
+			)
+		}
+	}
+
+	@Test("fieldBinding reads the live field and writes through one commit")
+	func fieldBindingProjects() {
+		let store = Store(Box(value: 10, name: "a"))
+		let state = store.binding()
+		guard let name = state.fieldBinding(\.name) else {
+			Issue.record("a binding with a reader must project")
+			return
+		}
+
+		#expect(name.wrappedValue == "a")
+
+		name.wrappedValue = "b"
+		#expect(store.state.withLock { $0.name } == "b")
+		#expect(store.state.withLock { $0.value } == 10, "the untouched field is preserved")
+		#expect(store.commits.withLock { $0 } == 1, "one write is one commit")
+		#expect(store.revision.withLock { $0 } == 2)
+
+		name.mutate { $0 += "c" }
+		#expect(store.state.withLock { $0.name } == "bc")
+		#expect(store.commits.withLock { $0 } == 2)
+	}
+
+	@Test("a fieldBinding reads the live state, not the snapshot the render saw")
+	func fieldBindingReadsLive() {
+		let store = Store(Box(value: 10, name: "a"))
+		let state = store.binding()
+		guard let value = state.fieldBinding(\.value) else {
+			Issue.record("a binding with a reader must project")
+			return
+		}
+		store.state.withLock { $0.value = 99 }
+		#expect(value.wrappedValue == 99)
+	}
+
+	@Test("fieldBinding is nil when the binding carries no reader")
+	func fieldBindingWithoutReaderIsNil() {
+		let state = StateBinding<Box>(revision: 0) { _ in }
+		#expect(state.fieldBinding(\.name) == nil)
+	}
+}

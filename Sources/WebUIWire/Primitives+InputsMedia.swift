@@ -47,6 +47,21 @@ public struct Input: ArenaBackedView {
 	/// `data-component-id`/`data-event` pair, so two typed handlers on one
 	/// element would register a binding nothing can route to.
 	public let onChange: (@Sendable (String) -> Void)?
+	/// the element's class list, when a door supplied one: `class="…"`.
+	///
+	/// `nil` emits nothing, so a control that names no class keeps the exact
+	/// bytes it always did.
+	public var `class`: ClassName?
+	/// the accessible name, when a door supplied one: `aria-label="…"`.
+	public var ariaLabel: String?
+	/// the style whose token class the element carries, when a door supplied one.
+	public var style: Style?
+	/// the binding a draft or outcome door settled on this control.
+	///
+	/// `nil` leaves `onChange` as the one door; a bound control answers its own
+	/// event (writing the draft back, returning the handler's outcome) under
+	/// the same routing pair `onChange` uses.
+	private var control: ControlBinding?
 	public init(
 		id: String? = nil,
 		name: String? = nil,
@@ -181,11 +196,148 @@ public struct Input: ArenaBackedView {
 		InputType(rawValue: kind.rawValue) ?? .text
 	}
 
-	/// the caller's closure as the one binding this element carries: it routes
-	/// under the input's own `id` (the pass mints when there is none) and
-	/// answers `.refresh`, so the page re-renders after the body ran.
+	/// an input bound to a typed field's draft: the SSR value is the binding's
+	/// current value and a change writes the decoded text back through the
+	/// binding, answering `.refresh`.
+	///
+	/// the decode is the field's own (`FormField.decode(_:)`), so an edit that
+	/// is not a value of the field's type leaves the draft untouched and a
+	/// value that is lands as the typed value — no string plumbing at the
+	/// call site.
+	///
+	/// `class:`, `ariaLabel:` and `style:` land on the element beside the
+	/// binding; `nil` leaves each slot out.
+	public init<V: FormFieldValue & CustomStringConvertible>(
+		_ field: FormField<V>,
+		value: Binding<V>,
+		placeholder: String? = nil,
+		required: Bool = false,
+		accept: [MIMEType] = [],
+		type: InputType? = nil,
+		class: ClassName? = nil,
+		ariaLabel: String? = nil,
+		style: Style? = nil
+	) {
+		self.init(
+			id: field.idToken,
+			name: field.wireName,
+			placeholder: placeholder ?? "",
+			type: type ?? Self.elementType(for: field.inputKind),
+			value: value.wrappedValue.description,
+			required: required,
+			accept: accept.map { $0.rawValue }.joined(separator: ",")
+		)
+		self.`class` = `class`
+		self.ariaLabel = ariaLabel
+		self.style = style
+		self.control = draftControl(id: field.idToken, event: .change, field: field, binding: value)
+	}
+
+	/// an input bound to a field identity's string draft.
+	public init(
+		field: FieldID,
+		placeholder: String = "",
+		type: InputType? = .text,
+		value: Binding<String>,
+		disabled: Bool = false,
+		required: Bool = false,
+		accept: String = "",
+		multiple: Bool = false,
+		attributes: [(String, String)] = [],
+		class: ClassName? = nil,
+		ariaLabel: String? = nil,
+		style: Style? = nil
+	) {
+		self.init(
+			id: field.rawValue,
+			name: field.rawValue,
+			placeholder: placeholder,
+			type: type,
+			value: value.wrappedValue,
+			disabled: disabled,
+			required: required,
+			accept: accept,
+			multiple: multiple,
+			attributes: attributes
+		)
+		self.`class` = `class`
+		self.ariaLabel = ariaLabel
+		self.style = style
+		self.control = draftControl(id: field.rawValue, event: .change, binding: value)
+	}
+
+	/// an input for a typed form field whose change is answered by its own
+	/// handler, so the control can decline, fail or navigate instead of the
+	/// binding's `.refresh`.
+	public init<V: FormFieldValue>(
+		_ field: FormField<V>,
+		placeholder: String? = nil,
+		value: String? = nil,
+		required: Bool = false,
+		accept: [MIMEType] = [],
+		type: InputType? = nil,
+		class: ClassName? = nil,
+		ariaLabel: String? = nil,
+		style: Style? = nil,
+		outcome: @escaping OutcomeHandler
+	) {
+		self.init(
+			id: field.idToken,
+			name: field.wireName,
+			placeholder: placeholder ?? "",
+			type: type ?? Self.elementType(for: field.inputKind),
+			value: value ?? "",
+			required: required,
+			accept: accept.map { $0.rawValue }.joined(separator: ",")
+		)
+		self.`class` = `class`
+		self.ariaLabel = ariaLabel
+		self.style = style
+		self.control = ControlBinding(id: ComponentID(seed: field.idToken), event: .change, outcome: outcome)
+	}
+
+	/// an input for a field identity whose change is answered by its own
+	/// handler.
+	public init(
+		field: FieldID,
+		placeholder: String = "",
+		type: InputType? = .text,
+		value: String = "",
+		disabled: Bool = false,
+		required: Bool = false,
+		accept: String = "",
+		multiple: Bool = false,
+		attributes: [(String, String)] = [],
+		class: ClassName? = nil,
+		ariaLabel: String? = nil,
+		style: Style? = nil,
+		outcome: @escaping OutcomeHandler
+	) {
+		self.init(
+			id: field.rawValue,
+			name: field.rawValue,
+			placeholder: placeholder,
+			type: type,
+			value: value,
+			disabled: disabled,
+			required: required,
+			accept: accept,
+			multiple: multiple,
+			attributes: attributes
+		)
+		self.`class` = `class`
+		self.ariaLabel = ariaLabel
+		self.style = style
+		self.control = ControlBinding(id: ComponentID(seed: field.rawValue), event: .change, outcome: outcome)
+	}
+
+	/// the caller's closure as the one binding this element carries: a bound
+	/// control keeps the binding its draft or outcome door settled, otherwise
+	/// the closure routes under the input's own `id` (the pass mints when there
+	/// is none) and answers `.refresh`, so the page re-renders after the body ran.
 	private var changeBinding: ControlBinding? {
-		onChange.map { action in
+		if let control { return control }
+		return onChange.map { action in
 			ControlBinding(id: id.map { ComponentID(seed: $0) }, event: .change, outcome: { event in
 				action(event.value ?? "")
 				return .refresh
@@ -194,7 +346,9 @@ public struct Input: ArenaBackedView {
 	}
 
 	/// the emitted order is `id`, `name`, `type`, `placeholder`, `value`,
-	/// `disabled`, `required`, `accept`, `multiple`, then the arbitrary pairs.
+	/// `disabled`, `required`, `accept`, `multiple`, then the accessible name,
+	/// the class list and the style token when a door supplied them, then the
+	/// arbitrary pairs.
 	public var viewNode: ViewNode {
 		var bag: [ElementAttribute] = []
 		if let id { bag.append(.id(id)) }
@@ -209,11 +363,48 @@ public struct Input: ArenaBackedView {
 		// browser send several files under one field.
 		if !accept.isEmpty { bag.append(.accept(accept)) }
 		if multiple { bag.append(.flag(.multiple)) }
+		if let ariaLabel { bag.append(.aria([.label(ariaLabel)])) }
+		if let `class` { bag.append(.class(`class`)) }
+		if let style { bag.append(.styled(style)) }
 		// the arbitrary pairs go through `.custom`, the audited door: a bad
 		// key traps instead of shipping, and a duplicate folds first-wins.
 		for (key, value) in attributes { bag.append(.custom(name: key, value: value)) }
 		return VoidElement(.input, bag, control: changeBinding).viewNode
 	}
+}
+
+// MARK: - the draft-bound control
+//
+// the one `ControlBinding` a control bound to a draft settles: the browser's
+// text is decoded through the field's own value type, written into the binding
+// and answered `.refresh`. one helper so `Input`, `TextArea` and `Select` route
+// their draft doors the same way.
+
+/// the control a typed draft-bound control settles.
+fileprivate func draftControl<V: FormFieldValue>(
+	id: String,
+	event: HTMLEvent,
+	field: FormField<V>,
+	binding: Binding<V>
+) -> ControlBinding {
+	ControlBinding(id: ComponentID(seed: id), event: event, outcome: { event in
+		if let decoded = field.decode(event.value ?? "") {
+			binding.wrappedValue = decoded
+		}
+		return .refresh
+	})
+}
+
+/// the control a string draft-bound control settles.
+fileprivate func draftControl(
+	id: String,
+	event: HTMLEvent,
+	binding: Binding<String>
+) -> ControlBinding {
+	ControlBinding(id: ComponentID(seed: id), event: event, outcome: { event in
+		binding.wrappedValue = event.value ?? ""
+		return .refresh
+	})
 }
 
 // MARK: - Image
@@ -380,6 +571,8 @@ public struct TextArea: ArenaBackedView {
 	public let onInput: (@Sendable (String) -> Void)?
 	/// the client event the binding listens for; `.input` by default.
 	public let event: HTMLEvent
+	/// the binding a draft or outcome door settled on this control.
+	private var control: ControlBinding?
 
 	public init(
 		id: String? = nil,
@@ -447,9 +640,123 @@ public struct TextArea: ArenaBackedView {
 		)
 	}
 
-	/// the caller's closure as the one binding this element carries.
+	/// a textarea bound to a typed field's draft: the SSR text is the
+	/// binding's current value and an input writes the decoded text back
+	/// through the binding, answering `.refresh`.
+	public init<V: FormFieldValue & CustomStringConvertible>(
+		_ field: FormField<V>,
+		value: Binding<V>,
+		placeholder: String = "",
+		rows: Int = 3,
+		class: ClassName? = nil,
+		event: HTMLEvent = .input
+	) {
+		self.init(
+			id: field.idToken,
+			name: field.wireName,
+			placeholder: placeholder,
+			value: value.wrappedValue.description,
+			rows: rows,
+			class: `class`,
+			event: event
+		)
+		self.control = draftControl(id: field.idToken, event: event, field: field, binding: value)
+	}
+
+	/// a textarea bound to a field identity's string draft.
+	public init(
+		field: FieldID,
+		value: Binding<String>,
+		placeholder: String = "",
+		rows: Int = 3,
+		class: ClassName? = nil,
+		event: HTMLEvent = .input
+	) {
+		self.init(
+			id: field.rawValue,
+			name: field.rawValue,
+			placeholder: placeholder,
+			value: value.wrappedValue,
+			rows: rows,
+			class: `class`,
+			event: event
+		)
+		self.control = draftControl(id: field.rawValue, event: event, binding: value)
+	}
+
+	/// a textarea for a typed form field, stateless.
+	public init<V: FormFieldValue>(
+		_ field: FormField<V>,
+		placeholder: String = "",
+		value: String? = nil,
+		rows: Int = 3,
+		class: ClassName? = nil,
+		event: HTMLEvent = .input,
+		onInput: (@Sendable (String) -> Void)? = nil
+	) {
+		self.init(
+			id: field.idToken,
+			name: field.wireName,
+			placeholder: placeholder,
+			value: value ?? "",
+			rows: rows,
+			class: `class`,
+			event: event,
+			onInput: onInput
+		)
+	}
+
+	/// a textarea for a typed form field whose input is answered by its own
+	/// handler.
+	public init<V: FormFieldValue>(
+		_ field: FormField<V>,
+		placeholder: String = "",
+		value: String? = nil,
+		rows: Int = 3,
+		class: ClassName? = nil,
+		event: HTMLEvent = .input,
+		outcome: @escaping OutcomeHandler
+	) {
+		self.init(
+			id: field.idToken,
+			name: field.wireName,
+			placeholder: placeholder,
+			value: value ?? "",
+			rows: rows,
+			class: `class`,
+			event: event
+		)
+		self.control = ControlBinding(id: ComponentID(seed: field.idToken), event: event, outcome: outcome)
+	}
+
+	/// a textarea for a field identity whose input is answered by its own
+	/// handler.
+	public init(
+		field: FieldID,
+		placeholder: String = "",
+		value: String = "",
+		rows: Int = 3,
+		class: ClassName? = nil,
+		event: HTMLEvent = .input,
+		outcome: @escaping OutcomeHandler
+	) {
+		self.init(
+			id: field.rawValue,
+			name: field.rawValue,
+			placeholder: placeholder,
+			value: value,
+			rows: rows,
+			class: `class`,
+			event: event
+		)
+		self.control = ControlBinding(id: ComponentID(seed: field.rawValue), event: event, outcome: outcome)
+	}
+
+	/// the caller's closure as the one binding this element carries: a bound
+	/// control keeps the binding its draft or outcome door settled.
 	private var inputBinding: ControlBinding? {
-		onInput.map { action in
+		if let control { return control }
+		return onInput.map { action in
 			ControlBinding(id: id.map { ComponentID(seed: $0) }, event: event, outcome: { event in
 				action(event.value ?? "")
 				return .refresh
@@ -482,6 +789,8 @@ public struct Select: ArenaBackedView {
 	/// the change handler, when the caller passed one. one closure, deliberately
 	/// — a tag carries one `data-component-id`/`data-event` pair.
 	public let onChange: (@Sendable (String) -> Void)?
+	/// the binding a draft or outcome door settled on this control.
+	private var control: ControlBinding?
 
 	public init(
 		id: String? = nil,
@@ -576,12 +885,102 @@ public struct Select: ArenaBackedView {
 		)
 	}
 
+	/// a select bound to a typed field's draft: the marked option is the
+	/// binding's current value and a change writes the decoded option back
+	/// through the binding, answering `.refresh`.
+	public init<V: FormFieldValue & CustomStringConvertible>(
+		_ field: FormField<V>,
+		options: [SelectOption],
+		selection: Binding<V>,
+		class: ClassName? = nil,
+		ariaLabel: String? = nil,
+		noRestore: Bool = false
+	) {
+		self.init(
+			id: field.idToken,
+			name: field.wireName,
+			options: options,
+			selected: selection.wrappedValue.description,
+			class: `class`,
+			ariaLabel: ariaLabel,
+			noRestore: noRestore
+		)
+		self.control = draftControl(id: field.idToken, event: .change, field: field, binding: selection)
+	}
+
+	/// a select bound to a field identity's string draft.
+	public init(
+		field: FieldID,
+		options: [SelectOption],
+		selection: Binding<String>,
+		class: ClassName? = nil,
+		ariaLabel: String? = nil,
+		noRestore: Bool = false
+	) {
+		self.init(
+			id: field.rawValue,
+			name: field.rawValue,
+			options: options,
+			selected: selection.wrappedValue,
+			class: `class`,
+			ariaLabel: ariaLabel,
+			noRestore: noRestore
+		)
+		self.control = draftControl(id: field.rawValue, event: .change, binding: selection)
+	}
+
+	/// a select for a typed form field whose change is answered by its own
+	/// handler.
+	public init<V: FormFieldValue>(
+		_ field: FormField<V>,
+		options: [SelectOption],
+		selected: String? = nil,
+		class: ClassName? = nil,
+		ariaLabel: String? = nil,
+		noRestore: Bool = false,
+		outcome: @escaping OutcomeHandler
+	) {
+		self.init(
+			id: field.idToken,
+			name: field.wireName,
+			options: options,
+			selected: selected,
+			class: `class`,
+			ariaLabel: ariaLabel,
+			noRestore: noRestore
+		)
+		self.control = ControlBinding(id: ComponentID(seed: field.idToken), event: .change, outcome: outcome)
+	}
+
+	/// a select for a field identity whose change is answered by its own
+	/// handler.
+	public init(
+		field: FieldID,
+		options: [SelectOption],
+		selected: String? = nil,
+		class: ClassName? = nil,
+		ariaLabel: String? = nil,
+		noRestore: Bool = false,
+		outcome: @escaping OutcomeHandler
+	) {
+		self.init(
+			id: field.rawValue,
+			name: field.rawValue,
+			options: options,
+			selected: selected,
+			class: `class`,
+			ariaLabel: ariaLabel,
+			noRestore: noRestore
+		)
+		self.control = ControlBinding(id: ComponentID(seed: field.rawValue), event: .change, outcome: outcome)
+	}
+
 	/// `data-no-restore`, the same behaviour `noRestore()` emits (BehaviorModifiers.swift:188-193).
 	public consuming func noRestore(_ active: Bool = true) -> Select {
 		let select = self
 		_ = consume self
 		guard active else { return select }
-		return Select(
+		var next = Select(
 			id: select.id,
 			name: select.name,
 			options: select.options,
@@ -591,11 +990,15 @@ public struct Select: ArenaBackedView {
 			noRestore: true,
 			onChange: select.onChange
 		)
+		next.control = select.control
+		return next
 	}
 
-	/// the caller's closure as the one binding this element carries.
+	/// the caller's closure as the one binding this element carries: a bound
+	/// control keeps the binding its draft or outcome door settled.
 	private var changeBinding: ControlBinding? {
-		onChange.map { action in
+		if let control { return control }
+		return onChange.map { action in
 			ControlBinding(id: id.map { ComponentID(seed: $0) }, event: .change, outcome: { event in
 				action(event.value ?? "")
 				return .refresh

@@ -105,7 +105,7 @@ public struct PathPattern: Sendable, ExpressibleByStringLiteral {
 	}
 
 	/// percent-decode one raw segment; an invalid escape passes through.
-	private static func decode(_ text: String) -> String {
+	static func decode(_ text: String) -> String {
 		guard text.contains("%") else { return text }
 		let input = Array(text.utf8)
 		var bytes: [UInt8] = []
@@ -162,4 +162,51 @@ public protocol StaticRoutePath: RoutePath {}
 extension StaticRoutePath {
 	/// the pattern's own text — the href a parameterless route emits.
 	public var href: String { Self.pattern.pattern }
+}
+
+// MARK: - RouteValue
+//
+// the inverse of `RoutePath`: a declaration read from a path instead of
+// written as an href. the pattern, the href and the parser stay one
+// declaration, so a path a page links to is a path a handler can read back.
+
+/// a route that can be parsed back from a path — the reverse door of ``RoutePath``.
+///
+/// a conforming type keeps emitting its href through ``RoutePath/href`` and adds
+/// ``match(path:)``: the path is matched against ``RoutePath/pattern`` and the
+/// captures are handed to ``init(params:)``. a path that does not match, names a
+/// traversal, or whose captures do not name a value answers `nil`.
+public protocol RouteValue: RoutePath {
+	/// build a value from the captures ``RoutePath/pattern`` matched, or nil
+	/// when the captures do not name a valid value.
+	init?(params: [String: String])
+}
+
+extension RouteValue {
+	/// parse `path` back into a value, or nil when the path does not match the
+	/// pattern, names a traversal, or the captures are not a value.
+	///
+	/// the traversal guard runs before the match: every raw segment is decoded
+	/// and rejected when it is `.` or `..`, or when decoding it produced a path
+	/// separator, a backslash or a nul byte. a percent-encoded `..` or `/` is
+	/// therefore a miss, never a capture that could escape the route — the
+	/// reverse of the injection guard ``PathPattern`` states for matching.
+	public static func match(path: String) -> Self? {
+		guard !path.isEmpty, isTraversalFree(path) else { return nil }
+		guard let params = Self.pattern.match(path) else { return nil }
+		return Self(params: params)
+	}
+
+	/// whether every raw segment of `path` decodes to a segment that stays
+	/// inside its own slot: no `.`/`..`, no separator, no backslash, no nul.
+	private static func isTraversalFree(_ path: String) -> Bool {
+		for piece in path.split(separator: "/", omittingEmptySubsequences: true) {
+			let decoded = PathPattern.decode(String(piece))
+			if decoded == "." || decoded == ".." { return false }
+			for byte in decoded.utf8 {
+				if byte == 0x2f || byte == 0x5c || byte == 0x00 { return false }
+			}
+		}
+		return true
+	}
 }

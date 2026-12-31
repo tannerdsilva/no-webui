@@ -120,3 +120,143 @@ struct FieldValuesTests {
 		#expect(values[FieldID(String("mcp-command-input"))] == "npx")
 	}
 }
+
+// MARK: - scoped groups
+//
+// a scope names a group of fields by prefix, so a bulk operation (a reset of
+// one section of a form) names the group once instead of listing its fields.
+
+@Suite("field scope")
+struct FieldScopeTests {
+
+	@Test("a scope matches a field whose id starts with its prefix")
+	func prefixMatch() {
+		let scope = FieldScope("billing-")
+		#expect(scope.matches(FieldID(String("billing-email"))))
+		#expect(scope.matches(FieldID(String("billing-"))))
+		#expect(!scope.matches(FieldID(String("shipping-email"))))
+		#expect(!scope.matches(FieldID(String("billing"))))
+	}
+
+	@Test("the empty scope matches every field")
+	func emptyScopeMatchesEverything() {
+		#expect(FieldScope("").matches(FieldID(String("anything"))))
+	}
+
+	@Test("matching compares utf-8 bytes, so a multi-byte prefix never splits a code point")
+	func utf8Bytes() {
+		let scope = FieldScope("naïve-")
+		#expect(scope.matches(FieldID(String("naïve-1"))))
+		#expect(!scope.matches(FieldID(String("naive-1"))))
+		#expect(!scope.matches(FieldID(String("naï"))))
+	}
+
+	@Test("the prefix is compared literally, never interpreted")
+	func literalPrefix() {
+		#expect(FieldScope("a.b").matches(FieldID(String("a.b.c"))))
+		#expect(!FieldScope("a.b").matches(FieldID(String("axb"))))
+	}
+
+	@Test("clear(scope:) removes only the fields the scope matches")
+	func clearScope() {
+		var values: FieldValues = [
+			FieldID(String("billing-email")): "ada@example.com",
+			FieldID(String("billing-city")): "london",
+			FieldID(String("shipping-city")): "paris",
+		]
+		values.clear(scope: FieldScope("billing-"))
+		#expect(values[FieldID(String("billing-email"))] == nil)
+		#expect(values[FieldID(String("billing-city"))] == nil)
+		#expect(values[FieldID(String("shipping-city"))] == "paris")
+		#expect(values.count == 1)
+	}
+
+	@Test("clear(scope:) with the empty scope is removeAll")
+	func clearEverything() {
+		var values: FieldValues = [FieldID(String("a")): "1", FieldID(String("b")): "2"]
+		values.clear(scope: FieldScope(""))
+		#expect(values.isEmpty)
+	}
+
+	@Test("clear(scope:) leaves a scope nothing matches alone")
+	func clearAbsentScope() {
+		var values: FieldValues = [FieldID(String("a")): "1"]
+		values.clear(scope: FieldScope("z-"))
+		#expect(values[FieldID(String("a"))] == "1")
+	}
+}
+
+// MARK: - typed accessors
+//
+// the draft value is stored as text; the subscript for a value type decodes it
+// on read and stores its wire spelling on write, so a page never spells the
+// conversion twice.
+
+@Suite("field values typed accessors")
+struct FieldValuesTypedAccessorTests {
+
+	private enum Plan: String, Sendable {
+		case free
+		case pro
+	}
+
+	@Test("the bool subscript reads the checkbox spellings a form posts")
+	func boolReads() {
+		let values: FieldValues = [
+			FieldID(String("on")): "on",
+			FieldID(String("true")): "true",
+			FieldID(String("upper")): "TRUE",
+			FieldID(String("one")): "1",
+			FieldID(String("yes")): "yes",
+			FieldID(String("off")): "off",
+			FieldID(String("false")): "false",
+			FieldID(String("zero")): "0",
+			FieldID(String("no")): "no",
+			FieldID(String("garbage")): "maybe",
+		]
+		#expect(values[bool: FieldID(String("on"))] == true)
+		#expect(values[bool: FieldID(String("true"))] == true)
+		#expect(values[bool: FieldID(String("upper"))] == true)
+		#expect(values[bool: FieldID(String("one"))] == true)
+		#expect(values[bool: FieldID(String("yes"))] == true)
+		#expect(values[bool: FieldID(String("off"))] == false)
+		#expect(values[bool: FieldID(String("false"))] == false)
+		#expect(values[bool: FieldID(String("zero"))] == false)
+		#expect(values[bool: FieldID(String("no"))] == false)
+		#expect(values[bool: FieldID(String("garbage"))] == nil)
+		#expect(values[bool: FieldID(String("absent"))] == nil)
+	}
+
+	@Test("assigning a bool writes its wire spelling and nil removes the field")
+	func boolWrites() {
+		var values = FieldValues()
+		values[bool: FieldID(String("remember"))] = true
+		#expect(values[FieldID(String("remember"))] == "true")
+		values[bool: FieldID(String("remember"))] = false
+		#expect(values[FieldID(String("remember"))] == "false")
+		values[bool: FieldID(String("remember"))] = nil
+		#expect(values[FieldID(String("remember"))] == nil)
+		#expect(values.isEmpty)
+	}
+
+	@Test("the raw subscript decodes a RawRepresentable field and writes its raw value")
+	func rawEnum() {
+		var values = FieldValues()
+		values[raw: FieldID(String("plan"))] = Plan.pro
+		#expect(values[FieldID(String("plan"))] == "pro")
+
+		let read: Plan? = values[raw: FieldID(String("plan"))]
+		#expect(read == .pro)
+
+		values[FieldID(String("bad"))] = "enterprise"
+		let undecodable: Plan? = values[raw: FieldID(String("bad"))]
+		#expect(undecodable == nil)
+
+		let missing: Plan? = values[raw: FieldID(String("absent"))]
+		#expect(missing == nil)
+
+		let removed: Plan? = nil
+		values[raw: FieldID(String("plan"))] = removed
+		#expect(values[FieldID(String("plan"))] == nil)
+	}
+}

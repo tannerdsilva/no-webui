@@ -224,3 +224,24 @@ extension Binding {
 		)
 	}
 }
+
+extension StateBinding {
+	/// the two-way `Binding` onto one field of the bound state, or nil when this
+	/// binding carries no reader.
+	///
+	/// the instance-shaped twin of ``Binding/page(_:as:)``: a render that already
+	/// holds its `StateBinding` — a host loop, a handler, a test — projects one
+	/// field without re-reading the ambient ``StateRenderScope``. the getter reads
+	/// the store's current state (not the snapshot the render saw) and the setter
+	/// commits through ``mutate(_:)``, so a control's write bumps the revision and
+	/// notifies observers exactly like every other commit.
+	public func fieldBinding<Subject: Sendable>(
+		_ keyPath: WritableKeyPath<State, Subject> & Sendable
+	) -> Binding<Subject>? {
+		guard let read = self.read else { return nil }
+		return Binding<Subject>(
+			get: { read()[keyPath: keyPath] },
+			set: { next in mutate { $0[keyPath: keyPath] = next } }
+		)
+	}
+}

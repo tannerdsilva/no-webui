@@ -113,6 +113,86 @@ public struct FieldValues: Sendable, Equatable, ExpressibleByDictionaryLiteral {
 	public mutating func removeAll() { storage.removeAll() }
 }
 
+// MARK: - FieldScope
+//
+// a group of fields named by a prefix. a form's reset names its section once
+// (`billing-`, `profile.`) instead of listing every field it clears, and a field
+// added to the section is cleared by the same call without an edit.
+
+/// a prefix that names a group of fields, for a bulk operation over them.
+///
+/// the match is a literal prefix over the raw value's utf-8 bytes — no
+/// Foundation, no locale, no glob interpretation — so a scope is exactly the
+/// characters it was built from and the empty scope covers every field.
+public struct FieldScope: Sendable, Hashable, CustomStringConvertible {
+	/// the prefix every matching field id starts with.
+	public let prefix: String
+
+	public init(_ prefix: String) {
+		self.prefix = prefix
+	}
+
+	public var description: String { prefix }
+
+	/// whether `id` belongs to this scope: its raw value starts with ``prefix``.
+	///
+	/// compared byte by byte over the two utf-8 views, so no `String` is built
+	/// and a multi-byte character is never compared half-way.
+	public func matches(_ id: FieldID) -> Bool {
+		let idBytes = id.rawValue.utf8
+		let prefixBytes = prefix.utf8
+		guard idBytes.count >= prefixBytes.count else { return false }
+		var index = idBytes.startIndex
+		for byte in prefixBytes {
+			if idBytes[index] != byte { return false }
+			index = idBytes.index(after: index)
+		}
+		return true
+	}
+}
+
+extension FieldValues {
+	/// remove every field `scope` matches; fields outside the scope are kept.
+	public mutating func clear(scope: FieldScope) {
+		storage = storage.filter { !scope.matches($0.key) }
+	}
+
+	/// the draft value for `id` read as a checkbox/switch flag, or nil when the
+	/// field is untouched or its text is not a boolean spelling.
+	///
+	/// the vocabulary is the one a browser posts and ``FormValues/bool(_:)-(FieldID)``
+	/// reads — `true`/`1`/`on`/`yes` and `false`/`0`/`off`/`no`, case-insensitively —
+	/// and a write stores its wire spelling (`"true"` / `"false"`). `nil` removes
+	/// the entry, like the string subscript.
+	public subscript(bool id: FieldID) -> Bool? {
+		get {
+			guard let raw = storage[id] else { return nil }
+			switch raw.lowercased() {
+			case "true", "1", "on", "yes": return true
+			case "false", "0", "off", "no": return false
+			default: return nil
+			}
+		}
+		set {
+			guard let newValue else {
+				storage[id] = nil
+				return
+			}
+			storage[id] = newValue ? "true" : "false"
+		}
+	}
+
+	/// the draft value for `id` decoded as a `RawRepresentable` whose raw value
+	/// is its wire text, or nil when the field is untouched or its text is not a
+	/// case's raw value.
+	///
+	/// a write stores `newValue?.rawValue`; `nil` removes the entry.
+	public subscript<Value: RawRepresentable>(raw id: FieldID) -> Value? where Value.RawValue == String {
+		get { storage[id].flatMap(Value.init(rawValue:)) }
+		set { storage[id] = newValue?.rawValue }
+	}
+}
+
 // MARK: - convenience inits
 //
 // each one sets `id` and `name` from the SAME value, which is the whole point:

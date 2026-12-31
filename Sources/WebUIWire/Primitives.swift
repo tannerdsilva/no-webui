@@ -196,6 +196,16 @@ public struct Button: ArenaBackedView {
 		return ControlBinding(id: routing ?? id.map { ComponentID(seed: $0) }, event: .click, perform: action)
 	}
 
+	/// the binding an outcome handler settles: the same routing pair an action
+	/// gets, with the handler's own answer instead of the `.refresh` wrap.
+	private static func settledBinding(
+		_ routing: ComponentID?,
+		_ id: String?,
+		outcome handler: @escaping OutcomeHandler
+	) -> ControlBinding {
+		ControlBinding(id: routing ?? id.map { ComponentID(seed: $0) }, event: .click, outcome: handler)
+	}
+
 	/// a builder label with an inline action.
 	public init(
 		id: String? = nil,
@@ -239,6 +249,56 @@ public struct Button: ArenaBackedView {
 			routing: routing,
 			label: .text(title),
 			binding: Self.settledBinding(routing, id, action)
+		)
+	}
+
+	/// a builder label whose handler answers with its own outcome.
+	///
+	/// the same routing pair as `action:` — `routing`, else the markup id, else
+	/// the render pass's mint — with the handler's answer returned as-is, so a
+	/// button can decline (`.unchanged`), fail (`.fail`) or navigate.
+	public init(
+		id: String? = nil,
+		class: ClassName? = nil,
+		type: ButtonType = .button,
+		disabled: Bool = false,
+		name: String? = nil,
+		routing: ComponentID? = nil,
+		outcome: @escaping OutcomeHandler,
+		@ViewBuilder label: () -> ViewNode
+	) {
+		self.init(
+			id: id,
+			class: `class`,
+			type: type,
+			disabled: disabled,
+			name: name,
+			routing: routing,
+			label: label(),
+			binding: Self.settledBinding(routing, id, outcome: outcome)
+		)
+	}
+
+	/// a title whose handler answers with its own outcome.
+	public init(
+		_ title: String,
+		id: String? = nil,
+		class: ClassName? = nil,
+		type: ButtonType = .button,
+		disabled: Bool = false,
+		name: String? = nil,
+		routing: ComponentID? = nil,
+		outcome: @escaping OutcomeHandler
+	) {
+		self.init(
+			id: id,
+			class: `class`,
+			type: type,
+			disabled: disabled,
+			name: name,
+			routing: routing,
+			label: .text(title),
+			binding: Self.settledBinding(routing, id, outcome: outcome)
 		)
 	}
 
