@@ -325,7 +325,7 @@ struct WebUIDocumentHarvestTests {
 		// the manifest's islands and features still fold into the page
 		let config = try #require(Self.config(from: html))
 		#expect(config.contains(#""capabilities":["chart"]"#))
-		#expect(config.contains(#""islandURLs":{"chart":"/__assets/webui-chart.wasm"}"#))
+		#expect(config.contains("\"islandURLs\":{\"chart\":\"\(FrameworkIslands.chart.hashedPath)\"}"))
 		let shard = ClientAssets.shard(for: [.upload, .islands, .core])
 		#expect(!shard.js.isEmpty)
 		#expect(html.contains(shard.url), "the client feature shard still links")

@@ -462,6 +462,10 @@ struct WebUIIslandPlugin: CommandPlugin {
 			packageDir: packageDir,
 			sdk: sdk
 		)
+		// when this package vendors the framework island (`designer/assets/islands/`),
+		// a fresh `WebUIChartIsland` build refreshes the checked-in copy. a package
+		// that does not vendor it is left untouched.
+		Self.syncVendedIslands(builtIslands: builtIslands, packageDir: packageDir)
 		let builtCount = builtIslands.count + builtBundles.count
 		let tally = (
 			builtIslands.map { "\($0.name)=\($0.bytes)B/\($0.gzipBytes)B gz" }

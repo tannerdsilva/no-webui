@@ -563,7 +563,8 @@ final class Runner: Sendable {
 			themePath: themePath,
 			themeAsset: themeAsset,
 			hostAssets: encoded,
-			devIslandDirectory: config.devIslandDirectory
+			devIslandDirectory: config.devIslandDirectory,
+			includeFrameworkIslands: config.includeFrameworkIslands
 		)
 	}
 

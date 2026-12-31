@@ -555,6 +555,17 @@ struct WebUIBudgetPlugin: CommandPlugin {
 			}
 		}
 
+		// the vended framework island manifest (`designer/assets/islands/`): the
+		// checked-in chart artifact every host build embeds with no wasm sdk — the same
+		// bytes `plugin wasm-island` vendors from a fresh `WebUIChartIsland` build. the
+		// record is held to the files on disk (size + sha-256 for the gzip twin and the
+		// gunzipped raw artifact), to schema 2, and to the island ceiling.
+		let vended = Self.vendedIslandBreaches(packageDir: packageDir)
+		breaches.append(contentsOf: vended.breaches)
+		if let row = vended.row {
+			islandRows.append(row)
+		}
+
 		// page shards (D19): the pruned sheets, each held to its own ceiling.
 		// a page that grew a component shows up as its own row and its own
 		// breach — never as a bump in a family average. the expected set is the scope
@@ -791,5 +802,150 @@ struct WebUIBudgetPlugin: CommandPlugin {
 			throw BudgetError("budget breached:\n" + breaches.map { "  • \($0)" }.joined(separator: "\n"))
 		}
 		print("budget: PASS — every shipped surface is within its pinned ceiling.")
+	}
+}
+
+// MARK: - the vended framework island manifest
+
+extension WebUIBudgetPlugin {
+
+	/// the vended-island check: `designer/assets/islands/manifest.json` held to the
+	/// bytes on disk (gzip size + sha-256, gunzipped raw size + sha-256), to the v2
+	/// schema, and to `islandCeilings[product + ".wasm"]`. a missing manifest is a
+	/// breach — the host build embeds it, so a build without it ships no vended island.
+	static func vendedIslandBreaches(
+		packageDir: URL
+	) -> (breaches: [String], row: (String, Int, String, String)?) {
+		let dir = packageDir.appendingPathComponent("designer/assets/islands")
+		let manifestURL = dir.appendingPathComponent("manifest.json")
+		guard posixFileExists(manifestURL.path) else {
+			return (["designer/assets/islands/manifest.json: missing at \(manifestURL.path) — the framework-vended island record is required"], nil)
+		}
+		guard let data = FileManager.default.contents(atPath: manifestURL.path),
+			  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+			  let schema = root["schema"] as? Int, schema == 1,
+			  let rawIslands = root["islands"] as? [[String: Any]]
+		else {
+			return (["\(manifestURL.path): unreadable or not a schema-1 vended manifest"], nil)
+		}
+		var breaches: [String] = []
+		var row: (String, Int, String, String)? = nil
+		for entry in rawIslands {
+			guard let name = entry["name"] as? String, !name.isEmpty,
+				  let product = entry["product"] as? String, !product.isEmpty,
+				  let schemaVersion = entry["schemaVersion"] as? Int,
+				  let rawBytes = entry["rawBytes"] as? Int,
+				  let rawSha = entry["rawSha256"] as? String,
+				  let gzipBytes = entry["gzipBytes"] as? Int,
+				  let gzipSha = entry["gzipSha256"] as? String
+			else {
+				breaches.append("vended island: a manifest entry names no name/product/schemaVersion/rawBytes/rawSha256/gzipBytes/gzipSha256")
+				continue
+			}
+			if schemaVersion != 2 {
+				breaches.append("vended island \(name): schemaVersion \(schemaVersion) != 2 — the vended chart artifact is the v2 contract")
+			}
+			let gzURL = dir.appendingPathComponent("webui-\(name).wasm.gz")
+			guard let gzData = FileManager.default.contents(atPath: gzURL.path) else {
+				breaches.append("vended island \(name): no gzip artifact at \(gzURL.path)")
+				continue
+			}
+			if gzData.count != gzipBytes {
+				breaches.append("vended island \(name): gzip size is \(gzData.count) bytes, the manifest declares \(gzipBytes) bytes")
+			}
+			guard let gzDigest = sha256Hex(Array(gzData)) else {
+				breaches.append("vended island \(name): could not hash \(gzURL.path) (no shasum/sha256sum on the host)")
+				continue
+			}
+			if gzDigest != gzipSha {
+				breaches.append("vended island \(name): gzip sha-256 is \(gzDigest), the manifest declares \(gzipSha)")
+			}
+			guard let rawData = gunzipBytes(gzData) else {
+				breaches.append("vended island \(name): \(gzURL.path) does not gunzip (gzip -d -c failed)")
+				continue
+			}
+			let raw = Array(rawData)
+			if raw.count != rawBytes {
+				breaches.append("vended island \(name): raw size is \(raw.count) bytes, the manifest declares \(rawBytes) bytes")
+			}
+			if let rawDigest = sha256Hex(raw), rawDigest != rawSha {
+				breaches.append("vended island \(name): raw sha-256 is \(rawDigest), the manifest declares \(rawSha)")
+			}
+			let ceilingKey = "\(product).wasm"
+			let ceiling = islandCeilings[ceilingKey]
+			var verdict = "ok"
+			if let ceiling {
+				if raw.count > ceiling {
+					verdict = "OVER"
+					breaches.append("vended island \(name): \(raw.count) raw bytes > \(ceiling) pinned (\(ceilingKey) override)")
+				}
+			} else {
+				verdict = "UNPINNED"
+				breaches.append("vended island \(name): no islandCeilings entry for \(ceilingKey)")
+			}
+			row = (
+				"webui-\(name).wasm.gz",
+				raw.count,
+				verdict,
+				"vended framework island ≤ \(ceiling.map(String.init) ?? "unpinned") (gunzipped \(gzURL.lastPathComponent))"
+			)
+		}
+		return (breaches, row)
+	}
+
+	/// the lowercase hex sha-256 of `bytes`, through the host's `shasum -a 256` (or
+	/// `sha256sum` on linux), or nil when neither tool is installed. the budget plugin
+	/// is a separate executable with no package dependencies, so it cannot import the
+	/// build library's hasher.
+	static func sha256Hex(_ bytes: [UInt8]) -> String? {
+		let tmp = FileManager.default.temporaryDirectory
+			.appendingPathComponent("webui-budget-sha-\(UUID().uuidString)")
+		guard (try? Data(bytes).write(to: tmp, options: .atomic)) != nil else { return nil }
+		defer { try? FileManager.default.removeItem(at: tmp) }
+		for tool in [["shasum", "-a", "256"], ["sha256sum"]] {
+			let process = Process()
+			process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+			process.arguments = tool + [tmp.path]
+			let pipe = Pipe()
+			process.standardOutput = pipe
+			process.standardError = Pipe()
+			do {
+				try process.run()
+			} catch {
+				continue
+			}
+			let output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+			process.waitUntilExit()
+			guard process.terminationStatus == 0 else { continue }
+			let digest = output.split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? ""
+			if digest.count == 64, digest.allSatisfy({ ("0"..."9").contains($0) || ("a"..."f").contains($0) }) {
+				return digest
+			}
+		}
+		return nil
+	}
+
+	/// the inflated bytes of a gzip payload, through the host `gzip -d -c`, or nil when
+	/// the payload is not a gzip stream or `gzip` is unavailable.
+	static func gunzipBytes(_ data: Data) -> Data? {
+		let tmp = FileManager.default.temporaryDirectory
+			.appendingPathComponent("webui-budget-gunzip-\(UUID().uuidString)")
+		guard (try? data.write(to: tmp, options: .atomic)) != nil else { return nil }
+		defer { try? FileManager.default.removeItem(at: tmp) }
+		let process = Process()
+		process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+		process.arguments = ["gzip", "-d", "-c", tmp.path]
+		let pipe = Pipe()
+		process.standardOutput = pipe
+		process.standardError = Pipe()
+		do {
+			try process.run()
+		} catch {
+			return nil
+		}
+		let out = pipe.fileHandleForReading.readDataToEndOfFile()
+		process.waitUntilExit()
+		guard process.terminationStatus == 0, !out.isEmpty else { return nil }
+		return out
 	}
 }

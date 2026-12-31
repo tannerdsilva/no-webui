@@ -210,6 +210,30 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 			"--output", outputURL.path,
 			"--manifest-output", manifestURL.path,
 		]
+		var outputs: [URL] = [outputURL, manifestURL, featureNamesURL, clientAssetsURL]
+		// the framework-vended islands (`designer/assets/islands/`): the stripped
+		// chart artifact ships in the package, so a host build embeds the table with
+		// no wasm sdk and no cross-build. emitted into `WebUI` alone — a second copy
+		// in another target would compile a distinct `FrameworkIslands` type.
+		if target.name == "WebUI" {
+			let islandsDir = assetsDir.appendingPathComponent("islands")
+			let islandsManifest = islandsDir.appendingPathComponent("manifest.json")
+			guard FileManager.default.fileExists(atPath: islandsManifest.path) else {
+				throw BuildError("designer/assets/islands/manifest.json not found at \(islandsManifest.path) — the framework-vended island vocabulary is required")
+			}
+			let chartGzip = islandsDir.appendingPathComponent("webui-chart.wasm.gz")
+			guard FileManager.default.fileExists(atPath: chartGzip.path) else {
+				throw BuildError("designer/assets/islands/webui-chart.wasm.gz not found at \(chartGzip.path) — the vended chart island artifact is required")
+			}
+			let frameworkOutputURL = context.pluginWorkDirectoryURL
+				.appendingPathComponent("FrameworkIslands+Generated.swift")
+			args += [
+				"--framework-islands-dir", islandsDir.path,
+				"--framework-islands-output", frameworkOutputURL.path,
+			]
+			inputs.append(contentsOf: [islandsManifest, chartGzip])
+			outputs.append(frameworkOutputURL)
+		}
 
 		return [
 			.buildCommand(
@@ -217,7 +241,7 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 				executable: assetTool.url,
 				arguments: args,
 				inputFiles: inputs,
-				outputFiles: [outputURL, manifestURL, featureNamesURL, clientAssetsURL]
+				outputFiles: outputs
 			)
 		]
 	}

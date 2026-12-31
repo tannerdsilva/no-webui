@@ -207,7 +207,7 @@ struct RenderedBodyTests {
 		#expect(!html.contains("data-webui-island"))
 		let config = try #require(decodedConfig(from: html))
 		#expect(config.contains(#""capabilities":["chart"]"#))
-		#expect(config.contains(#""islandURLs":{"chart":"/__assets/webui-chart.wasm"}"#))
+		#expect(config.contains("\"islandURLs\":{\"chart\":\"\(FrameworkIslands.chart.hashedPath)\"}"))
 		#expect(html.contains("'wasm-unsafe-eval'"), "a manifest island grants the wasm CSP source")
 
 		// the same bytes with an empty manifest fold nothing

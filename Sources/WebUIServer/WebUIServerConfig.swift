@@ -246,6 +246,20 @@ public struct WebUIServerConfig: Sendable {
 	/// ends in `.wasm` is served from it, and only a dev config sets it.
 	public var devIslandDirectory: String?
 
+	/// whether the server serves the framework's vended capability islands
+	/// (``FrameworkIslands``: the checked-in `designer/assets/islands/` table,
+	/// embedded at host build time with no wasm sdk).
+	///
+	/// `true` — the default — appends one route per vended island: the
+	/// content-addressed hashed path (`public, max-age=31536000, immutable`,
+	/// gzip/brotli negotiated, strong ETag) and the stable alias (`no-store`).
+	/// the vended rows sit **after** the host-asset table, so a host that registers
+	/// the same path in ``assets`` wins; the framework copy answers when the host
+	/// registered nothing. `false` builds the table without those rows, so a vended
+	/// island path is a 404 (a host that ships its own island or serves it from
+	/// another origin opts out).
+	public var includeFrameworkIslands: Bool
+
 	public init(
 		host: String = "0.0.0.0",
 		port: Int = 9090,
@@ -274,7 +288,8 @@ public struct WebUIServerConfig: Sendable {
 		refreshPolicy: RegionPolicy = .default,
 		crossOriginIsolation: Bool = false,
 		devReload: Bool = false,
-		devIslandDirectory: String? = nil
+		devIslandDirectory: String? = nil,
+		includeFrameworkIslands: Bool = true
 	) {
 		// the decoder's own bound, refused here the way nio refuses it there
 		// (a `precondition`, not a clamp): a frame length above `UInt32.max` is
@@ -312,6 +327,7 @@ public struct WebUIServerConfig: Sendable {
 		self.crossOriginIsolation = crossOriginIsolation
 		self.devReload = devReload
 		self.devIslandDirectory = devIslandDirectory
+		self.includeFrameworkIslands = includeFrameworkIslands
 	}
 
 	/// the 2 GB Raspberry Pi 5 server preset (F16).
@@ -340,7 +356,8 @@ public struct WebUIServerConfig: Sendable {
 		assets: [WebUIAsset] = [],
 		authorizer: (any RequestAuthorizer)? = nil,
 		socketObserver: (any SocketLifecycleObserver)? = nil,
-		renderTokenAuthorizer: (any RenderTokenAuthorizer)? = nil
+		renderTokenAuthorizer: (any RenderTokenAuthorizer)? = nil,
+		includeFrameworkIslands: Bool = true
 	) -> WebUIServerConfig {
 		var config = WebUIServerConfig(
 			host: host,
@@ -350,7 +367,8 @@ public struct WebUIServerConfig: Sendable {
 			assets: assets,
 			authorizer: authorizer,
 			socketObserver: socketObserver,
-			renderTokenAuthorizer: renderTokenAuthorizer
+			renderTokenAuthorizer: renderTokenAuthorizer,
+			includeFrameworkIslands: includeFrameworkIslands
 		)
 		// only the budgets that differ from the default config.
 		config.maxConnections = 64

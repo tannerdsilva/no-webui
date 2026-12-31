@@ -1,6 +1,7 @@
 import Foundation
 import RAW_sha256
 import Testing
+import WebUIBuild
 
 // regression pins for the 9 shipped island/bundle artifacts (C0-C): each artifact's
 // export surface, its import pairs, its memory limits (min 4 / max 1024 pages —
@@ -963,5 +964,69 @@ struct IslandAnatomyPinsTests {
 			checked.append(product)
 		}
 		#expect(checked == present, "every present unstripped artifact must be checked")
+	}
+
+	// MARK: - the vended framework island (designer/assets/islands/)
+
+	static var packageRoot: URL {
+		var url = URL(fileURLWithPath: #filePath)
+		while url.path != "/" {
+			url = url.deletingLastPathComponent()
+			if FileManager.default.fileExists(atPath: url.appendingPathComponent("Package.swift").path) {
+				return url
+			}
+		}
+		return URL(fileURLWithPath: "/")
+	}
+
+	@Test("the vended chart island matches its manifest: schema 2, sizes, digests and the 670,500 B ceiling")
+	func vendedChartIslandMatchesManifest() throws {
+		let dir = Self.packageRoot.appendingPathComponent(IslandBudgetModel.vendedIslandsDirectory)
+		let manifestURL = dir.appendingPathComponent("manifest.json")
+		let root = try #require(
+			try JSONSerialization.jsonObject(with: try Data(contentsOf: manifestURL)) as? [String: Any],
+			"designer/assets/islands/manifest.json is missing or not a json object"
+		)
+		#expect(root["schema"] as? Int == 1)
+		let entries = try #require(root["islands"] as? [[String: Any]])
+		#expect(entries.count == 1)
+		let entry = try #require(entries.first)
+		#expect(entry["name"] as? String == "chart")
+		#expect(entry["product"] as? String == "WebUIChartIsland")
+		#expect(entry["schemaVersion"] as? Int == 2, "the vended chart artifact is the schema-2 contract")
+		let rawBytes = try #require(entry["rawBytes"] as? Int)
+		let gzipBytes = try #require(entry["gzipBytes"] as? Int)
+		let rawSha = try #require(entry["rawSha256"] as? String)
+		let gzipSha = try #require(entry["gzipSha256"] as? String)
+		let pin = try #require(Self.pins.first { $0.product == "WebUIChartIsland" })
+		#expect(pin.exports.count == 7, "the v2 chart island exports the 7-member wire surface")
+
+		// the gzip twin on disk matches the record byte for byte.
+		let gzData = try Data(contentsOf: dir.appendingPathComponent("webui-chart.wasm.gz"))
+		let gz = [UInt8](gzData)
+		#expect(gz.count == gzipBytes)
+		#expect(Self.sha256Hex(gz) == gzipSha)
+
+		// gunzipped, the raw bytes match the record, the pin and the ceiling.
+		let inflated = try #require(gunzip(gzData), "webui-chart.wasm.gz does not gunzip")
+		let raw = [UInt8](inflated)
+		#expect(raw.count == rawBytes)
+		#expect(Self.sha256Hex(raw) == rawSha)
+		#expect(raw.count == pin.bytes, "the vended raw size drifted from the WebUIChartIsland pin")
+		#expect(rawSha == pin.sha256, "the vended raw digest drifted from the WebUIChartIsland pin")
+		#expect(raw.count <= IslandBudgetModel.vendedChartCeiling,
+			"the vended chart artifact \(raw.count) B exceeds its \(IslandBudgetModel.vendedChartCeiling) B ceiling")
+		#expect(IslandBudgetModel.vendedChartCeiling == IslandBudgetModel.artifactOverrides["WebUIChartIsland.wasm"])
+
+		// when the fresh cross-build is on disk, the vended copy is its exact bytes.
+		let fresh = Self.artifactPath(for: "WebUIChartIsland")
+		if FileManager.default.fileExists(atPath: fresh) {
+			let freshBytes = [UInt8](try Data(contentsOf: URL(fileURLWithPath: fresh)))
+			#expect(
+				Self.sha256Hex(freshBytes) == rawSha,
+				"designer/assets/islands/webui-chart.wasm.gz drifted from \(fresh) — re-run `swift package --disable-sandbox plugin wasm-island --product WebUIChartIsland`"
+			)
+			#expect(freshBytes == raw, "the vended chart artifact is not the fresh WebUIChartIsland.wasm")
+		}
 	}
 }

@@ -518,15 +518,19 @@ public struct WebUIDocument: View {
 	///
 	/// mounting a region is the whole grant, so the island's name joins
 	/// ``RuntimeConfig/capabilities`` (caller order first, then first-seen mount
-	/// order, deduped) and its `entryURL` joins ``RuntimeConfig/islandURLs``.
+	/// order, deduped) and its url joins ``RuntimeConfig/islandURLs``: the
+	/// framework-vended island table's content-addressed path when the island is
+	/// vended (`FrameworkIslands.urls`), else the descriptor's stable alias.
 	/// a table the caller already published wins: a host's content-addressed
-	/// path is the one the engine should fetch, and the descriptor only knows
-	/// the stable alias.
+	/// path is the one the engine should fetch.
 	private static func folding(_ islands: [IslandDescriptor], into config: RuntimeConfig) -> RuntimeConfig {
 		var folded = config.addingCapabilities(islands.map(\.name))
 		var urls = folded.islandURLs ?? [:]
 		for island in islands where urls[island.name] == nil {
-			urls[island.name] = island.entryURL
+			// a vended framework island answers at its immutable content-addressed
+			// path (`/__assets/webui-<name>.<sha8>.wasm`); an island the framework
+			// does not vend keeps the descriptor's stable alias.
+			urls[island.name] = FrameworkIslands.urls[island.name] ?? island.entryURL
 		}
 		folded.islandURLs = urls
 		return folded

@@ -240,6 +240,24 @@ package enum IslandBudgetModel {
 		"WebUISmokeBundle.wasm": 475_485,
 	]
 
+	// MARK: the vended framework island (designer/assets/islands/)
+
+	/// the package-relative directory the framework vends its prebuilt island
+	/// artifacts from (`manifest.json` + `webui-<name>.wasm.gz`), embedded into
+	/// `WebUI` at host build time — no wasm sdk, no cross-build on a consumer.
+	package static let vendedIslandsDirectory = "designer/assets/islands"
+
+	/// the raw-byte ceiling the vended chart island artifact is held to: the same
+	/// `headroomPin(663,773)` = 670,500 B pin as `WebUIChartIsland.wasm` in
+	/// ``artifactOverrides``, so the checked-in copy and a fresh cross-build are
+	/// judged by one number.
+	package static let vendedChartCeiling = 670_500
+
+	/// the vended artifact name → the `artifactOverrides` key whose pin holds it.
+	package static let vendedIslands: [String: String] = [
+		"webui-chart.wasm.gz": "WebUIChartIsland.wasm",
+	]
+
 	// MARK: the single-bundle (app bundle) ceiling
 
 	/// the **single-bundle ceiling** — the wave-c ratified single-bundle ceiling

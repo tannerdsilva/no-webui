@@ -291,6 +291,8 @@ package enum WebUIIslandsError: Error, CustomStringConvertible {
 	case missingArtifact(island: String, path: String)
 	/// a file's bytes disagree with the digest or the size the manifest declares.
 	case mismatch(island: String, field: String, expected: String, measured: String)
+	/// a refusal from the vended framework island manifest (`designer/assets/islands/`).
+	case vended(String)
 
 	package var description: String {
 		switch self {
@@ -308,6 +310,8 @@ package enum WebUIIslandsError: Error, CustomStringConvertible {
 			return "islands manifest: \(island) names no artifact at \(path) — run `swift package --disable-sandbox plugin wasm-island --all`"
 		case .mismatch(let island, let field, let expected, let measured):
 			return "islands manifest: \(island): \(field) is \(measured), the manifest declares \(expected) — the artifact changed under the record; rebuild it with `swift package --disable-sandbox plugin wasm-island --all`"
+		case .vended(let message):
+			return "framework islands: \(message)"
 		}
 	}
 }
@@ -828,5 +832,357 @@ package enum WebUIIslandAssetsBuilder {
 			at: url.deletingLastPathComponent(), withIntermediateDirectories: true
 		)
 		try source.write(to: url, atomically: true, encoding: .utf8)
+	}
+}
+
+// MARK: - the vended framework islands
+
+/// the checked-in framework island vocabulary (`designer/assets/islands/`): the
+/// artifacts every host build embeds without a wasm cross-build.
+///
+/// `manifest.json` (schema 1) records each vended island by the product it was built
+/// from, the raw artifact's size and sha-256, its `gzip -n -9` twin's size and
+/// sha-256, and the capability `schemaVersion`. the builder reads the manifest, holds
+/// the bytes on disk to the record (any disagreement fails naming the island and the
+/// field), and emits `FrameworkIslands+Generated.swift` into the `WebUI` target — so
+/// a consumer needs no wasm sdk, and a host that never serves the island pays no heap
+/// for it (the payloads decode on first read).
+package enum FrameworkIslandsBuilder {
+
+	/// one manifest entry, exactly as `designer/assets/islands/manifest.json` declares it.
+	struct Record: Sendable {
+		let name: String
+		let product: String
+		let schemaVersion: Int
+		let rawBytes: Int
+		let rawSha256: String
+		let gzipBytes: Int
+		let gzipSha256: String
+		let sdk: String
+	}
+
+	/// one vended island resolved to the bytes that ship.
+	package struct Vended {
+		package let name: String
+		package let product: String
+		package let schemaVersion: Int
+		package let sha8: String
+		package let bytes: [UInt8]
+		package let gzip: [UInt8]
+		package let brotli: [UInt8]?
+	}
+
+	/// the manifest file name under the vended directory.
+	static let manifestFileName = "manifest.json"
+	/// the one schema this builder reads.
+	static let manifestSchema = 1
+	/// the root keys a schema-1 vended manifest carries.
+	static let rootKeys: Set<String> = ["schema", "islands"]
+	/// the entry keys one vended island carries.
+	static let islandKeys: Set<String> = [
+		"name", "product", "schemaVersion", "rawBytes", "rawSha256",
+		"gzipBytes", "gzipSha256", "sdk",
+	]
+
+	/// the gzip twin's file name for one island: `webui-chart.wasm.gz`.
+	static func gzipFileName(for name: String) -> String { "webui-\(name).wasm.gz" }
+
+	/// the content-addressed route an island answers at: `/__assets/webui-<name>.<sha8>.wasm`.
+	static func route(for name: String, sha8: String) -> String {
+		"/__assets/webui-\(name).\(sha8).wasm"
+	}
+
+	/// read the manifest, verify every vended artifact against it, and emit the table.
+	@discardableResult
+	package static func embed(directory: URL, to url: URL) throws -> [Vended] {
+		let records = try loadManifest(from: directory.appendingPathComponent(manifestFileName))
+		var vended: [Vended] = []
+		for record in records {
+			vended.append(try resolve(record, directory: directory))
+		}
+		try write(source(islands: vended), to: url)
+		return vended
+	}
+
+	// MARK: the manifest
+
+	/// read `manifest.json`, refusing anything that is not the declared shape. every
+	/// malformed entry names the island it is about.
+	static func loadManifest(from url: URL) throws -> [Record] {
+		guard let data = FileManager.default.contents(atPath: url.path) else {
+			throw WebUIIslandsError.vended("no manifest at \(url.path) — the framework island vocabulary is required")
+		}
+		guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+			throw WebUIIslandsError.vended("\(url.path) is not a json object")
+		}
+		guard let schema = root["schema"] as? Int, schema == manifestSchema else {
+			throw WebUIIslandsError.vended("\(url.path): 'schema' must be \(manifestSchema)")
+		}
+		for key in root.keys.sorted() where !rootKeys.contains(key) {
+			throw WebUIIslandsError.vended(
+				"\(url.path): unknown key '\(key)' — allowed: \(rootKeys.sorted().joined(separator: ", "))"
+			)
+		}
+		guard let rawIslands = root["islands"] as? [[String: Any]] else {
+			throw WebUIIslandsError.vended("\(url.path): 'islands' must be an array of entries")
+		}
+		var records: [Record] = []
+		var seen: Set<String> = []
+		for raw in rawIslands {
+			let record = try self.record(from: raw, manifest: url.path)
+			guard seen.insert(record.name).inserted else {
+				throw WebUIIslandsError.vended("island \(record.name): repeats — every vended island owns one route")
+			}
+			records.append(record)
+		}
+		return records
+	}
+
+	static func record(from raw: [String: Any], manifest: String) throws -> Record {
+		guard let name = raw["name"] as? String, !name.isEmpty else {
+			throw WebUIIslandsError.vended("\(manifest): a vended island has no 'name'")
+		}
+		guard WebUIIslandAssetsBuilder.isRouteSegment(name) else {
+			throw WebUIIslandsError.vended(
+				"island \(name): name is not a route segment (expected lowercase letters, digits and hyphens)"
+			)
+		}
+		for key in raw.keys.sorted() where !islandKeys.contains(key) {
+			throw WebUIIslandsError.vended(
+				"island \(name): unknown key '\(key)' — allowed: \(islandKeys.sorted().joined(separator: ", "))"
+			)
+		}
+		func required<T>(_ key: String, as _: T.Type = T.self) throws -> T {
+			guard let value = raw[key] as? T else {
+				throw WebUIIslandsError.vended("island \(name): '\(key)' is required")
+			}
+			return value
+		}
+		let record = Record(
+			name: name,
+			product: try required("product"),
+			schemaVersion: try required("schemaVersion"),
+			rawBytes: try required("rawBytes"),
+			rawSha256: try required("rawSha256"),
+			gzipBytes: try required("gzipBytes"),
+			gzipSha256: try required("gzipSha256"),
+			sdk: try required("sdk")
+		)
+		guard WebUIIslandAssetsBuilder.isHexDigest(record.rawSha256),
+			WebUIIslandAssetsBuilder.isHexDigest(record.gzipSha256)
+		else {
+			throw WebUIIslandsError.vended("island \(name): sha-256 fields must be 64 lowercase hex characters")
+		}
+		return record
+	}
+
+	// MARK: resolution
+
+	/// read one vended island's gzip artifact and hold it to the record: size and digest
+	/// for both forms, and the raw bytes the digest names.
+	static func resolve(_ record: Record, directory: URL) throws -> Vended {
+		let gzURL = directory.appendingPathComponent(gzipFileName(for: record.name))
+		guard let gzData = FileManager.default.contents(atPath: gzURL.path) else {
+			throw WebUIIslandsError.vended("island \(record.name): no gzip artifact at \(gzURL.path)")
+		}
+		let gzip = [UInt8](gzData)
+		guard gzip.count == record.gzipBytes else {
+			throw WebUIIslandsError.vended(
+				"island \(record.name): gzip size is \(gzip.count) bytes, the manifest declares \(record.gzipBytes) bytes"
+			)
+		}
+		let measuredGzip = sha256Hex(gzip)
+		guard measuredGzip == record.gzipSha256 else {
+			throw WebUIIslandsError.vended(
+				"island \(record.name): gzip sha-256 is \(measuredGzip), the manifest declares \(record.gzipSha256)"
+			)
+		}
+		guard let rawData = gunzip(gzData) else {
+			throw WebUIIslandsError.vended(
+				"island \(record.name): \(gzURL.path) does not gunzip (gzip -d -c failed)"
+			)
+		}
+		let bytes = [UInt8](rawData)
+		guard bytes.count == record.rawBytes else {
+			throw WebUIIslandsError.vended(
+				"island \(record.name): raw size is \(bytes.count) bytes, the manifest declares \(record.rawBytes) bytes"
+			)
+		}
+		let measuredRaw = sha256Hex(bytes)
+		guard measuredRaw == record.rawSha256 else {
+			throw WebUIIslandsError.vended(
+				"island \(record.name): raw sha-256 is \(measuredRaw), the manifest declares \(record.rawSha256)"
+			)
+		}
+		let br = brotli(rawData).map { [UInt8]($0) }
+		return Vended(
+			name: record.name,
+			product: record.product,
+			schemaVersion: record.schemaVersion,
+			sha8: String(record.rawSha256.prefix(8)),
+			bytes: bytes,
+			gzip: gzip,
+			brotli: br
+		)
+	}
+
+	// MARK: emission
+
+	static func write(_ source: String, to url: URL) throws {
+		try FileManager.default.createDirectory(
+			at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+		)
+		try source.write(to: url, atomically: true, encoding: .utf8)
+	}
+
+	/// one emitted line, indented by `depth` tabs. the tab character is built from its
+	/// code point rather than an escape sequence, so the generator cannot pick up a raw
+	/// control byte in the emitted line.
+	static let tab = String(UnicodeScalar(UInt8(9)))
+
+	static func indented(_ depth: Int, _ text: String) -> String {
+		String(repeating: tab, count: depth) + text
+	}
+
+	/// the swift source for `FrameworkIslands+Generated.swift`.
+	static func source(islands: [Vended]) -> String {
+		var lines: [String] = []
+		lines.append("// generated by WebUIBuild — do not edit.")
+		lines.append("//")
+		lines.append("// every framework-vended capability island, embedded from `designer/assets/islands/`.")
+		lines.append("// a host build needs no wasm sdk: the stripped artifact ships in the package and the")
+		lines.append("// payloads decode from base64 on first read, so a host that never serves the island")
+		lines.append("// pays no heap for it.")
+		lines.append("")
+		lines.append("import Foundation")
+		lines.append("import Synchronization")
+		lines.append("")
+		lines.append("/// one framework-vended capability island: its manifest name, the first 8 hex of")
+		lines.append("/// its raw artifact's sha-256, and the three payloads it decodes on first read.")
+		lines.append("public struct FrameworkIslandAsset: Sendable {")
+		lines.append(indented(1, "/// the capability grant the page mounts (`chart`)."))
+		lines.append(indented(1, "public let name: String"))
+		lines.append(indented(1, "/// the first 8 hex of the raw artifact's sha-256 — the content address."))
+		lines.append(indented(1, "public let sha8: String"))
+		lines.append(indented(1, "/// the capability schema the embedded artifact was built at."))
+		lines.append(indented(1, "public let schemaVersion: Int"))
+		lines.append(indented(1, "/// `/__assets/webui-<name>.<sha8>.wasm` — the immutable content-addressed route."))
+		lines.append(indented(1, "public var hashedPath: String { \"/__assets/webui-\\(name).\\(sha8).wasm\" }"))
+		lines.append(indented(1, "/// `/__assets/webui-<name>.wasm` — the stable alias, served `no-store`."))
+		lines.append(indented(1, "public var aliasPath: String { \"/__assets/webui-\\(name).wasm\" }"))
+		lines.append(indented(1, "private let rawBase64: String"))
+		lines.append(indented(1, "private let gzipBase64: String"))
+		lines.append(indented(1, "private let brotliBase64: String"))
+		lines.append(indented(1, "private let cache = FrameworkIslandCache()"))
+		lines.append("")
+		lines.append(indented(1, "init(name: String, sha8: String, schemaVersion: Int, rawBase64: String, gzipBase64: String, brotliBase64: String) {"))
+		lines.append(indented(2, "self.name = name"))
+		lines.append(indented(2, "self.sha8 = sha8"))
+		lines.append(indented(2, "self.schemaVersion = schemaVersion"))
+		lines.append(indented(2, "self.rawBase64 = rawBase64"))
+		lines.append(indented(2, "self.gzipBase64 = gzipBase64"))
+		lines.append(indented(2, "self.brotliBase64 = brotliBase64"))
+		lines.append(indented(1, "}"))
+		lines.append("")
+		lines.append(indented(1, "/// the raw wasm bytes, decoded on first read and cached for the process."))
+		lines.append(indented(1, "public var bytes: [UInt8] {"))
+		lines.append(indented(2, "cache.bytes { FrameworkIslandAsset.decode(rawBase64) }"))
+		lines.append(indented(1, "}"))
+		lines.append("")
+		lines.append(indented(1, "/// the `gzip -n -9` twin, decoded on first read; nil when none was vended."))
+		lines.append(indented(1, "public var gzip: [UInt8]? {"))
+		lines.append(indented(2, "cache.gzip { FrameworkIslandAsset.decodeOptional(gzipBase64) }"))
+		lines.append(indented(1, "}"))
+		lines.append("")
+		lines.append(indented(1, "/// the brotli twin, decoded on first read; nil when the build host had no brotli."))
+		lines.append(indented(1, "public var brotli: [UInt8]? {"))
+		lines.append(indented(2, "cache.brotli { FrameworkIslandAsset.decodeOptional(brotliBase64) }"))
+		lines.append(indented(1, "}"))
+		lines.append("")
+		lines.append(indented(1, "private static func decode(_ text: String) -> [UInt8] {"))
+		lines.append(indented(2, "guard !text.isEmpty, let data = Data(base64Encoded: text) else { return [] }"))
+		lines.append(indented(2, "return [UInt8](data)"))
+		lines.append(indented(1, "}"))
+		lines.append("")
+		lines.append(indented(1, "private static func decodeOptional(_ text: String) -> [UInt8]? {"))
+		lines.append(indented(2, "guard !text.isEmpty, let data = Data(base64Encoded: text) else { return nil }"))
+		lines.append(indented(2, "return [UInt8](data)"))
+		lines.append(indented(1, "}"))
+		lines.append("}")
+		lines.append("")
+		lines.append("/// the lazy decode cache: one `Mutex` guards the three decoded variants, so the")
+		lines.append("/// first read decodes once and a host that never serves the island pays nothing.")
+		lines.append("private final class FrameworkIslandCache: Sendable {")
+		lines.append(indented(1, "private struct State: Sendable {"))
+		lines.append(indented(2, "var bytes: [UInt8]?"))
+		lines.append(indented(2, "var gzip: [UInt8]?"))
+		lines.append(indented(2, "var brotli: [UInt8]?"))
+		lines.append(indented(1, "}"))
+		lines.append(indented(1, "private let state = Mutex(State())"))
+		lines.append("")
+		lines.append(indented(1, "func bytes(_ decode: () -> [UInt8]) -> [UInt8] {"))
+		lines.append(indented(2, "if let cached = state.withLock({ $0.bytes }) { return cached }"))
+		lines.append(indented(2, "let decoded = decode()"))
+		lines.append(indented(2, "state.withLock { $0.bytes = decoded }"))
+		lines.append(indented(2, "return decoded"))
+		lines.append(indented(1, "}"))
+		lines.append("")
+		lines.append(indented(1, "func gzip(_ decode: () -> [UInt8]?) -> [UInt8]? {"))
+		lines.append(indented(2, "if let cached = state.withLock({ $0.gzip }) { return cached }"))
+		lines.append(indented(2, "let decoded = decode()"))
+		lines.append(indented(2, "if let decoded { state.withLock { $0.gzip = decoded } }"))
+		lines.append(indented(2, "return decoded"))
+		lines.append(indented(1, "}"))
+		lines.append("")
+		lines.append(indented(1, "func brotli(_ decode: () -> [UInt8]?) -> [UInt8]? {"))
+		lines.append(indented(2, "if let cached = state.withLock({ $0.brotli }) { return cached }"))
+		lines.append(indented(2, "let decoded = decode()"))
+		lines.append(indented(2, "if let decoded { state.withLock { $0.brotli = decoded } }"))
+		lines.append(indented(2, "return decoded"))
+		lines.append(indented(1, "}"))
+		lines.append("}")
+		lines.append("")
+		lines.append("/// the framework's vended capability islands — shipped in the package, no wasm sdk")
+		lines.append("/// required. `urls` is the name → content-addressed path table `WebUIDocument`")
+		lines.append("/// folds into `RuntimeConfig.islandURLs` when the page names no explicit url.")
+		lines.append("public enum FrameworkIslands {")
+		if islands.isEmpty {
+			lines.append(indented(1, "/// no island is vended in this build."))
+			lines.append(indented(1, "public static let all: [FrameworkIslandAsset] = []"))
+			lines.append("")
+			lines.append(indented(1, "public static let urls: [String: String] = [:]"))
+		} else {
+			for island in islands {
+				let ident = WebUIIslandAssetsBuilder.identifier(island.name)
+				let brotliBase64 = island.brotli.map { Data($0).base64EncodedString() } ?? ""
+				lines.append("")
+				lines.append(indented(1, "/// \(island.name): \(island.bytes.count) raw / \(island.gzip.count) gz / \(island.brotli?.count ?? 0) br, schema \(island.schemaVersion)."))
+				lines.append(indented(1, "public static let \(ident): FrameworkIslandAsset = FrameworkIslandAsset("))
+				lines.append(indented(2, "name: \(WebUIIslandAssetsBuilder.literal(island.name)),"))
+				lines.append(indented(2, "sha8: \(WebUIIslandAssetsBuilder.literal(island.sha8)),"))
+				lines.append(indented(2, "schemaVersion: \(island.schemaVersion),"))
+				lines.append(indented(2, "rawBase64: \(WebUIIslandAssetsBuilder.literal(Data(island.bytes).base64EncodedString())),"))
+				lines.append(indented(2, "gzipBase64: \(WebUIIslandAssetsBuilder.literal(Data(island.gzip).base64EncodedString())),"))
+				lines.append(indented(2, "brotliBase64: \(WebUIIslandAssetsBuilder.literal(brotliBase64))"))
+				lines.append(indented(1, ")"))
+			}
+			lines.append("")
+			lines.append(indented(1, "/// every vended island."))
+			lines.append(indented(1, "public static let all: [FrameworkIslandAsset] = ["))
+			for island in islands {
+				lines.append(indented(2, "\(WebUIIslandAssetsBuilder.identifier(island.name)),"))
+			}
+			lines.append(indented(1, "]"))
+			lines.append("")
+			lines.append(indented(1, "/// name → content-addressed hashed path."))
+			lines.append(indented(1, "public static let urls: [String: String] = ["))
+			for island in islands {
+				let hashed = route(for: island.name, sha8: island.sha8)
+				lines.append(indented(2, "\(WebUIIslandAssetsBuilder.literal(island.name)): \(WebUIIslandAssetsBuilder.literal(hashed)),"))
+			}
+			lines.append(indented(1, "]"))
+		}
+		lines.append("}")
+		return lines.joined(separator: "\n") + "\n"
 	}
 }

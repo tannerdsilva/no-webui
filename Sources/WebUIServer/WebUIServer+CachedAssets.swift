@@ -102,6 +102,58 @@ enum CachedAssets {
 		sheetTags.withLock { $0[sheet.tag] = computed }
 		return computed
 	}
+
+	// MARK: - the vended framework islands (lazy)
+
+	/// one vended framework island's two served representations: the content-addressed
+	/// hashed route (immutable for a year) and the stable alias (`no-store`). both carry
+	/// one body with its gzip/brotli twins and one strong validator per representation.
+	struct FrameworkIslandRepresentations: Sendable {
+		let hashed: NegotiatedAsset
+		let alias: NegotiatedAsset
+		let etag: String
+	}
+
+	/// lazily materialized per island, keyed by name. the first request decodes the
+	/// base64 payloads (663 KB for the chart) and hashes them once; every later request
+	/// reuses the encoded buffers. a host that never requests the island pays nothing.
+	private static let frameworkIslandCache = Mutex<[String: FrameworkIslandRepresentations]>([:])
+
+	/// the served representations for one vended island, materialized on first request.
+	static func frameworkIsland(_ island: FrameworkIslandAsset) -> FrameworkIslandRepresentations {
+		if let cached = frameworkIslandCache.withLock({ $0[island.name] }) { return cached }
+		let body = ByteBuffer(bytes: island.bytes)
+		let gzip = island.gzip.map { ByteBuffer(bytes: $0) }
+		let brotli = island.brotli.map { ByteBuffer(bytes: $0) }
+		let etag = entityTag(body)
+		let etagGzip = gzip.map(entityTag)
+		let etagBrotli = brotli.map(entityTag)
+		let representations = FrameworkIslandRepresentations(
+			hashed: NegotiatedAsset(
+				body: body,
+				contentType: AssetTable.wasmType,
+				cacheControl: "public, max-age=31536000, immutable",
+				gzip: gzip,
+				brotli: brotli,
+				etag: etag,
+				etagGzip: etagGzip,
+				etagBrotli: etagBrotli
+			),
+			alias: NegotiatedAsset(
+				body: body,
+				contentType: AssetTable.wasmType,
+				cacheControl: "no-store",
+				gzip: gzip,
+				brotli: brotli,
+				etag: etag,
+				etagGzip: etagGzip,
+				etagBrotli: etagBrotli
+			),
+			etag: etag
+		)
+		frameworkIslandCache.withLock { $0[island.name] = representations }
+		return representations
+	}
 }
 
 // MARK: - the precache manifest (shell source)
@@ -128,6 +180,15 @@ extension Runner {
 		]
 		for asset in config.assets where asset.contentType == "application/wasm" && !asset.bytes.isEmpty {
 			entries.append((asset.path, SHA256Digest.hex(asset.bytes)))
+		}
+		// the framework's vended islands: the content-addressed route is what a rendered
+		// page folds into `islandURLs`, so the offline shell precaches it too. a host
+		// that registered the same path in `config.assets` already appended its row
+		// above, and the first-wins dedupe below keeps the host's entry.
+		if config.includeFrameworkIslands {
+			for island in FrameworkIslands.all {
+				entries.append((island.hashedPath, SHA256Digest.hex(island.bytes)))
+			}
 		}
 		var seen: [String: Bool] = [:]
 		var manifest: [String] = []

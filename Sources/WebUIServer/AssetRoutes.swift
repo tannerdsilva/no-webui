@@ -138,7 +138,8 @@ extension AssetTable {
 		themePath: String?,
 		themeAsset: NegotiatedAsset?,
 		hostAssets: [String: HostAsset],
-		devIslandDirectory: String?
+		devIslandDirectory: String?,
+		includeFrameworkIslands: Bool
 	) -> AssetTable {
 		let short = "public, max-age=\(assetCacheSeconds)"
 		let immutable = "public, max-age=31536000, immutable"
@@ -353,6 +354,23 @@ extension AssetTable {
 				)
 			},
 		])
+
+		// the framework's vended islands (`FrameworkIslands`, the checked-in
+		// `designer/assets/islands/` table, embedded at host build time with no wasm
+		// sdk). first-match-wins and appended *after* the host-asset row, so a host
+		// asset registered for the same path wins; the vended copy answers when the
+		// host registered nothing. the hashed path is immutable for a year, the alias
+		// is `no-store` — same bytes, both lazily materialized on first request.
+		if includeFrameworkIslands {
+			for island in FrameworkIslands.all {
+				routes.append(AssetRoute(match: .exact(island.hashedPath)) { _ in
+					CachedAssets.frameworkIsland(island).hashed
+				})
+				routes.append(AssetRoute(match: .exact(island.aliasPath)) { _ in
+					CachedAssets.frameworkIsland(island).alias
+				})
+			}
+		}
 
 		return AssetTable(routes: routes)
 	}

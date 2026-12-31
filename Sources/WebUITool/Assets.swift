@@ -36,6 +36,8 @@ enum WebUIAssetTool {
 		var embedManifestPath: String?
 		var islandsManifestPath: String?
 		var islandsOutputPath: String?
+		var frameworkIslandsDir: String?
+		var frameworkIslandsOutputPath: String?
 
 		var iterator = args.makeIterator()
 		while let flag = iterator.next() {
@@ -94,14 +96,50 @@ enum WebUIAssetTool {
 				islandsManifestPath = iterator.next()
 			case "--islands-output":
 				islandsOutputPath = iterator.next()
+			case "--framework-islands-dir":
+				frameworkIslandsDir = iterator.next()
+			case "--framework-islands-output":
+				frameworkIslandsOutputPath = iterator.next()
 			default:
 				break
 			}
 		}
 
-		guard outputPath != nil || writeKernelManifestPath != nil || tokensOutputPath != nil || sheetClassOutputPath != nil || pageScopeOutputPath != nil || featuresOutputPath != nil || clientAttributesOutputPath != nil || featureNamesOutputPath != nil || clientAssetsOutputPath != nil || islandsOutputPath != nil else {
-			print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> --anchor-fallback-input <path> | --engine-features-dir <dir> --shell-input <path> --output <path> [--tokens-output <path>] [--sheet-class-output <path>] [--page-scope-output <path>] [--features-input <path> --features-output <path> --client-attributes-output <path> --feature-names-output <path> --client-assets-output <path>] [--manifest-output <path>] [--write-kernel-manifest <path>] [--used-tokens <path>] [--css-scopes <path>] [--guard-css <path>]… | --embed-manifest <json> --output <path> [--manifest-output <path>] | --islands-manifest <json> --islands-output <path>")
+		guard outputPath != nil || writeKernelManifestPath != nil || tokensOutputPath != nil || sheetClassOutputPath != nil || pageScopeOutputPath != nil || featuresOutputPath != nil || clientAttributesOutputPath != nil || featureNamesOutputPath != nil || clientAssetsOutputPath != nil || islandsOutputPath != nil || frameworkIslandsOutputPath != nil else {
+			print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> --anchor-fallback-input <path> | --engine-features-dir <dir> --shell-input <path> --output <path> [--tokens-output <path>] [--sheet-class-output <path>] [--page-scope-output <path>] [--features-input <path> --features-output <path> --client-attributes-output <path> --feature-names-output <path> --client-assets-output <path>] [--manifest-output <path>] [--write-kernel-manifest <path>] [--used-tokens <path>] [--css-scopes <path>] [--guard-css <path>]… | --embed-manifest <json> --output <path> [--manifest-output <path>] | --islands-manifest <json> --islands-output <path> | --framework-islands-dir <dir> --framework-islands-output <path>")
 			exit(1)
+		}
+
+		// the framework-island mode: the checked-in `designer/assets/islands/` table every
+		// host embeds with no wasm sdk and no cross-build. the builder reads the manifest,
+		// holds the vended bytes to its record (a size or digest that disagrees fails here,
+		// naming the island and the field), and emits `FrameworkIslands+Generated.swift`.
+		if let frameworkIslandsDir {
+			guard let frameworkIslandsOutputPath else {
+				print("usage: --framework-islands-dir requires --framework-islands-output <path>")
+				exit(1)
+			}
+			do {
+				let vended = try FrameworkIslandsBuilder.embed(
+					directory: URL(fileURLWithPath: frameworkIslandsDir),
+					to: URL(fileURLWithPath: frameworkIslandsOutputPath)
+				)
+				print("framework islands: embedded \(vended.count) island(s) into \(frameworkIslandsOutputPath)")
+				for island in vended {
+					print("  \(island.name): \(island.bytes.count) bytes, \(island.gzip.count) gz, \(island.brotli?.count ?? 0) br, sha8 \(island.sha8) → /__assets/webui-\(island.name).\(island.sha8).wasm")
+				}
+			} catch {
+				print("error: \(error)")
+				exit(1)
+			}
+			// a standalone invocation (`--framework-islands-dir` alone) stops here; the
+			// build plugin passes `--output` in the same run, so the asset generation
+			// below still has to run.
+			let standalone = outputPath == nil && manifestOutputPath == nil && writeKernelManifestPath == nil
+				&& tokensOutputPath == nil && sheetClassOutputPath == nil && pageScopeOutputPath == nil
+				&& featuresOutputPath == nil && clientAttributesOutputPath == nil
+				&& featureNamesOutputPath == nil && clientAssetsOutputPath == nil
+			if standalone { exit(0) }
 		}
 
 		// the islands mode: consume what `plugin wasm-island` already cross-built — no

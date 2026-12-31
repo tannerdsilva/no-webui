@@ -17,6 +17,7 @@ struct ConfigDefaultsTests {
 		#expect(config.requireRenderToken == true)
 		#expect(config.requireSessionAtUpgrade == false)
 		#expect(config.refreshPolicy == .default)
+		#expect(config.includeFrameworkIslands == true)
 	}
 
 	@Test("the pi5 2 GB preset requires a render token and leaves the upgrade gate off")
@@ -25,6 +26,7 @@ struct ConfigDefaultsTests {
 		#expect(config.requireRenderToken == true)
 		#expect(config.requireSessionAtUpgrade == false)
 		#expect(config.refreshPolicy == .default)
+		#expect(config.includeFrameworkIslands == true)
 	}
 
 	@Test("the pi5 2 GB preset pins every documented §0.2 budget, including the 256 KiB POST ceiling")

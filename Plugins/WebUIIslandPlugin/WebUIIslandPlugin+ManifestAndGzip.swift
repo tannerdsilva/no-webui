@@ -303,4 +303,77 @@ extension WebUIIslandPlugin {
 		}
 		return (bytes, sha256, gzipBytes, gzipSha256)
 	}
+
+	// MARK: - the vended framework island (`designer/assets/islands/`)
+
+	/// the capability schema the chart island's wire contract is at. the plugin cannot
+	/// read it out of a binary (the wasm wire is a fixed export surface), so it is the
+	/// v2 contract's own number, pinned by `IslandAnatomyPinsTests`' vended-manifest test.
+	private static let chartIslandSchemaVersion = 2
+
+	/// when this package vendors the framework island (`designer/assets/islands/`
+	/// carries a `manifest.json`), a fresh `WebUIChartIsland` build refreshes the
+	/// checked-in copy: the deterministic `.wasm.gz` is copied to
+	/// `webui-chart.wasm.gz` and the manifest is rewritten with this build's sizes,
+	/// digests and sdk. only `WebUIChartIsland` is vended; a package without the
+	/// directory (a consumer) and every other product are left untouched.
+	static func syncVendedIslands(builtIslands: [ManifestEntry], packageDir: String) {
+		guard !builtIslands.isEmpty else { return }
+		let dir = packageDir + "/designer/assets/islands"
+		let manifestPath = dir + "/manifest.json"
+		guard FileManager.default.fileExists(atPath: manifestPath) else { return }
+		var entries: [[String: Any]] = []
+		if let data = FileManager.default.contents(atPath: manifestPath),
+		   let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+		   let existing = root["islands"] as? [[String: Any]] {
+			entries = existing
+		}
+		var changed = false
+		for island in builtIslands where island.product == "WebUIChartIsland" {
+			let source = packageDir + "/" + island.gzip
+			guard let gz = FileManager.default.contents(atPath: source) else {
+				print("WebUIIsland: vended sync skipped — \(source) is not on disk")
+				continue
+			}
+			let destination = dir + "/webui-\(island.name).wasm.gz"
+			do {
+				try gz.write(to: URL(fileURLWithPath: destination), options: .atomic)
+			} catch {
+				print("WebUIIsland: vended sync failed — \(error)")
+				continue
+			}
+			let entry: [String: Any] = [
+				"name": island.name,
+				"product": island.product,
+				"schemaVersion": chartIslandSchemaVersion,
+				"rawBytes": island.bytes,
+				"rawSha256": island.sha256,
+				"gzipBytes": island.gzipBytes,
+				"gzipSha256": island.gzipSha256,
+				"sdk": island.sdk,
+			]
+			entries.removeAll { ($0["product"] as? String) == island.product }
+			entries.append(entry)
+			changed = true
+			print("WebUIIsland: vended designer/assets/islands/webui-\(island.name).wasm.gz (\(island.bytes) B raw, \(island.gzipBytes) B gz)")
+		}
+		guard changed else { return }
+		entries.sort { ($0["name"] as? String ?? "") < ($1["name"] as? String ?? "") }
+		let root: [String: Any] = ["schema": 1, "islands": entries]
+		guard JSONSerialization.isValidJSONObject(root),
+		      let data = try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys]),
+		      var text = String(data: data, encoding: .utf8)
+		else {
+			print("WebUIIsland: vended manifest encode failed")
+			return
+		}
+		// json has no trailing newline; a file that ends with one diffs cleanly.
+		let newline = String(UnicodeScalar(UInt8(10)))
+		if !text.hasSuffix(newline) { text.append(newline) }
+		do {
+			try text.write(toFile: manifestPath, atomically: true, encoding: .utf8)
+		} catch {
+			print("WebUIIsland: vended manifest write failed — \(error)")
+		}
+	}
 }
