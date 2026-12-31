@@ -33,25 +33,25 @@ struct IslandBudgetModelTests {
 
 	@Test("the floor ceiling is headroomPin of the measured smallest island")
 	func floorCeilingPin() {
-		#expect(IslandBudgetModel.floorMeasured == 310_891)
-		#expect(IslandBudgetModel.floorCeiling == 314_000)
+		#expect(IslandBudgetModel.floorMeasured == 310_907)
+		#expect(IslandBudgetModel.floorCeiling == 314_100)
 		// the floor is the measured smallest island; its ceiling is the headroom
 		// policy's pin of that measurement (WA-HR3 L1).
 		#expect(IslandBudgetModel.floorCeiling == Self.headroomPin(IslandBudgetModel.floorMeasured))
-		#expect(IslandBudgetModel.floorCeiling == 314_000)
+		#expect(IslandBudgetModel.floorCeiling == 314_100)
 		#expect(IslandBudgetModel.floorCeiling > IslandBudgetModel.floorMeasured)
 		#expect(IslandBudgetModel.floorCeiling % 100 == 0)
 		#expect(IslandBudgetModel.measuredIslandsAtHead.count == 8)
 		#expect(IslandBudgetModel.measuredIslandsAtHead.values.min() == IslandBudgetModel.floorMeasured)
 		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIWidthProbeIsland.wasm"] == IslandBudgetModel.floorMeasured)
 		// the measured table is the WA-HR2-fix rebuilt measurement.
-		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUICanvaWorkspaceIsland.wasm"] == 517_630)
+		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUICanvaWorkspaceIsland.wasm"] == 517_683)
 		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIChartIsland.wasm"] == 663_773)
-		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUICounterIsland.wasm"] == 352_879)
-		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIEditorIsland.wasm"] == 653_757)
-		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUISignatureIsland.wasm"] == 400_134)
-		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIValidateIsland.wasm"] == 353_480)
-		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIWorkspacesIsland.wasm"] == 618_080)
+		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUICounterIsland.wasm"] == 352_895)
+		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIEditorIsland.wasm"] == 653_794)
+		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUISignatureIsland.wasm"] == 400_150)
+		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIValidateIsland.wasm"] == 353_496)
+		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIWorkspacesIsland.wasm"] == 618_135)
 	}
 
 	// MARK: - allowance table
@@ -75,21 +75,21 @@ struct IslandBudgetModelTests {
 		}
 		// the nonzero deltas are measured island sizes minus the floor 310,602.
 		let deltas = Dictionary(uniqueKeysWithValues: IslandBudgetModel.allowances.map { ($0.module, $0.measuredDelta) })
-		#expect(deltas["WebUIChartSpec"] == 352_882)
-		#expect(deltas["WebUIWorkspaces"] == 307_189)
-		#expect(deltas["WebUICanvaWorkspace"] == 206_739)
+		#expect(deltas["WebUIChartSpec"] == 352_866)
+		#expect(deltas["WebUIWorkspaces"] == 307_228)
+		#expect(deltas["WebUICanvaWorkspace"] == 206_776)
 		#expect(deltas["WebUISignaturePad"] == 89_243)
 		#expect(deltas["WebUICounterIsland"] == 41_988)
 		#expect(deltas["WebUIValidateIsland"] == 42_589)
-		#expect(deltas["WebUIEditorIsland"] == 35_677)
+		#expect(deltas["WebUIEditorIsland"] == 35_659)
 		#expect(deltas["WebUIIslandFixtures"] == 0)
 		// C6-B: the smoke bundle's feature module carries a 0 row so its closure
 		// reports no unknown module (the 478,800 override stays the ceiling).
 		#expect(deltas["WebUISmokeFeatures"] == 0)
 		#expect(IslandBudgetModel.allowancePins["WebUISmokeFeatures"] == 0)
 		// the re-pinned WA-HR3 L1 allowance rows: headroomPin of each delta.
-		#expect(IslandBudgetModel.allowancePins["WebUIChartSpec"] == 356_500)
-		#expect(IslandBudgetModel.allowancePins["WebUIWorkspaces"] == 310_300)
+		#expect(IslandBudgetModel.allowancePins["WebUIChartSpec"] == 356_400)
+		#expect(IslandBudgetModel.allowancePins["WebUIWorkspaces"] == 310_400)
 		#expect(IslandBudgetModel.allowancePins["WebUICanvaWorkspace"] == 208_900)
 		#expect(IslandBudgetModel.allowancePins["WebUISignaturePad"] == 90_200)
 		#expect(IslandBudgetModel.allowancePins["WebUICounterIsland"] == 42_500)
@@ -129,8 +129,8 @@ struct IslandBudgetModelTests {
 		#expect(IslandBudgetModel.artifactOverrides["WebUIChartIsland.wasm"] == 670_500)
 		#expect(IslandBudgetModel.artifactOverrides["WebUICounterIsland.wasm"] == 356_500)
 		#expect(IslandBudgetModel.artifactOverrides["WebUICanvaWorkspaceIsland.wasm"] == 522_900)
-		#expect(IslandBudgetModel.artifactOverrides["WebUIWorkspacesIsland.wasm"] == 624_300)
-		#expect(IslandBudgetModel.artifactOverrides["WebUIEditorIsland.wasm"] == 660_300)
+		#expect(IslandBudgetModel.artifactOverrides["WebUIWorkspacesIsland.wasm"] == 624_400)
+		#expect(IslandBudgetModel.artifactOverrides["WebUIEditorIsland.wasm"] == 660_400)
 		#expect(IslandBudgetModel.artifactOverrides["WebUISignatureIsland.wasm"] == 404_200)
 		// validate and width-probe carry no override: computed only.
 		#expect(IslandBudgetModel.artifactOverrides["WebUIValidateIsland.wasm"] == nil)
@@ -144,7 +144,7 @@ struct IslandBudgetModelTests {
 		// computed ceiling is the floor-only 313,800 while the artifact is larger —
 		// the override is what the gate judges it by.
 		let measured = IslandBudgetModel.measuredBundlesAtHead["WebUISmokeBundle.wasm"]
-		#expect(measured == 475_485)
+		#expect(measured == 475_501)
 		let override = IslandBudgetModel.artifactOverrides["WebUISmokeBundle.wasm"]
 		#expect(override == 480_300)
 		#expect(override == Self.headroomPin(measured ?? 0))
@@ -157,14 +157,14 @@ struct IslandBudgetModelTests {
 			closure: ["WebUIIslandFixtures", "WebUISmokeFeatures"]
 		)
 		#expect(budget.computedCeiling == IslandBudgetModel.floorCeiling)
-		#expect(budget.computedCeiling == 314_000)
+		#expect(budget.computedCeiling == 314_100)
 		// both closure modules carry a 0 allowance row (C6-B closed the
 		// `WebUISmokeFeatures unknown` wording): nothing is unknown, the override
 		// still wins, and the report names both components.
 		#expect(budget.unknownModules.isEmpty)
 		#expect(budget.override == 480_300)
 		#expect(budget.ceiling == 480_300)
-		#expect(budget.pinned == "≤ 480300 override (computed 314000 = floor 314000 + WebUIIslandFixtures 0 + WebUISmokeFeatures 0)")
+		#expect(budget.pinned == "≤ 480300 override (computed 314100 = floor 314100 + WebUIIslandFixtures 0 + WebUISmokeFeatures 0)")
 	}
 
 	// MARK: - the single-bundle ceiling
@@ -222,12 +222,12 @@ struct IslandBudgetModelTests {
 		// `allowances`; the built-in pins keep their values.
 		let merged = IslandBudgetModel.effectiveAllowances(declared: ["SpecCapabilities": 12_300])
 		#expect(merged["SpecCapabilities"] == 12_300)
-		#expect(merged["WebUIChartSpec"] == 356_500)
+		#expect(merged["WebUIChartSpec"] == 356_400)
 		#expect(merged.count == IslandBudgetModel.allowancePins.count + 1)
 		// a declared row for a built-in module is ignored — the file cannot weaken a
 		// repo pin (nor tighten one out from under the measurement).
 		let weakened = IslandBudgetModel.effectiveAllowances(declared: ["WebUIChartSpec": 1_000])
-		#expect(weakened["WebUIChartSpec"] == 356_500)
+		#expect(weakened["WebUIChartSpec"] == 356_400)
 		#expect(weakened == IslandBudgetModel.allowancePins)
 		// negative or empty-name rows are dropped, so the module stays unknown and the
 		// closure fails closed.
@@ -272,24 +272,24 @@ struct IslandBudgetModelTests {
 		#expect(budget.modules == ["A", "B"])
 		#expect(budget.unknownModules.isEmpty)
 		#expect(budget.computedCeiling == IslandBudgetModel.floorCeiling + 1_200 + 3_400)
-		#expect(budget.computedCeiling == 318_600)
-		#expect(budget.components == "floor 314000 + A 1200 + B 3400")
+		#expect(budget.computedCeiling == 318_700)
+		#expect(budget.components == "floor 314100 + A 1200 + B 3400")
 		#expect(budget.override == nil)
-		#expect(budget.ceiling == 318_600)
-		#expect(budget.pinned == "≤ 318600 = floor 314000 + A 1200 + B 3400")
+		#expect(budget.ceiling == 318_700)
+		#expect(budget.pinned == "≤ 318700 = floor 314100 + A 1200 + B 3400")
 	}
 
 	@Test("the eight shipped islands compute ceilings at or above their measured sizes")
 	func shippedIslandsCeilings() {
 		let expected: [String: Int] = [
-			"WebUICanvaWorkspaceIsland.wasm": 522_900,
+			"WebUICanvaWorkspaceIsland.wasm": 523_000,
 			"WebUIChartIsland.wasm": 670_500,
-			"WebUICounterIsland.wasm": 356_500,
-			"WebUIEditorIsland.wasm": 660_400,
-			"WebUISignatureIsland.wasm": 404_200,
-			"WebUIValidateIsland.wasm": 357_100,
-			"WebUIWidthProbeIsland.wasm": 314_000,
-			"WebUIWorkspacesIsland.wasm": 624_300,
+			"WebUICounterIsland.wasm": 356_600,
+			"WebUIEditorIsland.wasm": 660_600,
+			"WebUISignatureIsland.wasm": 404_300,
+			"WebUIValidateIsland.wasm": 357_200,
+			"WebUIWidthProbeIsland.wasm": 314_100,
+			"WebUIWorkspacesIsland.wasm": 624_500,
 		]
 		#expect(Self.shippedClosures.count == 8)
 		for (artifact, closure) in Self.shippedClosures {
@@ -329,9 +329,9 @@ struct IslandBudgetModelTests {
 		)
 		#expect(budget.modules == ["A", "B", "Shared"])
 		#expect(budget.computedCeiling == IslandBudgetModel.floorCeiling + 1_000 + 2_000 + 300)
-		#expect(budget.computedCeiling == 317_300)
+		#expect(budget.computedCeiling == 317_400)
 		// the duplicated modules are counted once, not once per member path.
-		#expect(budget.components == "floor 314000 + A 1000 + B 2000 + Shared 300")
+		#expect(budget.components == "floor 314100 + A 1000 + B 2000 + Shared 300")
 	}
 
 	@Test("a bundle closure drops product modules and dedupes modules two members reach")
@@ -465,17 +465,17 @@ struct IslandBudgetModelTests {
 		// floor + allowance ceiling after the v2 chart re-pin.
 		#expect(chart.override == 670_500)
 		#expect(chart.ceiling == 670_500)
-		#expect(chart.pinned == "≤ 670500 override (computed 670500 = floor 314000 + WebUIChartIsland 0 + WebUIChartSpec 356500)")
+		#expect(chart.pinned == "≤ 670500 override (computed 670500 = floor 314100 + WebUIChartIsland 0 + WebUIChartSpec 356400)")
 
 		// no override: validate takes the computed ceiling.
 		let validate = IslandBudgetModel.budget(
 			artifact: "WebUIValidateIsland.wasm",
 			closure: ["WebUIValidateIsland", "WebUIIslandFixtures"]
 		)
-		#expect(validate.computedCeiling == 357_100)
+		#expect(validate.computedCeiling == 357_200)
 		#expect(validate.override == nil)
-		#expect(validate.ceiling == 357_100)
-		#expect(validate.pinned == "≤ 357100 = floor 314000 + WebUIIslandFixtures 0 + WebUIValidateIsland 43100")
+		#expect(validate.ceiling == 357_200)
+		#expect(validate.pinned == "≤ 357200 = floor 314100 + WebUIIslandFixtures 0 + WebUIValidateIsland 43100")
 
 		// precedence over a lower computed ceiling (the shipped overrides now sit one
 		// hundred below their computed values, so the property is pinned on a
@@ -489,7 +489,7 @@ struct IslandBudgetModelTests {
 		#expect(synthetic.computedCeiling == 670_500)
 		#expect(synthetic.override == 700_000)
 		#expect(synthetic.ceiling == 700_000)
-		#expect(synthetic.pinned == "≤ 700000 override (computed 670500 = floor 314000 + WebUIChartIsland 0 + WebUIChartSpec 356500)")
+		#expect(synthetic.pinned == "≤ 700000 override (computed 670500 = floor 314100 + WebUIChartIsland 0 + WebUIChartSpec 356400)")
 	}
 
 	// MARK: - width probe = floor
@@ -506,7 +506,7 @@ struct IslandBudgetModelTests {
 		#expect(empty.modules.isEmpty)
 		#expect(empty.computedCeiling == IslandBudgetModel.floorCeiling)
 		#expect(empty.ceiling == IslandBudgetModel.floorCeiling)
-		#expect(empty.pinned == "≤ 314000 = floor 314000")
+		#expect(empty.pinned == "≤ 314100 = floor 314100")
 
 		// the closure rule over a shared-only graph leaves nothing to allow.
 		let targets: Set<String> = ["WebUIWidthProbeIsland", "WebUIClientRuntime", "WebUIWire"]

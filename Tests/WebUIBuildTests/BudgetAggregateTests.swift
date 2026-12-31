@@ -548,10 +548,10 @@ struct BudgetAggregateTests {
 		#expect(plugin.contains("check(\"override:\\(artifact)\", measured: measured, pinned: pinned)"))
 		// the policy arithmetic the check mirrors: every checked pin is the headroomPin
 		// of the measurement it names.
-		#expect(Self.headroomPin(310_891) == 314_000)
-		#expect(Self.headroomPin(352_882) == 356_500)
+		#expect(Self.headroomPin(310_907) == 314_100)
+		#expect(Self.headroomPin(352_866) == 356_400)
 		#expect(Self.headroomPin(663_773) == 670_500)
-		#expect(Self.headroomPin(475_485) == 480_300)
+		#expect(Self.headroomPin(475_501) == 480_300)
 		// the consumer-shard row keeps its own equality breach (D-C6).
 		#expect(plugin.contains("if ceiling != headroomPin(raw) {"))
 	}

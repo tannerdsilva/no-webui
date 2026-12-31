@@ -42,27 +42,28 @@ package enum IslandBudgetModel {
 	// MARK: the floor
 
 	/// the measured stripped size of the smallest island at the 2026-12-29 (B3A
-	/// post-cleanup) rebuild (`WebUIWidthProbeIsland.wasm`, 310,891 B).
-	package static let floorMeasured = 310_891
+	/// post-cleanup) rebuild (`WebUIWidthProbeIsland.wasm`, 310,891 B); re-measured
+	/// 2026-12-31 (W1-2 wire additions, +16 B per artifact): 310,907 B.
+	package static let floorMeasured = 310_907
 
-	/// the floor ceiling: `headroomPin(310_891)` = 314,000 B (3,109 B over the
+	/// the floor ceiling: `headroomPin(310_907)` = 314,100 B (3,193 B over the
 	/// measurement, 1.00%). the width probe's computed ceiling therefore equals
 	/// the floor — the same headroom policy every other ceiling uses.
-	package static let floorCeiling = 314_000
+	package static let floorCeiling = 314_100
 
 	/// the stripped sizes measured at the 2026-12-29 (B3A post-cleanup) rebuild
 	/// for the eight shipped islands — the measurements the floor and every
 	/// allowance derive from. re-measured 2026-12-31 (W1-1/W1-2 v2 chart island:
 	/// axis-aware selection + dynamic y-gutter + markHook): chart 653,387 -> 663,773.
 	package static let measuredIslandsAtHead: [String: Int] = [
-		"WebUICanvaWorkspaceIsland.wasm": 517_630,
+		"WebUICanvaWorkspaceIsland.wasm": 517_683,
 		"WebUIChartIsland.wasm": 663_773,
-		"WebUICounterIsland.wasm": 352_879,
-		"WebUIEditorIsland.wasm": 653_757,
-		"WebUISignatureIsland.wasm": 400_134,
-		"WebUIValidateIsland.wasm": 353_480,
-		"WebUIWidthProbeIsland.wasm": 310_891,
-		"WebUIWorkspacesIsland.wasm": 618_080,
+		"WebUICounterIsland.wasm": 352_895,
+		"WebUIEditorIsland.wasm": 653_794,
+		"WebUISignatureIsland.wasm": 400_150,
+		"WebUIValidateIsland.wasm": 353_496,
+		"WebUIWidthProbeIsland.wasm": 310_907,
+		"WebUIWorkspacesIsland.wasm": 618_135,
 	]
 
 	// MARK: the per-module allowance table
@@ -111,45 +112,45 @@ package enum IslandBudgetModel {
 	package static let allowances: [Allowance] = [
 		Allowance(
 			module: "WebUIChartSpec",
-			measuredDelta: 352_882,
-			pin: 356_500,
-			derivedFrom: "WebUIChartIsland 663,773 − floor 310,891"
+			measuredDelta: 352_866,
+			pin: 356_400,
+			derivedFrom: "WebUIChartIsland 663,773 − floor 310,907"
 		),
 		Allowance(
 			module: "WebUIWorkspaces",
-			measuredDelta: 307_189,
-			pin: 310_300,
-			derivedFrom: "WebUIWorkspacesIsland 618,080 − floor 310,891"
+			measuredDelta: 307_228,
+			pin: 310_400,
+			derivedFrom: "WebUIWorkspacesIsland 618,135 − floor 310,907"
 		),
 		Allowance(
 			module: "WebUICanvaWorkspace",
-			measuredDelta: 206_739,
+			measuredDelta: 206_776,
 			pin: 208_900,
-			derivedFrom: "WebUICanvaWorkspaceIsland 517,630 − floor 310,891"
+			derivedFrom: "WebUICanvaWorkspaceIsland 517,683 − floor 310,907"
 		),
 		Allowance(
 			module: "WebUISignaturePad",
 			measuredDelta: 89_243,
 			pin: 90_200,
-			derivedFrom: "WebUISignatureIsland 400,134 − floor 310,891"
+			derivedFrom: "WebUISignatureIsland 400,150 − floor 310,907"
 		),
 		Allowance(
 			module: "WebUICounterIsland",
 			measuredDelta: 41_988,
 			pin: 42_500,
-			derivedFrom: "WebUICounterIsland 352,879 − floor 310,891"
+			derivedFrom: "WebUICounterIsland 352,895 − floor 310,907"
 		),
 		Allowance(
 			module: "WebUIValidateIsland",
 			measuredDelta: 42_589,
 			pin: 43_100,
-			derivedFrom: "WebUIValidateIsland 353,480 − floor 310,891"
+			derivedFrom: "WebUIValidateIsland 353,496 − floor 310,907"
 		),
 		Allowance(
 			module: "WebUIEditorIsland",
-			measuredDelta: 35_677,
+			measuredDelta: 35_659,
 			pin: 36_100,
-			derivedFrom: "WebUIEditorIsland 653,757 − WebUIWorkspacesIsland 618,080 (editor links the workspaces capability)"
+			derivedFrom: "WebUIEditorIsland 653,794 − WebUIWorkspacesIsland 618,135 (editor links the workspaces capability)"
 		),
 		Allowance(
 			module: "WebUIIslandFixtures",
@@ -223,8 +224,8 @@ package enum IslandBudgetModel {
 		"WebUIChartIsland.wasm": 670_500,
 		"WebUICounterIsland.wasm": 356_500,
 		"WebUICanvaWorkspaceIsland.wasm": 522_900,
-		"WebUIWorkspacesIsland.wasm": 624_300,
-		"WebUIEditorIsland.wasm": 660_300,
+		"WebUIWorkspacesIsland.wasm": 624_400,
+		"WebUIEditorIsland.wasm": 660_400,
 		"WebUISignatureIsland.wasm": 404_200,
 		"WebUISmokeBundle.wasm": 480_300,
 	]
@@ -237,7 +238,7 @@ package enum IslandBudgetModel {
 	/// the in-repo bundle row; the consumer app-bundle path is pinned by the
 	/// single-bundle ceiling below.
 	package static let measuredBundlesAtHead: [String: Int] = [
-		"WebUISmokeBundle.wasm": 475_485,
+		"WebUISmokeBundle.wasm": 475_501,
 	]
 
 	// MARK: the vended framework island (designer/assets/islands/)

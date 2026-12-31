@@ -60,47 +60,55 @@ extension WebUIBudgetPlugin {
 	/// total 3,860,238; smoke bundle 475,485. the floor is the width probe:
 	/// `headroomPin(310,891)` = 314,000.
 	///
+	/// re-pinned 2026-12-31 (16.0.0: W1-2 CSP additions +16 B per artifact): canva
+	/// 517,683 · chart 663,773 · counter 352,895 · editor 653,794 · signature
+	/// 400,150 · validate 353,496 · width-probe 310,907 · workspaces 618,135 ·
+	/// total 3,875,829; smoke bundle 475,501. the floor is the width probe:
+	/// `headroomPin(310,907)` = 314,100.
+	///
 	/// the floor is the smallest island — the width probe, whose closure is the
 	/// shared leaf/runtime plus the fixtures module and its own executable module,
-	/// all pinned at 0 allowance. the floor *is* the definition: measured 310,891 at the 2026-12-29 B3A re-pin (310,652 at WA-HR2-fix),
-	/// ceiling `headroomPin(310,891)` (314,000; 313,800 at WA-HR2-fix), so the width probe's
-	/// computed ceiling equals the floor.
-	static let islandFloorMeasured = 310_891
-	static let islandFloorCeiling = 314_000
+	/// all pinned at 0 allowance. the floor *is* the definition: re-measured
+	/// 310,907 at the 16.0.0 rebuild (310,891 at the 2026-12-29 B3A re-pin),
+	/// ceiling `headroomPin(310,907)` = 314,100 (314,000 at B3A), so the width
+	/// probe's computed ceiling equals the floor.
+	static let islandFloorMeasured = 310_907
+	static let islandFloorCeiling = 314_100
 
 	/// per-module allowances, re-pinned 2026-12-23 (WA-25, WA-HR3 L1) to
-	/// `headroomPin` of each module's measured delta over the floor (310,891 B at the 2026-12-29 B3A re-pin; 310,652 B at WA-HR2-fix):
+	/// `headroomPin` of each module's measured delta over the floor (310,907 B at
+	/// the 2026-12-31 16.0.0 re-pin):
 	/// the smallest hundred at or above max(delta + 100, ceil(1% of delta)). an
 	/// artifact's computed ceiling is the floor ceiling plus the pins of the deduped
 	/// closure modules (`islandBudget`).
 	///
 	///   module                        measured delta over the floor            pin
-	///   WebUIChartSpec                chart 663,773 − 310,891 = 352,882     356,500
-	///   WebUIWorkspaces               workspaces 618,080 − 310,891 = 307,189 310,300
-	///   WebUICanvaWorkspace           canva 517,630 − 310,891 = 206,739     208,900
-	///   WebUISignaturePad             signature 400,134 − 310,891 = 89,243  90,200
-	///   WebUICounterIsland            counter 352,879 − 310,891 = 41,988    42,500
-	///   WebUIValidateIsland           validate 353,480 − 310,891 = 42,589   43,100
-	///   WebUIEditorIsland             editor 653,757 − workspaces 618,080 = 35,677  36,100
+	///   WebUIChartSpec                chart 663,773 − 310,907 = 352,866     356,400
+	///   WebUIWorkspaces               workspaces 618,135 − 310,907 = 307,228 310,400
+	///   WebUICanvaWorkspace           canva 517,683 − 310,907 = 206,776     208,900
+	///   WebUISignaturePad             signature 400,150 − 310,907 = 89,243  90,200
+	///   WebUICounterIsland            counter 352,895 − 310,907 = 41,988    42,500
+	///   WebUIValidateIsland           validate 353,496 − 310,907 = 42,589   43,100
+	///   WebUIEditorIsland             editor 653,794 − workspaces 618,135 = 35,659  36,100
 	///   the remaining closure modules carry a measured delta of 0 and stay in the
 	///   table so it is fail-closed: an unlisted closure module breaches naming it.
 	///   `WebUISmokeFeatures` (C6-B) is the smoke bundle's feature module: its bytes are
 	///   not separable from the one bundle artifact, so the row is 0 and the 478,800
 	///   override is what the gate judges the bundle by.
 	static let islandModuleAllowances: [String: Int] = [
-		// chart 663,773 − floor 310,891 = 352,882 -> headroomPin
-		"WebUIChartSpec": 356_500,
-		// workspaces 618,080 − floor 310,891 = 307,189 -> headroomPin
-		"WebUIWorkspaces": 310_300,
-		// canva 517,630 − floor 310,891 = 206,739 -> headroomPin
+		// chart 663,773 − floor 310,907 = 352,866 -> headroomPin
+		"WebUIChartSpec": 356_400,
+		// workspaces 618,135 − floor 310,907 = 307,228 -> headroomPin
+		"WebUIWorkspaces": 310_400,
+		// canva 517,683 − floor 310,907 = 206,776 -> headroomPin
 		"WebUICanvaWorkspace": 208_900,
-		// signature 400,134 − floor 310,891 = 89,243 -> headroomPin
+		// signature 400,150 − floor 310,907 = 89,243 -> headroomPin
 		"WebUISignaturePad": 90_200,
-		// counter 352,879 − floor 310,891 = 41,988 -> headroomPin
+		// counter 352,895 − floor 310,907 = 41,988 -> headroomPin
 		"WebUICounterIsland": 42_500,
-		// validate 353,480 − floor 310,891 = 42,589 -> headroomPin
+		// validate 353,496 − floor 310,907 = 42,589 -> headroomPin
 		"WebUIValidateIsland": 43_100,
-		// editor 653,757 − workspaces 618,080 = 35,677 (editor links WebUIWorkspaces,
+		// editor 653,794 − workspaces 618,135 = 35,659 (editor links WebUIWorkspaces,
 		// whose allowance carries the rest of the delta) -> headroomPin
 		"WebUIEditorIsland": 36_100,
 		// the fixtures module owns the width-probe body the floor is measured from
@@ -135,9 +143,19 @@ extension WebUIBudgetPlugin {
 	/// 404,200 · smoke bundle 480,300. validate 357,100 and width-probe 314,000
 	/// carry no override (computed only).
 	///
+	/// re-pinned 2026-12-31 (16.0.0 all-islands rebuild): chart 670,500 · counter
+	/// 356,500 · canva 522,900 · workspaces 624,400 · editor 660,400 · signature
+	/// 404,200 · smoke bundle 480,300. validate 357,200 and width-probe 314,100
+	/// carry no override (computed only).
+	///
 	/// re-pinned 2026-12-29 (B3A post-cleanup rebuild): chart 660,000 · counter
 	/// 356,500 · canva 522,900 · workspaces 624,300 · editor 660,300 · signature
 	/// 404,200 · smoke bundle 480,300. validate 357,100 and width-probe 314,000
+	/// carry no override (computed only).
+	///
+	/// re-pinned 2026-12-31 (16.0.0 all-islands rebuild): chart 670,500 · counter
+	/// 356,500 · canva 522,900 · workspaces 624,400 · editor 660,400 · signature
+	/// 404,200 · smoke bundle 480,300. validate 357,200 and width-probe 314,100
 	/// carry no override (computed only).
 	///
 	/// `WebUIChartIsland.wasm` — re-pinned 2026-12-05 (`C6`): the chart island now links the
@@ -287,7 +305,7 @@ extension WebUIBudgetPlugin {
 		// smallest hundred strictly above the measurement, per this gate's own rule.
 		// re-pinned 2026-12-23 (WA-25, WA-HR3 L1): measured 614,740 -> headroomPin 620,900 (+6,160).
 		// re-pinned 2026-12-29 (B3A): measured 618,080 -> headroomPin 624,300 (+6,220).
-		"WebUIWorkspacesIsland.wasm": 624_300,
+		"WebUIWorkspacesIsland.wasm": 624_400,
 		// `WebUIEditorIsland.wasm` — re-measured 2026-12-07 (d21): the document
 		// editor gained the accessibility mirror (blocks, inline runs and the
 		// `a11y_flush` call beside every paint) and strips to 632,034 B /
@@ -317,7 +335,7 @@ extension WebUIBudgetPlugin {
 		// allowances round up, so the override is the tighter pin).
 		// re-pinned 2026-12-29 (B3A): measured 653,757 -> headroomPin 660,300
 		// (+6,543; computed 314,000 + 310,300 + 36,100 = 660,400).
-		"WebUIEditorIsland.wasm": 660_300,
+		"WebUIEditorIsland.wasm": 660_400,
 		// `WebUISignatureIsland.wasm` — measured 2026-12-08 (N3c-fix): the pad
 		// became a real capability product. its capability module is
 		// `WebUISignatureIsland`'s library half (`WebUISignaturePad`: the state
@@ -356,9 +374,9 @@ extension WebUIBudgetPlugin {
 		// feature module's allowance row so the closure reports no unknown
 		// module, so the computed ceiling is floor-only 313,800 = floor 313,800 +
 		// WebUIIslandFixtures 0 + WebUISmokeFeatures 0 while the artifact itself
-		// is larger). measured 475,485 B stripped / 195,307 B gz at the 2026-12-29
-		// (B3A post-cleanup) rebuild; re-pinned to headroomPin(475,485) = 480,300
-		// (+4,815). the WA-HR2-fix reading was 474,024 B / 195,116 B gz (478,800).
+		// is larger). measured 475,501 B stripped / 195,324 B gz at the 16.0.0
+		// (all-islands) rebuild; re-pinned to headroomPin(475,501) = 480,300
+		// (+4,799). the 2026-12-29 B3A reading was 475,485 B / 195,307 B gz.
 		"WebUISmokeBundle.wasm": 480_300,
 	]
 
@@ -551,25 +569,25 @@ extension WebUIBudgetPlugin {
 	/// the measured deltas the allowance pins are `headroomPin` of (mirrors
 	/// `IslandBudgetModel.allowances`; pinned by IslandBudgetPluginPinsTests).
 	private static let islandModuleMeasuredDeltas: [String: Int] = [
-		"WebUIChartSpec": 352_882,
-		"WebUIWorkspaces": 307_189,
-		"WebUICanvaWorkspace": 206_739,
+		"WebUIChartSpec": 352_866,
+		"WebUIWorkspaces": 307_228,
+		"WebUICanvaWorkspace": 206_776,
 		"WebUISignaturePad": 89_243,
 		"WebUICounterIsland": 41_988,
 		"WebUIValidateIsland": 42_589,
-		"WebUIEditorIsland": 35_677,
+		"WebUIEditorIsland": 35_659,
 	]
 
 	/// the artifact measurements the override pins are `headroomPin` of (mirrors
 	/// `IslandBudgetModel.measuredIslandsAtHead` + `measuredBundlesAtHead`).
 	private static let islandMeasuredOverrides: [String: Int] = [
 		"WebUIChartIsland.wasm": 663_773,
-		"WebUICounterIsland.wasm": 352_879,
-		"WebUICanvaWorkspaceIsland.wasm": 517_630,
-		"WebUIWorkspacesIsland.wasm": 618_080,
-		"WebUIEditorIsland.wasm": 653_757,
-		"WebUISignatureIsland.wasm": 400_134,
-		"WebUISmokeBundle.wasm": 475_485,
+		"WebUICounterIsland.wasm": 352_895,
+		"WebUICanvaWorkspaceIsland.wasm": 517_683,
+		"WebUIWorkspacesIsland.wasm": 618_135,
+		"WebUIEditorIsland.wasm": 653_794,
+		"WebUISignatureIsland.wasm": 400_150,
+		"WebUISmokeBundle.wasm": 475_501,
 	]
 
 	/// the row-policy breaches: every measured row's pinned ceiling must equal

@@ -1,15 +1,15 @@
 {
-  "schema": 1,
-  "islands": [
+  "islands" : [
     {
-      "name": "chart",
-      "product": "WebUIChartIsland",
-      "schemaVersion": 2,
-      "rawBytes": 663773,
-      "rawSha256": "b104b549309869950a6da33e944947cddf82854935ce379feb46e40062054166",
-      "gzipBytes": 254268,
-      "gzipSha256": "7f136bdb2824d3a5e69fbe811e7fd6edef2c93df9e04c8583996c388c0abdcbf",
-      "sdk": "swift-6.4.4-RELEASE_wasm-embedded"
+      "gzipBytes" : 254268,
+      "gzipSha256" : "7f136bdb2824d3a5e69fbe811e7fd6edef2c93df9e04c8583996c388c0abdcbf",
+      "name" : "chart",
+      "product" : "WebUIChartIsland",
+      "rawBytes" : 663773,
+      "rawSha256" : "b104b549309869950a6da33e944947cddf82854935ce379feb46e40062054166",
+      "schemaVersion" : 2,
+      "sdk" : "swift-6.4.4-RELEASE_wasm-embedded"
     }
-  ]
+  ],
+  "schema" : 1
 }
