@@ -135,6 +135,11 @@ final class Runner: Sendable {
 		/// a session with no entry links the full sheet (or no sheet) and is
 		/// never guarded.
 		var shardLinks: BoundedOrderTable<RenderSessionID, ShardLink>
+		/// the head envelope the session's initial page render booted with —
+		/// the capability/CSP/shard boundary a WS `navigate` target is checked
+		/// against. bounded and evicted like the baselines; a session with no
+		/// entry (a tokenless page) keeps the pre-guard navigate behaviour.
+		var headEnvelopes: BoundedOrderTable<RenderSessionID, DocumentHeadEnvelope>
 		/// connection id → the render session its page belongs to. the engine's
 		/// `navigate` frame carries no token (it is a client-side history
 		/// event), so the socket's last token-bearing frame is what a navigate
@@ -154,6 +159,7 @@ final class Runner: Sendable {
 			self.baselines = BoundedOrderTable(capacity: cap, reinsert: .moveToNewest)
 			self.lastRenders = BoundedOrderTable(capacity: cap, reinsert: .moveToNewest)
 			self.shardLinks = BoundedOrderTable(capacity: cap, reinsert: .moveToNewest)
+			self.headEnvelopes = BoundedOrderTable(capacity: cap, reinsert: .moveToNewest)
 		}
 	}
 
@@ -216,6 +222,25 @@ final class Runner: Sendable {
 			state.shardLinks.insert(
 				ShardLink(sheet: shard, fallbackSent: false), for: session)
 		}
+	}
+
+	/// remember the head envelope the document a render just served booted
+	/// with, so a later WS `navigate` can check whether the target page's
+	/// envelope is one this session already satisfies (W1-3).
+	///
+	/// bounded and evicted like the baselines. a session with no entry (a
+	/// tokenless page) is not guarded — the pre-guard navigate path.
+	internal func recordHeadEnvelope(inDocument markup: String, for session: RenderSessionID) {
+		let envelope = DocumentHeadEnvelope.parse(fromHTML: markup)
+		diff.withLock { state in
+			_ = state.headEnvelopes.insert(envelope, for: session)
+		}
+	}
+
+	/// the head envelope `session` booted with, or nil when no HTTP page
+	/// render was recorded for it.
+	internal func headEnvelope(for session: RenderSessionID) -> DocumentHeadEnvelope? {
+		diff.withLock { $0.headEnvelopes[session] }
 	}
 
 	/// one update frame's fragments, checked against the session's linked

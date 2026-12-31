@@ -644,10 +644,27 @@ extension Runner {
 		let frames: [WSOutgoing]
 		switch response.body {
 		case .html(let markup):
-			// design E: ship only the regions whose bytes moved. a re-render
-			// that reproduces the page sends nothing at all, and a change the
-			// region set cannot express is answered with the whole page.
-			frames = diffFrame(after: markup.html, session: session, url: url)
+			// the capability boundary: an in-place region morph is only valid
+			// while the target page's head envelope is one the booted document
+			// already satisfies. when it is not (a chartless page navigating to
+			// an island page: new capability grant, wasm policy, feature shard),
+			// answer a full-page redirect — fresh head, fresh policy, fresh
+			// shard, history preserved, zero JS changes. a session with no
+			// recorded booted envelope keeps the pre-guard morph behaviour.
+			let target = DocumentHeadEnvelope.parse(fromHTML: markup.html)
+			if let booted = headEnvelope(for: session), !booted.satisfies(target) {
+				let missing = target.capabilities.subtracting(booted.capabilities).sorted()
+				let needsWasm = target.allowsWasm && !booted.allowsWasm
+				logger.info(
+					"WebUIServer: navigate to '\(url)' in session '\(session.rawValue)' crosses the page head boundary — missing capabilities [\(missing.joined(separator: ","))], wasm grant \(booted.allowsWasm ? "yes" : "no") -> \(needsWasm ? "needed" : "already satisfied"), shard \(booted.clientShardURL ?? "none") -> \(target.clientShardURL ?? "none"): answering a full-page redirect"
+				)
+				frames = [.redirect(url: url, replace: false)]
+			} else {
+				// design E: ship only the regions whose bytes moved. a re-render
+				// that reproduces the page sends nothing at all, and a change the
+				// region set cannot express is answered with the whole page.
+				frames = diffFrame(after: markup.html, session: session, url: url)
+			}
 		case .redirect(let to, _):
 			frames = [.redirect(url: to, replace: true)]
 		default:

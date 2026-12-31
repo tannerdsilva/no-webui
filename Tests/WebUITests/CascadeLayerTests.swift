@@ -95,6 +95,37 @@ struct CascadeLayerTests {
 		#expect(frameworkBody.contains("--color-primary-500"))
 	}
 
+	@Test("the track-safe island region rules live inside the framework layer")
+	func islandRegionRulesAreLayered() throws {
+		// the island mount and the chart region keep the grid/flex track from
+		// being stretched by an intrinsic min-width; the rules are framework
+		// contract, so they ride `@layer webui` like every other component rule
+		// and a consumer stylesheet can still override them by origin.
+		let framework = try #require(composed.range(of: "@layer webui{"))
+		let working = WebUIAssets.css
+		let workingFramework = try #require(working.range(of: "@layer webui {"))
+		for selector in ["[data-webui-island]", ".island-chart"] {
+			let served = try #require(
+				composed.range(of: selector),
+				"the served sheet must carry the \(selector) rule"
+			)
+			#expect(
+				framework.lowerBound < served.lowerBound,
+				"\(selector) must live inside @layer webui in the served sheet"
+			)
+			let authored = try #require(
+				working.range(of: selector),
+				"the working sheet must carry the \(selector) rule"
+			)
+			#expect(
+				workingFramework.lowerBound < authored.lowerBound,
+				"\(selector) must live inside @layer webui in the working sheet"
+			)
+		}
+		#expect(composed.contains("[data-webui-island]{min-width:0;max-width:100%}"))
+		#expect(composed.contains(".island-chart{width:100%;min-width:0}"))
+	}
+
 	@Test("the theme sheet stays unlayered, so a theme outranks the base sheet")
 	func themeSheetIsUnlayered() {
 		// layering the base is what lets *unlayered* css win, and the theme sheet

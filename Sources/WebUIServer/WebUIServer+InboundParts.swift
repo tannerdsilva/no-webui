@@ -520,6 +520,9 @@ extension Runner {
 		// for another's.
 		if case .html(let markup) = response.body, !token.value.isEmpty {
 			recordShardLink(inDocument: markup.html, for: session)
+			// the head envelope the page booted with, for the WS navigate
+			// capability-boundary guard (W1-3).
+			recordHeadEnvelope(inDocument: markup.html, for: session)
 		}
 		// and the page this session is on, so `HandlerOutcome.refresh` knows
 		// what to re-render. a GET is a page; a POST's response is not a page a

@@ -6956,6 +6956,12 @@ h6 {
 .island--ok { border-color: var(--color-success); color: var(--color-success); }
 .island--error { border-color: var(--color-danger); color: var(--color-danger); }
 
+/* track-safe island region sizing: a capability island mount and a chart
+   region never let an intrinsic min-width stretch their grid/flex track; the
+   region sizes to its container instead of pushing the track past it. */
+[data-webui-island] { min-width: 0; max-width: 100%; }
+.island-chart { width: 100%; min-width: 0; }
+
 /* view transitions (next architecture p4) — the framework motion contract:
    composited crossfade on root, 300ms ease (the design system's standard) */
 ::view-transition { pointer-events: none; }
