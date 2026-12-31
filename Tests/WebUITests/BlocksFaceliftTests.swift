@@ -69,9 +69,15 @@ struct BlocksFaceliftTests {
 			"the page dropped the render token")
 		#expect(html.contains("buildStamp&quot;:&quot;stamp-1&quot;"),
 			"the page dropped the build stamp")
-		// the same page without a runtime is the standalone artifact's spelling:
-		// an empty config, exactly what `page(for:)` always emitted.
-		#expect(WebUIBlocks.page(for: .dashboard).contains("name=\"webui-config\" content=\"{}\""))
+		// the same page without a runtime: the config the document folds in
+		// carries the mounted chart island's grant and hashed artifact url
+		// (island-by-default charts, 16.0.0) and nothing else.
+		let standalone = WebUIBlocks.page(for: .dashboard)
+		#expect(standalone.contains("&quot;capabilities&quot;:[&quot;chart&quot;]"),
+			"the dashboard's chart island grant is not folded in")
+		#expect(standalone.contains("&quot;islandURLs&quot;:{&quot;chart&quot;:&quot;/__assets/webui-chart."),
+			"the dashboard's hashed chart artifact url is not folded in")
+		#expect(!standalone.contains("renderToken"), "a runtime-less block page carries no render token")
 	}
 
 	@Test("the index links every block through its typed route")

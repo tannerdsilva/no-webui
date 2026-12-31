@@ -47,9 +47,9 @@ showcase: activity activity__group activity__icon activity__item activity__text 
   field__helper--error field__hint field__hint--error field__hint--success field__label
   field__label--required field__row fill-slot grid highlight-box hstack icon icon--lg icon--md
   icon--sm icon--xl input input--error input--success input--warning input--with-affix
-  input__affix input__affix--left input__el input__prefix input__suffix input__suffix--error kbd
-  kbd--lg kbd--sm kbd-combo kbd-sep list list--desc list__action list__actions list__body
-  list__icon list__item list__item--selected list__meta list__sub list__title marker
+  input__affix input__affix--left input__el input__prefix input__suffix input__suffix--error
+  island-chart kbd kbd--lg kbd--sm kbd-combo kbd-sep list list--desc list__action list__actions
+  list__body list__icon list__item list__item--selected list__meta list__sub list__title marker
   marker__glyph marker__label marker__rule menu menu__avatar menu__divider menu__header
   menu__hint menu__icon menu__item menu__item--active menu__item--danger menu__item--has-sub
   menu__label menu__panel menu__search menu__section modal__body modal__close modal__footer
@@ -89,9 +89,10 @@ blocks-dashboard: align-flex-start card card--outlined card__body chart chart__a
   chart__grid--v chart__line chart__mark chart__plot chart__sr chart__svg chart__title
   engine-status-mirror engine-status-mirror__dot engine-status-mirror__state
   engine-status-mirror__state--connected engine-status-mirror__state--reconnecting grid grid--2
-  grid--4 num stat stat--lg stat__compare stat__label stat__row stat__spark stat__spark-area
-  stat__spark-line stat__trend stat__trend--down stat__trend--up stat__trend-arrow stat__value
-  table table--hoverable table--striped table-wrap theme-toggle theme-toggle__btn vstack
+  grid--4 island-chart num stat stat--lg stat__compare stat__label stat__row stat__spark
+  stat__spark-area stat__spark-line stat__trend stat__trend--down stat__trend--up
+  stat__trend-arrow stat__value table table--hoverable table--striped table-wrap theme-toggle
+  theme-toggle__btn vstack
 blocks-login: align-center align-flex-start button button--md button--primary card
   card--elevated card__body field field__label vstack
 blocks-signup: align-center align-flex-start button button--md button--primary card

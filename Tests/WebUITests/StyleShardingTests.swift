@@ -524,7 +524,7 @@ struct StyleShardingTests {
         #expect(DesignSystemAssets.declaredPruneCount(for: withRuntime) == 1)
     }
 
-    @Test("the consumer-shard budget row pins this measurement: 40,420 raw -> headroomPin 40,900")
+    @Test("the consumer-shard budget row pins this measurement: 40,458 raw -> headroomPin 40,900")
     func consumerShardBudgetRow() throws {
         let page = dashboardPage()
         let html = page.markup.html
@@ -544,19 +544,19 @@ struct StyleShardingTests {
         // card/chart/grid/stat (+1,749) and the table family's literal variants
         // (+863); the dashboard declares `table`, so it carries the keyed table
         // family too).
-        #expect(raw == 40_420, "automatic shard raw moved: \(raw)")
+        #expect(raw == 40_458, "automatic shard raw moved: \(raw)")
         let fullRaw = DesignSystemAssets.minifiedCss.utf8.count
         #expect(fullRaw == 255_749)
         let prunePct = 100.0 * (1.0 - Double(raw) / Double(fullRaw))
         #expect(String(format: "%.1f", prunePct) == "84.2", "prune pct: \(prunePct)")
         #expect(prunePct >= 82.0)
-        // headroomPin(40,420) = 40,900: the smallest hundred at or above
-        // max(raw + 100, ceil(1% of raw)) — 40,420 + 420 (the 1% term) = 40,840,
+        // headroomPin(40,458) = 40,900: the smallest hundred at or above
+        // max(raw + 100, ceil(1% of raw)) — 40,458 + 409 (the 1% term) = 40,867,
         // rounded up to 40,900.
         let floor = max(raw + 100, (raw * 101 + 99) / 100)
         let pin = ((floor + 99) / 100) * 100
         #expect(pin == 40_900)
-        #expect(40_900 - raw == 480)
+        #expect(40_900 - raw == 442)
         #expect(raw <= 40_900)
         // the budget plugin carries the same measured constant and ceiling, the
         // headroom policy check and the breach rule that trips past 39,700.
@@ -570,7 +570,7 @@ struct StyleShardingTests {
             .map { try String(contentsOf: pluginDir.appendingPathComponent($0), encoding: .utf8) }
             .joined(separator: "\n")
         #expect(plugin.contains("static let consumerShardName = \"consumer-shard\""))
-        #expect(plugin.contains("static let consumerShardMeasured = 40_420"))
+        #expect(plugin.contains("static let consumerShardMeasured = 40_458"))
         #expect(plugin.contains("static let consumerShardCeiling = 40_900"))
         #expect(plugin.contains("breaches.append(\"consumer shard \\(consumerShardName): \\(raw) raw bytes > \\(ceiling) pinned\")"))
         #expect(plugin.contains("if ceiling != headroomPin(raw) {"))
@@ -578,7 +578,7 @@ struct StyleShardingTests {
         // table too: the heaviest page shard by raw is blocks-sidebar-* (37,674)
         // and by gz/br blocks-dashboard (7,398 / 6,499); showcase 97,833 / 16,069 / 13,741.
         #expect(plugin.contains("static let pageShardCeiling = (raw: 39_200, gz: 7_900, br: 6_900)"))
-        #expect(plugin.contains("static let showcaseShardCeiling = (raw: 99_900, gz: 16_600, br: 14_200)"))
+        #expect(plugin.contains("static let showcaseShardCeiling = (raw: 100_000, gz: 16_600, br: 14_200)"))
     }
 
     @Test("the pruner's class extractor reads selector classes only")

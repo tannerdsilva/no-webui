@@ -242,9 +242,12 @@ extension WebUIBudgetPlugin {
 	/// re-measured 2026-12-31 (W1-3 `[data-webui-island]` rule, +48 B in every shard):
 	/// showcase 98,877 / 16,417 / 14,002 -> 99,900 / 16,600 / 14,200; page maxima
 	/// 38,718 / 7,710 / 6,795 -> 39,200 / 7,900 / 6,900.
-	static let showcaseShardMeasured = (raw: 98_877, gz: 16_417, br: 14_002)
-	static let pageShardMeasured = (raw: 38_718, gz: 7_710, br: 6_795)
-	static let showcaseShardCeiling = (raw: 99_900, gz: 16_600, br: 14_200)
+	/// re-measured 2026-12-31 (W2-2 island-by-default charts: `island-chart` joins the
+	/// showcase and blocks-dashboard scopes): showcase 98,915 / 16,429 / 13,992 ->
+	/// 100,000 / 16,600 / 14,200; page maxima 38,718 / 7,719 / 6,786 -> 39,200 / 7,900 / 6,900.
+	static let showcaseShardMeasured = (raw: 98_915, gz: 16_429, br: 13_992)
+	static let pageShardMeasured = (raw: 38_718, gz: 7_719, br: 6_786)
+	static let showcaseShardCeiling = (raw: 100_000, gz: 16_600, br: 14_200)
 	static let pageShardCeiling = (raw: 39_200, gz: 7_900, br: 6_900)
 
 	/// the ceiling that applies to one page shard, by scope name.
@@ -307,7 +310,9 @@ extension WebUIBudgetPlugin {
 	/// re-measured 2026-12-29 (B3A post-cleanup): the shrunk sheet moved the
 	/// representative blocks-dashboard render-time shard 40,421 -> 40,372 -> headroomPin 40,800.
 	/// re-measured 2026-12-31 (W1-3 `[data-webui-island]` rule, +48 B): 40,420 -> headroomPin 40,900.
-	static let consumerShardMeasured = 40_420
+	/// re-measured 2026-12-31 (W2-2 island-by-default blocks dashboard: `.island-chart` rule,
+	/// +38 B): 40,458 -> headroomPin 40,900.
+	static let consumerShardMeasured = 40_458
 	static let consumerShardCeiling = 40_900
 
 	// MARK: - the served manifest
