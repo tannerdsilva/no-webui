@@ -208,6 +208,18 @@ public enum StyleDecl: CSSWritable, Sendable, Hashable {
 	case positionValue(PositionValue)
 	/// `z-index: <n>;`
 	case zIndexNumber(Int)
+	/// `order: <n>;`
+	case orderNumber(Int)
+	/// `appearance: …;`
+	case appearanceValue(AppearanceValue)
+	/// `grid-column: …;`
+	indirect case gridColumnLines(GridLineValue)
+	/// `grid-row: …;`
+	indirect case gridRowLines(GridLineValue)
+	/// `columns: <n>;`
+	case columnsCount(Int)
+	/// `color-scheme: …;`
+	case colorSchemeValue(ColorSchemeValue)
 
 	// MARK: borders, radii and elevation
 
@@ -451,6 +463,18 @@ extension StyleDecl {
 				writeStatic("position", into: &buffer)
 			case .zIndexNumber:
 				writeStatic("z-index", into: &buffer)
+			case .orderNumber:
+				writeStatic("order", into: &buffer)
+			case .appearanceValue:
+				writeStatic("appearance", into: &buffer)
+			case .gridColumnLines:
+				writeStatic("grid-column", into: &buffer)
+			case .gridRowLines:
+				writeStatic("grid-row", into: &buffer)
+			case .columnsCount:
+				writeStatic("columns", into: &buffer)
+			case .colorSchemeValue:
+				writeStatic("color-scheme", into: &buffer)
 			case .borderLine:
 				writeStatic("border", into: &buffer)
 			case .borderTopLine:
@@ -686,6 +710,14 @@ extension StyleDecl {
 				value.writeCSS(into: &buffer)
 			case .zIndexNumber(let value):
 				writeCSSInt(value, into: &buffer)
+			case .orderNumber(let value), .columnsCount(let value):
+				writeCSSInt(value, into: &buffer)
+			case .appearanceValue(let value):
+				value.writeCSS(into: &buffer)
+			case .gridColumnLines(let value), .gridRowLines(let value):
+				value.writeCSS(into: &buffer)
+			case .colorSchemeValue(let value):
+				value.writeCSS(into: &buffer)
 			case .borderLine(let width, let color),
 				.borderTopLine(let width, let color),
 				.borderBottomLine(let width, let color),

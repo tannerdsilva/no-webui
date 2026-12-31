@@ -246,6 +246,22 @@ extension StyleDeclFold {
 		"srgb": "srgb"
 	]
 
+	/// `AppearanceValue`'s case spellings, mirrored from `Style.swift`.
+	static let appearanceValue: [String: String] = [
+		"none": "none",
+		"auto": "auto",
+		"textfield": "textfield",
+		"menulistButton": "menulist-button"
+	]
+
+	/// `ColorSchemeValue`'s case spellings, mirrored from `Style.swift`.
+	static let colorSchemeValue: [String: String] = [
+		"normal": "normal",
+		"light": "light",
+		"dark": "dark",
+		"lightDark": "light dark"
+	]
+
 	/// `CSSProperty`'s name table. `.custom(_:)` carries its own name, and
 	/// ``cssProperty(_:)`` reads it from the call rather than from here.
 	static let cssProperty: [String: String] = [

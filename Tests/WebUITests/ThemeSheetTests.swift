@@ -14,6 +14,28 @@ private let palette = ThemePalette(tokens: [.colorBg: "#FFFFFF"])
 private let aTheme = WebUITheme(palette: palette)
 private let otherTheme = WebUITheme(palette: ThemePalette(tokens: [.colorBg: "#000000"]))
 
+private enum SampleTheme: DesignTheme {
+	static var palette: ThemePalette {
+		ThemePalette(tokens: [.colorBg: "#FFFFFF", .colorText: "#111111"])
+	}
+	static var spacing: TokenOverrides { .empty }
+	static var radii: TokenOverrides { .empty }
+	static var typography: TokenOverrides { .empty }
+	static var motion: TokenOverrides { .empty }
+}
+
+private let lightDarkPairTheme = WebUITheme(
+	palette: ThemePalette(
+		tokens: [.colorBg: "#FFFFFF", .colorText: "#111111"],
+		customTokens: ["--font-sans": "Inter, sans-serif"]
+	),
+	dark: ThemePalette(
+		tokens: [.colorBg: "#101014", .colorText: "#F2F2F2"],
+		customTokens: ["--font-sans": "Inter, serif"]
+	),
+	defaultMode: .light
+)
+
 private enum SheetCatalog: ThemeCatalog {
 	static var all: [any WebUIThemeProvider.Type] { [One.self] }
 	static var defaultTheme: any WebUIThemeProvider.Type { One.self }
@@ -73,5 +95,51 @@ struct ThemeSheetTests {
 			Issue.record("both links must be present"); return
 		}
 		#expect(base.lowerBound < theme.lowerBound)
+	}
+
+	// MARK: - ThemeSheetCompression
+
+	@Test("light-dark compression folds token pairs into one root block and ships zero comments")
+	func lightDarkCompression() {
+		let sheet = ThemeSheet(theme: lightDarkPairTheme, compression: .lightDark)
+		#expect(sheet.css.hasPrefix(":root{color-scheme:light dark;"), "got: \(sheet.css)")
+		#expect(sheet.css.contains("--color-bg:light-dark(#FFFFFF,#101014)"), "got: \(sheet.css)")
+		#expect(sheet.css.contains("--color-text:light-dark(#111111,#F2F2F2)"), "got: \(sheet.css)")
+		#expect(ProseGuard.findings(in: sheet.css, language: .css).isEmpty)
+	}
+
+	@Test("light-dark compression falls back cleanly on comma-containing values")
+	func lightDarkCommaFallback() {
+		let sheet = ThemeSheet(theme: lightDarkPairTheme, compression: .lightDark)
+		#expect(!sheet.css.contains("light-dark(Inter"), "a comma value must not be folded into light-dark(): \(sheet.css)")
+		#expect(sheet.css.contains("--font-sans:Inter, sans-serif"), "got: \(sheet.css)")
+		let darkMedia = sheet.css.range(of: "@media (prefers-color-scheme:dark)")
+		#expect(darkMedia != nil, "the unfurlable dark pair must ride the dark media pass: \(sheet.css)")
+		if let darkMedia {
+			let tail = String(sheet.css[darkMedia.upperBound...])
+			#expect(tail.contains("--font-sans:Inter, serif"), "got: \(tail)")
+		}
+		#expect(ProseGuard.findings(in: sheet.css, language: .css).isEmpty)
+	}
+
+	@Test("a DesignTheme sheet renders light-dark() without a dark palette and keeps .none byte-identical")
+	func themeInitCompression() {
+		let folded = ThemeSheet(theme: SampleTheme.self, mode: .light, compression: .lightDark)
+		#expect(folded.css.contains(":root{color-scheme:light dark;"), "got: \(folded.css)")
+		#expect(folded.css.contains("--color-bg:#FFFFFF"), "got: \(folded.css)")
+		#expect(ProseGuard.findings(in: folded.css, language: .css).isEmpty)
+
+		let authored = ThemeSheet(theme: SampleTheme.self, mode: .light, compression: .none)
+		let legacy = ThemeSheet(css: WebUITheme(mode: .light, theme: SampleTheme.self).stylesheet())
+		#expect(authored.css == legacy.css, ".none must stay the 15.0.0 spelling")
+		#expect(authored.url == legacy.url)
+	}
+
+	@Test("minified compression is the authored sheet through minifyCSS")
+	func minifiedCompression() {
+		let authored = ThemeSheet(theme: lightDarkPairTheme, compression: .none)
+		let minified = ThemeSheet(theme: lightDarkPairTheme, compression: .minified)
+		#expect(minified.css == minifyCSS(authored.css))
+		#expect(minified.css.count < authored.css.count)
 	}
 }

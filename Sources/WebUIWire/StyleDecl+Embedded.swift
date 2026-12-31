@@ -35,6 +35,14 @@ public struct EmbeddedStyleDecl: CSSWritable, Sendable, Hashable {
 		return bytes
 	}
 
+	/// the emitted bytes of a raw integer value.
+	static func emittedInt(_ value: Int) -> [UInt8] {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(8)
+		writeCSSInt(value, into: &bytes)
+		return bytes
+	}
+
 	// MARK: colour
 
 	public static func background(_ color: ColorToken) -> Self {
@@ -140,6 +148,30 @@ public struct EmbeddedStyleDecl: CSSWritable, Sendable, Hashable {
 
 	public static func position(_ value: PositionValue) -> Self {
 		Self(property: "position", value: emitted(value))
+	}
+
+	public static func order(_ value: Int) -> Self {
+		Self(property: "order", value: emittedInt(value))
+	}
+
+	public static func appearance(_ value: AppearanceValue) -> Self {
+		Self(property: "appearance", value: emitted(value))
+	}
+
+	public static func gridColumn(_ value: GridLineValue) -> Self {
+		Self(property: "grid-column", value: emitted(value))
+	}
+
+	public static func gridRow(_ value: GridLineValue) -> Self {
+		Self(property: "grid-row", value: emitted(value))
+	}
+
+	public static func columns(_ count: Int) -> Self {
+		Self(property: "columns", value: emittedInt(count))
+	}
+
+	public static func colorScheme(_ value: ColorSchemeValue) -> Self {
+		Self(property: "color-scheme", value: emitted(value))
 	}
 
 	// MARK: borders, radii and elevation

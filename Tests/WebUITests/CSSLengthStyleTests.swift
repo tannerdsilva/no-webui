@@ -137,4 +137,62 @@ struct CSSLengthStyleTests {
 		}
 	}
 
+	// MARK: - layout factories
+
+	@Test("layout factories emit their typed declarations")
+	func layoutFactories() {
+		let cases: [(declaration: StyleDecl, property: String, value: String)] = [
+			(.order(-1), "order", "-1"),
+			(.appearance(.none), "appearance", "none"),
+			(.appearance(.menulistButton), "appearance", "menulist-button"),
+			(.gridColumn(.auto), "grid-column", "auto"),
+			(.gridColumn(.line(2)), "grid-column", "2"),
+			(.gridRow(.span(3)), "grid-row", "span 3"),
+			(.gridColumn(.lines(start: 1, end: -1)), "grid-column", "1 / -1"),
+			(.columns(2), "columns", "2"),
+			(.colorScheme(.lightDark), "color-scheme", "light dark"),
+			(.colorScheme(.dark), "color-scheme", "dark"),
+		]
+		for testCase in cases {
+			#expect(testCase.declaration.property == testCase.property, "got \(testCase.declaration.property)")
+			#expect(testCase.declaration.value == testCase.value, "got \(testCase.declaration.value)")
+		}
+	}
+
+	// MARK: - merged(with:) and shrinkSafe
+
+	@Test("merged(with:) replaces same-property declarations in place and folds a deterministic token")
+	func mergedStyle() {
+		let base = Style([.display(.flex), .gap(2)])
+		let overlay = Style([.gap(4), .color(.text)])
+		let merged = base.merged(with: overlay)
+		#expect(merged.declarations.map(\.property) == ["display", "gap", "color"])
+		#expect(merged.declarations[1].value == "var(--space-4)")
+		#expect(merged.token == Style([.display(.flex), .gap(4), .color(.text)]).token)
+		#expect(base.merged(with: overlay).token == merged.token, "the same merge must fold the same token")
+		#expect(base.merged(with: Style([])).token == base.token)
+
+		let branched = Style(
+			[.color(.text)],
+			branches: [.state(.hover), .media(.prefersColorSchemeDark)]
+		)
+		let combined = base.merged(with: branched)
+		#expect(combined.branches == [.state(.hover), .media(.prefersColorSchemeDark)])
+		#expect(combined.merged(with: branched).token == combined.token, "a repeated branch must not double-fold")
+	}
+
+	@Test("shrinkSafe drops only declarations shadowed by a later same-property declaration")
+	func shrinkSafeStyle() {
+		let shadowed = Style([.color(.text), .gap(2), .color(.primary)])
+		let shrunk = shadowed.shrinkSafe
+		#expect(shrunk.declarations.map(\.property) == ["gap", "color"])
+		#expect(shrunk.declarations[1].value == "var(--color-primary-500)")
+		#expect(shrunk.token == Style([.gap(2), .color(.primary)]).token)
+		#expect(shrunk.shrinkSafe.token == shrunk.token, "shrinkSafe must be deterministic and idempotent")
+
+		// a shorthand followed by its longhand names two properties: both stay.
+		let shorthand = Style([.padding(2), .padding(.left, Space(1))])
+		#expect(shorthand.shrinkSafe.token == shorthand.token)
+		#expect(Style([.gap(2)]).shrinkSafe.token == Style([.gap(2)]).token)
+	}
 }

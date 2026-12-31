@@ -29,6 +29,25 @@ public enum ThemeMode: String, Sendable, Equatable, CaseIterable, Codable {
 	}
 }
 
+// MARK: - ThemeSheetCompression
+
+/// How a theme sheet is compressed when rendered.
+///
+/// `.none` is the authored sheet, byte for byte — the 15.0.0 spelling, pinned by
+/// `ThemeByteParityTests`. `.minified` is that same sheet through ``minifyCSS(_:)``.
+/// `.lightDark` folds every light/dark token pair into one `:root` block with
+/// `color-scheme: light dark` and `light-dark(<light>, <dark>)` values, then minifies;
+/// a pair whose value carries a comma cannot sit inside a `light-dark()` argument, so
+/// that pair falls back to an ordinary light declaration plus the dark media pass.
+public enum ThemeSheetCompression: String, Sendable, Equatable, CaseIterable, Codable {
+	/// the authored sheet, byte for byte.
+	case none
+	/// the authored sheet through ``minifyCSS(_:)``.
+	case minified
+	/// light/dark token pairs folded into `light-dark()` values, minified.
+	case lightDark
+}
+
 // MARK: - ThemePalette
 
 /// One mode's worth of theme values: overrides for the framework's `DesignToken`
@@ -379,11 +398,121 @@ public struct WebUITheme: Sendable, Equatable, Codable {
 	/// Empty when the theme is `.standard`, so an unthemed document stays byte-identical.
 	/// Declarations are sorted by css name, so the output is byte-stable across runs — which
 	/// is what makes it safe to serve from a content-addressed url.
-	public func stylesheet(scope: ThemeScope = .root) -> String {
-		var bytes: [UInt8] = []
-		bytes.reserveCapacity(256)
-		writeStylesheet(scope: scope, into: &bytes)
-		return String(decoding: bytes, as: UTF8.self)
+	///
+	/// `compression` defaults to ``ThemeSheetCompression/none``, which is the authored
+	/// sheet unchanged; see ``ThemeSheetCompression`` for the folded and minified forms.
+	public func stylesheet(scope: ThemeScope = .root, compression: ThemeSheetCompression = .none) -> String {
+		switch compression {
+		case .none:
+			var bytes: [UInt8] = []
+			bytes.reserveCapacity(256)
+			writeStylesheet(scope: scope, into: &bytes)
+			return String(decoding: bytes, as: UTF8.self)
+		case .minified:
+			return minifyCSS(stylesheet(scope: scope, compression: .none))
+		case .lightDark:
+			return minifyCSS(lightDarkSheet(scope: scope))
+		}
+	}
+
+	// MARK: light-dark folding
+
+	/// whether a value can sit inside a `light-dark(<light>, <dark>)` argument: a
+	/// top-level comma would split the function into more than two arguments.
+	private static func canFoldInLightDark(_ value: String) -> Bool {
+		!value.contains(",")
+	}
+
+	/// the base and dark-fallback declarations of the light/dark fold.
+	///
+	/// a token present in both palettes with comma-free values on both sides folds to
+	/// `light-dark(light, dark)`; a one-sided token keeps its ordinary declaration; a
+	/// pair one side of which carries a comma falls back to a light declaration in the
+	/// base block and a dark declaration in the dark pass.
+	private func foldedDeclarations() -> (base: [(name: String, value: String)], dark: [(name: String, value: String)]) {
+		var base: [(name: String, value: String)] = []
+		var darkFallback: [(name: String, value: String)] = []
+		for token in Set(palette.tokens.keys).union(dark.tokens.keys).sorted(by: { $0.rawValue < $1.rawValue }) {
+			let name = "--" + token.rawValue
+			let lightValue = palette.tokens[token]
+			let darkValue = dark.tokens[token]
+			if let lightValue, let darkValue,
+			   Self.canFoldInLightDark(lightValue), Self.canFoldInLightDark(darkValue) {
+				base.append((name, "light-dark(\(lightValue),\(darkValue))"))
+				continue
+			}
+			if let lightValue { base.append((name, lightValue)) }
+			if let darkValue { darkFallback.append((name, darkValue)) }
+		}
+		for name in Set(palette.customTokens.keys).union(dark.customTokens.keys).sorted() {
+			let lightValue = palette.customTokens[name]
+			let darkValue = dark.customTokens[name]
+			if let lightValue, let darkValue,
+			   Self.canFoldInLightDark(lightValue), Self.canFoldInLightDark(darkValue) {
+				base.append((name, "light-dark(\(lightValue),\(darkValue))"))
+				continue
+			}
+			if let lightValue { base.append((name, lightValue)) }
+			if let darkValue { darkFallback.append((name, darkValue)) }
+		}
+		for alias in aliases {
+			base.append((alias.property, "var(--\(alias.token.rawValue))"))
+		}
+		return (base, darkFallback)
+	}
+
+	/// `property:value;` for one declaration inside a hand-built block.
+	private static func declarationText(_ name: String, _ value: String) -> String {
+		name + ":" + value + ";"
+	}
+
+	/// the rules part of a light-dark sheet, minified by the caller.
+	private func lightDarkRulesText() -> String {
+		var text = ""
+		for rule in rules {
+			text += rule.selector + "{"
+			for declaration in rule.declarations {
+				text += Self.declarationText(declaration.property, declaration.value)
+			}
+			text += "}"
+		}
+		return text
+	}
+
+	/// the `.lightDark` sheet: token pairs folded into `light-dark()` values, then
+	/// minified — the caller's `minifyCSS` pass strips the whitespace and comments.
+	private func lightDarkSheet(scope: ThemeScope) -> String {
+		let folded = foldedDeclarations()
+		let baseText = folded.base.map { Self.declarationText($0.name, $0.value) }.joined()
+		let darkText = folded.dark.map { Self.declarationText($0.name, $0.value) }.joined()
+		var text = ""
+
+		switch scope {
+		case .root:
+			let hasBase = !baseText.isEmpty || defaultMode.cssValue != nil || !dark.isEmpty
+			if hasBase {
+				text += ":root{color-scheme:light dark;\(baseText)}"
+			}
+			if !folded.dark.isEmpty {
+				text += "@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){\(darkText)}}"
+			}
+		case .attribute(let id):
+			let selectorPrefix = ":root[data-scheme=\"\(id)\"]"
+			let hasBase = !baseText.isEmpty || defaultMode.cssValue != nil || !dark.isEmpty
+			if hasBase {
+				text += "\(selectorPrefix)[data-theme=\"light\"]{color-scheme:light;\(baseText)}"
+				text += "\(selectorPrefix)[data-theme=\"system\"]{color-scheme:light dark;\(baseText)}"
+			}
+			if !dark.isEmpty {
+				text += "\(selectorPrefix)[data-theme=\"dark\"]{color-scheme:dark;\(baseText)\(darkText)}"
+				text += "@media (prefers-color-scheme: dark){\(selectorPrefix)[data-theme=\"system\"]{color-scheme:dark;\(baseText)\(darkText)}}"
+			}
+		}
+
+		if !rules.isEmpty {
+			text += lightDarkRulesText()
+		}
+		return text
 	}
 }
 

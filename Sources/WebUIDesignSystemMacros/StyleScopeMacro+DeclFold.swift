@@ -29,6 +29,7 @@ enum StyleDeclFold {
 		case textTransformValue, boxSizingValue, fontVariantNumericValue, wordBreakValue
 		case overflowWrapValue, textOverflowValue, textDecorationValue, objectFitValue
 		case pointerEventsValue, placeItemsValue, borderStyleValue
+		case appearanceValue, colorSchemeValue, gridLine
 		case gridTemplate, cssImage
 		case integer, number, clampedNumber
 	}
@@ -465,6 +466,15 @@ enum StyleDeclFold {
 			return pair("grid-template-columns", positional(0, .gridTemplate))
 		case "position": return pair("position", positional(0, .position))
 		case "zIndex": return pair("z-index", positional(0, .integer))
+		case "order":
+			guard arguments.count == 1, arguments[0].label == nil,
+			      let value = signedInt(arguments[0].value) else { return nil }
+			return ("order", String(value))
+		case "appearance": return pair("appearance", positional(0, .appearanceValue))
+		case "gridColumn": return pair("grid-column", positional(0, .gridLine))
+		case "gridRow": return pair("grid-row", positional(0, .gridLine))
+		case "columns": return pair("columns", positional(0, .integer))
+		case "colorScheme": return pair("color-scheme", positional(0, .colorSchemeValue))
 
 		case "border":
 			switch arguments.count {
@@ -653,6 +663,9 @@ enum StyleDeclFold {
 		case .pointerEventsValue: return caseText(expr, Tables.pointerEventsValue)
 		case .placeItemsValue: return caseText(expr, Tables.placeItemsValue)
 		case .borderStyleValue: return caseText(expr, Tables.borderStyleValue)
+		case .appearanceValue: return caseText(expr, Tables.appearanceValue)
+		case .colorSchemeValue: return caseText(expr, Tables.colorSchemeValue)
+		case .gridLine: return gridLine(expr)
 		case .gridTemplate: return gridTemplate(expr)
 		case .cssImage: return cssImage(expr)
 		}
@@ -1027,6 +1040,34 @@ enum StyleDeclFold {
 			return call.arguments.first.flatMap { stringLiteral($0.value) }
 		default:
 			// `.var(CSSVariable(...))` names a property the fold cannot read.
+			return nil
+		}
+	}
+
+	/// one ``GridLineValue``'s css text: `auto`, `<line>`, `span <n>` or
+	/// `<start> / <end>`.
+	private static func gridLine(_ expr: ExprSyntax) -> String? {
+		guard let call = memberCall(expr) else { return nil }
+		switch call.name {
+		case "auto":
+			guard call.arguments.isEmpty else { return nil }
+			return "auto"
+		case "line":
+			guard call.arguments.count == 1, call.arguments[0].label == nil,
+			      let value = signedInt(call.arguments[0].value) else { return nil }
+			return String(value)
+		case "span":
+			guard call.arguments.count == 1, call.arguments[0].label == nil,
+			      let value = signedInt(call.arguments[0].value) else { return nil }
+			return "span " + String(value)
+		case "lines":
+			guard call.arguments.count == 2,
+			      let startArgument = call.arguments.first(where: { $0.label == "start" }),
+			      let endArgument = call.arguments.first(where: { $0.label == "end" }),
+			      let start = signedInt(startArgument.value),
+			      let end = signedInt(endArgument.value) else { return nil }
+			return String(start) + " / " + String(end)
+		default:
 			return nil
 		}
 	}

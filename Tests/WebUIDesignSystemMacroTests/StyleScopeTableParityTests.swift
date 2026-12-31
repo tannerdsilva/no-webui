@@ -346,6 +346,8 @@ private let tableSpecs: [String: TableSpec] = [
 	"placeItemsValue": TableSpec(file: "StyleDecl.swift", kind: .enumRaw(enumName: "PlaceItemsValue", tokenVariable: false)),
 	"gridRepeat": TableSpec(file: "StyleDecl.swift", kind: .enumRaw(enumName: "GridRepeat", tokenVariable: false)),
 	"colorSpace": TableSpec(file: "Tokens.swift", kind: .enumRaw(enumName: "CSSColorSpace", tokenVariable: false)),
+	"appearanceValue": TableSpec(file: "Style.swift", kind: .enumRaw(enumName: "AppearanceValue", tokenVariable: false)),
+	"colorSchemeValue": TableSpec(file: "Style.swift", kind: .enumRaw(enumName: "ColorSchemeValue", tokenVariable: false)),
 	"cssProperty": TableSpec(file: "CSSProperty.swift", kind: .cssProperty),
 	"spaceSteps": TableSpec(file: "Space.swift", kind: .spaceSteps),
 	"color": TableSpec(file: "Tokens.swift", kind: .enumRaw(enumName: "ColorToken", tokenVariable: true)),
@@ -592,6 +594,8 @@ private func liveTables() -> [String: [String: String]] {
 		"placeItemsValue": StyleDeclFold.Tables.placeItemsValue,
 		"gridRepeat": StyleDeclFold.Tables.gridRepeat,
 		"colorSpace": StyleDeclFold.Tables.colorSpace,
+		"appearanceValue": StyleDeclFold.Tables.appearanceValue,
+		"colorSchemeValue": StyleDeclFold.Tables.colorSchemeValue,
 		"cssProperty": StyleDeclFold.Tables.cssProperty,
 		"spaceSteps": StyleDeclFold.Tables.spaceSteps,
 		"color": StyleDeclFold.Tables.color,
@@ -623,12 +627,12 @@ struct StyleScopeTableParityTests {
 		return files
 	}
 
-	@Test("StyleScopeMacro.swift declares exactly 38 Tables dictionaries and they match the live macro tables")
+	@Test("StyleScopeMacro.swift declares exactly 40 Tables dictionaries and they match the live macro tables")
 	func tableCensus() throws {
 		let parsed = try parsedMacroTables()
 		let live = liveTables()
-		#expect(parsed.count == 38, "expected 38 [String: String] tables, parsed \(parsed.count): \(parsed.keys.sorted())")
-		#expect(live.count == 38)
+		#expect(parsed.count == 40, "expected 40 [String: String] tables, parsed \(parsed.count): \(parsed.keys.sorted())")
+		#expect(live.count == 40)
 		#expect(Set(parsed.keys) == Set(live.keys), "parsed tables \(Set(parsed.keys).symmetricDifference(live.keys).sorted()) differ from live")
 		for name in Set(parsed.keys).intersection(live.keys).sorted() {
 			#expect(parsed[name] == live[name], "parsed table \(name) differs from the compiled StyleDeclFold.Tables.\(name)")
@@ -636,7 +640,7 @@ struct StyleScopeTableParityTests {
 		#expect(Set(tableSpecs.keys) == Set(parsed.keys), "table → source map is missing: \(Set(parsed.keys).subtracting(tableSpecs.keys).sorted())")
 	}
 
-	@Test("every one of the 38 Tables dictionaries mirrors its WebUIWire source vocabulary 1:1")
+	@Test("every one of the 40 Tables dictionaries mirrors its WebUIWire source vocabulary 1:1")
 	func tableParity() throws {
 		let parsed = try parsedMacroTables()
 		let files = try parsedWireFiles()
@@ -672,10 +676,10 @@ struct StyleScopeTableParityTests {
 		let source = try packageSources(styleDeclSources)
 		let file = Parser.parse(source: source)
 		let names = factoryDeclarations(in: file)
-		#expect(names.host.count == 109, "host public static func declarations: \(names.host.count)")
-		#expect(Set(names.host).count == 85, "host public factory names: \(Set(names.host).count)")
-		#expect(names.embedded.count == 32, "embedded public static func declarations: \(names.embedded.count)")
-		#expect(Set(names.embedded).count == 30, "embedded public factory names: \(Set(names.embedded).count)")
+		#expect(names.host.count == 115, "host public static func declarations: \(names.host.count)")
+		#expect(Set(names.host).count == 91, "host public factory names: \(Set(names.host).count)")
+		#expect(names.embedded.count == 38, "embedded public static func declarations: \(names.embedded.count)")
+		#expect(Set(names.embedded).count == 36, "embedded public factory names: \(Set(names.embedded).count)")
 		#expect(hostOnlyFactoryReasons.count == 55, "host-only allowlist entries: \(hostOnlyFactoryReasons.count)")
 		let violations = factoryParityViolations(host: names.host, embedded: names.embedded, allowlist: hostOnlyFactoryReasons)
 		#expect(violations.isEmpty, "StyleDecl host/embedded factory drift:\n\(violations.joined(separator: "\n"))")

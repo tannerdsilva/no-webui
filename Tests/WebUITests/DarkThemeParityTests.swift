@@ -599,6 +599,21 @@ struct DarkThemeParityTests {
 		#expect(expandDarkThemeRules(noToken) == noToken)
 	}
 
+	@Test("a compressed light-dark theme folds the dark palette and leaves the authored sheet untouched")
+	func lightDarkCompressionParity() {
+		let theme = WebUITheme(
+			palette: ThemePalette(tokens: [.colorBg: "#FFFFFF"]),
+			dark: ThemePalette(tokens: [.colorBg: "#101014"])
+		)
+		let authored = theme.stylesheet(scope: .root)
+		#expect(theme.stylesheet(scope: .root, compression: .none) == authored)
+		#expect(authored.contains(":root[data-theme=\"dark\"] {"), "the authored sheet lost its dark block")
+		let folded = theme.stylesheet(scope: .root, compression: .lightDark)
+		#expect(folded == ":root{color-scheme:light dark;--color-bg:light-dark(#FFFFFF,#101014)}", "got: \(folded)")
+		// the folded sheet already carries its own dark values: the derivation is a no-op
+		#expect(expandDarkThemeRules(folded) == folded)
+	}
+
 	@Test("the dark expander refuses a stub body with any other declaration and normalises the preludes")
 	func stubShapeAndPreludeNormalisation() {
 		// D-C9-L5: the expansion replaces the stub body, so a body carrying any

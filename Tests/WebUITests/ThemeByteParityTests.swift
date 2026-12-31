@@ -149,6 +149,20 @@ struct ThemeByteParityTests {
 	func catalogSheetBytes() {
 		#expect(ParityCatalog.stylesheet() == catalogGolden)
 	}
+
+	@Test("compression .none is the 15.0.0 sheet and .minified is minifyCSS of it")
+	func compressionParity() {
+		for fixture in ParityFixtures.all {
+			for scope in Self.scopes {
+				let authored = fixture.theme.stylesheet(scope: scope.scope)
+				#expect(fixture.theme.stylesheet(scope: scope.scope, compression: .none) == authored)
+				#expect(fixture.theme.stylesheet(scope: scope.scope, compression: .minified) == minifyCSS(authored))
+				let folded = fixture.theme.stylesheet(scope: scope.scope, compression: .lightDark)
+				#expect(ProseGuard.findings(in: folded, language: .css).isEmpty)
+				#expect(folded == fixture.theme.stylesheet(scope: scope.scope, compression: .lightDark))
+			}
+		}
+	}
 }
 
 // MARK: - the document assembly

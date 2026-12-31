@@ -414,6 +414,36 @@ extension StyleDecl {
 		.zIndexNumber(value)
 	}
 
+	/// `order: <n>;` — the flex/grid item order, negative allowed.
+	public static func order(_ value: Int) -> StyleDecl {
+		.orderNumber(value)
+	}
+
+	/// `appearance: …;` — the platform-control chrome switch.
+	public static func appearance(_ value: AppearanceValue) -> StyleDecl {
+		.appearanceValue(value)
+	}
+
+	/// `grid-column: …;` — one grid column placement.
+	public static func gridColumn(_ value: GridLineValue) -> StyleDecl {
+		.gridColumnLines(value)
+	}
+
+	/// `grid-row: …;` — one grid row placement.
+	public static func gridRow(_ value: GridLineValue) -> StyleDecl {
+		.gridRowLines(value)
+	}
+
+	/// `columns: <n>;` — the multi-column count.
+	public static func columns(_ count: Int) -> StyleDecl {
+		.columnsCount(count)
+	}
+
+	/// `color-scheme: …;` — the element's scheme declaration.
+	public static func colorScheme(_ value: ColorSchemeValue) -> StyleDecl {
+		.colorSchemeValue(value)
+	}
+
 	// MARK: borders, radii and elevation
 
 	/// `border: <width> solid var(--color-…);`

@@ -176,6 +176,73 @@ public enum StyleState: String, Sendable, Hashable, CaseIterable {
 	case lastChild = "last-child"
 }
 
+// MARK: - layout vocabularies
+
+/// the css `appearance` values the framework emits.
+public enum AppearanceValue: String, Sendable, Hashable, CaseIterable {
+	/// `none` — strip the platform control chrome.
+	case none
+	/// `auto` — the platform default.
+	case auto
+	/// `textfield`.
+	case textfield
+	/// `menulist-button`.
+	case menulistButton = "menulist-button"
+}
+
+/// the css `color-scheme` values the framework emits.
+public enum ColorSchemeValue: String, Sendable, Hashable, CaseIterable {
+	/// `normal` — the element follows the user agent's scheme.
+	case normal
+	/// `light`.
+	case light
+	/// `dark`.
+	case dark
+	/// `light dark` — both, chosen by the user agent.
+	case lightDark = "light dark"
+}
+
+/// one css grid line placement: the value `grid-column` and `grid-row` take.
+///
+/// a line is an integer, a `span <n>`, the two-line `start / end` form
+/// (`1 / -1` spans every track) or `auto`.
+public enum GridLineValue: Sendable, Hashable {
+	/// `auto`.
+	case auto
+	/// `<line>`.
+	case line(Int)
+	/// `span <n>`.
+	case span(Int)
+	/// `<start> / <end>`.
+	case lines(start: Int, end: Int)
+}
+
+extension AppearanceValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension ColorSchemeValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension GridLineValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) {
+		switch self {
+			case .auto:
+				writeStatic("auto", into: &buffer)
+			case .line(let value):
+				writeCSSInt(value, into: &buffer)
+			case .span(let value):
+				writeStatic("span ", into: &buffer)
+				writeCSSInt(value, into: &buffer)
+			case .lines(let start, let end):
+				writeCSSInt(start, into: &buffer)
+				writeStatic(" / ", into: &buffer)
+				writeCSSInt(end, into: &buffer)
+		}
+	}
+}
+
 // MARK: - AttributeSelector
 
 /// one attribute selector, as the presence test or the operator and value.
@@ -513,5 +580,60 @@ public struct Style: Sendable, Hashable {
 	/// gets the typed declaration back without scanning projections.
 	public subscript(property property: CSSProperty) -> StyleDecl? {
 		declarations.first { $0.names(property) }
+	}
+
+	// MARK: merging and shrinking
+
+	/// this style merged with `other`: every declaration of `other` replaces the
+	/// same-property declaration of this style **in place** (the slot rule
+	/// ``overriding(_:)`` uses) and a property this style does not declare is
+	/// appended; branches append in order, a repeated branch once.
+	///
+	/// the result is built through the ordinary initializer, so its token is the
+	/// content hash of the merged bytes — merging the same two styles always
+	/// folds to the same token, and two merges with the same content agree.
+	public func merged(with other: Style) -> Style {
+		var mergedDeclarations = declarations
+		for declaration in other.declarations {
+			if let index = mergedDeclarations.firstIndex(where: { $0.namesSameProperty(as: declaration) }) {
+				mergedDeclarations[index] = declaration
+			} else {
+				mergedDeclarations.append(declaration)
+			}
+		}
+		var mergedBranches = branches
+		for branch in other.branches where !mergedBranches.contains(branch) {
+			mergedBranches.append(branch)
+		}
+		return Style(mergedDeclarations, branches: mergedBranches)
+	}
+
+	/// the shrink-safe form of this style: every declaration shadowed by a later
+	/// declaration of the **same property** is dropped, because css never applies
+	/// an earlier declaration once a later one names the same property — removing
+	/// the loser changes no element's computed style. the surviving declarations
+	/// keep their authored order and the branches are untouched.
+	///
+	/// a shorthand/longhand pair (`padding` then `padding-left`) names different
+	/// properties and is left alone, so the shrink never changes the cascade.
+	/// the result is a plain ``Style``, so its token is the deterministic content
+	/// hash of the surviving declarations.
+	public var shrinkSafe: Style {
+		var lastIndexByProperty: [[UInt8]: Int] = [:]
+		for (index, declaration) in declarations.enumerated() {
+			var key: [UInt8] = []
+			key.reserveCapacity(24)
+			declaration.writeProperty(into: &key)
+			lastIndexByProperty[key] = index
+		}
+		var kept: [StyleDecl] = []
+		kept.reserveCapacity(declarations.count)
+		for (index, declaration) in declarations.enumerated() {
+			var key: [UInt8] = []
+			key.reserveCapacity(24)
+			declaration.writeProperty(into: &key)
+			if lastIndexByProperty[key] == index { kept.append(declaration) }
+		}
+		return Style(kept, branches: branches)
 	}
 }

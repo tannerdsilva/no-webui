@@ -688,6 +688,32 @@ struct StyleScopeMacroNoteTests {
 		let accent = base.overriding(.color(.primaryStrong))
 		#expect(foldedBytes(in: text) == StyleCompiler.compile([colors, type, layout, surface, base, accent]).css)
 	}
+
+	@Test("the layout-factory catalog folds with 0 fallback notes")
+	func layoutFactoriesFoldSilently() {
+		let source = """
+			@StyleScope
+			enum LayoutCatalog {
+			    static let item = Style([
+			        .order(2), .appearance(.none),
+			        .gridColumn(.lines(start: 1, end: -1)),
+			        .gridRow(.span(2)), .columns(2), .colorScheme(.lightDark),
+			    ])
+			    static let row = Style([.gridColumn(.auto), .gridRow(.line(3)), .appearance(.menulistButton)])
+			}
+			"""
+		#expect(diagnostics(source).isEmpty)
+		let text = expandedSource(source)
+		#expect(foldedBytes(in: text) != nil, "the layout-factory catalog fell back to the runtime compiler")
+		#expect(!text.contains("StyleCompiler.write(allStyles"))
+		let item = Style([
+			.order(2), .appearance(.none),
+			.gridColumn(.lines(start: 1, end: -1)),
+			.gridRow(.span(2)), .columns(2), .colorScheme(.lightDark),
+		])
+		let row = Style([.gridColumn(.auto), .gridRow(.line(3)), .appearance(.menulistButton)])
+		#expect(foldedBytes(in: text) == StyleCompiler.compile([item, row]).css)
+	}
 }
 
 // MARK: - negative cases
@@ -1053,6 +1079,19 @@ struct StyleScopeDeclarationFoldTests {
 			("Style([.gap(Space(7))])", [.gap(Space(7))]),
 			("Style([.padding(Space(3))])", [.padding(Space(3))]),
 			("Style([.padding(vertical: Space(1), horizontal: Space(3))])", [.padding(vertical: Space(1), horizontal: Space(3))]),
+			// round 3: the layout factories.
+			("Style([.order(2)])", [.order(2)]),
+			("Style([.order(-1)])", [.order(-1)]),
+			("Style([.appearance(.none)])", [.appearance(.none)]),
+			("Style([.appearance(.menulistButton)])", [.appearance(.menulistButton)]),
+			("Style([.gridColumn(.auto)])", [.gridColumn(.auto)]),
+			("Style([.gridColumn(.line(2))])", [.gridColumn(.line(2))]),
+			("Style([.gridColumn(.span(2))])", [.gridColumn(.span(2))]),
+			("Style([.gridColumn(.lines(start: 1, end: -1))])", [.gridColumn(.lines(start: 1, end: -1))]),
+			("Style([.gridRow(.lines(start: 2, end: 4))])", [.gridRow(.lines(start: 2, end: 4))]),
+			("Style([.columns(2)])", [.columns(2)]),
+			("Style([.colorScheme(.lightDark)])", [.colorScheme(.lightDark)]),
+			("Style([.colorScheme(.dark)])", [.colorScheme(.dark)]),
 			// round 2: borders, elevation and images.
 			("Style([.border(.px(1), .dashed, .token(.danger))])", [.border(.px(1), .dashed, .token(.danger))]),
 			(

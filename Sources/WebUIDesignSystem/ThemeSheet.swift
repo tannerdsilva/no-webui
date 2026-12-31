@@ -37,8 +37,19 @@ public struct ThemeSheet: Sendable, Equatable {
 
 	/// render one design theme into a sheet: the theme's folded axes at the
 	/// given mode, content-addressed like any catalog sheet.
-	public init<T: DesignTheme>(theme: T.Type, mode: ThemeMode = .automatic) {
-		self.init(css: WebUITheme(mode: mode, theme: T.self).stylesheet())
+	public init<T: DesignTheme>(
+		theme: T.Type,
+		mode: ThemeMode = .automatic,
+		compression: ThemeSheetCompression = .none
+	) {
+		self.init(css: WebUITheme(mode: mode, theme: T.self).stylesheet(compression: compression))
+	}
+
+	/// render one rendered theme value into a sheet: the same content-addressed
+	/// sheet, with the value's light and dark palettes available to the
+	/// `.lightDark` fold.
+	public init(theme: WebUITheme, compression: ThemeSheetCompression = .none) {
+		self.init(css: theme.stylesheet(compression: compression))
 	}
 
 	/// true when the catalog rendered nothing (an empty catalog, or every theme `.standard`).
