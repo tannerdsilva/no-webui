@@ -227,8 +227,8 @@ struct IslandAnatomyPinsTests {
 			),
 			ProductPin(
 				product: "WebUIChartIsland",
-				bytes: 653403,
-				sha256: "67ba2fe8736e4f5e321651f703fb71c2c3d5390a997594ef4a74d944b0e6116f",
+				bytes: 663773,
+				sha256: "b104b549309869950a6da33e944947cddf82854935ce379feb46e40062054166",
 				exports: [
 					"_start",
 					"memory",
@@ -250,13 +250,13 @@ struct IslandAnatomyPinsTests {
 				],
 				memoryMinPages: 4,
 				memoryMaxPages: 1024,
-				dataSectionBytes: 89249,
-				dataContentSHA256: "a83f9d194e8ab3afa85f7d63c1e793736b8e3f9e5f91d19ad0b72660a234e886",
+				dataSectionBytes: 89265,
+				dataContentSHA256: "febc32293358424eb00dba01cd670507b95a88e9ae37f4e5cdbd3d1b4af5262e",
 				unicodeBytes: 74628,
-				unicodeOffset: 8912,
+				unicodeOffset: 8928,
 				unicodeSHA256: "c4de83e4dc65bd28bb8a044f86aae57baa2369a1a652ca574bdbbbee95554b99",
 				unicodeCoreSHA256: "c4de83e4dc65bd28bb8a044f86aae57baa2369a1a652ca574bdbbbee95554b99",
-				wireStringsBytes: 8912
+				wireStringsBytes: 8928
 			),
 			ProductPin(
 				product: "WebUICounterIsland",

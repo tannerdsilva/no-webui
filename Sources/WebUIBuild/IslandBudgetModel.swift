@@ -52,10 +52,11 @@ package enum IslandBudgetModel {
 
 	/// the stripped sizes measured at the 2026-12-29 (B3A post-cleanup) rebuild
 	/// for the eight shipped islands — the measurements the floor and every
-	/// allowance derive from.
+	/// allowance derive from. re-measured 2026-12-31 (W1-1/W1-2 v2 chart island:
+	/// axis-aware selection + dynamic y-gutter + markHook): chart 653,387 -> 663,773.
 	package static let measuredIslandsAtHead: [String: Int] = [
 		"WebUICanvaWorkspaceIsland.wasm": 517_630,
-		"WebUIChartIsland.wasm": 653_387,
+		"WebUIChartIsland.wasm": 663_773,
 		"WebUICounterIsland.wasm": 352_879,
 		"WebUIEditorIsland.wasm": 653_757,
 		"WebUISignatureIsland.wasm": 400_134,
@@ -80,6 +81,7 @@ package enum IslandBudgetModel {
 	///
 	///   module                    delta       pin      headroom
 	///   `WebUIChartSpec`          342,496     346,000  +3,504
+	///   (re-measured 2026-12-31: chart 663,773 − floor 310,891 = 352,882 -> 356,500, +3,618)
 	///   `WebUIWorkspaces`         307,189     310,300  +3,111
 	///   `WebUICanvaWorkspace`     206,739     208,900  +2,161
 	///   `WebUISignaturePad`       89,243      90,200   +957
@@ -87,7 +89,7 @@ package enum IslandBudgetModel {
 	///   `WebUIValidateIsland`     42,589      43,100   +511
 	///   `WebUIEditorIsland`       35,677      36,100   +423
 	///
-	///   `WebUIChartSpec`          chart 653,387 − floor 310,891 = 342,496
+	///   `WebUIChartSpec`          chart 663,773 − floor 310,891 = 352,882
 	///   `WebUIWorkspaces`         workspaces 618,080 − floor 310,891 = 307,189
 	///   `WebUICanvaWorkspace`     canva 517,630 − floor 310,891 = 206,739
 	///   `WebUISignaturePad`       signature 400,134 − floor 310,891 = 89,243
@@ -109,9 +111,9 @@ package enum IslandBudgetModel {
 	package static let allowances: [Allowance] = [
 		Allowance(
 			module: "WebUIChartSpec",
-			measuredDelta: 342_496,
-			pin: 346_000,
-			derivedFrom: "WebUIChartIsland 653,387 − floor 310,891"
+			measuredDelta: 352_882,
+			pin: 356_500,
+			derivedFrom: "WebUIChartIsland 663,773 − floor 310,891"
 		),
 		Allowance(
 			module: "WebUIWorkspaces",
@@ -203,12 +205,12 @@ package enum IslandBudgetModel {
 	/// above max(measured + 100, ceil(1% of measured)). every island override stays
 	/// at or below the computed floor + allowance ceiling (which rounds each
 	/// allowance up independently): chart, counter, canva, workspaces and signature
-	/// equal their computed ceilings (660,000 / 356,500 / 522,900 / 624,300 /
+	/// equal their computed ceilings (670,500 / 356,500 / 522,900 / 624,300 /
 	/// 404,200), the editor one hundred below (660,300 vs computed 660,400). the
 	/// smoke bundle's override is the effective pin (its computed ceiling is
 	/// floor-only 314,000):
 	///
-	///   `WebUIChartIsland.wasm`          660,000 = headroomPin(653,387) (+6,613)
+	///   `WebUIChartIsland.wasm`          670,500 = headroomPin(663,773) (+6,727)
 	///   `WebUICounterIsland.wasm`        356,500 = headroomPin(352,879) (+3,621)
 	///   `WebUICanvaWorkspaceIsland.wasm` 522,900 = headroomPin(517,630) (+5,270)
 	///   `WebUIWorkspacesIsland.wasm`     624,300 = headroomPin(618,080) (+6,220)
@@ -218,7 +220,7 @@ package enum IslandBudgetModel {
 	/// plus the smoke bundle: `WebUISmokeBundle.wasm` 480,300 = headroomPin(475,485)
 	/// (+4,815).
 	package static let artifactOverrides: [String: Int] = [
-		"WebUIChartIsland.wasm": 660_000,
+		"WebUIChartIsland.wasm": 670_500,
 		"WebUICounterIsland.wasm": 356_500,
 		"WebUICanvaWorkspaceIsland.wasm": 522_900,
 		"WebUIWorkspacesIsland.wasm": 624_300,

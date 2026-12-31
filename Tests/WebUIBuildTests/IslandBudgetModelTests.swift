@@ -46,7 +46,7 @@ struct IslandBudgetModelTests {
 		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIWidthProbeIsland.wasm"] == IslandBudgetModel.floorMeasured)
 		// the measured table is the WA-HR2-fix rebuilt measurement.
 		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUICanvaWorkspaceIsland.wasm"] == 517_630)
-		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIChartIsland.wasm"] == 653_387)
+		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIChartIsland.wasm"] == 663_773)
 		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUICounterIsland.wasm"] == 352_879)
 		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUIEditorIsland.wasm"] == 653_757)
 		#expect(IslandBudgetModel.measuredIslandsAtHead["WebUISignatureIsland.wasm"] == 400_134)
@@ -75,7 +75,7 @@ struct IslandBudgetModelTests {
 		}
 		// the nonzero deltas are measured island sizes minus the floor 310,602.
 		let deltas = Dictionary(uniqueKeysWithValues: IslandBudgetModel.allowances.map { ($0.module, $0.measuredDelta) })
-		#expect(deltas["WebUIChartSpec"] == 342_496)
+		#expect(deltas["WebUIChartSpec"] == 352_882)
 		#expect(deltas["WebUIWorkspaces"] == 307_189)
 		#expect(deltas["WebUICanvaWorkspace"] == 206_739)
 		#expect(deltas["WebUISignaturePad"] == 89_243)
@@ -88,7 +88,7 @@ struct IslandBudgetModelTests {
 		#expect(deltas["WebUISmokeFeatures"] == 0)
 		#expect(IslandBudgetModel.allowancePins["WebUISmokeFeatures"] == 0)
 		// the re-pinned WA-HR3 L1 allowance rows: headroomPin of each delta.
-		#expect(IslandBudgetModel.allowancePins["WebUIChartSpec"] == 346_000)
+		#expect(IslandBudgetModel.allowancePins["WebUIChartSpec"] == 356_500)
 		#expect(IslandBudgetModel.allowancePins["WebUIWorkspaces"] == 310_300)
 		#expect(IslandBudgetModel.allowancePins["WebUICanvaWorkspace"] == 208_900)
 		#expect(IslandBudgetModel.allowancePins["WebUISignaturePad"] == 90_200)
@@ -126,7 +126,7 @@ struct IslandBudgetModelTests {
 		}
 		#expect(IslandBudgetModel.artifactOverrides["WebUISmokeBundle.wasm"] == 480_300)
 		// the re-pinned island rows (old -> measured -> headroomPin).
-		#expect(IslandBudgetModel.artifactOverrides["WebUIChartIsland.wasm"] == 660_000)
+		#expect(IslandBudgetModel.artifactOverrides["WebUIChartIsland.wasm"] == 670_500)
 		#expect(IslandBudgetModel.artifactOverrides["WebUICounterIsland.wasm"] == 356_500)
 		#expect(IslandBudgetModel.artifactOverrides["WebUICanvaWorkspaceIsland.wasm"] == 522_900)
 		#expect(IslandBudgetModel.artifactOverrides["WebUIWorkspacesIsland.wasm"] == 624_300)
@@ -222,12 +222,12 @@ struct IslandBudgetModelTests {
 		// `allowances`; the built-in pins keep their values.
 		let merged = IslandBudgetModel.effectiveAllowances(declared: ["SpecCapabilities": 12_300])
 		#expect(merged["SpecCapabilities"] == 12_300)
-		#expect(merged["WebUIChartSpec"] == 346_000)
+		#expect(merged["WebUIChartSpec"] == 356_500)
 		#expect(merged.count == IslandBudgetModel.allowancePins.count + 1)
 		// a declared row for a built-in module is ignored — the file cannot weaken a
 		// repo pin (nor tighten one out from under the measurement).
 		let weakened = IslandBudgetModel.effectiveAllowances(declared: ["WebUIChartSpec": 1_000])
-		#expect(weakened["WebUIChartSpec"] == 346_000)
+		#expect(weakened["WebUIChartSpec"] == 356_500)
 		#expect(weakened == IslandBudgetModel.allowancePins)
 		// negative or empty-name rows are dropped, so the module stays unknown and the
 		// closure fails closed.
@@ -283,7 +283,7 @@ struct IslandBudgetModelTests {
 	func shippedIslandsCeilings() {
 		let expected: [String: Int] = [
 			"WebUICanvaWorkspaceIsland.wasm": 522_900,
-			"WebUIChartIsland.wasm": 660_000,
+			"WebUIChartIsland.wasm": 670_500,
 			"WebUICounterIsland.wasm": 356_500,
 			"WebUIEditorIsland.wasm": 660_400,
 			"WebUISignatureIsland.wasm": 404_200,
@@ -460,12 +460,12 @@ struct IslandBudgetModelTests {
 			artifact: "WebUIChartIsland.wasm",
 			closure: ["WebUIChartIsland", "WebUIChartSpec"]
 		)
-		#expect(chart.computedCeiling == 660_000)
-		// the override is headroomPin of the measurement, one hundred below the
-		// computed floor + allowance ceiling.
-		#expect(chart.override == 660_000)
-		#expect(chart.ceiling == 660_000)
-		#expect(chart.pinned == "≤ 660000 override (computed 660000 = floor 314000 + WebUIChartIsland 0 + WebUIChartSpec 346000)")
+		#expect(chart.computedCeiling == 670_500)
+		// the override equals headroomPin of the measurement and the computed
+		// floor + allowance ceiling after the v2 chart re-pin.
+		#expect(chart.override == 670_500)
+		#expect(chart.ceiling == 670_500)
+		#expect(chart.pinned == "≤ 670500 override (computed 670500 = floor 314000 + WebUIChartIsland 0 + WebUIChartSpec 356500)")
 
 		// no override: validate takes the computed ceiling.
 		let validate = IslandBudgetModel.budget(
@@ -486,10 +486,10 @@ struct IslandBudgetModelTests {
 			overrides: ["WebUIChartIsland.wasm": 700_000],
 			allowances: IslandBudgetModel.allowancePins
 		)
-		#expect(synthetic.computedCeiling == 660_000)
+		#expect(synthetic.computedCeiling == 670_500)
 		#expect(synthetic.override == 700_000)
 		#expect(synthetic.ceiling == 700_000)
-		#expect(synthetic.pinned == "≤ 700000 override (computed 660000 = floor 314000 + WebUIChartIsland 0 + WebUIChartSpec 346000)")
+		#expect(synthetic.pinned == "≤ 700000 override (computed 670500 = floor 314000 + WebUIChartIsland 0 + WebUIChartSpec 356500)")
 	}
 
 	// MARK: - width probe = floor

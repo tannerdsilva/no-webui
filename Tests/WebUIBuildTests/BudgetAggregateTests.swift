@@ -549,8 +549,8 @@ struct BudgetAggregateTests {
 		// the policy arithmetic the check mirrors: every checked pin is the headroomPin
 		// of the measurement it names.
 		#expect(Self.headroomPin(310_891) == 314_000)
-		#expect(Self.headroomPin(342_496) == 346_000)
-		#expect(Self.headroomPin(653_387) == 660_000)
+		#expect(Self.headroomPin(352_882) == 356_500)
+		#expect(Self.headroomPin(663_773) == 670_500)
 		#expect(Self.headroomPin(475_485) == 480_300)
 		// the consumer-shard row keeps its own equality breach (D-C6).
 		#expect(plugin.contains("if ceiling != headroomPin(raw) {"))

@@ -56,7 +56,7 @@ struct IslandBudgetPluginPinsTests {
 		}
 		#expect(measuredOverrides.keys.allSatisfy { $0 == "WebUISmokeBundle.wasm" || IslandBudgetModel.artifactOverrides[$0] != nil })
 		#expect(measuredOverrides == modelMeasured)
-		#expect(entries["WebUIChartSpec"] == 346_000)
+		#expect(entries["WebUIChartSpec"] == 356_500)
 		#expect(entries["WebUIWorkspaces"] == 310_300)
 		#expect(entries["WebUICanvaWorkspace"] == 208_900)
 		#expect(entries["WebUISignaturePad"] == 90_200)
@@ -74,7 +74,7 @@ struct IslandBudgetPluginPinsTests {
 		}
 		// the comments carry the measured deltas the pins derive from (re-derived
 		// at WA-HR2-fix from the rebuilt measurements, re-pinned at WA-25).
-		#expect(plugin.contains("// chart 653,387 − floor 310,891 = 342,496 -> headroomPin"))
+		#expect(plugin.contains("// chart 663,773 − floor 310,891 = 352,882 -> headroomPin"))
 		#expect(plugin.contains("// workspaces 618,080 − floor 310,891 = 307,189 -> headroomPin"))
 		#expect(plugin.contains("// canva 517,630 − floor 310,891 = 206,739 -> headroomPin"))
 		#expect(plugin.contains("// signature 400,134 − floor 310,891 = 89,243 -> headroomPin"))
@@ -313,7 +313,7 @@ struct IslandBudgetPluginPinsTests {
 		// IslandBudgetModelTests.declaredAllowancesMerge: a declared row fills only a
 		// module the built-in table does not name.
 		#expect(IslandBudgetModel.effectiveAllowances(declared: ["SpecCapabilities": 12_300])["SpecCapabilities"] == 12_300)
-		#expect(IslandBudgetModel.effectiveAllowances(declared: ["WebUIChartSpec": 1])["WebUIChartSpec"] == 346_000)
+		#expect(IslandBudgetModel.effectiveAllowances(declared: ["WebUIChartSpec": 1])["WebUIChartSpec"] == 356_500)
 		// the merge is threaded into every per-artifact budget (island and bundle).
 		#expect(plugin.contains("let allowances = Self.islandModuleAllowances.merging("))
 		#expect(plugin.contains("if let pin = allowances[module] {"))

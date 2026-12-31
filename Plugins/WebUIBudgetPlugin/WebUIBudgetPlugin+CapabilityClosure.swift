@@ -75,7 +75,7 @@ extension WebUIBudgetPlugin {
 	/// closure modules (`islandBudget`).
 	///
 	///   module                        measured delta over the floor            pin
-	///   WebUIChartSpec                chart 653,387 − 310,891 = 342,496     346,000
+	///   WebUIChartSpec                chart 663,773 − 310,891 = 352,882     356,500
 	///   WebUIWorkspaces               workspaces 618,080 − 310,891 = 307,189 310,300
 	///   WebUICanvaWorkspace           canva 517,630 − 310,891 = 206,739     208,900
 	///   WebUISignaturePad             signature 400,134 − 310,891 = 89,243  90,200
@@ -88,8 +88,8 @@ extension WebUIBudgetPlugin {
 	///   not separable from the one bundle artifact, so the row is 0 and the 478,800
 	///   override is what the gate judges the bundle by.
 	static let islandModuleAllowances: [String: Int] = [
-		// chart 653,387 − floor 310,891 = 342,496 -> headroomPin
-		"WebUIChartSpec": 346_000,
+		// chart 663,773 − floor 310,891 = 352,882 -> headroomPin
+		"WebUIChartSpec": 356_500,
 		// workspaces 618,080 − floor 310,891 = 307,189 -> headroomPin
 		"WebUIWorkspaces": 310_300,
 		// canva 517,630 − floor 310,891 = 206,739 -> headroomPin
@@ -152,7 +152,12 @@ extension WebUIBudgetPlugin {
 	static let islandCeilings: [String: Int] = [
 		// re-pinned 2026-12-23 (WA-25, WA-HR3 L1): measured 649,305 -> headroomPin 655,800 (+6,495).
 		// re-pinned 2026-12-29 (B3A): measured 653,387 -> headroomPin 660,000 (+6,613).
-		"WebUIChartIsland.wasm": 660_000,
+		// re-pinned 2026-12-31 (W1-1 v2 chart spec: axis-aware selection, dynamic y-gutter,
+		// anonymous hits, markHook wire): measured 663,773 -> headroomPin 670,500 (+6,727).
+		// the +10,370 B delta is new chart logic, not host-only code (lean-symbol audit
+		// clean); reclamation lever: a literal fast path in IslandChartWiring's action
+		// encoding and a precomputed per-axis selection label.
+		"WebUIChartIsland.wasm": 670_500,
 		// re-measured 2026-12-10 (10.0 compile-time surface): the workspace/component
 		// css no longer rides page-side `rawStyles` strings — it is a `StyleScope`
 		// catalog (`static var allStyles: [Style]`) compiled into the artifact, and the
@@ -546,7 +551,7 @@ extension WebUIBudgetPlugin {
 	/// the measured deltas the allowance pins are `headroomPin` of (mirrors
 	/// `IslandBudgetModel.allowances`; pinned by IslandBudgetPluginPinsTests).
 	private static let islandModuleMeasuredDeltas: [String: Int] = [
-		"WebUIChartSpec": 342_496,
+		"WebUIChartSpec": 352_882,
 		"WebUIWorkspaces": 307_189,
 		"WebUICanvaWorkspace": 206_739,
 		"WebUISignaturePad": 89_243,
@@ -558,7 +563,7 @@ extension WebUIBudgetPlugin {
 	/// the artifact measurements the override pins are `headroomPin` of (mirrors
 	/// `IslandBudgetModel.measuredIslandsAtHead` + `measuredBundlesAtHead`).
 	private static let islandMeasuredOverrides: [String: Int] = [
-		"WebUIChartIsland.wasm": 653_387,
+		"WebUIChartIsland.wasm": 663_773,
 		"WebUICounterIsland.wasm": 352_879,
 		"WebUICanvaWorkspaceIsland.wasm": 517_630,
 		"WebUIWorkspacesIsland.wasm": 618_080,
