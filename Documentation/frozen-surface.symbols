@@ -17,7 +17,7 @@
 # host build compiles their bodies out, so those WASI-only seams are
 # outside the host pin; they are runtime-installed, never consumer-assigned.
 #
-# re-measured 2026-12-31: 12468 symbols across 13 modules.
+# re-measured 2026-12-31: 12478 symbols across 13 modules.
 
 ## WebUIWire
 
@@ -661,6 +661,7 @@ CSPSource.selfSource
 CSPSource.strictDynamic
 CSPSource.unsafeEval
 CSPSource.unsafeInline
+CSPSource.wasmUnsafeEval
 CSSClass
 CSSClass.token
 CSSColor
@@ -1181,7 +1182,7 @@ ContentSecurityPolicy.init(_:)
 ContentSecurityPolicy.isEmpty
 ContentSecurityPolicy.names(_:)
 ContentSecurityPolicy.remove(_:)
-ContentSecurityPolicy.render(nonce:)
+ContentSecurityPolicy.render(nonce:wasm:)
 ContentSecurityPolicy.subscript(_:)
 ControlBinding
 ControlBinding.event
@@ -1398,6 +1399,7 @@ DocumentManifest.islands
 DocumentManifest.styles
 DocumentManifest.usesDesignSystem
 DocumentManifest.usesIcons
+DocumentManifest.withoutStyles()
 DocumentManifest.writeCompiledStyles(into:)
 Double.decodeFormValue(_:)
 Double.defaultInputKind
@@ -5050,10 +5052,11 @@ ChartConfig.enablesIslandSelection
 ChartConfig.foregroundScale
 ChartConfig.height
 ChartConfig.init(islandDecoding:)
-ChartConfig.init(title:xScale:yScale:xAxis:yAxis:foregroundScale:xDomain:yDomain:legend:selection:innerRadius:angularInset:donutCenter:tooltips:height:aspectRatio:enablesIslandSelection:)
+ChartConfig.init(title:xScale:yScale:xAxis:yAxis:foregroundScale:xDomain:yDomain:legend:selection:innerRadius:angularInset:donutCenter:tooltips:height:aspectRatio:enablesIslandSelection:markHook:)
 ChartConfig.innerRadius
 ChartConfig.islandEncode(into:)
 ChartConfig.legend
+ChartConfig.markHook
 ChartConfig.selection
 ChartConfig.title
 ChartConfig.tooltips
@@ -5112,15 +5115,19 @@ ChartIsland.initialState(from:)
 ChartIsland.name
 ChartIsland.reduce(_:action:)
 ChartIsland.resizes
+ChartIsland.schemaVersion
 ChartIslandAction
+ChartIslandAction.axis
 ChartIslandAction.category
 ChartIslandAction.family
-ChartIslandAction.init(category:)
+ChartIslandAction.init(axis:category:)
 ChartIslandAction.init(parts:)
 ChartIslandAction.parts
 ChartIslandState
 ChartIslandState.init(spec:selectedCategory:)
+ChartIslandState.init(spec:selection:)
 ChartIslandState.selectedCategory
+ChartIslandState.selection
 ChartIslandState.spec
 ChartLineStyle
 ChartLineStyle.dash
@@ -5155,8 +5162,9 @@ ChartMark.sector(angle:category:innerRadiusRatio:angularInset:)
 ChartMark.style
 ChartMark.tooltip(_:)
 ChartMarkHit
+ChartMarkHit.axis
 ChartMarkHit.category
-ChartMarkHit.init(markID:wireSlot:category:series:value:)
+ChartMarkHit.init(markID:wireSlot:category:axis:series:value:)
 ChartMarkHit.markID
 ChartMarkHit.series
 ChartMarkHit.value
@@ -8375,6 +8383,7 @@ SheetClass.inputWithAffix
 SheetClass.inputWithValidation
 SheetClass.inputWrapper
 SheetClass.island
+SheetClass.islandChart
 SheetClass.islandDot
 SheetClass.islandError
 SheetClass.islandOk
@@ -9830,6 +9839,7 @@ WebUIDocument.init(body:title:head:contentSecurityPolicy:bodyAttributes:clientMo
 WebUIDocument.init(title:body:head:headContent:bodyAttributes:clientMode:lang:locale:strings:dir:direction:includeRuntime:runtimeConfig:contentSecurityPolicy:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:theme:rawStyles:styleSheets:pageScope:stylesheetURL:themeStylesheetURL:checkClasses:scheme:)
 WebUIDocument.init(title:runtimeConfig:includeRuntime:body:)
 WebUIDocument.init(title:runtimeConfig:includeRuntime:rendered:)
+WebUIDocument.inlineHarvestedStyles(_:)
 WebUIDocument.lang
 WebUIDocument.lang(_:)
 WebUIDocument.locale
@@ -9853,7 +9863,7 @@ WebUIDocument.stylesheetURL(_:)
 WebUIDocument.stylesheets(_:)
 WebUIDocument.theme
 WebUIDocument.theme(_:)
-WebUIDocument.themeStylesheet(_:)
+WebUIDocument.themeStylesheet(_:includesAppStyles:)
 WebUIDocument.themeStylesheetURL
 WebUIDocument.title
 WebUIDocument.typedContentSecurityPolicy

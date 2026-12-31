@@ -340,7 +340,7 @@ struct BudgetAggregateTests {
 		let rows: [(marker: String, measured: (raw: Int, gz: Int, br: Int), pinned: (raw: Int, gz: Int, br: Int))] = [
 			("Ceiling(surface: \"kernel\", label: \"webui-kernel.js\",", (116_505, 30_059, 26_107), (117_700, 30_400, 26_400)),
 			("Ceiling(surface: \"anchorFallback\", label: \"webui-anchor-fallback.js\",", (3_381, 1_503, 1_326), (3_500, 1_700, 1_500)),
-			("Ceiling(surface: \"sheet\", label: \"design-system.css\",", (255_665, 38_368, 30_717), (258_300, 38_800, 31_100)),
+			("Ceiling(surface: \"sheet\", label: \"design-system.css\",", (255_749, 38_388, 30_716), (258_400, 38_800, 31_100)),
 			("Ceiling(surface: \"shell\", label: \"webui-shell.js\",", (3_560, 1_172, 1_018), (3_700, 1_300, 1_200)),
 			("Ceiling(surface: \"surface\", label: \"webui-abi-surface.js\",", (54_642, 15_275, 13_592), (55_200, 15_500, 13_800)),
 			("Ceiling(surface: \"link\", label: \"webui-abi-link.js\",", (16_054, 4_429, 3_974), (16_300, 4_600, 4_100)),
@@ -375,15 +375,15 @@ struct BudgetAggregateTests {
 			#expect(plugin.contains(measuredLiteral), "\(row.marker) measured constant not carried: expected \(measuredLiteral)")
 		}
 		// the page shard pin: the per-column maxima over the 9 page rows —
-		// blocks-sidebar-* raw 37,561; blocks-dashboard gz 7,383 / br 6,489.
-		#expect(Self.headroomPin(38_670) == 39_100)
-		#expect(Self.headroomPin(7_698) == 7_800)
-		#expect(Self.headroomPin(6_766) == 6_900)
-		#expect(plugin.contains("static let pageShardCeiling = (raw: 39_100, gz: 7_800, br: 6_900)"))
-		// the showcase shard pin: 97,720 / 16,054 / 13,779.
-		#expect(Self.headroomPin(98_829) == 99_900)
-		#expect(Self.headroomPin(16_405) == 16_600)
-		#expect(Self.headroomPin(14_031) == 14_200)
+		// blocks-sidebar-* raw 38,718; blocks-dashboard gz 7,710 / br 6,795.
+		#expect(Self.headroomPin(38_718) == 39_200)
+		#expect(Self.headroomPin(7_710) == 7_900)
+		#expect(Self.headroomPin(6_795) == 6_900)
+		#expect(plugin.contains("static let pageShardCeiling = (raw: 39_200, gz: 7_900, br: 6_900)"))
+		// the showcase shard pin: 98,877 / 16,417 / 14,002.
+		#expect(Self.headroomPin(98_877) == 99_900)
+		#expect(Self.headroomPin(16_417) == 16_600)
+		#expect(Self.headroomPin(14_002) == 14_200)
 		#expect(plugin.contains("static let showcaseShardCeiling = (raw: 99_900, gz: 16_600, br: 14_200)"))
 		// the old seven-surface ceilings are gone.
 		#expect(!plugin.contains("static let jsAggregateRaw = 363_700"))
@@ -409,19 +409,18 @@ struct BudgetAggregateTests {
 		#expect(Self.headroomPin(74_435) == 75_200)
 	}
 
-	@Test("the consumer-shard row is pinned to headroomPin(40,372) and stays raw-only")
+	@Test("the consumer-shard row is pinned to headroomPin(40,420) and stays raw-only")
 	func consumerShardRowPinned() throws {
 		let plugin = try Self.read(Self.pluginPath)
 		// the representative blocks-dashboard `.styleSharding(.automatic)` page
-		// prunes to 39,376 raw (`StyleShardingTests` re-derives that measurement
-		// from the live render; 34,647 at H2 before the literal family table: the
-		// flat set grows to 31 and the dashboard's resting witnesses carry their
-		// keyed families) -> headroomPin 39,800 (+424; 1% = 394 B dominates +100).
-		#expect(Self.headroomPin(40_372) == 40_800)
-		#expect(Self.headroomPin(40_372) - 40_372 == 428)
+		// prunes to 40,420 raw (`StyleShardingTests` re-derives that measurement
+		// from the live render; 40,372 before the W1-3 island-region rules) ->
+		// headroomPin 40,900 (+480; 1% = 420 B dominates +100).
+		#expect(Self.headroomPin(40_420) == 40_900)
+		#expect(Self.headroomPin(40_420) - 40_420 == 480)
 		#expect(plugin.contains("static let consumerShardName = \"consumer-shard\""))
-		#expect(plugin.contains("static let consumerShardMeasured = 40_372"))
-		#expect(plugin.contains("static let consumerShardCeiling = 40_800"))
+		#expect(plugin.contains("static let consumerShardMeasured = 40_420"))
+		#expect(plugin.contains("static let consumerShardCeiling = 40_900"))
 		#expect(plugin.contains("static func consumerShardBreaches(raw: Int, ceiling: Int) -> [String] {"))
 		#expect(plugin.contains("if raw > ceiling {"))
 		#expect(plugin.contains("breaches.append(\"consumer shard \\(consumerShardName): \\(raw) raw bytes > \\(ceiling) pinned\")"))
@@ -433,16 +432,16 @@ struct BudgetAggregateTests {
 		#expect(plugin.contains("\t\t\tSelf.consumerShardMeasured,\n\t\t\t\"n/a\",\n\t\t\t\"n/a\",\n"))
 		#expect(plugin.contains("raw≤\\(Self.consumerShardCeiling) gz n/a br n/a (render-time .automatic, blocks-dashboard)"))
 		// the build-time page-shard rows are re-measured for the literal family table.
-		#expect(plugin.contains("static let pageShardCeiling = (raw: 39_100, gz: 7_800, br: 6_900)"))
+		#expect(plugin.contains("static let pageShardCeiling = (raw: 39_200, gz: 7_900, br: 6_900)"))
 		#expect(plugin.contains("static let showcaseShardCeiling = (raw: 99_900, gz: 16_600, br: 14_200)"))
 		// the breach rule: at the pin it holds; a shard past the ceiling breaches; a
 		// ceiling that stopped being the headroomPin of its measurement breaches.
-		#expect(Self.consumerShardBreaches(raw: 40_372, ceiling: 40_800).isEmpty)
-		let over = Self.consumerShardBreaches(raw: 40_801, ceiling: 40_800)
-		#expect(over.contains("consumer shard consumer-shard: 40801 raw bytes > 40800 pinned"))
-		let unpinned = Self.consumerShardBreaches(raw: 40_372, ceiling: 40_300)
-		#expect(unpinned.contains { $0.contains("is not headroomPin(40372) = 40800") })
-		#expect(unpinned.contains("consumer shard consumer-shard: ceiling 40300 is not headroomPin(40372) = 40800 — re-pin to the headroom policy"))
+		#expect(Self.consumerShardBreaches(raw: 40_420, ceiling: 40_900).isEmpty)
+		let over = Self.consumerShardBreaches(raw: 40_901, ceiling: 40_900)
+		#expect(over.contains("consumer shard consumer-shard: 40901 raw bytes > 40900 pinned"))
+		let unpinned = Self.consumerShardBreaches(raw: 40_420, ceiling: 40_300)
+		#expect(unpinned.contains { $0.contains("is not headroomPin(40420) = 40900") })
+		#expect(unpinned.contains("consumer shard consumer-shard: ceiling 40300 is not headroomPin(40420) = 40900 — re-pin to the headroom policy"))
 	}
 
 	// MARK: - recomposition + row policy (D-B5-5)
@@ -459,10 +458,10 @@ struct BudgetAggregateTests {
 		let sheetRaw = served.utf8.count
 		let sheetGz = try #require(gzip(served)?.count)
 		let sheetBr = try #require(brotli(served)?.count)
-		#expect(sheetRaw == 255_665, "served sheet raw: \(sheetRaw)")
-		#expect(sheetGz == 38_368, "served sheet gz: \(sheetGz)")
-		#expect(sheetBr == 30_717, "served sheet br: \(sheetBr)")
-		#expect(Self.headroomPin(sheetRaw) == 258_300)
+		#expect(sheetRaw == 255_749, "served sheet raw: \(sheetRaw)")
+		#expect(sheetGz == 38_388, "served sheet gz: \(sheetGz)")
+		#expect(sheetBr == 30_716, "served sheet br: \(sheetBr)")
+		#expect(Self.headroomPin(sheetRaw) == 258_400)
 		#expect(Self.headroomPin(sheetGz) == 38_800)
 		#expect(Self.headroomPin(sheetBr) == 31_100)
 
@@ -472,16 +471,16 @@ struct BudgetAggregateTests {
 		let scopes = try CSSScopeFile.parse(try Self.read("designer/assets/page-scopes.txt"))
 		#expect(scopes.count == 10)
 		let expected: [String: (raw: Int, gz: Int, br: Int)] = [
-			"showcase": (98_829, 16_405, 14_031),
-			"blocks-index": (31_467, 6_554, 5_746),
-			"blocks-dashboard": (38_144, 7_698, 6_766),
-			"blocks-login": (31_806, 6_552, 5_735),
-			"blocks-signup": (32_377, 6_672, 5_858),
-			"blocks-sidebar-default": (38_670, 7_594, 6_704),
-			"blocks-sidebar-collapsible": (38_670, 7_594, 6_704),
-			"blocks-sidebar-rail": (38_618, 7_590, 6_688),
-			"blocks-sidebar-inset": (38_670, 7_594, 6_704),
-			"blocks-patterns": (37_404, 7_395, 6_490),
+			"showcase": (98_877, 16_417, 14_002),
+			"blocks-index": (31_515, 6_568, 5_737),
+			"blocks-dashboard": (38_192, 7_710, 6_795),
+			"blocks-login": (31_854, 6_566, 5_740),
+			"blocks-signup": (32_425, 6_685, 5_851),
+			"blocks-sidebar-default": (38_718, 7_623, 6_711),
+			"blocks-sidebar-collapsible": (38_718, 7_623, 6_711),
+			"blocks-sidebar-rail": (38_666, 7_603, 6_698),
+			"blocks-sidebar-inset": (38_718, 7_623, 6_711),
+			"blocks-patterns": (37_452, 7_409, 6_485),
 		]
 		var shards: [(name: String, raw: Int, gz: Int, br: Int)] = []
 		for scope in scopes {
@@ -502,8 +501,8 @@ struct BudgetAggregateTests {
 				#expect(Self.headroomPin(gz) == 16_600)
 				#expect(Self.headroomPin(br) == 14_200)
 			} else {
-				#expect(raw <= 39_100, "\(scope.name) shard raw \(raw) > 39100")
-				#expect(gz <= 7_800, "\(scope.name) shard gz \(gz) > 7800")
+				#expect(raw <= 39_200, "\(scope.name) shard raw \(raw) > 39200")
+				#expect(gz <= 7_900, "\(scope.name) shard gz \(gz) > 7900")
 				#expect(br <= 6_900, "\(scope.name) shard br \(br) > 6900")
 			}
 		}
@@ -513,20 +512,20 @@ struct BudgetAggregateTests {
 		// per-column maximum, so each ceiling is headroomPin of its heaviest row.
 		let heaviest = try #require(shards.filter { $0.name != "showcase" }.max { $0.raw < $1.raw })
 		#expect(heaviest.name == "blocks-sidebar-default")
-		#expect(heaviest.raw == 38_670)
-		#expect(heaviest.gz == 7_594)
-		#expect(heaviest.br == 6_704)
+		#expect(heaviest.raw == 38_718)
+		#expect(heaviest.gz == 7_623)
+		#expect(heaviest.br == 6_711)
 		let maxGz = try #require(shards.filter { $0.name != "showcase" }.map(\.gz).max())
 		let maxBr = try #require(shards.filter { $0.name != "showcase" }.map(\.br).max())
-		#expect(maxGz == 7_698)
-		#expect(maxBr == 6_766)
-		#expect(Self.headroomPin(heaviest.raw) == 39_100)
-		#expect(Self.headroomPin(maxGz) == 7_800)
+		#expect(maxGz == 7_710)
+		#expect(maxBr == 6_795)
+		#expect(Self.headroomPin(heaviest.raw) == 39_200)
+		#expect(Self.headroomPin(maxGz) == 7_900)
 		#expect(Self.headroomPin(maxBr) == 6_900)
 
 		let plugin = try Self.read(Self.pluginPath)
-		#expect(plugin.contains("static let showcaseShardMeasured = (raw: 98_829, gz: 16_405, br: 14_031)"))
-		#expect(plugin.contains("static let pageShardMeasured = (raw: 38_670, gz: 7_698, br: 6_766)"))
+		#expect(plugin.contains("static let showcaseShardMeasured = (raw: 98_877, gz: 16_417, br: 14_002)"))
+		#expect(plugin.contains("static let pageShardMeasured = (raw: 38_718, gz: 7_710, br: 6_795)"))
 	}
 
 	@Test("the plugin's row-policy check covers every measured row and waives only single-bundle (D-B5-5)")

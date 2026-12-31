@@ -39,13 +39,14 @@ struct SheetClassCodegenTests {
 	/// `.sidebar__badge`, the `.timeline__item*`/`.timeline__marker`/
 	/// `.timeline__content`/`.timeline__text` family and the `.tree__branch`/
 	/// `.tree__spacer`/`.tree__chevron*`/`.tree__row--{open,dir,file}` family)
-	/// — 1,504 at 14.2.0 (adding `.app-shell--content-first`). re-measure (`SheetClass+Generated.swift`'s `allCount`) rather
-	/// than trusting this line.
-	@Test("the shipped sheet declares exactly 1,504 distinct class selectors")
+	/// — 1,504 at 14.2.0 (adding `.app-shell--content-first`); 1,505 at
+	/// 2026-12-31 (W1-3 `.island-chart`). re-measure (`SheetClass+Generated.swift`'s
+	/// `allCount`) rather than trusting this line.
+	@Test("the shipped sheet declares exactly 1,505 distinct class selectors")
 	func shippedSheetCount() throws {
 		let css = try #require(Self.sheet.isEmpty ? nil : Self.sheet)
 		let tokens = WebUIAssetTool.sheetClassTokens(in: css)
-		#expect(tokens.count == 1_504)
+		#expect(tokens.count == 1_505)
 		// a class name is collected once no matter how many rules use it.
 		#expect(Set(tokens).count == tokens.count)
 	}
@@ -124,17 +125,17 @@ struct SheetClassCodegenTests {
 		// spelling while `cssClass` is the protocol member.
 		#expect(source.contains("import WebUI\n"))
 		#expect(source.contains("public struct SheetClass: SheetClassToken, Sendable, Hashable {"))
-		#expect(source.contains("package static let allCount = 1504"))
+		#expect(source.contains("package static let allCount = 1505"))
 		#expect(source.contains("package static func allTokens() -> [String]"))
 
 		let emitted = source.components(separatedBy: "@inlinable public static var").count - 1
-		#expect(emitted == 1_504)
-		// the raw token list is the same 1,500 names, one per line.
+		#expect(emitted == 1_505)
+		// the raw token list is the same 1,505 names, one per line.
 		let listed = source
 			.split(separator: "\n", omittingEmptySubsequences: false)
 			.filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix(String(UnicodeScalar(34))) }
 			.count
-		#expect(listed == 1_504)
+		#expect(listed == 1_505)
 		#expect(source.hasSuffix("}\n"))
 	}
 
@@ -195,8 +196,8 @@ struct SheetClassCodegenTests {
 		let tokens = Set(WebUIAssetTool.sheetClassTokens(in: css))
 		let utilityClasses = classes.subtracting(tokens)
 		print("served class set: \(classes.count) (SheetClass tokens \(tokens.count), extra \(utilityClasses.sorted()))")
-		#expect(tokens.count == 1_504)
-		#expect(classes.count == 1_516)
+		#expect(tokens.count == 1_505)
+		#expect(classes.count == 1_517)
 		#expect(utilityClasses == Set([
 			"align-flex-start", "scrollview", "spacer",
 			"spacing-0", "spacing-2", "spacing-4", "spacing-8", "spacing-12",

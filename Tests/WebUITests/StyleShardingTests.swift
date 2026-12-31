@@ -70,7 +70,7 @@ struct StyleShardingTests {
         #expect(page.styleSharding(.full).markup.html == html)
         #expect(stylesheetLinks(in: html) == [DesignSystemAssets.stylesheetURL])
         let sha = SHA256.hex(Array(html.utf8))
-        #expect(sha == "d248ed969813cee866ea64f665ceeb9260f520e3684e98e71b0091ab153e6330", "default full page sha drifted: \(sha) bytes=\(html.utf8.count)")
+        #expect(sha == "ef5c936a6e37804631c2f7cbd75a652c73c5c1c9f6a962788a2a4a16463329c0", "default full page sha drifted: \(sha) bytes=\(html.utf8.count)")
         #expect(html.utf8.count == 840)
     }
 
@@ -164,12 +164,12 @@ struct StyleShardingTests {
         #expect(!full.classes.isEmpty)
         #expect(full.classes.contains("card"))
         #expect(full.classes.contains("button"))
-        // the served class set: the 1,500 SheetClass tokens plus the 12 layout
+        // the served class set: the 1,505 SheetClass tokens plus the 12 layout
         // utility classes `LayoutStyles.complete` adds that the sheet does not
         // already declare (9 `spacing-*` steps, `align-flex-start`, `.scrollview`,
         // `.spacer`) — the vocabulary the shard guard reads.
-        #expect(SheetClass.allCount == 1_504)
-        #expect(full.classes.count == 1_516)
+        #expect(SheetClass.allCount == 1_505)
+        #expect(full.classes.count == 1_517)
         let utilityClasses = full.classes.subtracting(SheetClass.allTokens())
         #expect(utilityClasses.count == 12)
         #expect(utilityClasses.contains("spacing-16") && utilityClasses.contains("align-flex-start"))
@@ -524,7 +524,7 @@ struct StyleShardingTests {
         #expect(DesignSystemAssets.declaredPruneCount(for: withRuntime) == 1)
     }
 
-    @Test("the consumer-shard budget row pins this measurement: 39,376 raw -> headroomPin 39,800")
+    @Test("the consumer-shard budget row pins this measurement: 40,420 raw -> headroomPin 40,900")
     func consumerShardBudgetRow() throws {
         let page = dashboardPage()
         let html = page.markup.html
@@ -544,20 +544,20 @@ struct StyleShardingTests {
         // card/chart/grid/stat (+1,749) and the table family's literal variants
         // (+863); the dashboard declares `table`, so it carries the keyed table
         // family too).
-        #expect(raw == 40_372, "automatic shard raw moved: \(raw)")
+        #expect(raw == 40_420, "automatic shard raw moved: \(raw)")
         let fullRaw = DesignSystemAssets.minifiedCss.utf8.count
-        #expect(fullRaw == 255_665)
+        #expect(fullRaw == 255_749)
         let prunePct = 100.0 * (1.0 - Double(raw) / Double(fullRaw))
         #expect(String(format: "%.1f", prunePct) == "84.2", "prune pct: \(prunePct)")
         #expect(prunePct >= 82.0)
-        // headroomPin(39,376) = 39,800: the smallest hundred at or above
-        // max(raw + 100, ceil(1% of raw)) — 39,770 -> 39,800, +424 B (the 1% term,
-        // 394 B, dominates the +100 floor).
+        // headroomPin(40,420) = 40,900: the smallest hundred at or above
+        // max(raw + 100, ceil(1% of raw)) — 40,420 + 420 (the 1% term) = 40,840,
+        // rounded up to 40,900.
         let floor = max(raw + 100, (raw * 101 + 99) / 100)
         let pin = ((floor + 99) / 100) * 100
-        #expect(pin == 40_800)
-        #expect(40_800 - raw == 428)
-        #expect(raw <= 40_800)
+        #expect(pin == 40_900)
+        #expect(40_900 - raw == 480)
+        #expect(raw <= 40_900)
         // the budget plugin carries the same measured constant and ceiling, the
         // headroom policy check and the breach rule that trips past 39,700.
         // the budget plugin is split into tab-indented `WebUIBudgetPlugin*.swift` files:
@@ -570,14 +570,14 @@ struct StyleShardingTests {
             .map { try String(contentsOf: pluginDir.appendingPathComponent($0), encoding: .utf8) }
             .joined(separator: "\n")
         #expect(plugin.contains("static let consumerShardName = \"consumer-shard\""))
-        #expect(plugin.contains("static let consumerShardMeasured = 40_372"))
-        #expect(plugin.contains("static let consumerShardCeiling = 40_800"))
+        #expect(plugin.contains("static let consumerShardMeasured = 40_420"))
+        #expect(plugin.contains("static let consumerShardCeiling = 40_900"))
         #expect(plugin.contains("breaches.append(\"consumer shard \\(consumerShardName): \\(raw) raw bytes > \\(ceiling) pinned\")"))
         #expect(plugin.contains("if ceiling != headroomPin(raw) {"))
         // the build-time page-shard rows are re-measured for the literal family
         // table too: the heaviest page shard by raw is blocks-sidebar-* (37,674)
         // and by gz/br blocks-dashboard (7,398 / 6,499); showcase 97,833 / 16,069 / 13,741.
-        #expect(plugin.contains("static let pageShardCeiling = (raw: 39_100, gz: 7_800, br: 6_900)"))
+        #expect(plugin.contains("static let pageShardCeiling = (raw: 39_200, gz: 7_900, br: 6_900)"))
         #expect(plugin.contains("static let showcaseShardCeiling = (raw: 99_900, gz: 16_600, br: 14_200)"))
     }
 
@@ -617,7 +617,7 @@ struct StyleShardingTests {
         let classes = CSSRulePruner.classNames(in: css)
         #expect(classes == ["plain", "only-in-is", "in-where"])
         #expect(!classes.contains("negated"), ":not() is a condition, not a styled subject")
-        #expect(DesignSystemAssets.fullSheet.classes.count == 1_516)
+        #expect(DesignSystemAssets.fullSheet.classes.count == 1_517)
     }
 
     @Test("the declared-sheet cache is bounded: 128 declarations keep at most 64, pinned sheets stay registered, an evicted tag answers nil")

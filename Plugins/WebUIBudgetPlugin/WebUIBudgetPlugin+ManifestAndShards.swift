@@ -239,10 +239,13 @@ extension WebUIBudgetPlugin {
 	/// left the sheet, so every pruned shard drops ~49 raw): showcase 98,829 / 16,405 /
 	/// 14,031 -> headroomPin 99,900 / 16,600 / 14,200; the page maxima (blocks-sidebar-*
 	/// raw, blocks-dashboard gz/br) are 38,670 / 7,698 / 6,766 -> 39,100 / 7,800 / 6,900.
-	static let showcaseShardMeasured = (raw: 98_829, gz: 16_405, br: 14_031)
-	static let pageShardMeasured = (raw: 38_670, gz: 7_698, br: 6_766)
+	/// re-measured 2026-12-31 (W1-3 `[data-webui-island]` rule, +48 B in every shard):
+	/// showcase 98,877 / 16,417 / 14,002 -> 99,900 / 16,600 / 14,200; page maxima
+	/// 38,718 / 7,710 / 6,795 -> 39,200 / 7,900 / 6,900.
+	static let showcaseShardMeasured = (raw: 98_877, gz: 16_417, br: 14_002)
+	static let pageShardMeasured = (raw: 38_718, gz: 7_710, br: 6_795)
 	static let showcaseShardCeiling = (raw: 99_900, gz: 16_600, br: 14_200)
-	static let pageShardCeiling = (raw: 39_100, gz: 7_800, br: 6_900)
+	static let pageShardCeiling = (raw: 39_200, gz: 7_900, br: 6_900)
 
 	/// the ceiling that applies to one page shard, by scope name.
 	static func shardCeiling(for scope: String) -> (raw: Int, gz: Int, br: Int) {
@@ -303,8 +306,9 @@ extension WebUIBudgetPlugin {
 	/// the representative dashboard shard 39,376 -> 39,405 -> headroomPin 39,800.
 	/// re-measured 2026-12-29 (B3A post-cleanup): the shrunk sheet moved the
 	/// representative blocks-dashboard render-time shard 40,421 -> 40,372 -> headroomPin 40,800.
-	static let consumerShardMeasured = 40_372
-	static let consumerShardCeiling = 40_800
+	/// re-measured 2026-12-31 (W1-3 `[data-webui-island]` rule, +48 B): 40,420 -> headroomPin 40,900.
+	static let consumerShardMeasured = 40_420
+	static let consumerShardCeiling = 40_900
 
 	// MARK: - the served manifest
 
