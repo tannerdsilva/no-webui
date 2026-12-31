@@ -17,7 +17,7 @@
 # host build compiles their bodies out, so those WASI-only seams are
 # outside the host pin; they are runtime-installed, never consumer-assigned.
 #
-# re-measured 2026-12-31: 12400 symbols across 13 modules.
+# re-measured 2026-12-31: 12468 symbols across 13 modules.
 
 ## WebUIWire
 
@@ -824,6 +824,25 @@ CSSVariable.name
 CSSWritable
 CSSWritable.foldCSSHash(into:)
 CSSWritable.writeCSS(into:)
+CalendarDate
+CalendarDate.<(_:_:)
+CalendarDate.addingDays(_:)
+CalendarDate.day
+CalendarDate.days(to:)
+CalendarDate.daysInMonth(_:year:)
+CalendarDate.daysSinceEpoch
+CalendarDate.description
+CalendarDate.epoch
+CalendarDate.init(daysSinceEpoch:)
+CalendarDate.init(isoString:)
+CalendarDate.init(year:month:day:)
+CalendarDate.isLeapYear(_:)
+CalendarDate.isoString
+CalendarDate.maximumYear
+CalendarDate.minimumYear
+CalendarDate.month
+CalendarDate.weekday
+CalendarDate.year
 CascadeLayer
 CascadeLayer.host
 CascadeLayer.init(rawValue:)
@@ -9563,16 +9582,35 @@ WebUICalendar.CalendarNav.next
 WebUICalendar.CalendarNav.previous
 WebUICalendar.CalendarNav.today
 WebUICalendar.Day
+WebUICalendar.Day.date
 WebUICalendar.Day.events
 WebUICalendar.Day.inRange
-WebUICalendar.Day.init(_:muted:selected:today:inRange:events:)
+WebUICalendar.Day.init(_:muted:selected:today:inRange:events:date:)
 WebUICalendar.Day.muted
 WebUICalendar.Day.num
 WebUICalendar.Day.selected
 WebUICalendar.Day.today
+WebUICalendar.MonthAnchor
+WebUICalendar.MonthAnchor.<(_:_:)
+WebUICalendar.MonthAnchor.addingMonths(_:)
+WebUICalendar.MonthAnchor.contains(_:)
+WebUICalendar.MonthAnchor.date(_:)
+WebUICalendar.MonthAnchor.dates
+WebUICalendar.MonthAnchor.dayCount
+WebUICalendar.MonthAnchor.description
+WebUICalendar.MonthAnchor.firstDay
+WebUICalendar.MonthAnchor.init(date:)
+WebUICalendar.MonthAnchor.init(year:month:)
+WebUICalendar.MonthAnchor.isoString
+WebUICalendar.MonthAnchor.leadingBlankDays
+WebUICalendar.MonthAnchor.month
+WebUICalendar.MonthAnchor.next
+WebUICalendar.MonthAnchor.previous
+WebUICalendar.MonthAnchor.year
 WebUICalendar.body
 WebUICalendar.days
 WebUICalendar.id
+WebUICalendar.init(anchor:month:weekdays:days:id:onChange:showNavigation:onNavigate:onSelectDay:)
 WebUICalendar.init(month:weekdays:days:id:onChange:showNavigation:onNavigate:onSelectDay:)
 WebUICalendar.month
 WebUICalendar.onChange
@@ -9868,18 +9906,38 @@ WebUIFab.size
 WebUIFab.tone
 WebUIGantt
 WebUIGantt.Bar
+WebUIGantt.Bar.dates
+WebUIGantt.Bar.init(_:start:end:state:)
 WebUIGantt.Bar.init(_:start:span:state:)
 WebUIGantt.Bar.label
+WebUIGantt.Bar.percents(in:)
+WebUIGantt.Bar.plannedPace(on:)
 WebUIGantt.Bar.span
 WebUIGantt.Bar.start
 WebUIGantt.Bar.state
+WebUIGantt.Range
+WebUIGantt.Range.<(_:_:)
+WebUIGantt.Range.clamped(_:)
+WebUIGantt.Range.contains(_:)
+WebUIGantt.Range.dayCount
+WebUIGantt.Range.days
+WebUIGantt.Range.description
+WebUIGantt.Range.end
+WebUIGantt.Range.init(start:end:)
+WebUIGantt.Range.isoString
+WebUIGantt.Range.percent(of:)
+WebUIGantt.Range.start
 WebUIGantt.Row
 WebUIGantt.Row.bars
 WebUIGantt.Row.init(_:bars:)
 WebUIGantt.Row.label
 WebUIGantt.body
-WebUIGantt.init(rows:)
+WebUIGantt.init(rows:range:today:)
+WebUIGantt.plannedPace(of:)
+WebUIGantt.range
 WebUIGantt.rows
+WebUIGantt.today
+WebUIGantt.todayPercent
 WebUIHoverCard
 WebUIHoverCard.bio
 WebUIHoverCard.body
@@ -9953,6 +10011,15 @@ WebUIKanban.Column.cards
 WebUIKanban.Column.id
 WebUIKanban.Column.init(_:id:cards:)
 WebUIKanban.Column.title
+WebUIKanban.MoveHandler
+WebUIKanban.MoveIntent
+WebUIKanban.MoveIntent.cardID
+WebUIKanban.MoveIntent.description
+WebUIKanban.MoveIntent.fromColumnID
+WebUIKanban.MoveIntent.init(cardID:fromColumnID:toColumnID:reason:)
+WebUIKanban.MoveIntent.menuReason
+WebUIKanban.MoveIntent.reason
+WebUIKanban.MoveIntent.toColumnID
 WebUIKanban.Order
 WebUIKanban.Order.cards
 WebUIKanban.Order.cardsByColumnID
@@ -9965,6 +10032,7 @@ WebUIKanban.body
 WebUIKanban.columns
 WebUIKanban.id
 WebUIKanban.init(columns:id:reorderInputID:)
+WebUIKanban.onMove(_:)
 WebUIKanban.onReorder(_:)
 WebUIKanban.reorderInputID
 WebUIKbd

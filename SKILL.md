@@ -1,7 +1,7 @@
 ---
 name: no-webui
 description: Work on the no-webui framework itself (maintainer) — repo layout, the WebApp serving door, swift build/test, the command-plugin verbs (dev/gate/showcase/budget/wasm-island), asset embedding + icon pipeline, generated files, security invariants, house style, and maintainer pitfalls. For building an APP that uses the public API, load webui-design-system instead.
-version: 1.7.0
+version: 1.8.0
 author: Tanner D'silva, Hermes Agent
 license: MIT
 platforms: [macos]
@@ -20,7 +20,43 @@ host, a dashboard, a demo), load **`webui-design-system`** — this is the
 internal skill, and the consumer-facing guidance lives there (plus the repo's
 `AGENTS.md` and `Documentation/*`, which are canonical).
 
-## Current release — 15.1.0 (additive core + design-system ergonomics)
+## Current release — 15.2.0 (board & schedule primitives)
+
+15.2.0 is an additive minor in four slices — wire/date, calendar, gantt and
+kanban; the full entry is `CHANGELOG.md`. the short list a maintainer needs:
+
+- **wire/date:** `CalendarDate` (`Sources/WebUIWire/CalendarDate.swift`) — the
+  Foundation-free, wasm-clean proleptic-gregorian civil date stored as
+  `daysSinceEpoch` (1970-01-01 = 0; band 0000...9999). Failable
+  `init?(year:month:day:)`, `init?(isoString:)` (strict `YYYY-MM-DD`),
+  `init?(daysSinceEpoch:)`; `.epoch`, `year`/`month`/`day`, `weekday`
+  (`0` = Sunday), `isLeapYear(_:)`, `daysInMonth(_:year:)`, `days(to:)`,
+  `addingDays(_:)`, `isoString`/`description`, `Comparable`.
+  `WebUIExtrasData.swift` splits mechanically into `WebUICalendar.swift`,
+  `WebUIGantt.swift` and `WebUIKanban.swift` (no API change; the hidden
+  `ElementID` salts for kanban's `order`/`cards` inputs are pinned to the old
+  `WebUIExtrasData.swift` lines so the split does not drift pinned bytes).
+- **calendar:** `WebUICalendar.MonthAnchor` (`init?(date:)`,
+  `init?(year:month:)`; `firstDay`, `year`, `month`, `dayCount`, `isoString`,
+  `date(_:)`, `contains(_:)`, `addingMonths(_:)`, `previous`/`next`, `dates`,
+  `leadingBlankDays`), `Day.date: CalendarDate?` (renders
+  `data-date="YYYY-MM-DD"`), the `(Day, Int)` `onSelectDay:` door and
+  `WebUICalendar(anchor:month:weekdays:days:id:onChange:showNavigation:onNavigate:onSelectDay:)`.
+  the original `(Int, Day)` door and `init(month:…)` are preserved.
+- **gantt:** `WebUIGantt.Range(start:end:)` (`days`, `dayCount`, `isoString`,
+  `contains(_:)`, `clamped(_:)`, `percent(of:)`), date-bearing
+  `Bar(_:start:end:state:)` (`dates`, `percents(in:)`, `plannedPace(on:)`),
+  `WebUIGantt(rows:range:today:)`, `todayPercent`, `plannedPace(of:)` and the
+  `gantt__today` marker row (rendered when `range` and `today` are set). the
+  `0...100` percent `Bar(_:start:span:state:)` init and bytes are preserved.
+- **kanban:** `WebUIKanban.MoveIntent` (`cardID`, `fromColumnID`,
+  `toColumnID`, `reason` defaulting to `"move-menu"`), `MoveHandler` and
+  `onMove(_:)` — each card renders a built-in keyboard Move menu (native
+  `<details>` over the sheet's `menu`/`menu__panel`/`menu__item`/`button`/
+  `button--ghost` classes, one wired entry per other column, 44 px targets, no
+  new JS/CSS) while `onReorder` drag-and-drop keeps working.
+
+## Previous release — 15.1.0 (additive core + design-system ergonomics)
 
 15.1.0 is an additive minor in four slices — wire/state, theme/styles, nav/toc
 and components; the full entry is `CHANGELOG.md`. the short list a maintainer
@@ -48,7 +84,7 @@ needs:
   (`FilterFacet`, `FacetFilterBar`) and `WebUISectionList.swift`
   (`WebUISectionList`).
 
-## Previous release — 15.0.0 (three-lens hardening, surface slimming, decomposition)
+## Earlier release — 15.0.0 (three-lens hardening, surface slimming, decomposition)
 
 15.0.0 is the breaking major of the three-lens program; the full entry is
 `CHANGELOG.md` and the run record is `.hermes/runs/20261229-three-lens-hardening/`.

@@ -1714,13 +1714,14 @@ padding and state backgrounds.
 the design-system css carries a large set of component families beyond the
 handful wrapped in `WebUIComponents.swift`. those families are exposed as
 first-class public Swift views in `Sources/WebUIDesignSystem/`, split by category
-across `WebUIComponents.swift`, the `WebUIExtras*` files, `WebUIShell.swift`,
+across `WebUIComponents.swift`, the `WebUIExtras*` files, `WebUICalendar.swift`,
+`WebUIGantt.swift`, `WebUIKanban.swift`, `WebUIShell.swift`,
 `WebUISplitView.swift`, `WebUITurn.swift`, `WebUISheetTable.swift`,
 `WebUIDocument.swift` and `WebUITheme.swift`. each is a plain `View` that emits
 the documented css class structure, so it inherits the tokens, dark mode, and
 hover/focus states for free.
 
-the module declares the public `WebUI*` structs below across fifteen files:
+the module declares the public `WebUI*` structs below across eighteen files:
 
 | file | public `WebUI*` structs (count) |
 |---|---|
@@ -1728,7 +1729,10 @@ the module declares the public `WebUI*` structs below across fifteen files:
 | `WebUIComponents.swift` | `WebUICard`, `WebUIBadge`, `WebUIAvatar`, `WebUISkeleton`, `WebUIToast`, `WebUITable`, `WebUIEmptyState`, `WebUITooltip`, `WebUIStat`, `WebUIPagination`, `WebUITimeline`, `WebUITree`, `WebUIBreadcrumb`, `WebUIDescriptionList`, `WebUIAspectRatio` (15; plus the supporting `TabItem`) |
 | `WebUIDocument.swift` | `WebUIDocument` (1) |
 | `WebUIExtrasNavOverlay.swift` | `WebUIBottomNav`, `WebUIFab`, `WebUIWizard`, `WebUITransfer`, `WebUISplitButton`, `WebUIToc`, `WebUIAccordion`, `WebUIActionSheet`, `WebUIHoverCard`, `WebUILightbox`, `WebUIDropdown`, `WebUIComboBox`, `WebUICommandPalette`, `WebUIKbd`, `WebUIScrollTop` (15) |
-| `WebUIExtrasData.swift` | `WebUICalendar`, `WebUITimeZonePicker`, `WebUICountryPicker`, `WebUIGantt`, `WebUIKanban`, `WebUIDataSheet`, `WebUIJsonTree`, `WebUIDiff`, `WebUITerminal`, `WebUICodeBlock`, `WebUIMasonry` (11) |
+| `WebUIExtrasData.swift` | `WebUITimeZonePicker`, `WebUICountryPicker`, `WebUIDataSheet`, `WebUIJsonTree`, `WebUIDiff`, `WebUITerminal`, `WebUICodeBlock`, `WebUIMasonry` (8) |
+| `WebUICalendar.swift` | `WebUICalendar` (1; split out of `WebUIExtrasData.swift` in 15.2.0; plus the supporting `MonthAnchor`, `Day`, `CalendarNav`) |
+| `WebUIGantt.swift` | `WebUIGantt` (1; split out of `WebUIExtrasData.swift` in 15.2.0; plus the supporting `Range`, `Bar`, `Row`) |
+| `WebUIKanban.swift` | `WebUIKanban` (1; split out of `WebUIExtrasData.swift` in 15.2.0; plus the supporting `Card`, `Column`, `Order`, `MoveIntent`) |
 | `WebUIExtrasForm.swift` | `WebUIOTP`, `WebUIMFA`, `WebUIMultiSelect`, `WebUIValidation`, `WebUIDropZone`, `WebUISignature`, `WebUIInlineEdit`, `WebUIMasked`, `WebUIRating`, `WebUITag`, `WebUIChipInput`, `WebUICardInput`, `WebUIInputGroup` (13) |
 | `WebUIExtrasCommsState.swift` | `WebUIMention`, `WebUIReactions`, `WebUITypingIndicator`, `WebUINotification`, `WebUIToastStack`, `WebUIBell`, `WebUIStatCard`, `WebUIStatStrip`, `WebUIDelta`, `WebUISkeletonCard`, `WebUIAvatarStack`, `WebUIBadgeStatus`, `WebUIBadgeCount`, `WebUIRadioGroup`, `WebUICheckboxGroup`, `WebUIBanner`, `WebUIActivityFeed`, `WebUIMessageScroller`, `WebUIMarker`, `WebUIAttachment`, `WebUIChatBubble`, `WebUIMessage` (22) |
 | `WebUIExtrasLongTail.swift` | `WebUICarousel`, `WebUIMenubar` (2) |
@@ -1773,8 +1777,9 @@ notes:
   `WebUIDropdown.onSelect`, `WebUISheetTable.onSelect`,
   `WebUIPagination.onPageChange` / `.onRowsPerPageChange`, `TabView.onSelect`,
   `WebUISearchField.onInput`, `WebUIStatCard.onTap`,
-  `WebUICalendar.onChange` / `.onNavigate`, `WebUIKanban.Card.onSelect`
-  and the `Dismissible` `.onDismiss` doors; for any other action path use an
+  `WebUICalendar.onChange` / `.onNavigate` / `.onSelectDay`,
+  `WebUIKanban.Card.onSelect` / `.onMove`, and the `Dismissible` `.onDismiss`
+  doors; for any other action path use an
   existing `wiredControlAttributes(...)`-backed control, or extend the
   component.
 - render-contract tests live in `Tests/WebUITests/WebUIExtrasTests.swift`.
@@ -1868,6 +1873,49 @@ every door here is additive and defaults to the 15.0.0 bytes when unused:
 - **`WebUISectionList`** (`WebUISectionList.swift`) — titled section of rows
   with an empty sentence rendered iff `items` is empty; `headingLevel:` picks
   the heading rank (`.h2` default), `row:` builds each `list__item`.
+
+### the 15.2.0 doors — dated calendar, ranged gantt, keyboard kanban moves
+
+every door here is additive: the 15.1.0 spellings and their bytes are kept.
+the date arithmetic underneath is `CalendarDate` in the wire leaf (see
+`Documentation/API.md`), so a wasm island and the server agree on a day.
+
+- **`WebUICalendar(anchor:…)` + `MonthAnchor`** — `MonthAnchor`
+  (`init?(date:)`, `init?(year:month:)`) stores the month's `firstDay` as a
+  `CalendarDate` and derives `year`/`month`/`dayCount`/`isoString` (`YYYY-MM`),
+  `date(_ day:)`, `contains(_:)`, `addingMonths(_:)`, `previous`/`next`,
+  `dates` and `leadingBlankDays` (the first day's `weekday`, `0` = Sunday — how
+  many blanks lead a sunday-first grid). `WebUICalendar(anchor:month:weekdays:days:id:onChange:showNavigation:onNavigate:onSelectDay:)`
+  defaults `month` to the anchor's `YYYY-MM` and takes the date-carrying
+  `onSelectDay: (Day, Int)` door (the day first, then its index in `days`); the
+  original `(Int, Day)` door and the plain `init(month:…)` are unchanged.
+- **`WebUICalendar.Day.date`** — an optional `CalendarDate`; a dated cell
+  renders `data-date="YYYY-MM-DD"` so a handler or a probe can read the day a
+  cell stands for instead of counting offsets.
+- **`WebUIGantt(rows:range:today:)` + `Range` + dated `Bar`s** — the view gains
+  `range: Range?` and `today: CalendarDate?`. `Range(start:end:)` normalizes a
+  reversed pair so `start <= end`; `percent(of:)` maps a date to an `Int`
+  percent in `0…100` (flooring interior positions, clamping outside the range,
+  and treating a one-day range as zero-width: before it 0, on or after 100).
+  The date-bearing `Bar(_:start:end:state:)` carries `dates: Range?`, resolves
+  to the same `margin-left`/`width` percents through `percents(in:)` (clipping
+  at the range edges; `(0, 0)` when the view has no `range`), and reports
+  `plannedPace(on:)` — how much of its own span the plan expects complete by a
+  day. The view's `todayPercent` is today's clamped track percent and
+  `plannedPace(of:)` the per-bar pace; a `today` inside a `range` renders the
+  sheet's `.gantt__today` marker row (`aria-hidden`, `left:<percent>%`). The
+  percent `Bar(_:start:span:state:)` init and its bytes are untouched.
+- **`WebUIKanban.onMove(_:)` + `MoveIntent`** — attaches a `MoveHandler`
+  (`@Sendable (MoveIntent) async throws -> HandlerOutcome`). Every card then
+  renders a built-in keyboard Move menu: a collapsed native `<details>`
+  disclosure (`menu` / `menu__panel` / `menu__item` / `button` /
+  `button--ghost` sheet classes, 44 px touch targets, no new JS or CSS) with
+  one wired entry per other column, labelled `Move <card> to <column>`. A
+  chosen entry hands the handler a `MoveIntent(cardID:fromColumnID:toColumnID:reason:)`
+  whose `reason` defaults to `MoveIntent.menuReason` (`"move-menu"`); both
+  column ids are the rendered (caller or minted) ids the board reports in its
+  `Order`. a one-column board renders no menu, and the drag-and-drop
+  `onReorder` keeps working beside the menu.
 
 ### `DisclosureGroup` — a thin layer over the headless `Details`
 

@@ -1,7 +1,7 @@
 ---
 name: webui-design-system
 description: "Use when BUILDING a frontend in your own Swift project with the no-webui public API: add the dependency, author views/components in Swift, wire live server round-trips, apply design tokens/theming, and serve + verify the page. For any kind of app UI — a shell, a dashboard, a chat-style page, a tool — see the 'Build your UI in Swift' section and the references index. (Maintaining the no-webui package itself — its designer assets, icon pipeline, showcase generation, smoke gates — is repo work documented in the repo's README/AGENTS.md, not this skill.)"
-version: 3.2.0
+version: 3.3.0
 author: Hermes Agent
 license: MIT
 platforms: [macos]
@@ -143,9 +143,10 @@ collapses below 768px),
 `WebUIDropdown`, `WebUIComboBox`, `WebUICommandPalette`, `WebUIKbd`,
 `WebUIScrollTop`.
 
-**Data / rich display** (`WebUIExtrasData.swift`): `WebUICalendar`,
-`WebUITimeZonePicker`, `WebUICountryPicker`, `WebUIGantt`, `WebUIKanban`,
-`WebUIDataSheet`, `WebUIJsonTree`, `WebUIDiff`, `WebUITerminal`,
+**Data / rich display** (`WebUIExtrasData.swift`, plus `WebUICalendar.swift`,
+`WebUIGantt.swift` and `WebUIKanban.swift`, split out in 15.2.0):
+`WebUICalendar`, `WebUITimeZonePicker`, `WebUICountryPicker`, `WebUIGantt`,
+`WebUIKanban`, `WebUIDataSheet`, `WebUIJsonTree`, `WebUIDiff`, `WebUITerminal`,
 `WebUICodeBlock`, `WebUIMasonry`. Charts are a **separate product** — see
 *Charts* below; there are no chart components in the design system.
 
@@ -1426,6 +1427,95 @@ the short list for a consumer app:
   select per facet, derive their active chips (`activeChips`) and a one-tap
   clear; new `WebUISectionList` renders a titled row section with an empty
   sentence when `items` is empty.
+
+## The 15.2.0 doors — dated calendar, ranged gantt, keyboard kanban moves
+
+15.2.0 is additive: every door below defaults to the 15.1.0 bytes when unused,
+and the date arithmetic comes from one wire-leaf value, `CalendarDate`
+(`Sources/WebUIWire/CalendarDate.swift`) — a Foundation-free proleptic-gregorian
+date stored as `daysSinceEpoch` (1970-01-01 = 0), so a wasm island and the
+server derive the same day from the same integers. `CalendarDate(year:month:day:)`,
+`CalendarDate(isoString: "2026-12-31")` and `CalendarDate(daysSinceEpoch:)` are
+all failable (`nil` for a day that does not exist, a year outside 0000...9999,
+or an iso string that is not exactly ten ascii scalars `YYYY-MM-DD`); read the
+civil parts back with `year`/`month`/`day`, `weekday` (`0` = Sunday),
+`isoString`, `days(to:)`, `addingDays(_:)` and `isLeapYear(_:)`/`daysInMonth(_:year:)`.
+
+- **calendar — a real month, not a string.** `WebUICalendar.MonthAnchor`
+  (`init?(year:month:)` or `init?(date:)`) names one gregorian month and hands
+  you its `firstDay: CalendarDate`, `year`, `month`, `dayCount`, `isoString`
+  (`YYYY-MM`), `date(_:)`, `contains(_:)`, `addingMonths(_:)`,
+  `previous`/`next`, `dates` and `leadingBlankDays` (the first day's weekday —
+  how many blanks to emit before day 1 in a sunday-first grid). Feed it to
+  `WebUICalendar(anchor:month:weekdays:days:id:onChange:showNavigation:onNavigate:onSelectDay:)`:
+  `month` defaults to the anchor's `YYYY-MM`, and the date-carrying
+  `onSelectDay` receives `(Day, Int)` — the day (whose `date: CalendarDate?`
+  you set on each `Day`) and its index in `days`. Set `Day.date` and that cell
+  renders `data-date="YYYY-MM-DD"`, so a handler reads the date rather than
+  counting offsets. The original `(Int, Day)` door and `init(month:…)` are
+  unchanged.
+- **gantt — a date range instead of hand-computed percents.** `WebUIGantt.Range(start:end:)`
+  (a reversed pair normalizes so `start <= end`) maps dates onto the track:
+  `percent(of:)` answers an `Int` `0…100` (clamped outside, floored inside),
+  with `days`, `dayCount`, `isoString` (`YYYY-MM-DD/YYYY-MM-DD`), `contains(_:)`
+  and `clamped(_:)`. Give the view `WebUIGantt(rows:range:today:)` and build
+  dated bars with `WebUIGantt.Bar(_ label: String, start: CalendarDate, end: CalendarDate, state: GanttBarState? = nil)`:
+  `percents(in:)` resolves the bar to `margin-left`/`width` percents clipped to
+  the range (no range → `(0, 0)`), `plannedPace(on:)` says how much of the
+  bar's own span should be done by a day, `todayPercent` is today's track
+  position and `plannedPace(of:)` the per-bar pace. With both `range` and
+  `today` set, the view renders the `.gantt__today` marker row. The percent
+  `Bar(_:start:span:state:)` door is unchanged.
+- **kanban — keyboard moves beside drag-and-drop.** `WebUIKanban.onMove { intent in … }`
+  takes a `MoveHandler` (`@Sendable (WebUIKanban.MoveIntent) async throws -> HandlerOutcome`).
+  With one attached, every card renders a built-in Move menu: a collapsed
+  native `<details>` disclosure reusing the sheet's `menu` / `menu__panel` /
+  `menu__item` / `button` / `button--ghost` classes — one wired
+  `<button role="menuitem">` per *other* column (`Move <card> to <column>`),
+  44 px targets, no new JS or CSS, nothing on a one-column board — so a
+  keyboard or switch user can move a card without dragging. Choosing an entry
+  hands the handler a `MoveIntent` with `cardID`, `fromColumnID`, `toColumnID`
+  (the rendered ids the board reports in `Order`) and `reason`
+  (`MoveIntent.menuReason == "move-menu"` for the built-in menu). Drag-and-drop
+  `onReorder` keeps working beside the menu.
+
+```swift,illustrative="abridged-example — a dated board and schedule, 15.2.0"
+import WebUI
+import WebUIDesignSystem
+
+let month = WebUICalendar.MonthAnchor(year: 2026, month: 12)!
+let days = (0..<month.leadingBlankDays).map { WebUICalendar.Day($0, muted: true) }
+    + month.dates.map { date in
+        WebUICalendar.Day(date.day, selected: date.isoString == "2026-12-31", date: date)
+    }
+
+let calendar = WebUICalendar(anchor: month, days: days) { day, _ in
+    // day.date is the CalendarDate the cell stands for
+    print(day.date?.isoString ?? "blank")
+}
+
+let range = WebUIGantt.Range(
+    start: CalendarDate(isoString: "2026-12-01")!,
+    end: CalendarDate(isoString: "2026-12-31")!
+)
+let gantt = WebUIGantt(
+    rows: [WebUIGantt.Row("Launch", bars: [
+        WebUIGantt.Bar("Docs", start: CalendarDate(isoString: "2026-12-05")!,
+                       end: CalendarDate(isoString: "2026-12-20")!, state: .active)
+    ])],
+    range: range,
+    today: CalendarDate(isoString: "2026-12-31")!
+)
+
+let board = WebUIKanban(columns: [
+    WebUIKanban.Column("Todo", id: "todo", cards: [WebUIKanban.Card("Ship 15.2.0", id: "ship")]),
+    WebUIKanban.Column("Doing", id: "doing", cards: []),
+]).onMove { intent in
+    // intent.cardID, intent.fromColumnID, intent.toColumnID, intent.reason
+    print("\(intent.cardID): \(intent.fromColumnID) -> \(intent.toColumnID)")
+    return .refresh
+}
+```
 
 ## Release 15.0.0 — surface slimming, hardening, decomposition (consumer notes)
 

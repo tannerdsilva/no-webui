@@ -2,6 +2,53 @@
 
 all notable changes to this project are documented here.
 
+## [15.2.0] — 2026-12-31 — board & schedule primitives
+
+the additive minor after the 15.1.0 cut: four landed slices — wire/date, the
+calendar, the gantt and the kanban — with no breaking changes.
+
+- **wire/date —** `CalendarDate` (`Sources/WebUIWire/CalendarDate.swift`,
+  Foundation-free and wasm-clean): a proleptic-gregorian civil date stored as
+  `daysSinceEpoch` (1970-01-01 = 0), with failable `init?(year:month:day:)`
+  (rejects a year outside 0000...9999, a month outside 1...12 and a day past
+  the month's own length — `2025-02-29` and `1900-02-29` are nil, `2000-02-29`
+  and `2024-02-29` are not), `init?(isoString:)` (strict `YYYY-MM-DD`: ten
+  ascii scalars, no timestamp, no whitespace) and `init?(daysSinceEpoch:)`;
+  the civil `year`/`month`/`day`, `weekday` (`0` = Sunday through `6` =
+  Saturday), `isLeapYear(_:)`, `daysInMonth(_:year:)`, `days(to:)`,
+  `addingDays(_:) -> CalendarDate?`, `isoString` (`description`), `.epoch`,
+  `minimumYear`/`maximumYear` and `Comparable`. `WebUIExtrasData.swift` is
+  split mechanically into `WebUICalendar.swift`, `WebUIGantt.swift` and
+  `WebUIKanban.swift` (no API change; the public types are unchanged).
+- **calendar —** `WebUICalendar.MonthAnchor` (stored as the month's `firstDay`;
+  `init?(date:)`, `init?(year:month:)`, `year`/`month`/`dayCount`/`isoString`/
+  `description`, `date(_:)`, `contains(_:)`, `addingMonths(_:)`,
+  `previous`/`next`, `dates`, `leadingBlankDays`; Comparable/Hashable) and the
+  date-carrying
+  `WebUICalendar.init(anchor:month:weekdays:days:id:onChange:showNavigation:onNavigate:onSelectDay:)`
+  (`month` defaults to the anchor's `YYYY-MM`). `Day` gains
+  `date: CalendarDate?` — a dated cell renders `data-date="YYYY-MM-DD"` — and
+  `onSelectDay:` gains the date-carrying `(Day, Int)` door; the original
+  `(Int, Day)` index-only initializer is preserved.
+- **gantt —** `WebUIGantt.Range(start:end:)` (normalized so `start <= end`;
+  `days`, `dayCount`, `isoString` (`YYYY-MM-DD/YYYY-MM-DD`), `description`,
+  `contains(_:)`, `clamped(_:)`, `percent(of:)`; Comparable/Hashable) and the
+  date-bearing `WebUIGantt.Bar(_:start:end:state:)` (`dates`, `percents(in:)`,
+  `plannedPace(on:)`). `WebUIGantt(rows:range:today:)` resolves dated bars
+  against `range` to the same `margin-left`/`width` percents, adds
+  `todayPercent` and `plannedPace(of:)`, and renders the `gantt__today` marker
+  row (`aria-hidden`, `left:<percent>%`) when `range` and `today` are set; the
+  existing `0...100` percent `Bar(_:start:span:state:)` init and its bytes are
+  preserved.
+- **kanban —** `WebUIKanban.MoveIntent` (`cardID`, `fromColumnID`,
+  `toColumnID`, `reason` defaulting to `"move-menu"`; `menuReason`,
+  `description`) and `MoveHandler = @Sendable (_ intent: MoveIntent) async throws -> HandlerOutcome`.
+  `WebUIKanban.onMove(_:)` renders a built-in keyboard Move menu on every card
+  — a collapsed native `<details>` disclosure using the sheet's `menu` /
+  `menu__panel` / `menu__item` / `button` / `button--ghost` classes, one wired
+  entry per other column (`role="menuitem"`, 44 px touch targets, no new JS or
+  CSS) — preserving the drag-and-drop `onReorder`.
+
 ## [15.1.0] — 2026-12-30 — additive core + design-system ergonomics
 
 the additive minor after the 15.0.0 cut: four landed slices — wire/state,
