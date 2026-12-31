@@ -309,7 +309,7 @@ struct ZeroLegacySurfaceTests {
 					why: "the whitespace-pinned inline style described in the door note."
 				),
 				Allowance(
-					path: "Sources/WebUIDesignSystem/WebUIExtrasData.swift",
+					path: "Sources/WebUIDesignSystem/WebUIGantt.swift",
 					count: 1,
 					why: "the whitespace-pinned inline style described in the door note."
 				),
