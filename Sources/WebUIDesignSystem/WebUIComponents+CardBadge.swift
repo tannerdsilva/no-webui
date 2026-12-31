@@ -27,6 +27,13 @@ public struct WebUICard: View {
 	public let title: String?
 	/// muted line under the title.
 	public let description: String?
+	/// the heading rank the title renders at. `nil` keeps the legacy `<div>`
+	/// title; a level renders the same class on a real `<h2>`/`<h3>` heading so
+	/// the page keeps an outline.
+	public let headingLevel: HeadingLevel?
+	/// an opening lead paragraph above the body's own content. `nil` renders
+	/// nothing, so the body's bytes are the ones the card always shipped.
+	public let lead: String?
 	/// glyph in the header's trailing slot.
 	public let headerIcon: IconName?
 	/// leading media block. a glyph placeholder, so the component never has to
@@ -70,6 +77,8 @@ public struct WebUICard: View {
 		mediaBadge: String? = nil,
 		text: String? = nil,
 		footerMeta: String? = nil,
+		headingLevel: HeadingLevel? = nil,
+		lead: String? = nil,
 		@ViewBuilder actions: () -> ViewNode,
 		@ViewBuilder content: () -> ViewNode
 	) {
@@ -89,6 +98,8 @@ public struct WebUICard: View {
 		self.mediaBadge = mediaBadge
 		self.text = text
 		self.footerMeta = footerMeta
+		self.headingLevel = headingLevel
+		self.lead = lead
 		self.actions = builtActions
 		self.hasActions = !builtActions.isEmpty
 		self.children = content()
@@ -111,6 +122,8 @@ public struct WebUICard: View {
 		mediaBadge: String? = nil,
 		text: String? = nil,
 		footerMeta: String? = nil,
+		headingLevel: HeadingLevel? = nil,
+		lead: String? = nil,
 		@ViewBuilder content: () -> ViewNode
 	) {
 		self.elevation = elevation
@@ -128,6 +141,8 @@ public struct WebUICard: View {
 		self.mediaBadge = mediaBadge
 		self.text = text
 		self.footerMeta = footerMeta
+		self.headingLevel = headingLevel
+		self.lead = lead
 		self.actions = .empty
 		self.hasActions = false
 		self.children = content()
@@ -165,7 +180,11 @@ public struct WebUICard: View {
 							Element(.span, [.sheetClass(SheetClass.cardEyebrow)]) { Text(eyebrow) }
 						}
 						if let title {
-							Element(.div, [.sheetClass(SheetClass.cardTitle)]) { Text(title) }
+							if let headingLevel {
+								Heading(title, level: headingLevel, class: ClassName(SheetClass.cardTitle.css))
+							} else {
+								Element(.div, [.sheetClass(SheetClass.cardTitle)]) { Text(title) }
+							}
 						}
 					}
 					if let headerIcon {
@@ -180,6 +199,9 @@ public struct WebUICard: View {
 			// through the normal cascade (modifier or page-scoped style)
 			// without touching this component.
 			Element(.div, [.sheetClass(SheetClass.cardBody)]) {
+				if let lead {
+					Element(.p, [.sheetClass(SheetClass.cardDesc)]) { Text(lead) }
+				}
 				if let description {
 					Element(.div, [.sheetClass(SheetClass.cardDesc)]) { Text(description) }
 				}
@@ -406,6 +428,8 @@ public extension WebUICard {
 		mediaBadge: String? = nil,
 		text: String? = nil,
 		footerMeta: String? = nil,
+		headingLevel: HeadingLevel? = nil,
+		lead: String? = nil,
 		@ViewBuilder actions: () -> ViewNode,
 		@ViewBuilder content: () -> ViewNode
 	) {
@@ -425,6 +449,8 @@ public extension WebUICard {
 			mediaBadge: mediaBadge,
 			text: text,
 			footerMeta: footerMeta,
+			headingLevel: headingLevel,
+			lead: lead,
 			actions: actions,
 			content: content
 		)
@@ -447,6 +473,8 @@ public extension WebUICard {
 		mediaBadge: String? = nil,
 		text: String? = nil,
 		footerMeta: String? = nil,
+		headingLevel: HeadingLevel? = nil,
+		lead: String? = nil,
 		@ViewBuilder actions: () -> ViewNode,
 		@ViewBuilder content: () -> ViewNode
 	) {
@@ -466,6 +494,8 @@ public extension WebUICard {
 			mediaBadge: mediaBadge,
 			text: text,
 			footerMeta: footerMeta,
+			headingLevel: headingLevel,
+			lead: lead,
 			actions: actions,
 			content: content
 		)
@@ -488,6 +518,8 @@ public extension WebUICard {
 		mediaBadge: String? = nil,
 		text: String? = nil,
 		footerMeta: String? = nil,
+		headingLevel: HeadingLevel? = nil,
+		lead: String? = nil,
 		@ViewBuilder content: () -> ViewNode
 	) {
 		self.init(
@@ -506,6 +538,8 @@ public extension WebUICard {
 			mediaBadge: mediaBadge,
 			text: text,
 			footerMeta: footerMeta,
+			headingLevel: headingLevel,
+			lead: lead,
 			content: content
 		)
 	}
@@ -527,6 +561,8 @@ public extension WebUICard {
 		mediaBadge: String? = nil,
 		text: String? = nil,
 		footerMeta: String? = nil,
+		headingLevel: HeadingLevel? = nil,
+		lead: String? = nil,
 		@ViewBuilder content: () -> ViewNode
 	) {
 		self.init(
@@ -545,6 +581,8 @@ public extension WebUICard {
 			mediaBadge: mediaBadge,
 			text: text,
 			footerMeta: footerMeta,
+			headingLevel: headingLevel,
+			lead: lead,
 			content: content
 		)
 	}

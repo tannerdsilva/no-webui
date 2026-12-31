@@ -1,3 +1,4 @@
+import Synchronization
 import Testing
 import WebUI
 import WebUIDesignSystem
@@ -45,5 +46,58 @@ struct DisclosureLayeringTests {
 		#expect(out.contains("id=\"a&quot;&lt;b&gt;\""), "the id is attribute-escaped: \(out)")
 		#expect(out.contains("<div class=\"disclosure__body\">&lt;script&gt;</div>"), "the body is escaped: \(out)")
 		#expect(!out.contains("<script>"), "no raw markup survives the layering: \(out)")
+	}
+
+	@Test("a custom summary and content class compose after the sheet's own classes")
+	func customClassesCompose() {
+		let html = DisclosureGroup(
+			"Summary",
+			summaryClass: ClassName("tap-target"),
+			contentClass: ClassName("stack"),
+			content: { Text("body") }
+		).markup.html
+		#expect(html
+			== "<details class=\"disclosure\"><summary class=\"disclosure__summary tap-target\">Summary</summary><div class=\"disclosure__body stack\">body</div></details>",
+			"got: \(html)")
+	}
+
+	@Test("a custom class does not disturb the default bytes")
+	func customClassIsAdditiveOnly() {
+		#expect(DisclosureGroup("Summary", summaryClass: nil, contentClass: nil) { Text("body") }.markup.html
+			== "<details class=\"disclosure\"><summary class=\"disclosure__summary\">Summary</summary><div class=\"disclosure__body\">body</div></details>")
+	}
+
+	@Test("an onToggle handler wires the details under its own identity")
+	func onToggleWiresTheDetails() async {
+		let router = EventRouter()
+		let seen = Mutex<Int>(0)
+		let html = RenderContext.$current.withValue(RenderContext(router: router)) {
+			DisclosureGroup("Summary", id: "d1") { Text("body") }
+				.onToggle { _ in
+					seen.withLock { $0 += 1 }
+					return .refresh
+				}
+				.markup.html
+		}
+		let cid = ComponentID(seed: "d1").value
+		#expect(html.contains("id=\"d1\""), "got: \(html)")
+		#expect(html.contains("data-component-id=\"\(cid)\" data-event=\"toggle\""), "got: \(html)")
+		#expect(html.contains("data-preserve-open"), "got: \(html)")
+		#expect(router.handlerCount == 1)
+		let outcome = await router.dispatch(EventData(component: ComponentID(seed: "d1"), event: .custom("toggle")))
+		#expect(seen.withLock { $0 } == 1)
+		if case .refresh = outcome {} else {
+			Issue.record("expected .refresh, got \(outcome)")
+		}
+	}
+
+	@Test("an onToggle handler without an id mints a structural identity")
+	func onToggleWithoutIDMintsIdentity() {
+		let html = DisclosureGroup("Summary") { Text("body") }
+			.onToggle { _ in .refresh }
+			.markup.html
+		#expect(html.contains("id=\"i-"), "got: \(html)")
+		#expect(html.contains("data-event=\"toggle\""), "got: \(html)")
+		#expect(html.contains("data-preserve-open"), "got: \(html)")
 	}
 }

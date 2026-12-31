@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import WebUI
 import WebUIDesignSystem
@@ -208,6 +209,93 @@ private func attribute(_ name: String, in html: String) -> String? {
 	@Test func messageScrollerTakesStructuralChildren() {
 		let nodes = rendered(WebUIMessageScroller(content: [Text("first").viewNode, Text("second").viewNode]))
 		#expect(nodes.contains(">secondfirst</div>"), "children stay in reverse dom order: \(nodes)")
+	}
+
+	// MARK: - stat card
+
+	/// one `DOMTarget` names the card: the dom id, the routing id and the
+	/// handler registration are one symbol, and `selected` announces the
+	/// pressed state the card used to spell by hand.
+	@Test func statCardTargetSpellsOneIdentityAndPressedState() {
+		let site = ElementID()
+		let html = renderedWired(WebUIStatCard("Users", value: "12", delta: "+4", selected: true, trend: .up, target: site, onTap: { _ in .fragments([]) }))
+		#expect(attributes("id", in: html) == [site.domID], "one id, the target's: \(html)")
+		#expect(attribute("data-component-id", in: html) == site.token.domID, "the button routes under the same token: \(html)")
+		#expect(html.contains("aria-pressed=\"true\""), "selected announces its state: \(html)")
+		#expect(html.contains("stat-card stat-card--accent"), "selected carries the accent ring: \(html)")
+		#expect(html.contains("delta delta--up"), "the typed trend colours the delta: \(html)")
+	}
+
+	/// the typed door without a handler still names the card once and keeps
+	/// the inert div bytes otherwise.
+	@Test func statCardTargetWithoutHandlerIsInert() {
+		let site = ElementID()
+		let html = rendered(WebUIStatCard("Users", value: "12", selected: true, trend: .up, target: site))
+		#expect(attributes("id", in: html) == [site.domID], "got: \(html)")
+		#expect(attributes("data-component-id", in: html).isEmpty, "no handler, no wire: \(html)")
+		#expect(html.contains("aria-pressed=\"true\""), "got: \(html)")
+		#expect(!html.contains("<button"), "no onTap keeps the div: \(html)")
+	}
+
+	/// the typed trend's flat direction has its own muted delta class.
+	@Test func statCardTypedTrendMapsFlat() {
+		let html = rendered(WebUIStatCard("CPU", value: "40", delta: "steady", trend: .flat))
+		#expect(html.contains("stat-card__delta delta delta--flat"), "got: \(html)")
+		#expect(!html.contains("aria-pressed"), "an unselected inert card is not a toggle: \(html)")
+	}
+
+	/// the typed target routes the click under its own token.
+	@Test func statCardTargetRoutesTheRegisteredHandler() async {
+		let site = ElementID()
+		let router = EventRouter()
+		let seen = Mutex<Int>(0)
+		let html = RenderContext.$current.withValue(RenderContext(router: router)) {
+			WebUIStatCard("Users", value: "12", target: site, onTap: { _ in
+				seen.withLock { $0 += 1 }
+				return .refresh
+			}).markup.html
+		}
+		#expect(html.contains("data-component-id=\"\(site.token.domID)\" data-event=\"click\""), "got: \(html)")
+		let outcome = await router.dispatch(EventData(component: ComponentID(site.token), event: .click))
+		#expect(seen.withLock { $0 } == 1)
+		if case .refresh = outcome {} else {
+			Issue.record("expected .refresh, got \(outcome)")
+		}
+	}
+
+	/// the strip lays its cards out on the sheet's grid and names the group.
+	@Test func statStripRendersTheLabeledGrid() {
+		let html = rendered(WebUIStatStrip("Key metrics") {
+			WebUIStatCard("A", value: "1")
+			WebUIStatCard("B", value: "2")
+		})
+		#expect(html.hasPrefix("<div class=\"grid grid--4\" aria-label=\"Key metrics\">"), "got: \(html)")
+		#expect(html.contains("stat-card__value\">1</div>"), "got: \(html)")
+	}
+
+	// MARK: - text editor
+
+	/// the form-ready editor's change handler receives the posted value and its
+	/// outcome is the one the handler answered.
+	@Test func textEditorOutcomeHandlerRoutesItsValue() async {
+		let router = EventRouter()
+		let seen = Mutex<String>("")
+		let html = RenderContext.$current.withValue(RenderContext(router: router)) {
+			TextEditor("draft", id: "te", name: "notes", onChange: { event in
+				seen.withLock { $0 = event.value ?? "" }
+				return .refresh
+			}).markup.html
+		}
+		#expect(html.hasPrefix("<textarea class=\"textarea\" id=\"te\" name=\"notes\" rows=\"4\" data-component-id=\"\(ComponentID(seed: "te").value)\" data-event=\"input\">"), "got: \(html)")
+		let outcome = await router.dispatch(EventData(
+			component: ComponentID(seed: "te"),
+			event: .input,
+			data: ["value": .string("typed")]
+		))
+		#expect(seen.withLock { $0 } == "typed")
+		if case .refresh = outcome {} else {
+			Issue.record("expected .refresh, got \(outcome)")
+		}
 	}
 
 	// MARK: - the source census

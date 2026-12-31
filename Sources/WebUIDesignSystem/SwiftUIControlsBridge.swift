@@ -516,31 +516,76 @@ public struct ColorPicker: View {
 // MARK: - TextEditor
 
 /// a multi-line plain-text editor: the sheet's `textarea` control.
+///
+/// the default render is the bytes the 1.x control shipped (`class="textarea"`
+/// and `rows`). the additive slots — `name`, `ariaLabel`, a caller class and
+/// `autogrow` — land only when asked for, so an existing call is unchanged.
 public struct TextEditor: View {
 	/// the SSR text.
 	public let text: String
 	public let placeholder: String
 	public let rows: Int
 	public let id: String?
+	/// the posted field name, when the editor is part of a form.
+	public let name: String?
+	/// the accessible name, when the field has no visible label.
+	public let ariaLabel: String?
+	/// a caller class composed after the sheet's `textarea` class.
+	public let `class`: ClassName?
+	/// the native autogrow hook: `data-autogrow` grows the box where the
+	/// browser supports `field-sizing`, and `rows` becomes the line-count
+	/// fallback for a browser that does not.
+	public let autogrow: Bool
 	public let onChange: OutcomeHandler?
 
-	public init(_ text: String, placeholder: String = "", rows: Int = 4, id: String? = nil, onChange: OutcomeHandler? = nil) {
+	public init(
+		_ text: String,
+		placeholder: String = "",
+		rows: Int = 4,
+		id: String? = nil,
+		name: String? = nil,
+		ariaLabel: String? = nil,
+		class: ClassName? = nil,
+		autogrow: Bool = false,
+		onChange: OutcomeHandler? = nil
+	) {
 		self.text = text
 		self.placeholder = placeholder
 		self.rows = max(rows, 1)
 		self.id = id
+		self.name = name
+		self.ariaLabel = ariaLabel
+		self.`class` = `class`
+		self.autogrow = autogrow
 		self.onChange = onChange
 	}
 
 	public var body: some View {
 		var attributes: [ElementAttribute] = [.sheetClass(SheetClass.textarea)]
+		if let `class` { attributes.append(.class(`class`)) }
 		if let id { attributes.append(.id(id)) }
-		attributes.append(.rows(rows))
+		if let name { attributes.append(.name(name)) }
+		// the server fallback for an autogrow box is the value's own line
+		// count, clamped up to the caller's declared rows — the same contract
+		// `WebUIServer.AutogrowContract.rows(for:minimum:)` computes, which
+		// this module does not depend on.
+		attributes.append(.rows(autogrow ? Self.autogrowRows(for: text, minimum: rows) : rows))
 		if !placeholder.isEmpty { attributes.append(.placeholder(placeholder)) }
+		if let ariaLabel { attributes.append(.aria([.label(ariaLabel)])) }
+		if autogrow { attributes.append(.behavior(Autogrow())) }
 		if let id {
 			attributes.append(contentsOf: wiredControlAttributeList(id: id, event: .input, outcome: onChange))
 		}
 		return Element(.textarea, attributes) { Text(text) }
+	}
+
+	/// the newline-separated line count of `text`, at least `minimum`.
+	private static func autogrowRows(for text: String, minimum: Int) -> Int {
+		var lines = 1
+		for scalar in text.unicodeScalars where scalar == "\n" {
+			lines += 1
+		}
+		return max(minimum, lines)
 	}
 }
 
@@ -1119,25 +1164,78 @@ public struct DisclosureGroup: View {
 	/// the id the open state is remembered under; `nil` renders an uncoupled
 	/// disclosure that keeps native behaviour only.
 	public let id: String?
+	/// a caller class composed after the sheet's `disclosure__summary` class.
+	public let summaryClass: ClassName?
+	/// a caller class composed after the sheet's `disclosure__body` class.
+	public let contentClass: ClassName?
+	/// the toggle handler: a native `<details>` fires `toggle` on open and
+	/// close, so the handler is wired under the disclosure's own identity.
+	/// `nil` renders no wiring pair and keeps the 1.x bytes.
+	public var onToggle: OutcomeHandler?
 	public let children: ViewNode
 
-	public init(_ summary: String, isExpanded: Bool = false, id: String? = nil,
-	            @ViewBuilder content: () -> ViewNode) {
+	public init(
+		_ summary: String,
+		isExpanded: Bool = false,
+		id: String? = nil,
+		summaryClass: ClassName? = nil,
+		contentClass: ClassName? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
 		self.summary = summary
 		self.isExpanded = isExpanded
 		self.id = id
+		self.summaryClass = summaryClass
+		self.contentClass = contentClass
+		self.onToggle = nil
 		self.children = content()
 	}
 
 	public var body: some View {
-		Details(
+		// a handler makes the disclosure a routed control: its identity is
+		// the caller's id when named and a minted one otherwise, so the
+		// element id, the routing id and the registration agree.
+		let identity: ExtrasIdentity?
+		if onToggle != nil {
+			identity = ExtrasIdentity.root(id, wired: true)
+		} else {
+			identity = nil
+		}
+
+		var root: [ElementAttribute] = [.sheetClass(SheetClass.disclosure)]
+		if let id {
+			root.append(.id(id))
+		} else if let identity {
+			root.append(identity.idAttribute)
+		}
+		if let onToggle, let identity {
+			root.append(contentsOf: identity.wiring(.custom("toggle"), onToggle))
+		}
+
+		var summaryAttributes: [ElementAttribute] = [.sheetClass(SheetClass.disclosureSummary)]
+		if let summaryClass { summaryAttributes.append(.class(summaryClass)) }
+
+		let bodyClass = contentClass.map { ClassName(SheetClass.disclosureBody.css + " " + $0.value) }
+			?? ClassName(SheetClass.disclosureBody.css)
+
+		return Details(
 			open: isExpanded,
-			preserveOpen: id != nil,
-			attributes: [.sheetClass(SheetClass.disclosure)] + (id.map { [.id($0)] } ?? []),
-			summaryAttributes: [.sheetClass(SheetClass.disclosureSummary)],
+			preserveOpen: id != nil || identity != nil,
+			attributes: root,
+			summaryAttributes: summaryAttributes,
 			summary: { Text(summary) },
-			content: { Div(class: ClassName(SheetClass.disclosureBody.css)) { children } }
+			content: { Div(class: bodyClass) { children } }
 		)
+	}
+}
+
+public extension DisclosureGroup {
+	/// attach a toggle handler: the native `toggle` event dispatches to
+	/// `handler` under the disclosure's own identity.
+	func onToggle(_ handler: @escaping OutcomeHandler) -> Self {
+		var copy = self
+		copy.onToggle = handler
+		return copy
 	}
 }
 

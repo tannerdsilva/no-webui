@@ -216,3 +216,50 @@ func fieldBytes() {
     let html = LabeledContent(label: "L", controlID: "c", required: true, note: "n", noteKind: .error, count: "1 / 2", helper: "h", helperIsError: true, content: { Text("ctl") }).markup.html
     #expect(html == "<div class=\"field\"><div class=\"field__row\"><label class=\"field__label field__label--required\" for=\"c\">L</label><span class=\"field__hint field__hint--error\">n</span><span class=\"field__count\">1 / 2</span></div>ctl<span class=\"field__helper field__helper--error\">h</span></div>")
 }
+
+/// the card's heading rank and lead are inert slots: omitted, the 1.x
+/// `<div>` title and body stand byte for byte
+@Test("WebUICard keeps its default bytes when headingLevel and lead are omitted")
+func cardDefaultBytesUnchanged() {
+    let html = WebUICard(title: "T") { Text("body") }.markup.html
+    #expect(html == "<section class=\"card card--elevated\" aria-label=\"T\"><div class=\"card__header\"><div><div class=\"card__title\">T</div></div></div><div class=\"card__body\">body</div></section>", "got: \(html)")
+}
+
+/// an `<h2>` title keeps the card's own title class, and the lead is an
+/// opening `<p>` in the card body
+@Test("WebUICard headingLevel renders a real heading and lead an opening paragraph")
+func cardHeadingAndLead() {
+    let html = WebUICard(title: "Deploys", headingLevel: .h2, lead: "Last 24h") { Text("body") }.markup.html
+    #expect(html == "<section class=\"card card--elevated\" aria-label=\"Deploys\"><div class=\"card__header\"><div><h2 class=\"card__title\">Deploys</h2></div></div><div class=\"card__body\"><p class=\"card__desc\">Last 24h</p>body</div></section>", "got: \(html)")
+    #expect(!html.contains("<div class=\"card__title\">"), "the title is no longer a div: \(html)")
+    #expect(WebUICard(title: "Deploys", headingLevel: .h3, lead: "x") { Text("y") }.markup.html.contains("<h3 class=\"card__title\">Deploys</h3>"))
+}
+
+/// the full form-ready editor: one element carries the name, the accessible
+/// name, the autogrow hook, the line-count rows fallback and the wiring pair,
+/// in the legacy attribute order up to the new slots
+@Test("TextEditor autogrow emits name, aria-label, data-autogrow and the rows fallback")
+func textEditorAutogrow() {
+    let text = "one\ntwo\nthree\nfour"
+    let html = TextEditor(
+        text,
+        placeholder: "Notes",
+        rows: 2,
+        id: "note",
+        name: "notes",
+        ariaLabel: "Notes",
+        class: ClassName("pmsys-textarea"),
+        autogrow: true,
+        onChange: { _ in .fragments([]) }
+    ).markup.html
+    #expect(html.hasPrefix("<textarea class=\"textarea pmsys-textarea\" id=\"note\" name=\"notes\" rows=\"4\" placeholder=\"Notes\" aria-label=\"Notes\" data-autogrow data-component-id=\"\(ComponentID(seed: "note").value)\" data-event=\"input\">"), "got: \(html)")
+    #expect(html.hasSuffix("</textarea>"), "got: \(html)")
+}
+
+/// without autogrow the declared rows stay the attribute, whatever the value's line count
+@Test("TextEditor without autogrow keeps its declared rows")
+func textEditorFixedRows() {
+    let html = TextEditor("one\ntwo\nthree", rows: 2, name: "n").markup.html
+    #expect(html == "<textarea class=\"textarea\" name=\"n\" rows=\"2\">one\ntwo\nthree</textarea>", "got: \(html)")
+    #expect(TextEditor("hello", placeholder: "notes", rows: 6).markup.html == "<textarea class=\"textarea\" rows=\"6\" placeholder=\"notes\">hello</textarea>")
+}

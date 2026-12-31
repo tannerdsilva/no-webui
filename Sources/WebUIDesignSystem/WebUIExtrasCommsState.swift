@@ -312,22 +312,60 @@ public struct WebUIStatCard: View {
     public let label: String
     public let value: String
     public let delta: String?
+    /// the legacy string trend; the typed door stores `trendDirection` instead.
     public let trend: String?
+    /// the typed trend the typed door named; `nil` keeps the legacy string reading.
+    public let trendDirection: Trend?
     public let accent: Bool
+    /// whether the card is the selected member of a set: emits `aria-pressed`
+    /// on an interactive card and the accent ring always.
+    public let selected: Bool
     /// the routing key the interactive button wires under.
     public let id: String?
     public let onTap: OutcomeHandler?
     /// the accessible name an interactive card announces; nil keeps the
     /// button's content-derived name, which is its label + value text.
     public let ariaLabel: String?
-    public init(_ label: String, value: String, delta: String? = nil, trend: String? = nil, accent: Bool = false, id: String? = nil, onTap: OutcomeHandler? = nil, ariaLabel: String? = nil) {
-        self.label = label; self.value = value; self.delta = delta; self.trend = trend; self.accent = accent
-        self.id = id; self.onTap = onTap
+    /// the structural identity a typed door named: its spelling is the dom
+    /// id and its token is the routing id, so one symbol names both.
+    private let identityToken: IDToken?
+
+    public init(_ label: String, value: String, delta: String? = nil, trend: String? = nil, accent: Bool = false, id: String? = nil, onTap: OutcomeHandler? = nil, ariaLabel: String? = nil, selected: Bool = false) {
+        self.init(label, value: value, delta: delta, trend: trend, trendDirection: nil, accent: accent, selected: selected, id: id, identityToken: nil, onTap: onTap, ariaLabel: ariaLabel)
+    }
+
+    /// the typed-trend door: the direction is the shared `Trend`, not a string.
+    public init(_ label: String, value: String, delta: String? = nil, trend: Trend?, accent: Bool = false, selected: Bool = false, id: String? = nil, onTap: OutcomeHandler? = nil, ariaLabel: String? = nil) {
+        self.init(label, value: value, delta: delta, trend: nil, trendDirection: trend, accent: accent, selected: selected, id: id, identityToken: nil, onTap: onTap, ariaLabel: ariaLabel)
+    }
+
+    /// the single-identity door: one `DOMTarget` is the dom id, the routing id
+    /// and the handler registration.
+    public init(_ label: String, value: String, delta: String? = nil, accent: Bool = false, selected: Bool = false, trend: Trend? = nil, target: some DOMTarget, onTap: OutcomeHandler? = nil, ariaLabel: String? = nil) {
+        self.init(label, value: value, delta: delta, trend: nil, trendDirection: trend, accent: accent, selected: selected, id: target.idToken, identityToken: target.token, onTap: onTap, ariaLabel: ariaLabel)
+    }
+
+    /// the declaration-site twin of the single-identity door.
+    public init(_ label: String, value: String, delta: String? = nil, accent: Bool = false, selected: Bool = false, trend: Trend? = nil, target: ElementID, onTap: OutcomeHandler? = nil, ariaLabel: String? = nil) {
+        self.init(label, value: value, delta: delta, trend: nil, trendDirection: trend, accent: accent, selected: selected, id: target.domID, identityToken: target.token, onTap: onTap, ariaLabel: ariaLabel)
+    }
+
+    private init(_ label: String, value: String, delta: String?, trend: String?, trendDirection: Trend?, accent: Bool, selected: Bool, id: String?, identityToken: IDToken?, onTap: OutcomeHandler?, ariaLabel: String?) {
+        self.label = label
+        self.value = value
+        self.delta = delta
+        self.trend = trend
+        self.trendDirection = trendDirection
+        self.accent = accent
+        self.selected = selected
+        self.id = id
+        self.identityToken = identityToken
+        self.onTap = onTap
         self.ariaLabel = ariaLabel
     }
 
     public var body: some View {
-        let className = ClassName(SheetClass.statCard.css + (accent ? " " + SheetClass.statCardAccent.css : ""))
+        let className = ClassName(SheetClass.statCard.css + ((accent || selected) ? " " + SheetClass.statCardAccent.css : ""))
         return statCardElement(className: className)
     }
 
@@ -337,28 +375,85 @@ public struct WebUIStatCard: View {
         Element(.div, [.sheetClass(SheetClass.statCardLabel)]) { Text(label) }
         Element(.div, [.sheetClass(SheetClass.statCardValue)]) { Text(value) }
         if let delta {
-            let up = (trend ?? "") != "down"
-            Element(.div, [.class(ClassName(SheetClass.statCardDelta.css + " " + SheetClass.delta.css + " " + (up ? SheetClass.deltaUp.css : SheetClass.deltaDown.css)))]) {
+            Element(.div, [.class(ClassName(SheetClass.statCardDelta.css + " " + SheetClass.delta.css + " " + deltaTone))]) {
                 Text(delta)
             }
         }
     }
 
+    /// the delta's tone class: the typed direction owns its tone, and the
+    /// legacy string keeps the 1.x reading (`"down"` is down, anything else up).
+    private var deltaTone: String {
+        if let trendDirection {
+            switch trendDirection {
+                case .up: return SheetClass.deltaUp.css
+                case .down: return SheetClass.deltaDown.css
+                case .flat: return ExtrasCommsClass.deltaFlat.token
+            }
+        }
+        let up = (trend ?? "") != "down"
+        return up ? SheetClass.deltaUp.css : SheetClass.deltaDown.css
+    }
+
     /// the interactive card is a button; the inert one keeps the div bytes.
     private func statCardElement(className: ClassName) -> Element {
+        // a selected card announces its pressed state; a typed interactive
+        // card announces the unselected half too, so the pair is a real toggle.
+        let pressed: AriaPressed? = selected ? .yes : ((identityToken != nil && onTap != nil) ? .no : nil)
         guard let onTap else {
-            return Element(.div, [.class(className)]) { cardContent }
+            var attributes: [ElementAttribute] = [.class(className)]
+            if identityToken != nil, let id { attributes.append(.id(id)) }
+            if let pressed { attributes.append(.aria([.pressed(pressed)])) }
+            return Element(.div, attributes) { cardContent }
         }
         var attributes: [ElementAttribute] = [.type("button"), .class(className)]
-        if let ariaLabel {
+        if identityToken != nil, let id { attributes.append(.id(id)) }
+        if let ariaLabel, let pressed {
+            attributes.append(.aria([.label(ariaLabel), .pressed(pressed)]))
+        } else if let ariaLabel {
             attributes.append(.aria([.label(ariaLabel)]))
+        } else if let pressed {
+            attributes.append(.aria([.pressed(pressed)]))
         }
-        if let id {
+        if let identityToken {
+            attributes += wiredControlAttributeList(token: identityToken, event: .click, outcome: onTap)
+        } else if let id {
             attributes += wiredControlAttributeList(id: id, event: .click, outcome: onTap)
         } else if let token = mintedStatToken() {
             attributes += wiredControlAttributeList(token: token, event: .click, outcome: onTap)
         }
         return Element(.button, attributes) { cardContent }
+    }
+}
+
+// MARK: WebUI Stat Strip
+/// a row of stat cards on the sheet's `grid`, named by an optional label so
+/// assistive tech reads the strip as one group rather than loose numbers.
+public struct WebUIStatStrip: View {
+    public let label: String?
+    public let id: String?
+    public let columns: Int
+    public let children: ViewNode
+
+    public init(_ label: String? = nil, id: String? = nil, columns: Int = 4, @ViewBuilder content: () -> ViewNode) {
+        self.label = label
+        self.id = id
+        self.columns = columns
+        self.children = content()
+    }
+
+    public var body: some View {
+        var cls = "grid"
+        switch columns {
+            case 2: cls += " grid--2"
+            case 3: cls += " grid--3"
+            case 4: cls += " grid--4"
+            default: break
+        }
+        var attributes: [ElementAttribute] = [.class(ClassName(cls))]
+        if let id { attributes.append(.id(id)) }
+        if let label { attributes.append(.aria([.label(label)])) }
+        return Element(.div, attributes) { children }
     }
 }
 
