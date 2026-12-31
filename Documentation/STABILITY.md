@@ -307,12 +307,12 @@ surface moved `12,456 → 12,480` (+24 symbols — `HandlerOutcome.unchanged`,
 `hardening-r2` (tag `ddd0408e`). **the 14.0.0 release baseline (measured 2026-12-27):** `swift test` **5,602 tests**
 across 6 target runs (5,604 `@Test` lines / 5,602 declarations) / 0 failures; frozen
 surface **12,480 symbols across 13 modules**.
-**the current baseline (measured 2026-12-29, strict):** `swift test` under
-`WEBUI_STRICT_TESTS=1` — **5,817 executed tests** across 6 target runs
-(316 + 4,060 + 628 + 138 + 320 + 355) / 0 failures, **5,818 `@Test` lines** (one of
+**the current baseline (measured 2026-12-31, strict, 16.0.0):** `swift test` under
+`WEBUI_STRICT_TESTS=1` — **5,977 executed tests** across 6 target runs
+(316 + 4,206 + 640 + 139 + 321 + 355) / 0 failures, **5,978 `@Test` lines** (one of
 those is a comment-line mention at
 `Tests/WebUIServerTests/CeremonyParityTests.swift:11`, not an executed case); frozen
-surface **12,257 symbols across 13 modules**; `Documentation/promised-surface.txt`
+surface **12,490 symbols across 13 modules**; `Documentation/promised-surface.txt`
 carries **247** promised entries. `WEBUI_STRICT_TESTS=1` turns every availability
 guard into "run the test" — a test that would otherwise return early with a skip note
 fails loudly instead — which is what makes the count a count of executed tests rather

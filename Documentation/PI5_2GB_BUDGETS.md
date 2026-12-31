@@ -287,9 +287,9 @@ and the five `.disabled(` hits in `Tests/` are `.disabled()` view-modifier calls
 not disabled traits. so the count is 2,796 grep hits − 3 prose mentions =
 **2,793 executed**, and the declared count is not "fixed" to match a quote.
 
-at this tree the same recipe reads **5,818 `@Test` lines / 5,817 executed tests**
-across six target runs under `WEBUI_STRICT_TESTS=1` — 316 + 4,060 + 628 + 138 + 320 +
-355 = 5,817, 0 failures; the one non-declaration line is the comment at
+at this tree the same recipe reads **5,978 `@Test` lines / 5,977 executed tests**
+across six target runs under `WEBUI_STRICT_TESTS=1` — 316 + 4,206 + 640 + 139 + 321 +
+355 = 5,977, 0 failures; the one non-declaration line is the comment at
 `Tests/WebUIServerTests/CeremonyParityTests.swift:11`.
 
 ### shipped-surface budget
@@ -437,14 +437,14 @@ above `max(measured + 100, ceil(1%))`** and the plugin enforces that equality on
 every measured row (D-B5-1/D-B5-2/D-B5-4/D-B5-5); the one waived row is the
 single-bundle union ceiling (1,346,331 B, bounded by the 1,350,000 B round bound).
 
-the sheet (`design-system.css`, 255,665 raw / 38,368 gz / 30,717 br as served —
-minified from a 318,314-byte working file by the whitespace-collapsing minifier,
+the sheet (`design-system.css`, 255,749 raw / 38,388 gz / 30,716 br as served —
+minified from a 318,641-byte working file by the whitespace-collapsing minifier,
 with the dark media token rule derived from the authored `[data-theme="dark"]`
-rules — pinned raw ≤ 258,300 / gz ≤ 38,800 / br ≤ 31,100) is served alongside them but
+rules — pinned raw ≤ 258,400 / gz ≤ 38,800 / br ≤ 31,100) is served alongside them but
 is not one of the seven: the boundary counts JS files. a document that opts into
 `.styleSharding(.automatic)` links a render-time pruned shard instead (the
-representative blocks dashboard: 40,372 raw, 84.2% pruned; the consumer-shard row
-is pinned 40,372 ≤ 40,800, gz/br n/a — a declared sheet serves identity; the
+representative blocks dashboard: 40,458 raw, 84.2% pruned; the consumer-shard row
+ is pinned 40,458 ≤ 40,900, gz/br n/a — a declared sheet serves identity; the
 session's fragments are guarded server-side with a `data-webui-shard-fallback`
 full-sheet link once per session).
 

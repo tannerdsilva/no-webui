@@ -162,7 +162,7 @@ package enum IslandBudgetModel {
 			module: "WebUISmokeFeatures",
 			measuredDelta: 0,
 			pin: 0,
-			derivedFrom: "smoke bundle 475,485: the feature module's bytes are not separable from the one bundle artifact (no per-module attribution in a stripped bundle); the 480,300 override is the ceiling, and the 0 row keeps the table fail-closed"
+			derivedFrom: "smoke bundle 475,501: the feature module's bytes are not separable from the one bundle artifact (no per-module attribution in a stripped bundle); the 480,300 override is the ceiling, and the 0 row keeps the table fail-closed"
 		),
 		Allowance(
 			module: "WebUIWidthProbeIsland",

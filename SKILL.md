@@ -20,7 +20,55 @@ host, a dashboard, a demo), load **`webui-design-system`** — this is the
 internal skill, and the consumer-facing guidance lives there (plus the repo's
 `AGENTS.md` and `Documentation/*`, which are canonical).
 
-## Current release — 15.2.0 (board & schedule primitives)
+## Current release — 16.0.0 (chart islands as presumed default)
+
+16.0.0 is the breaking major that makes the `chart` capability island the only
+chart backend and vends its artifact in the framework; the full entry is
+`CHANGELOG.md`. the short list a maintainer needs:
+
+- **chart is island-by-default:** `Chart` mounts `IslandView<ChartIsland>`
+  (resizable at every measured container width, client-local mark selection
+  on); `.chartStatic(_:)` renders only the inline-SVG figure;
+  `.chartInteractive(_:)` toggles selection on the resizable mount;
+  `.chartMarkHook(_:)` names marks (`data-testid="<hook>-<label>"`, carried in
+  the WUI1 v2 frame). the server-routed chart selection doors and the dual
+  backend were retired; `Sources/WebUIChart/Chart.swift` drops 380 → 188 LOC.
+  `Documentation/MIGRATION_NEXT.md` §16.0 is the old → new index.
+- **chart grammar (WUI1 v2):** `ChartMarkHit.axis`, `ChartConfig.markHook`,
+  `enablesIslandSelection` defaulting `true`, `ChartIsland.schemaVersion == 2`,
+  `ChartIslandState.selection`, two-part `ChartIslandAction(axis:category:)`
+  (`chart-select~<x|y>~<category>`), `chart__mark--selected` across every mark
+  family, axis-aware `chart__selection` band, dynamic banded-y label gutter
+  (capped at 42% of width), anonymous hits (`markID == ""`).
+- **vended artifact:** `designer/assets/islands/webui-chart.wasm.gz` +
+  `manifest.json` are checked in; `WebUIBuildPlugin` → `WebUITool assets
+  --framework-islands-dir` emits `FrameworkIslands+Generated.swift` in `WebUI`;
+  `WebUIDocument.folding` resolves hashed urls through `FrameworkIslands.urls`;
+  `WebUIServerConfig.includeFrameworkIslands` (default `true`) serves
+  `devIslandDirectory > hostAssets > frameworkIslands` and precaches the hashed
+  route; `plugin wasm-island` syncs the checked-in `.gz`/manifest inside
+  `no-webui`. chart 663,773 B stripped / 254,268 gz / ceiling 670,500.
+- **CSP + manifest:** `CSPSource.wasmUnsafeEval` + `render(nonce:wasm:)` (typed
+  HTMLDocument auto-folds `'wasm-unsafe-eval'` when the body declares wasm);
+  `DocumentManifest.withoutStyles()`; `WebUIDocument.themeStylesheet(_:includesAppStyles:)`
+  + `.inlineHarvestedStyles(_:)`; `HostedDocument` warns on a hosted island body
+  with an empty manifest.
+- **WS navigate guard:** `DocumentHeadEnvelope` per session; a `navigate` across
+  a capability / `.islands` shard / wasm-CSP boundary answers
+  `.redirect(url:, replace: false)`.
+- **css:** `[data-webui-island] { min-width: 0; max-width: 100% }` and
+  `.island-chart { width: 100%; min-width: 0 }` inside `@layer webui`
+  (`SheetClass.islandChart`; 1,505 tokens / 1,517 classes).
+- **budgets:** sheet 255,749 / 38,388 / 30,716 ≤ 258,400 / 38,800 / 31,100;
+  island floor 310,907 ≤ 314,100; page shard maxima 38,718 / 7,719 / 6,786;
+  showcase shard ceiling 100,000; consumer shard 40,458 ≤ 40,900; all nine
+  island/bundle artifacts re-pinned (workspaces 624,400, editor 660,400, smoke
+  bundle 475,501 → 480,300).
+- **smoke/showcase:** smoke interactive count 45 (17 routed + 28 day buttons;
+  inline `<svg>` control replaced the 6 routed chart bars); `showcaseBytePin`
+  187,888.
+
+## Previous release — 15.2.0 (board & schedule primitives)
 
 15.2.0 is an additive minor in four slices — wire/date, calendar, gantt and
 kanban; the full entry is `CHANGELOG.md`. the short list a maintainer needs:
@@ -148,11 +196,11 @@ the short list a maintainer needs:
   `Sources/WebUISmokeTest/BehaviourFixturePage.swift` is a fixture.
 - **budgets —** whole-JS aggregate 303,623 / 84,677 / 74,435 B ≤ 306,700 / 85,600
   / 75,200 (15 members + a 508 B installer); kernel-freeze fold 302,791 / 84,412
-  / 74,199 ≤ 305,900 / 85,300 / 75,000 (15 roles); sheet 255,665 / 38,368 /
-  30,717 ≤ 258,300 / 38,800 / 31,100; kernel 116,505 / 30,059 / 26,107 ≤ 117,700
-  / 30,400 / 26,400; island floor 310,891 ≤ 314,000; `budget --strict` PASS.
-- **verification —** 5,817 executed tests / 6 target runs / 0 failures under
-  `WEBUI_STRICT_TESTS=1` (5,818 `@Test` lines); known-red release-ladder gates
+  / 74,199 ≤ 305,900 / 85,300 / 75,000 (15 roles); sheet 255,749 / 38,388 /
+  30,716 ≤ 258,400 / 38,800 / 31,100; kernel 116,505 / 30,059 / 26,107 ≤ 117,700
+  / 30,400 / 26,400; island floor 310,907 ≤ 314,100; `budget --strict` PASS.
+- **verification —** 5,977 executed tests / 6 target runs / 0 failures under
+  `WEBUI_STRICT_TESTS=1` (5,978 `@Test` lines); known-red release-ladder gates
   2 → 0 (browser-smoke 116/0, engine-contract 96/0); the 62 `designer/*.mjs`
   scripts are catalogued in `designer/README.md` in four tiers (15 release-gate
   probes, 24 domain/phase gates, 19 targeted feature probes, 4 preview/capture
@@ -280,12 +328,12 @@ grep -rnE '@Test[[:space:]]*(\(|[A-Za-z_])' Tests/ | wc -l   # @Test DECLARATION
 swift test 2>&1 | grep -oE 'Test run with [0-9]+ tests' | grep -oE '[0-9]+' | awk '{s+=$1} END {print s"s executed"}'
 ```
 
-the tree carried **5,818** `@Test` lines (`grep -rc '@Test' Tests/ |
-awk -F: '{s+=$2} END {print s}'`) and **5,817** executed tests across six
-test-target runs (316 + 4,060 + 628 + 138 + 320 + 355; `WEBUI_STRICT_TESTS=1`,
-0 failures) when last counted (2026-12-29) — the raw grep also matches one
+the tree carried **5,978** `@Test` lines (`grep -rc '@Test' Tests/ |
+awk -F: '{s+=$2} END {print s}'`) and **5,977** executed tests across six
+test-target runs (316 + 4,206 + 640 + 139 + 321 + 355; `WEBUI_STRICT_TESTS=1`,
+0 failures) when last counted (2026-12-31, 16.0.0) — the raw grep also matches one
 prose comment (`CeremonyParityTests.swift`), so the recipe above excludes it
-(5,817 declarations). the suite runs across six bundles; Swift Testing prints
+(5,977 declarations). the suite runs across six bundles; Swift Testing prints
 one summary line per test target, so the second command sums six of them, and
 the executed count is not 1:1 with the raw line count. quote either only with
 the recipe, because it rots.
@@ -441,8 +489,8 @@ still contains the required css/js files.
   from the bytes) and `fallbackURL` (the full sheet's url) — and
   `DesignSystemAssets.sheet(tag:)` answers a `/__assets/css.<tag>` request (nil →
   the full sheet). `.automatic` suits a page whose declared-class shard stays at
-  or under 45,000 raw bytes: the representative dashboard page prunes to 40,372
-  raw of 255,665 (84.2%); the runtime table carries the flat set (31 tokens) and
+  or under 45,000 raw bytes: the representative dashboard page prunes to 40,458
+  raw of 255,749 (84.2%); the runtime table carries the flat set (31 tokens) and
   43 keyed witnesses. an explicit `.stylesheetURL(nil)` still inlines the full
   sheet. the server-side shard guard (`Sources/WebUIServer/ShardGuard.swift`)
   records the shard a session's served document linked and, on the first fragment

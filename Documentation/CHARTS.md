@@ -10,10 +10,10 @@ chart product:
   only `WebUIWire`, so it is Foundation-free and compiles into both a host build
   and an embedded wasm artifact. `WebUIChart` re-exports it (`@_exported import`),
   so `import WebUIChart` names the whole surface.
-- **`WebUIChart`** — the host view: `Chart`, which adds what needs a live
-  `EventRouter` (the `.onSelectMark` / `.onSelectMarkHit` handlers) and
-  `.island()`. it is a facade — construction, configuration, and geometry all
-  live in `WebUIChartSpec`.
+- **`WebUIChart`** — the host view: `Chart`, which mounts the chart capability
+  island by default and adds the opt-outs (`.chartStatic()`,
+  `.chartInteractive(_:)`, `.chartMarkHook(_:)`). it is a facade — construction,
+  configuration, and geometry all live in `WebUIChartSpec`.
 
 a chart is a **declaration**, not a builder: `Chart` wraps one `ChartSpec` (an
 array of `ChartMark`, one `ChartConfig`, an optional id, an optional accessible
@@ -276,109 +276,80 @@ let epochs = Chart([(1_767_225_600 as UInt64, 42.0), (1_767_312_000, 61.0)]) { d
 
 ## selection and interactivity
 
-charts are **server-rendered**; interactivity rides the existing websocket
-event system. the preferred path is the typed `.onSelectMark` handler — the
-chart wires each painted mark as its own routed component under a stable id
-minted from the chart id and the mark's own identity (`{chartID}-mark-jan-atlas`
-for a series bar, `{chartID}-mark-pt-atlas-3` for a point, `{chartID}-mark-2`
-for a sector) and delivers the clicked category directly:
+charts mount as the **`chart` capability island by default**: the declaration
+travels to the browser as a `WUI1` v2 binary frame (`{"frame": ...}` in
+`data-webui-args`), and the shipped `WebUIChartIsland.wasm` paints the figure as
+the first render, re-lays the plot at every measured container width, and
+reduces mark clicks **client-locally** with zero websocket frames. the server's
+first paint is the same `ChartSpec` rendered at `width == nil`, so the fallback
+and the mounted region cannot drift.
 
-```swift
-func salesFigure(selected: String?) -> Chart {
-	let rows = [("jan", 42.0), ("feb", 61.0)]
-	return Chart(rows) { d in
-		.bar(x: .value("month", d.0), y: .value("sales", d.1))
-			.foregroundStyle(by: "atlas")
-	}
-	.chartID("sales")
-	.chartXSelection(selected.map { Plottable.category($0) })
-	.onSelectMark { me, category in
-		[me.replace(with: "<div>selected \(category)</div>")]
-	}
-}
-```
+mark click selection is on by default (`ChartConfig.enablesIslandSelection`):
 
-`me` references the chart root (the `<figure>` carrying `chartID`), so the
-handler patches the chart in place with zero id strings. re-rendered figures
-re-emit the same stable mark ids, so the page-build registrations keep routing.
+- every mark family is clickable — vertical and horizontal bars, line points,
+  area points, points, heatmap cells/rows, rules, sectors, radar vertices and
+  radial rings — each carrying `data-island-action="chart-select~<axis>~<category>"`
+  (the axis-aware two-part wire id; the category is base64url-encoded when it
+  needs escaping). clicking a category toggles its selection: a new category
+  replaces the old one, the same one clears it.
+- the selected mark carries `chart__mark--selected`; the axis-aware selection
+  (`chart__selection`) draws a vertical band or line on an x axis, a horizontal
+  band on a y axis (horizontal bar charts), the sector on a pie/donut, the ring
+  on a radial gauge.
+- horizontal-bar charts with banded y labels grow the left gutter dynamically to
+  the widest measured label (capped at 42% of the width), so labels never clip.
+- anonymous charts (no `chartID`) still carry the actions; their hits report an
+  empty `ChartMarkHit.markID`.
 
-`.onSelectMarkHit` is the wider door: it hands over the mark's whole identity —
-`ChartMarkHit(markID:wireSlot:category:series:value:)` — for a handler that
-wants the numeric value or the series key as well:
+the Swift-Charts-style selection modifiers seed the initial selection (and the
+fallback figure's highlight): `.chartXSelection(_:)` / `.chartYSelection(_:)`
+(a `Plottable?`), and `.chartSelection(SelectionConfig?)` when both axis and
+value travel together.
 
-```swift
-let rows = [("jan", 42.0, "atlas"), ("feb", 61.0, "boreas")]
-
-let detailed = Chart(rows) { d in
-	.bar(x: .value("month", d.0), y: .value("sales", d.1))
-		.foregroundStyle(by: d.2)
-}
-.chartID("sales")
-.onSelectMarkHit { me, hit in
-	let label = hit.series.map { "\($0) in \(hit.category)" } ?? hit.category
-	return [me.replace(with: "<div>\(label)</div>")]
-}
-```
-
-both spellings share one registration path and one set of mark ids: every
-interactive mark family — bars, lines (inline symbols), areas, points, rects,
-rules, sectors, radar vertices — routes a click.
-
-the selection also has Swift-Charts-style convenience modifiers:
-`.chartXSelection(_:)` / `.chartYSelection(_:)` (a `Plottable?`), and
-`.chartSelection(SelectionConfig?)` when both axis and value travel together.
-a cartesian selection draws a band or a line (a category selects its whole
-band); a polar selection marks the sector.
-
-notes:
-
-- the anchor element that carries `data-component-id` must **not** be the
-  element the fragment replaces (the patcher replaces the named element
-  wholesale). patch the inner figure by its `.chartID` instead.
-- the runtime's event delegation walks `parentNode` (not `parentElement`), so
-  clicks landing on inner `<svg>` elements bubble to HTML containers.
-- hover feedback is pure CSS (`.chart__mark:hover`); no client JS.
-
-## islands — `.island(interactive:)`
-
-`Chart` can also mount as a client-local capability island: the declaration
-travels to the browser as a `WUI1` binary frame and `WebUIChartIsland.wasm`
-re-lays the plot at every measured container width, with no server round trip.
+the island's behaviour is toggled with two modifiers:
 
 ```swift
 let rows = [("jan", 42.0), ("feb", 61.0)]
 
-// static mount: re-renders on resize, no click handling.
-let resizable = Chart(rows) { d in
+// the default: resizable island + client-local selection.
+let live = Chart(rows) { d in
 	.bar(x: .value("month", d.0), y: .value("sales", d.1))
 }
 .chartID("sales")
-.island()
 
-// interactive mount: a click toggles the mark's category inside the artifact.
-let local = Chart(rows) { d in
-	.bar(x: .value("month", d.0), y: .value("sales", d.1))
-}
-.chartID("sales")
-.island(interactive: true)
+// resizable island, selection off: marks render with static wiring.
+let resizable = live.chartInteractive(false)
+
+// static: render only the server-side SVG figure, no island region.
+let staticFigure = live.chartStatic()
 ```
 
-- `.island()` returns `IslandView<ChartIsland>`; the server-rendered first paint
-  is the same `ChartSpec` rendered at `width == nil`, so the fallback and the
-  mounted region cannot drift.
-- `interactive: true` sets `ChartConfig/enablesIslandSelection`: each mark
-  carries `data-island-action="chart-select~<category>"`, the artifact's reducer
-  toggles that category, and the region re-paints with zero websocket frames.
-  an island mount ignores `.onSelectMark` — that handler is server transport.
+- `.chartStatic()` opts out: the figure is the existing inline SVG inside
+  `<figure class="chart">` with no `data-webui-island`, no frame and no client
+  fetch. use it when no client runtime ships (`includeRuntime: false`).
+- `.chartInteractive(_:)` sets `ChartConfig.enablesIslandSelection`; `false`
+  keeps the resizable mount and paints marks with static wiring.
+- `.chartMarkHook(_:)` names the marks for a browser/test gate: the hook prefix
+  rides the WUI1 v2 frame (`ChartConfig.markHook`) and stamps
+  `data-testid="<hook>-<label>"` on every mark of both the fallback and the
+  mounted region.
 - the mount is a `ResizeObserver`-driven re-render, not a scaled SVG: the solver
   runs again at the measured width, so labels keep their size instead of
   shrinking.
 - the authoring contract for islands generally is `Documentation/ISLANDS.md`;
-  the chart's contract is §"chart island" there.
-- the shipped artifact is `WebUIChartIsland.wasm` at **653,387 bytes** stripped
-  (249,890 gzip), pinned at 660,000 by `swift package plugin budget`. the chart
-  island links the full `WebUIWire` DSL, which is why its pin is per-artifact
-  rather than the default floor + allowance.
+  the chart's contract is §"chart island" there. the shipped artifact is
+  `WebUIChartIsland.wasm` at **663,773 bytes** stripped (254,268 gzip), pinned
+  at **670,500** by `swift package plugin budget`, and vended to every host
+  through `FrameworkIslands` (`designer/assets/islands/`).
+- the 16.0.0 cut retired the server-routed selection doors; see
+  `Documentation/MIGRATION_NEXT.md` §16.0.
+
+notes:
+
+- hover feedback is pure CSS (`.chart__mark:hover`); no client JS.
+- when a page needs server-routed clicks on an SVG element, wire a container
+  control with `.control(id:on:perform:)` and let the engine route it; charts
+  themselves select client-locally.
 
 ## theming
 

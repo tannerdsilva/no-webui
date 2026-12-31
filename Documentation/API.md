@@ -500,7 +500,7 @@ the 10.0 doors fold a declaration into a harvested rule instead of writing
 | `.onTapGesture(perform:)` | touch/pen tap sugar for a `RefreshAction` |
 | `.onSort(_:)` / `.onSelectAll(_:)` / `.onSelect(_:)` / `.onToggleExpand(_:)` | `WebUITable` typed handlers — self-wire each sort header / select-all / row-select / expand button as a routed component; receive typed payloads (`column`, `rowID`) + an `ElementRef` to the table root |
 | `.onPageChange(_:)` / `.onRowsPerPageChange(_:)` | `WebUIPagination` typed handlers — prev/next/number buttons and the rows-per-page select are routed components; receive the computed page / parsed size + an `ElementRef` |
-| `.onSelectMark(_:)` | `WebUIChart` typed handler — each painted bar/sector is a routed component; receives the clicked category + an `ElementRef` to the chart root |
+| `.chartStatic(_:)` / `.chartInteractive(_:)` / `.chartMarkHook(_:)` | `Chart` modifiers — `.chartStatic()` opts out of the island and renders only the server-side SVG figure; `.chartInteractive(false)` keeps the resizable island with static wiring (selection is on by default); `.chartMarkHook(_:)` names marks for a gate (`data-testid="<hook>-<label>"`, carried in the WUI1 v2 frame) |
 | `.sheet(isPresented:content:)` / `.alert(_:isPresented:actions:message:)` | the server-rendered overlay pair (`.modal-overlay` + `.modal`) / alert panel; present exactly when the binding is true at render time |
 | `.popover(isPresented:placement:content:)` | a native popover panel while the binding is true: the wrapped view's root carries `popovertarget` for the panel's minted id, and the panel is `<div class="popover" id popover data-popover>`. `placement: AnchorPlacement? = nil` adds `data-anchor` (the anchor bridge places the panel against the wrapped view, the same door `Popover(placement:)` takes); `nil` keeps the unanchored bytes with no placement attribute. the panel keeps `data-popover` while `isPresented` is true, so a native `popovertarget` click that hides it is re-shown by the next boot sync — closing for good is a state write that renders the binding false |
 
@@ -701,7 +701,7 @@ the structural audit: six flat rules over rendered markup (`button-no-name`, `im
 | Type | Parameters | Description |
 |---|---|---|
 | `HTMLDocument` | title, body, styles, rawStyles, styleSheets, contentSecurityPolicy, contentSecurityPolicyExtras, contentSecurityPolicyCapabilities, typedContentSecurityPolicy, includeRuntime, runtimeConfig, head, headContent, bodyAttributes, htmlAttributes, lang, dir, direction, clientMode, icon, themePrelude, preMinifiedStyles, stylesheetURL, themeStylesheetURL, inlinedComponentStyles, crossOriginIsolation, clientFeatures, scheme, themeMode, linksFrameworkSheet | complete HTML document with auto-generated CSP and nonce. `crossOriginIsolation: true` emits the COOP/COEP pair for a page that renders its own response. shipped css is minified by `minifyCSS` (comments stripped, whitespace collapsed — see the CSS section) unless `preMinifiedStyles: true` embeds the caller-provided combined sheet verbatim (used by `WebUIDocument`'s hoisted sheet) |
-| `WebUIDocument` | the `HTMLDocument` parameters plus `theme: WebUITheme = .standard`, `pageScope: PageScope?`, `checkClasses: Bool = false`, `locale: String?`, `strings: WebUIStrings?`; `styleSharding: StyleSharding` is a stored field (`.full` on every init; the `.styleSharding(_:declaring:)` modifier sets `.automatic` and optional declared shard classes — see **sheet sharding** below); `stylesheetURL` defaults to `DesignSystemAssets.stylesheetURL` | HTML document with the full design system css — the record sheet (layout rules + embedded css) is minified once into `WebUIDocument.minifiedDesignStyles` and embedded verbatim on every render (`preMinifiedStyles: true`), removing the old per-render minify of ~350 kb css (~11 ms in release → <0.01 ms). a host `StyleSheet` part of the inline `<style>` block is minified even on this pre-minified path (the readable `StyleSheet.writeCSS` form is never shipped) |
+| `WebUIDocument` | the `HTMLDocument` parameters plus `theme: WebUITheme = .standard`, `pageScope: PageScope?`, `checkClasses: Bool = false`, `locale: String?`, `strings: WebUIStrings?`; `styleSharding: StyleSharding` is a stored field (`.full` on every init; the `.styleSharding(_:declaring:)` modifier sets `.automatic` and optional declared shard classes — see **sheet sharding** below); `stylesheetURL` defaults to `DesignSystemAssets.stylesheetURL`; `themeSheetIncludesAppStyles: Bool = false` and `inlineHarvestedStyles: Bool = true` are stored flags the modifiers above set | HTML document with the full design system css — the record sheet (layout rules + embedded css) is minified once into `WebUIDocument.minifiedDesignStyles` and embedded verbatim on every render (`preMinifiedStyles: true`), removing the old per-render minify of ~350 kb css (~11 ms in release → <0.01 ms). a host `StyleSheet` part of the inline `<style>` block is minified even on this pre-minified path (the readable `StyleSheet.writeCSS` form is never shipped). island artifact urls fold through `FrameworkIslands.urls` (content-addressed) before the island descriptor's alias url |
 
 `contentSecurityPolicyExtras` is the seam for a host that needs one more directive than
 the policy it would otherwise get: its directives are **merged per name** into the
@@ -1084,9 +1084,9 @@ runtime door ships the same rules, only slower).
 ### the generated class catalog
 
 `SheetClass` is generated into `WebUIDesignSystem` from
-`designer/assets/design-system.css`: **1,503** class selectors, one
+`designer/assets/design-system.css`: **1,505** class selectors, one
 `@inlinable public static var` each, in first-appearance order. the served
-class set (`DesignSystemAssets.Sheet.classes`) is 1,515 — those 1,503 tokens
+class set (`DesignSystemAssets.Sheet.classes`) is 1,517 — those 1,505 tokens
 plus the 12 layout utility classes `LayoutStyles.complete` adds that the sheet
 does not declare (9 `spacing-*` steps, `align-flex-start`, `scrollview`,
 `spacer`).
@@ -1190,9 +1190,9 @@ cases the dom styles are written against:
 
 | Type | Shape | Description |
 |---|---|---|
-| `ContentSecurityPolicy` | `init()`, `init(_ directives: [CSPDirective: [CSPSource]])`; `subscript`, `add(_:to:)`, `remove(_:)`, `names(_:)`, `isEmpty`, `render(nonce:)` | a policy as typed directives and sources. the render order is `CSPDirective.allCases` order, so construction order never moves the bytes; a nonce is appended to `script-src` |
+| `ContentSecurityPolicy` | `init()`, `init(_ directives: [CSPDirective: [CSPSource]])`; `subscript`, `add(_:to:)`, `remove(_:)`, `names(_:)`, `isEmpty`, `render(nonce:)`, `render(nonce:wasm:)` | a policy as typed directives and sources. the render order is `CSPDirective.allCases` order, so construction order never moves the bytes; a nonce is appended to `script-src`; `render(nonce:wasm: true)` folds `.wasmUnsafeEval` into `script-src` once (the typed `HTMLDocument` path passes `wasm:` automatically when the client mounts a wasm capability) |
 | `CSPDirective` | 15 cases (`defaultSrc` … `upgradeInsecureRequests`) | the directive names, in canonical order |
-| `CSPSource` | `.selfSource`, `.none`, `.unsafeInline`, `.unsafeEval`, `.strictDynamic`, `.nonce(String)`, `.scheme(String)`, `.host(String)` | one source; `rendered` is its policy token |
+| `CSPSource` | `.selfSource`, `.none`, `.unsafeInline`, `.unsafeEval`, `.wasmUnsafeEval`, `.strictDynamic`, `.nonce(String)`, `.scheme(String)`, `.host(String)` | one source; `rendered` is its policy token (`'wasm-unsafe-eval'` for `.wasmUnsafeEval`) |
 
 `HTMLDocument(typedContentSecurityPolicy:)` is the consumer door; it wins over
 the string policy and nothing merges into it.
@@ -1201,7 +1201,7 @@ the string policy and nothing merges into it.
 
 | Type | Shape | Description |
 |---|---|---|
-| `DocumentManifest` | `styles: [Style]`, `compiledStyles: CompiledStyleSheet`, `islands: [IslandDescriptor]`, `usesIcons: Bool`, `usesDesignSystem: Bool` | what one render walk recorded: styles deduped by token in first-seen cascade order, the compiled sheet, island mounts in first-seen order, and the two framework-markup flags. **host-only** (`#if !hasFeature(Embedded)`) — the embedded build has no manifest type and the embedded walk takes none |
+| `DocumentManifest` | `styles: [Style]`, `compiledStyles: CompiledStyleSheet`, `islands: [IslandDescriptor]`, `usesIcons: Bool`, `usesDesignSystem: Bool`; `withoutStyles() -> DocumentManifest` | what one render walk recorded: styles deduped by token in first-seen cascade order, the compiled sheet, island mounts in first-seen order, and the two framework-markup flags; `withoutStyles()` drops the style half (styles, compiled sheet, token set) and keeps the islands/features/flags. **host-only** (`#if !hasFeature(Embedded)`) — the embedded build has no manifest type and the embedded walk takes none |
 | `RenderedBody` | `markup: UnsafeMarkup`, `manifest: DocumentManifest`; `init(markup:manifest:)` (manifest defaults empty); `inPageRegion() -> RenderedBody` | one rendered body and the document facts the same walk harvested, in one value — the typed door a render pass (`HostedDocument.renderedBody`, a scene loop) hands its document. `UnsafeMarkup.trusted` is public, so this is a typed wrapper (the manifest travels with the bytes), not a capability. deliberately **not** a `View`: `WebUIDocument(rendered:)` reads the manifest this value carries while a `@ViewBuilder` body would drop it, so the rendered door is the one document spelling for a pre-rendered body; `inPageRegion()` wraps the bytes in `WebUIServer.pageRegion` unless they already carry it. host-gated beside the manifest it carries |
 | `WebUIServer.strippingDuplicatePageRegion(in:)` | `static func strippingDuplicatePageRegion(in html: String) -> String` | collapses a duplicate page region — a body that already carries the `pageRegion` marker is returned as one region, so a delivered page ships exactly one. the helper behind `RenderedBody.inPageRegion()` and the stateful loop's region wrapper; a custom `DocumentBuilder` uses it when re-emitting a pre-rendered body |
 | `ViewNode.render(into:harvesting:)` | `func render(into buffer: inout HTMLBuffer, harvesting manifest: inout DocumentManifest?)` | the fused walk: write the bytes and record what was written (styles, island mounts, flags). **host-only** (`#if !hasFeature(Embedded)`) — the embedded build takes no manifest at all: it has the non-harvesting `render(into:)` / `renderChunk`, and the harvesting overloads (`render(into:harvesting:)`, `render(into:seedScope:harvesting:)`, `renderChunk(harvesting:)`) exist only on the host, so there is no "`nil` manifest" wasm path to pass |
@@ -1339,12 +1339,13 @@ mirrors the typed `direction` into `dir`.
 | `.pageScope(_:)` | `pageScope` (+ `stylesheetURL`) | the typed scope wins; the sheet url becomes `DesignSystemAssets.stylesheetURL(for:)` |
 | `.head(_:)` | `headContent` | typed `HeadContent`, rendered with the render nonce |
 | `.head(raw:)` | `head` | raw `<head>` markup, verbatim (escape hatch) |
-| `.contentSecurityPolicy(_: ContentSecurityPolicy)` | `typedContentSecurityPolicy` | typed policy, rendered with the render nonce (`policy.render(nonce:)`); wins over the string door |
+| `.contentSecurityPolicy(_: ContentSecurityPolicy)` | `typedContentSecurityPolicy` | typed policy, rendered with the render nonce (`policy.render(nonce:wasm:)`, the `wasm` flag auto-folded from the rendered body's wasm grants); wins over the string door |
 | `.contentSecurityPolicy(raw:)` | `contentSecurityPolicy` | raw policy string (legacy door; labeled `raw:` so a string literal cannot pick it by accident) |
 | `.bodyAttributes(_:)` | `bodyAttributes` | `<body>` attributes, verbatim |
 | `.checkClasses(_:)` | `checkClasses` | dev-time undefined-class validation; the modifier's `enabled` defaults `true` (the document's stored default is `false`, so the lean init without the call stays off) |
 | `.scheme(_:)` | `scheme` | `data-scheme` on `<html>` |
-| `.themeStylesheet(_:)` | `themeStylesheetURL` | content-addressed theme sheet to LINK (skips the inline theme) |
+| `.themeStylesheet(_:includesAppStyles:)` | `themeStylesheetURL` (+ `themeSheetIncludesAppStyles`) | content-addressed theme sheet to LINK (skips the inline theme); `includesAppStyles: true` also omits the harvested inline styles — 0 B inline — while keeping the island manifest, capability grant, `.islands` shard and wasm CSP folded (use when a host stylesheet owns the page css) |
+| `.inlineHarvestedStyles(_:)` | `inlineHarvestedStyles` | `false` suppresses the harvested inline styles unconditionally (the island/feature manifest is still folded) |
 | `.rawStyles(_:)` | `rawStyles` | raw css payloads (replaces) |
 | `.lang(_:)` | `lang` | `<html lang>` (the catalog locale wins when set) |
 | `.dir(_:)` | `dir` | raw `<html dir>` (`ltr` / `rtl`); the typed direction wins |
@@ -1735,11 +1736,14 @@ the grid and document engines, both pure and embedded-clean.
 
 ## WebUIChart
 
-server-rendered charts (inline SVG in a `<figure class="chart">`). `WebUIChart`
-re-exports the pure chart engine `WebUIChartSpec`, so one import names the
-grammar, the emitter, and the host view. see `Documentation/CHARTS.md` for the
-full guide — marks, scales, selection, islands, theming — and
-`Documentation/MIGRATION_7_0.md` for the 6.x → 7.0 move.
+charts mount as the `chart` capability island by default (a `WUI1` v2 binary
+frame in `data-webui-args`, painted client-side at every measured container
+width with client-local mark selection), with a server-side inline-SVG figure
+(`<figure class="chart">`) as the first paint and as the `.chartStatic()` path.
+`WebUIChart` re-exports the pure chart engine `WebUIChartSpec`, so one import
+names the grammar, the emitter, and the host view. see `Documentation/CHARTS.md`
+for the full guide — marks, scales, selection, islands, theming — and
+`Documentation/MIGRATION_NEXT.md` §16.0 for the chart-island cut.
 
 ```swift,illustrative="abridged chart excerpt — data model not shown"
 import WebUIChart
@@ -1750,7 +1754,7 @@ Chart(sales) { d in
 }
 .chartTitle("Quarterly sales")
 .chartID("sales")
-.onSelectMark { me, category in [me.replace(with: "<p>\(category)</p>")] }
+.chartStatic()   // opt out of the island: server-side figure only
 ```
 
 - **five doors:** `Chart()`, `Chart([.sector(…), …])`, `Chart(data) { d in .bar(…) }`,
@@ -1784,11 +1788,18 @@ Chart(sales) { d in
   `.chartInnerRadius`, `.chartAngularInset`, `.chartDonutCenter(_:)`,
   `.chartTooltips(_:)` (on by default), `.chartHeight`/`.chartAspectRatio`,
   `.chartID`, `.chartAccessibilityLabel`.
-- **interactivity:** `.onSelectMark { me, category in … }` and
-  `.onSelectMarkHit { me, hit in … }` (`ChartMarkHit`) route over the WS event
-  system for every mark family, under stable mark ids minted from `chartID`.
-  `.island(interactive:)` mounts the chart as a resizable wasm capability region
-  (`ChartIsland`), with client-local selection when `interactive: true`.
+- **interactivity:** `Chart` mounts the resizable wasm capability region
+  (`ChartIsland`, `schemaVersion == 2`) by default; client-local mark selection
+  is on (`ChartConfig.enablesIslandSelection`), each mark carries
+  `data-island-action="chart-select~<axis>~<category>"`, the selected mark gains
+  `chart__mark--selected` and the axis-aware band `chart__selection` paints
+  client-side with zero websocket frames. `.chartInteractive(false)` disables
+  selection while keeping the resizable island; `.chartStatic()` renders only
+  the figure; `.chartMarkHook(_:)` names marks for a gate. the chart artifact
+  ships in `FrameworkIslands` (`designer/assets/islands/webui-chart.wasm.gz` +
+  `manifest.json`) and is auto-folded into `webui-config.islandURLs` as the
+  content-addressed `/__assets/webui-chart.<sha8>.wasm`; `WebUIServerConfig`
+  serves it by default (`includeFrameworkIslands: true`).
 - **width:** a chart is laid out for a design width (`height × aspectRatio`,
   default `320 × 2 = 640`), renders at that width, may compress to 92% of it —
   12px text still paints 11.04px — and pans below that, so labels never paint
@@ -1921,8 +1932,11 @@ try await server.start()                       // serves until stop() / process 
   `HTTPResponse`. both default to empty — an existing call site answers the same
   bytes. `Route.page("/x", cookies: { _ in [cookie] }) { … }` is the whole door.
 - `WebUIServerConfig` tunes host/port, the admission/session/handler caps, read-idle
-  seconds, asset cache seconds, the page path (default `/`), and `assets` — the
-  host's own `[WebUIAsset]` (see below). two policy knobs matter on the websocket
+  seconds, asset cache seconds, the page path (default `/`), `assets` — the
+  host's own `[WebUIAsset]` (see below) — and `includeFrameworkIslands` (default
+  **`true`**: the vended `FrameworkIslands` chart artifact is auto-served at its
+  content-addressed hashed route and alias, behind `devIslandDirectory` and
+  `assets`). two policy knobs matter on the websocket
   path: `requireRenderToken` defaults **`true`** (an `event`/`ping` whose render
   token is absent or unknown is answered with a `token` error frame and the socket
   closed), and `requireSessionAtUpgrade` defaults **`false`** (when `true`, a `/ws`

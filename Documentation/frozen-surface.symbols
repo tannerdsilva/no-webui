@@ -17,7 +17,7 @@
 # host build compiles their bodies out, so those WASI-only seams are
 # outside the host pin; they are runtime-installed, never consumer-assigned.
 #
-# re-measured 2026-12-31: 12478 symbols across 13 modules.
+# re-measured 2026-12-31: 12490 symbols across 13 modules.
 
 ## WebUIWire
 
@@ -5650,6 +5650,19 @@ FontWeight.normal
 FontWeight.rawValue
 FontWeight.semibold
 FontWeight.thin
+FrameworkIslandAsset
+FrameworkIslandAsset.aliasPath
+FrameworkIslandAsset.brotli
+FrameworkIslandAsset.bytes
+FrameworkIslandAsset.gzip
+FrameworkIslandAsset.hashedPath
+FrameworkIslandAsset.name
+FrameworkIslandAsset.schemaVersion
+FrameworkIslandAsset.sha8
+FrameworkIslands
+FrameworkIslands.all
+FrameworkIslands.chart
+FrameworkIslands.urls
 HTMLAttribute
 HTMLAttribute.decorate(_:into:)
 HTMLAttribute.init(_:_:)
@@ -11101,8 +11114,10 @@ UserVerificationRequirement.required
 
 Chart
 Chart.body
+Chart.chartInteractive(_:)
 Chart.chartMarkHook(_:)
 Chart.chartSpec
+Chart.chartStatic(_:)
 Chart.init(_:)
 Chart.init(_:id:ariaLabel:)
 Chart.init(_:id:ariaLabel:mark:)
@@ -11113,13 +11128,8 @@ Chart.init(_:root:ariaLabel:mark:)
 Chart.init(_:root:ariaLabel:marks:)
 Chart.init(layers:id:ariaLabel:)
 Chart.init(layers:root:ariaLabel:)
-Chart.island(interactive:)
-Chart.onSelectMark(_:)
-Chart.onSelectMarkHit(_:)
 Chart.render(into:)
 Chart.root
-ChartMarkSelectHandler
-ChartSelectHandler
 
 ## WebUIServer
 
@@ -11886,7 +11896,8 @@ WebUIServerConfig.devIslandDirectory
 WebUIServerConfig.devReload
 WebUIServerConfig.handlerFailurePolicy
 WebUIServerConfig.host
-WebUIServerConfig.init(host:port:maxConnections:maxSessions:maxHandlers:readIdleSeconds:assetCacheSeconds:pagePath:themeSheet:assets:requireRenderToken:requireSessionAtUpgrade:handlerFailurePolicy:onRenderFailure:maxBodyBytes:maxMultipartParts:maxFrameSize:maxBinaryFrameSize:maxOutboundBytesPerSocket:maxOutboundFramesPerSocket:authorizer:socketObserver:renderTokenAuthorizer:binaryIngress:refreshPolicy:crossOriginIsolation:devReload:devIslandDirectory:)
+WebUIServerConfig.includeFrameworkIslands
+WebUIServerConfig.init(host:port:maxConnections:maxSessions:maxHandlers:readIdleSeconds:assetCacheSeconds:pagePath:themeSheet:assets:requireRenderToken:requireSessionAtUpgrade:handlerFailurePolicy:onRenderFailure:maxBodyBytes:maxMultipartParts:maxFrameSize:maxBinaryFrameSize:maxOutboundBytesPerSocket:maxOutboundFramesPerSocket:authorizer:socketObserver:renderTokenAuthorizer:binaryIngress:refreshPolicy:crossOriginIsolation:devReload:devIslandDirectory:includeFrameworkIslands:)
 WebUIServerConfig.maxBinaryFrameSize
 WebUIServerConfig.maxBodyBytes
 WebUIServerConfig.maxConnections
@@ -11898,7 +11909,7 @@ WebUIServerConfig.maxOutboundFramesPerSocket
 WebUIServerConfig.maxSessions
 WebUIServerConfig.onRenderFailure
 WebUIServerConfig.pagePath
-WebUIServerConfig.pi5_2GB(host:port:pagePath:themeSheet:assets:authorizer:socketObserver:renderTokenAuthorizer:)
+WebUIServerConfig.pi5_2GB(host:port:pagePath:themeSheet:assets:authorizer:socketObserver:renderTokenAuthorizer:includeFrameworkIslands:)
 WebUIServerConfig.port
 WebUIServerConfig.readIdleSeconds
 WebUIServerConfig.refreshPolicy
@@ -12436,6 +12447,7 @@ WebUIBuildError.overCeiling(entry:measured:ceiling:isGzip:)
 WebUIBuildError.proseWouldShip(typeName:findings:)
 brotli(_:)
 brotliSize(of:)
+gunzip(_:)
 gzip(_:)
 
 ## WebUIBlocks

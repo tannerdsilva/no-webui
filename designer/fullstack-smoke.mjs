@@ -90,20 +90,29 @@ else bad("no data-optimistic on served page");
 
 // the typed per-control routing, resolved from the pinned TestHook names: the
 // table ROOT carries the one routed component binding and each derived control
-// carries its derived dom id beside its hook; the chart's marks each carry
-// their own `data-component-id`. no readable spelling is hard-coded.
+// carries its derived dom id beside its hook; the inline `<svg>` control carries
+// its own routed component pair (the WS SVG click witness); the chart is an
+// island by default — its marks carry a minted `i-…` id and their client-local
+// `data-island-action` (`chart-select~<axis>~<category>`), never a routed
+// `data-component-id`. no readable spelling is hard-coded.
 const TABLE = targetOf("interactive-table");
 const TABLE_COMPONENT = componentOf("interactive-table");
 const TABLE_SORT_2 = targetOf("interactive-table-sort-2");
 const TABLE_SELECT_ALL = targetOf("interactive-table-select-all");
 const TABLE_SELECT_AUTH = targetOf("interactive-table-select-auth");
 const TABLE_EXPAND_WEB = targetOf("interactive-table-expand-web");
-const CHART_MARK = componentOf("smoke-chart-mark-Jan-Atlas");
+const SVG_CONTROL = componentOf("smoke-svg-control");
+const CHART_MARK_ID = targetOf("smoke-chart-mark-Jan-Atlas");
+const CHART_MARK_COMPONENT = componentOf("smoke-chart-mark-Jan-Atlas");
+const CHART_MARK_ACTION = attr(hookTag("smoke-chart-mark-Jan-Atlas"), "data-island-action");
 if (obfuscated(TABLE) && obfuscated(TABLE_COMPONENT) &&
     [TABLE_SORT_2, TABLE_SELECT_ALL, TABLE_SELECT_AUTH, TABLE_EXPAND_WEB]
-      .every((id) => obfuscated(id) && id.startsWith(TABLE + "-")) && CHART_MARK)
-  ok("interactive table + chart controls resolved from their test hooks (table root component + derived control targets, chart mark component)");
-else bad(`interactive table/chart control resolution failed from the test-hook contract: ${JSON.stringify({ TABLE, TABLE_COMPONENT, TABLE_SORT_2, TABLE_SELECT_ALL, TABLE_SELECT_AUTH, TABLE_EXPAND_WEB, CHART_MARK })}`);
+      .every((id) => obfuscated(id) && id.startsWith(TABLE + "-")) &&
+    obfuscated(SVG_CONTROL) &&
+    obfuscated(CHART_MARK_ID) && CHART_MARK_COMPONENT === null &&
+    typeof CHART_MARK_ACTION === "string" && CHART_MARK_ACTION.startsWith("chart-select~x~"))
+  ok("interactive controls resolved from their test hooks (table root component + derived targets, routed inline svg control, chart island mark id + client-local action)");
+else bad(`interactive control resolution failed from the test-hook contract: ${JSON.stringify({ TABLE, TABLE_COMPONENT, TABLE_SORT_2, TABLE_SELECT_ALL, TABLE_SELECT_AUTH, TABLE_EXPAND_WEB, SVG_CONTROL, CHART_MARK_ID, CHART_MARK_COMPONENT, CHART_MARK_ACTION })}`);
 
 
 // the page's render token, read out of the webui-config meta exactly as the

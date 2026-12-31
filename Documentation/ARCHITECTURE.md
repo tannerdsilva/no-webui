@@ -697,7 +697,7 @@ body's classes (plus the engine vocabulary, the flat runtime-state classes and
 the keyed runtime families whose witness is declared) and links that
 content-addressed shard alone (`DesignSystemAssets.Sheet`
 carries `classes` and `fallbackURL`), memoised per declared class set — the
-representative blocks dashboard is 40,372 raw against 255,665. a session whose
+representative blocks dashboard is 40,458 raw against 255,749. a session whose
 document linked a shard is guarded by `WebUIServer`: the first fragment that
 names a class the shard cannot style that the full sheet can carries one
 `<link rel="stylesheet" href="<Sheet.fallbackURL>" data-webui-shard-fallback>`
@@ -1094,10 +1094,10 @@ probe rung runs 14 of them.
 | gate | run as | passes expected |
 |---|---|---|
 | build | `swift build --build-tests` | clean, 0 warnings in `Sources/` and `Plugins/` |
-| test | `swift test` | 5,817 executed tests across 6 target runs under `WEBUI_STRICT_TESTS=1` (316 + 4,060 + 628 + 138 + 320 + 355), 0 failures, over the 6 test targets (`WebUITests` · `WebUIServerTests` · `WebUIAuthTests` · `WebUIWorkspaceTests` · `WebUIBuildTests` · `WebUIDesignSystemMacroTests`) — includes the frozen-surface gate, `PromisedSurfaceTests` and the showcase byte pin. 5,818 `@Test` lines (`grep -rc '@Test' Tests/`); one of those is a comment-line mention (`Tests/WebUIServerTests/CeremonyParityTests.swift:11`), not an executed case |
+| test | `swift test` | 5,977 executed tests across 6 target runs under `WEBUI_STRICT_TESTS=1` (316 + 4,206 + 640 + 139 + 321 + 355), 0 failures, over the 6 test targets (`WebUITests` · `WebUIServerTests` · `WebUIAuthTests` · `WebUIWorkspaceTests` · `WebUIBuildTests` · `WebUIDesignSystemMacroTests`) — includes the frozen-surface gate, `PromisedSurfaceTests` and the showcase byte pin. 5,978 `@Test` lines (`grep -rc '@Test' Tests/`); one of those is a comment-line mention (`Tests/WebUIServerTests/CeremonyParityTests.swift:11`), not an executed case |
 | smoke | `swift package --disable-sandbox plugin gate smoke` | 23/0 |
 | fullstack smoke | `swift package --disable-sandbox plugin gate fullstack-smoke` | 24/0 |
-| browser layout | `node designer/browser-smoke.mjs` | 100 passed / 0 failed, 16 artifact-absent skips (probes that read a prebuilt island `.wasm` skip when the artifact is absent) |
+| browser layout | `node designer/browser-smoke.mjs` | 121 passed / 0 failed (all island artifacts built; artifact-absent probes skip when a prebuilt island `.wasm` is absent) |
 | blocks sweep | `node designer/blocks-sweep.mjs` | 107/0 |
 | phase 1 desktop | `node designer/phase1-desktop-gate.mjs` | PASS (DOM/heap/pointer/keyboard/persistence) |
 | phase 2 Canva | `node designer/phase2-canva-gate.mjs` | 26/0 |
@@ -1108,7 +1108,7 @@ probe rung runs 14 of them.
 | extension RPC | `node designer/extension-rpc-probe.mjs` | 68/0 |
 | desktop a11y | `node designer/a11y-desktop-audit.mjs` | 46/0 |
 | WebGL2 | `node designer/webgl2-probe.mjs` | 26/0 |
-| budget | `swift package plugin budget [--build-root <dir>] [--strict]` | PASS — every surface, the whole-js aggregate (15 members + installer, 303,623 raw / 84,677 gz / 74,435 br ≤ 306,700 / 85,600 / 75,200), the sheet (255,665 raw / 38,368 gz / 30,717 br ≤ 258,300 / 38,800 / 31,100), the consumer-shard row (40,372 ≤ 40,800) and the page shards (blocks ≤ 39,100 / 7,800 / 6,900; showcase ≤ 99,900 / 16,600 / 14,200) under their pins; `gate release` passes `--build-root <scratch> --strict`, and `--strict` breaches on a missing or stale manifest. `--build-root` (or `WEBUI_BUDGET_BUILD_ROOT`) is the only scratch flag the plugin accepts — `--scratch-path` is swiftpm's own option and is refused as an unknown budget argument; a non-strict run prints a `note: STALE-NOT-CHECKED` / `N-A` line for every check it skipped |
+| budget | `swift package plugin budget [--build-root <dir>] [--strict]` | PASS — every surface, the whole-js aggregate (15 members + installer, 303,623 raw / 84,677 gz / 74,435 br ≤ 306,700 / 85,600 / 75,200), the sheet (255,749 raw / 38,388 gz / 30,716 br ≤ 258,400 / 38,800 / 31,100), the consumer-shard row (40,458 ≤ 40,900) and the page shards (blocks ≤ 39,200 / 7,900 / 6,900; showcase ≤ 100,000 / 16,600 / 14,200) under their pins; `gate release` passes `--build-root <scratch> --strict`, and `--strict` breaches on a missing or stale manifest. `--build-root` (or `WEBUI_BUDGET_BUILD_ROOT`) is the only scratch flag the plugin accepts — `--scratch-path` is swiftpm's own option and is refused as an unknown budget argument; a non-strict run prints a `note: STALE-NOT-CHECKED` / `N-A` line for every check it skipped |
 | journal | `python3 .hermes/tools/validate-journal.py` | PASS |
 | passkey smoke | `node designer/passkey-smoke.mjs` | 19/0 |
 | showcase ws dispatch | `node designer/showcase-ws-smoke.mjs` | 9/0 |

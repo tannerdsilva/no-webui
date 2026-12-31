@@ -301,7 +301,7 @@ design-system sheet:
   stem closure: `.card` keeps the `.card` rules, `.card__title` only when
   declared or in the runtime table). use it when the page's declared
   shard fits the budget (≤ 45,000 raw bytes) — a representative dashboard page
-  prunes to 40,372 raw of the full 255,665 (84.2%). pass
+  prunes to 40,458 raw of the full 255,749 (84.2%). pass
   `declaring: [SheetClass.modal, SheetClass.modalHeader, …]` (typed `SheetClass`
   tokens; the `Set<String>` form stays for runtime names) for design-system
   classes a fragment branch renders without a first paint. an explicit
@@ -878,7 +878,6 @@ Chart(sales) { d in
 .chartTitle("Quarterly sales")
 .chartHeight(150)                            // a 300-unit plot: fits a phone card
 .chartID("sales")
-.onSelectMark { me, category in [me.replace(with: "<p>selected \(category)</p>")] }
 ```
 
 - **nine mark factories:** `.bar` (vertical, floating, horizontal-floating),
@@ -904,22 +903,32 @@ Chart(sales) { d in
   grid track — collapses to the width of its own text. Give chart containers a
   declared width or an explicit grid track: the same trap as *Filling the space*,
   with a bigger blast radius.
-- **interactive marks:** `.chartID("sales")` plus `.onSelectMark { me, category in … }`
-  wires each painted mark (every mark family) as its own routed component and hands
-  you the clicked category with an `ElementRef` to the chart root — no `targetId`
-  string-matching, and re-rendered figures keep routing. `.onSelectMark` is the
-  fragment-returning `ChartSelectHandler` (`(ElementRef, String) async -> [FragmentUpdate]`);
-  `.onSelectMarkHit` is the outcome door (`ChartMarkSelectHandler =
-  @Sendable (ElementRef, ChartMarkHit) async throws -> HandlerOutcome`) and hands
-  over the whole `ChartMarkHit` (`markID`, `wireSlot`, `category`, `series`,
-  `value`) when you need more.
-- **client-side rendering:** `.island()` mounts the chart as a resizable wasm
-  capability region (it re-lays the plot at the measured width with no round
-  trip); `.island(interactive: true)` makes mark clicks client-local — the
-  `chart-select` action toggles a category with **no websocket frame**.
+- **island-by-default (16.0.0):** a plain `Chart` mounts the shipped
+  `chart` capability island (`WebUIChartIsland.wasm`, vended through
+  `FrameworkIslands` — nothing to build or serve yourself): the plot re-lays at
+  every measured container width and mark clicks select **client-locally with no
+  websocket frame**. selection is on by default — every mark family
+  (vertical/horizontal bars, points, heatmap cells, sectors, radar vertices,
+  radial rings) toggles its category, the selected mark gains
+  `chart__mark--selected` and the axis-aware `chart__selection` band paints.
+  `.chartInteractive(false)` keeps the resizable island with selection off;
+  `.chartStatic()` opts out entirely and renders only the server-side SVG figure
+  (use when no client runtime ships, e.g. `includeRuntime: false`);
+  `.chartMarkHook(_:)` names marks as `data-testid="<hook>-<label>"` for a gate
+  (the hook travels in the WUI1 v2 frame).
+- **0-inline host styles keep the island:** if you link your own stylesheet and
+  want no harvested inline `<style>` block, use
+  `WebUIDocument(...).themeStylesheet("/__assets/theme.css", includesAppStyles: true)`
+  (or `.inlineHarvestedStyles(false)`). the island manifest, capability grant,
+  `.islands` client shard and `'wasm-unsafe-eval'` CSP still fold; do not pass an
+  empty `DocumentManifest()` to a hosted body that mounts islands.
+- **chart island artifact:** the `FrameworkIslands` vended artifact is served
+  automatically by `WebUIServerConfig` (`includeFrameworkIslands: true` by
+  default) at `/__assets/webui-chart.<sha8>.wasm`, and `WebUIDocument` folds that
+  content-addressed url into `webui-config.islandURLs` for you.
 - deep guide (all marks, scales, axes, selection, gradients, islands, the full
   width contract): `Documentation/CHARTS.md` in the package checkout; the
-  before/after for 6.x consumers is `Documentation/MIGRATION_7_0.md`.
+  chart-island cut is in `Documentation/MIGRATION_NEXT.md` §16.0.
 
 ## Serve your page (`WebApp` + `@WebSceneBuilder`)
 

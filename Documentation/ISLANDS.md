@@ -428,9 +428,10 @@ IslandEntry.run(ChartIsland.self)   // derives name "chart" == ChartIsland.name
 `ChartIsland` is public in `WebUIChartSpec` (`Sources/WebUIChartSpec/ChartIsland.swift`)
 and conforms to `InteractiveIsland` with `Input = ChartSpec`; `IslandEntry.run` resolves
 the typed interactive overload on that conformance. on the host side `import WebUIChart`
-re-exports `WebUIChartSpec` (`@_exported`), so `Chart(spec).island(interactive:)` needs
-only the `WebUIChart` product — but `IslandView` itself is not re-exported through
-`WebUIChart`; import `WebUI` when a file spells the view type.
+re-exports `WebUIChartSpec` (`@_exported`), and `Chart` mounts `IslandView<ChartIsland>`
+by default (`.chartStatic()` opts out; `.chartInteractive(false)` keeps the resizable
+mount with static wiring) — `IslandView` itself is not re-exported through `WebUIChart`;
+import `WebUI` when a file spells the view type.
 
 ### build, embed, serve in the consumer
 
@@ -694,16 +695,71 @@ public enum ChartIsland: InteractiveIsland {
   that width, so the plot *re-lays out* (labels keep their size) instead of
   scaling a fixed svg. the server's first paint is the same call with `width ==
   nil`.
-- **selection.** `ChartIslandAction` is the `chart-select` family: a mark click
-  writes `data-island-action="chart-select~<category>"`, the reducer toggles
-  `selectedCategory` (a new category replaces the selection, the same one clears
-  it), and the region re-paints with **zero websocket frames**. a spec whose
-  `ChartConfig/enablesIslandSelection` is `true` (set by
-  `Chart.island(interactive: true)`) emits those actions; otherwise the region is
-  a static resizable mount.
-- **the mount.** `Chart.island(interactive:)` returns
-  `IslandView<ChartIsland>`; the declaration is the view's `input`, so mounting a
-  chart is one modifier and no payload plumbing.
+- **selection.** `ChartIslandAction` is the two-part `chart-select` family: a mark
+  click writes `data-island-action="chart-select~<axis>~<category>"` (axis `x` or `y`
+  plus the encoded category; the one-part legacy spelling decodes as `.x`), the
+  reducer toggles `ChartIslandState.selection` (a new category replaces the
+  selection, the same one clears it), and the region re-paints with **zero websocket
+  frames**. `ChartConfig.enablesIslandSelection` defaults `true`
+  (`.chartInteractive(false)` disables it), every mark family offers a hit
+  (`ChartMarkHit.axis` names the selection axis; an anonymous chart's hit reports an
+  empty `markID`), the selected mark carries `chart__mark--selected`, and the
+  axis-aware `chart__selection` band paints on the active axis (a horizontal row on
+  a banded y axis). `ChartIsland.schemaVersion == 2` — a stale v1 frame is rejected
+  and the region keeps its server-rendered fallback. `ChartConfig.markHook` travels
+  in the frame and names marks (`data-testid="<hook>-<label>"`) in both the
+  fallback and the mounted region. horizontal-bar banded-y labels widen the left
+  gutter dynamically (measured widest label, capped at 42% of the width).
+- **the mount.** `Chart` renders `IslandView<ChartIsland>` by default — the
+  declaration is the view's `input`, no payload plumbing. `.chartStatic()` renders
+  only the inline-SVG figure (no island region, no frame); `.chartInteractive(_:)`
+  and `.chartMarkHook(_:)` tune the mount.
+
+### the vended chart artifact and the host seams (16.0.0)
+
+the `chart` capability no longer needs a consumer-run wasm cross-build:
+
+- **checked-in artifact.** `designer/assets/islands/webui-chart.wasm.gz` (the
+  deterministic gzip of the stripped artifact) + `designer/assets/islands/manifest.json`
+  (schema 1: name, product, `schemaVersion: 2`, raw/gzip sizes + sha256, sdk) are the
+  source of truth in `no-webui`. `plugin wasm-island --product WebUIChartIsland` (or
+  `--all`) rewrites both when run inside `no-webui`; `IslandAnatomyPinsTests` and
+  `plugin budget` fail on any drift.
+- **`FrameworkIslands`.** `WebUIBuildPlugin` → `WebUITool assets --framework-islands-dir`
+  gunzips + verifies the manifest and emits `FrameworkIslands+Generated.swift` into
+  `WebUI` (zero wasm SDK at host build time). the public surface:
+  `FrameworkIslandAsset` (`name`, `sha8`, `hashedPath` = `/__assets/webui-<name>.<sha8>.wasm`,
+  `aliasPath` = `/__assets/webui-<name>.wasm`, lazy `bytes`/`gzip`/`brotli` decoded
+  once through a `Mutex`) and `FrameworkIslands` (`chart`, `all`, `urls`).
+- **auto-fold.** `WebUIDocument.folding(_:into:)` resolves an island's url through
+  `FrameworkIslands.urls` (the content-addressed hashed path) before the descriptor's
+  alias url, so every chart page links the immutable route with no call-site edits.
+- **auto-serve.** `WebUIServerConfig.includeFrameworkIslands` (default `true`) adds
+  the hashed (immutable, gzip/brotli negotiated, strong ETag, cached per
+  representation) and alias (`no-store`) routes after `devIslandDirectory` and the
+  host's `assets` — precedence `devIslandDirectory > hostAssets > frameworkIslands` —
+  and appends the hashed route to the offline shell precache manifest. `false` builds
+  the table without those rows (404 unless a host asset supplies them).
+- **typed CSP wasm grant.** `CSPSource.wasmUnsafeEval` (`'wasm-unsafe-eval'`) and
+  `ContentSecurityPolicy.render(nonce:wasm:)`: the typed `HTMLDocument` path
+  (`typedContentSecurityPolicy` / `WebUIDocument`) passes `wasm:` automatically when
+  a client runtime is present and the rendered body declares wasm (an island mount
+  or a `data-webui-client` shard), so an island page's typed policy needs no manual
+  source. a string policy is unchanged — add `'wasm-unsafe-eval'` to `script-src`
+  yourself.
+- **0-inline host styles without losing islands.** `DocumentManifest.withoutStyles()`
+  drops the style half of a harvested manifest (styles, compiled sheet, tokens) while
+  keeping islands/features/flags; `WebUIDocument.themeStylesheet(_:includesAppStyles: true)`
+  omits the harvested inline styles (0 B inline) and still folds the island manifest,
+  capability grant, `.islands` client shard and wasm CSP; `.inlineHarvestedStyles(false)`
+  suppresses inline harvest unconditionally. `HostedDocument` / `WebUIDocument(hosted:)`
+  warn through `Logger` when a hosted body carries `data-webui-island` alongside an
+  empty `DocumentManifest()` — pass the harvested manifest instead.
+- **navigate capability guard.** the server records a session's boot envelope
+  (`DocumentHeadEnvelope`: capabilities, client shard, wasm CSP grant) on the initial
+  HTML render; a websocket `navigate` to a page needing a capability, the `.islands`
+  shard or `'wasm-unsafe-eval'` the booted page does not hold answers
+  `.redirect(url:, replace: false)` (a full page load) instead of a region morph.
 
 ## 6. the artifact contract
 

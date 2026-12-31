@@ -4,10 +4,10 @@ The WebUI design system provides the nexus token set and styled components.
 the canonical token source is `designer/assets/design-system.css` — **176** css
 custom properties declared on `:root` (plus the dark token re-keying rules) —
 embedded in the binary as `WebUIAssets.css` (the working file, verbatim:
-318,314 bytes) and minified at build time into the content-addressed sheet
-`/__assets/css.<sha256>` (immutable for a year; 255,665 bytes served as raw /
-38,368 gzip / 30,717 brotli — `plugin budget` pins the served sheet at ceilings
-of 258,300 raw / 38,800 gzip / 31,100 brotli).
+318,641 bytes) and minified at build time into the content-addressed sheet
+`/__assets/css.<sha256>` (immutable for a year; 255,749 bytes served as raw /
+38,388 gzip / 30,716 brotli — `plugin budget` pins the served sheet at ceilings
+of 258,400 raw / 38,800 gzip / 31,100 brotli).
 a page gets a **pruned shard** instead of the full sheet — a build-time shard
 when it declares a `PageScope` to the build tool, or a render-time shard under
 `.styleSharding(.automatic)` (see `delivery: page-scoped shards` below). the
@@ -148,12 +148,15 @@ every class selector the shipped sheet declares is a generated Swift value. the
 asset tool parses `designer/assets/design-system.css` and emits
 `SheetClass+Generated.swift` into `WebUIDesignSystem`:
 
-- **1,503** class selectors (pinned by `SheetClassCodegenTests`), one
+- **1,505** class selectors (pinned by `SheetClassCodegenTests`), one
   `@inlinable public static var` each, in first-appearance order, so the file is
   byte-stable across builds. the server's served class set
-  (`DesignSystemAssets.Sheet.classes`) is 1,515 — those 1,503 plus the 12
+  (`DesignSystemAssets.Sheet.classes`) is 1,517 — those 1,505 plus the 12
   layout utility classes `LayoutStyles.complete` adds (9 `spacing-*` steps,
-  `align-flex-start`, `scrollview`, `spacer`);
+  `align-flex-start`, `scrollview`, `spacer`). 16.0.0 added `.island-chart` (the
+  chart island region's width hook) and the two track-safe island region rules
+  `[data-webui-island] { min-width: 0; max-width: 100% }` / `.island-chart { width: 100%; min-width: 0 }`
+  inside `@layer webui`;
 - a BEM name flattens predictably (`card__header` → `cardHeader`,
   `button--sm` → `buttonSm`), and a residual collision (`button--icon` and
   `button__icon` both flatten to `buttonIcon`) gets a stable numeric suffix;

@@ -150,6 +150,8 @@ TextStyle
 EventRouter
 IslandView
 IslandMount
+FrameworkIslands
+FrameworkIslandAsset
 StyleSheet
 TextField
 SecureField
@@ -234,8 +236,6 @@ AuthSessionStore
 
 # --- WebUIChart — the declarative chart surface
 Chart
-ChartSelectHandler
-ChartMarkSelectHandler
 
 # --- WebUIServer — the server: config, routing, hosting, streaming, uploads
 WebUIServer

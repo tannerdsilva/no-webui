@@ -2,6 +2,92 @@
 
 all notable changes to this project are documented here.
 
+## [16.0.0] — 2026-12-31 — chart islands as presumed default
+
+the breaking major that makes the `chart` capability island the only chart
+backend and vends its artifact in the framework. consumers need no wasm SDK:
+`designer/assets/islands/webui-chart.wasm.gz` (+ `manifest.json`) is embedded
+into `WebUI` as `FrameworkIslands` at host build time, auto-folded into
+`webui-config.islandURLs` as the content-addressed `/__assets/webui-chart.<sha8>.wasm`,
+and served by `WebUIServer` by default.
+
+- **breaking — `Chart` is island-by-default (`Sources/WebUIChart/Chart.swift`):**
+  a plain `Chart` mounts `IslandView<ChartIsland>` (resizable at every measured
+  container width, client-local mark selection on). new opt-outs:
+  `.chartStatic(_: Bool = true)` renders only the inline-SVG figure;
+  `.chartInteractive(_ enabled: Bool)` toggles selection on the resizable mount;
+  `.chartMarkHook(_ hook: some TestHook)` names marks (`data-testid="<hook>-<label>"`,
+  carried in the WUI1 v2 frame). retired: `.onSelectMark(_:)`,
+  `.onSelectMarkHit(_:)`, `ChartSelectHandler`, `ChartMarkSelectHandler`,
+  `.island(interactive:)`, `ServerChartWiring`. `Chart.swift` drops 380 → 188 LOC
+  and has one backend.
+- **chart grammar — axis-aware full-family selection, dynamic y-gutter, anonymous
+  hits, WUI1 v2 (`Sources/WebUIChartSpec`):** `ChartMarkHit.axis: ChartAxis = .x`;
+  `ChartConfig.markHook: String?` and `enablesIslandSelection` defaulting `true`;
+  `ChartIsland.schemaVersion == 2`; `ChartIslandState.selection` (with
+  `selectedCategory` projection and an `init(spec:selectedCategory:)` overload);
+  two-part `ChartIslandAction(axis:category:)` (`chart-select~<x|y>~<category>`,
+  one-part legacy frames decode as `.x`); every mark family (vertical/horizontal
+  bars, line/area points, points, heatmap cells/rows, rules, sectors, radar
+  vertices, radial rings) gains `chart__mark--selected`; the selection band is
+  axis-aware (a horizontal row on a banded y axis); banded y labels widen the left
+  gutter dynamically to the widest measured label (capped at 42% of the width);
+  anonymous charts (`markID == ""`) carry island actions without element ids;
+  `IslandChartWiring` writes the axis-aware action on both doors.
+- **vendored chart artifact (`designer/assets/islands/`, `Sources/WebUIBuild/Islands.swift`):**
+  `WebUIBuild` gains `gunzip` and `FrameworkIslandsBuilder` (manifest schema/sha
+  verification, optional brotli, generated `FrameworkIslands+Generated.swift`);
+  `WebUIBuildPlugin` passes `--framework-islands-dir/--framework-islands-output`
+  for the `WebUI` target; `plugin wasm-island` syncs the checked-in `.gz` +
+  `manifest.json` when run inside `no-webui`; `IslandAnatomyPinsTests` and
+  `plugin budget` lock source↔vended drift (chart artifact 663,773 B stripped /
+  254,268 gz, `schemaVersion == 2`, ceiling `headroomPin(663,773) = 670,500`).
+  `IslandBudgetModel` / `WebUIBudgetPlugin` re-pinned after the 9/9 rebuild
+  (floor 310,907 → 314,100; chart 670,500; workspaces 624,400; editor 660,400;
+  smoke bundle 475,501 → 480,300).
+- **framework islands serving (`WebUI`, `WebUIServer`):** generated
+  `FrameworkIslands` (`FrameworkIslandAsset`: `name`, `sha8`, `hashedPath`,
+  `aliasPath`, lazy `bytes`/`gzip`/`brotli` via `Mutex`) and `FrameworkIslands`
+  (`chart`, `all`, `urls`); `WebUIDocument.folding` resolves island urls through
+  `FrameworkIslands.urls` before the alias; `WebUIServerConfig.includeFrameworkIslands`
+  (default `true`) serves the hashed (immutable, gzip/brotli negotiated, strong
+  ETag, per-representation cached) and alias (`no-store`) routes behind
+  `devIslandDirectory > hostAssets > frameworkIslands`; the shell precache manifest
+  appends the hashed route.
+- **CSP + manifest seams (`WebUIWire`, `WebUI`, `WebUIDesignSystem`):**
+  `CSPSource.wasmUnsafeEval` (`'wasm-unsafe-eval'`) and
+  `ContentSecurityPolicy.render(nonce:wasm:)`; the typed `HTMLDocument` path
+  auto-folds the wasm source when the rendered body declares wasm;
+  `DocumentManifest.withoutStyles()`; `WebUIDocument.themeStylesheet(_:includesAppStyles:)`
+  (0-inline host styles while keeping islands/features/CSP) and
+  `.inlineHarvestedStyles(_:)`; `HostedDocument` / `WebUIDocument(hosted:)` warn
+  through `Logger` when a hosted body carries `data-webui-island` with an empty
+  manifest.
+- **WS navigate capability guard (`WebUIServer`):** per-session
+  `DocumentHeadEnvelope` (capabilities, client shard, wasm CSP grant); a
+  `navigate` across a capability/shard/CSP boundary the booted page does not hold
+  answers `.redirect(url:, replace: false)` instead of a region morph.
+- **island css (`designer/assets/design-system.css`):**
+  `[data-webui-island] { min-width: 0; max-width: 100% }` and
+  `.island-chart { width: 100%; min-width: 0 }` inside `@layer webui`; the
+  generated `SheetClass` catalog gains `.islandChart` (1,505 tokens / 1,517
+  classes).
+- **smoke + showcase + gates:** the smoke page's chart mounts as a default island
+  (its 6 routed bars replaced by 1 inline `<svg>` control; gate interactive count
+  50 → 45); the showcase's 12 charts mount as islands (`showcaseBytePin`
+  172,736 → 187,888; `page-scopes.txt` gains `island-chart` in the showcase and
+  blocks-dashboard scopes; consumer shard 40,458, showcase shard 98,915 / 16,429
+  / 13,992); `browser-smoke` and `chart-mobile-audit` updated for the island
+  contract.
+- **budget re-pins:** design-system sheet 255,749 raw / 38,388 gz / 30,716 br ≤
+  258,400 / 38,800 / 31,100; page shard maxima 38,718 / 7,719 / 6,786 ≤ 39,200 /
+  7,900 / 6,900; showcase shard ceiling 100,000; consumer shard 40,458 ≤ 40,900.
+- **docs + frozen surface:** `Documentation/frozen-surface.symbols` (12,478 →
+  re-measured), `Documentation/promised-surface.txt` (retires
+  `ChartSelectHandler`/`ChartMarkSelectHandler`, adds `FrameworkIslands`/
+  `FrameworkIslandAsset`), CHARTS/ISLANDS/API/GETTING_STARTED/DESIGN_SYSTEM/
+  MIGRATION_NEXT §16.0, `AGENTS.md`, both shipped skills.
+
 ## [15.2.0] — 2026-12-31 — board & schedule primitives
 
 the additive minor after the 15.1.0 cut: four landed slices — wire/date, the

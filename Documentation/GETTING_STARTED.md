@@ -216,7 +216,7 @@ the doors:
   `ViewNode` by id or target.
 - typed component handlers: `WebUITable` (`.onSort`, `.onSelectAll`,
   `.onSelect`, `.onToggleExpand`), `WebUIPagination` (`.onPageChange`,
-  `.onRowsPerPageChange`), `WebUIChart` (`.onSelectMark`), and `Dismissible`
+  `.onRowsPerPageChange`), and `Dismissible`
   views (`.onDismiss`) self-wire their controls and hand the handler an
   `ElementRef` plus the typed payload.
 
@@ -378,14 +378,13 @@ without an `.onDismiss` handler the close button renders the static
 the same typed-handle pattern extends to the interactive data components:
 `WebUITable` (`.onSort { me, column in }`, `.onSelectAll`, `.onSelect`,
 `.onToggleExpand`), `WebUIPagination` (`.onPageChange { me, page in }`,
-`.onRowsPerPageChange`), `WebUIChart` (`.onSelectMark { me, category in }`), and
-`WebUISheetTable` (`.onSelect { me, address in }` over a `SheetSession`). each
-self-wires its controls as routed components and hands the handler an
-`ElementRef` + typed payload — no `targetId`/`targetClass` string matching
-anywhere. `WebUITable`, `WebUIPagination`, and `WebUISheetTable` answer
-`HandlerOutcome`; `WebUIChart.onSelectMark` keeps its `[FragmentUpdate]` answer.
-see `Documentation/DESIGN_SYSTEM.md`, `Documentation/CHARTS.md`, and
-`Documentation/API.md` for the full contracts.
+`.onRowsPerPageChange`), and `WebUISheetTable` (`.onSelect { me, address in }` over
+a `SheetSession`). each self-wires its controls as routed components and hands the
+handler an `ElementRef` + typed payload — no `targetId`/`targetClass` string
+matching anywhere. `WebUITable`, `WebUIPagination`, and `WebUISheetTable` answer
+`HandlerOutcome`. charts select client-locally (`Chart` is an island by default —
+see `Documentation/CHARTS.md`). see `Documentation/DESIGN_SYSTEM.md`,
+`Documentation/CHARTS.md`, and `Documentation/API.md` for the full contracts.
 
 ## 5. Complete example
 

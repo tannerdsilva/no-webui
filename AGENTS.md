@@ -60,8 +60,8 @@ every `Documentation/*.md` carries a lifecycle status — `contract` | `guide` |
 ## build and test
 
 ```bash
-swift build             # includes WebUIBuildPlugin (auto-generates Assets+Generated.swift, DesignTokens+Generated.swift, SheetClass+Generated.swift, PageScope+Generated.swift and IconLibrary.swift; WebUIEmbedPlugin for a target shipping its own Assets/webui-assets.json)
-swift test              # 5,818 @Test lines / 5,817 executed tests (six test-target runs, WEBUI_STRICT_TESTS=1, 0 failures) — re-count rather than trust: grep -rc '@Test' Tests/ | awk -F: '{s+=$2} END {print s}'
+swift build             # includes WebUIBuildPlugin (auto-generates Assets+Generated.swift, FrameworkIslands+Generated.swift in WebUI, DesignTokens+Generated.swift, SheetClass+Generated.swift, PageScope+Generated.swift and IconLibrary.swift; WebUIEmbedPlugin for a target shipping its own Assets/webui-assets.json)
+swift test              # 5,978 @Test lines / 5,977 executed tests (six test-target runs, WEBUI_STRICT_TESTS=1, 0 failures) — re-count rather than trust: grep -rc '@Test' Tests/ | awk -F: '{s+=$2} END {print s}'
 swift run WebUIExample  # example server on :9090
 ```
 
@@ -120,6 +120,24 @@ are gone from the manifest). the authoring contract is `Documentation/ISLANDS.md
 all project tooling is command plugins — there are no shell scripts. see
 `Documentation/ASSEMBLY.md` for the full stage map and `designer/README.md`
 for the designer workflow.
+
+the chart artifact is vended (16.0.0): `designer/assets/islands/webui-chart.wasm.gz`
++ `manifest.json` are checked in and embedded into `WebUI` as `FrameworkIslands`
+at host build time (`WebUIBuildPlugin` → `WebUITool assets --framework-islands-dir`),
+auto-folded into `webui-config.islandURLs` as the content-addressed
+`/__assets/webui-chart.<sha8>.wasm` and auto-served by `WebUIServerConfig`
+(`includeFrameworkIslands: true` default, `devIslandDirectory > hostAssets >
+frameworkIslands`). `Chart` mounts `IslandView<ChartIsland>` by default
+(`.chartStatic()` opts out to the figure; `.chartInteractive(false)` disables
+selection; `.chartMarkHook(_:)` names marks). the retired chart doors
+(`onSelectMark*`, `ChartSelectHandler`, `ChartMarkSelectHandler`,
+`ServerChartWiring`, `.island(interactive:)`) are gone — see
+`Documentation/MIGRATION_NEXT.md` §16.0. typed CSPs fold `'wasm-unsafe-eval'`
+automatically when the body declares wasm (`CSPSource.wasmUnsafeEval` /
+`render(nonce:wasm:)`); `WebUIDocument.themeStylesheet(_:includesAppStyles: true)`
+and `.inlineHarvestedStyles(_:)` drop harvested inline styles while keeping the
+island manifest; the server's `DocumentHeadEnvelope` guard turns a cross-boundary
+WS `navigate` into a `.redirect`.
 
 ## plugin verbs
 
@@ -307,7 +325,7 @@ invocation. gates host their own server, check, and tear down in one call.
   (`Sources/WebUI/EventHandling.swift`) give components self-wiring interactive
   controls: `WebUITable`
   (`.onSort`/`.onSelectAll`/`.onSelect`/`.onToggleExpand`), `WebUIPagination`
-  (`.onPageChange`/`.onRowsPerPageChange`), `WebUIChart` (`.onSelectMark`),
+  (`.onPageChange`/`.onRowsPerPageChange`),
   and dismissibles (`.onDismiss`) each register their controls under stable ids
   at page build and hand the handler an `ElementRef` + typed payload — no
   `targetId`/`targetClass` string matching, no container handler. `me.remove()`
@@ -503,14 +521,15 @@ see `Documentation/ICONS.md` for the full guide.
 
 ```bash
 swift build
-swift test                                  # 5,818 @Test lines / 5,817 executed tests (six test-target runs) — read the run's own summary
+swift test                                  # 5,978 @Test lines / 5,977 executed tests (six test-target runs) — read the run's own summary
 swift package plugin budget                 # shipped-surface ceilings: kernel/sheet/shell/islands + whole-js aggregate
 swift package --disable-sandbox plugin gate smoke
 swift package --disable-sandbox plugin gate fullstack-smoke
-# a fresh clone builds the island artifacts first — the gates below read them:
+# the other island artifacts for the gates that read them (the chart artifact is vended
+# and served through FrameworkIslands — no wasm build needed for chart probes):
 #   swift package --disable-sandbox plugin wasm-island --product WebUIValidateIsland
 #   swift package --disable-sandbox plugin wasm-island --product WebUIWidthProbeIsland
-#   swift package --disable-sandbox plugin wasm-island --product WebUIChartIsland
+#   swift package --disable-sandbox plugin wasm-island --all
 node designer/browser-smoke.mjs             # requires node + playwright (chromium); the island probes read the prebuilt .wasm
 node designer/showcase-ws-smoke.mjs         # stable-id dispatch gate (raw client)
 node designer/blocks-sweep.mjs              # every block at 320/768/1440, both themes, no overflow
@@ -620,15 +639,17 @@ are measuring, and make every probe assert its own preconditions.
   exceptions. a consumer package invokes the verb through the dependency graph;
   attaching a command plugin to a target via `plugins:` is planned as a build tool and
   fails.
-- **smoke pins the interactive count** — the smoke gate asserts exactly 50
+- **smoke pins the interactive count** — the smoke gate asserts exactly 45
   `data-component-id` attributes on the smoke page
-  (`WebUIGatePlugin.swift`: `interactiveCount == 50`): 3 counter + 2 progress +
+  (`WebUIGatePlugin.swift`: `interactiveCount == 45`): 3 counter + 2 progress +
   1 echo, 1 column menu, 1 table root binding (the table dispatches its
-  sorted/selected/expanded controls through the root), 6 routed chart bars, 1
-  upload form, 1 island re-render control, plus the glove-API section's 3
-  calendar header nav buttons (prev/next/today), 1 tappable stat card, 1 styled
-  `.control` reset and 1 header-bearing drop zone = 22 routed components, plus
-  28 wired calendar day buttons (4 weeks × 7) = 50. that breakdown is a sentence
+  sorted/selected/expanded controls through the root), 1 inline `<svg>` control
+  (`smoke-svg-control`, the WS SVG click-routing witness — the chart itself is a
+  default island and no longer routes bars), 1 upload form, 1 island re-render
+  control, plus the glove-API section's 3 calendar header nav buttons
+  (prev/next/today), 1 tappable stat card, 1 styled `.control` reset and 1
+  header-bearing drop zone = 17 routed components, plus 28 wired calendar day
+  buttons (4 weeks × 7) = 45. that breakdown is a sentence
   and sentences rot — count them off the served page before changing anything:
   `curl -s http://127.0.0.1:9123/ | grep -o 'data-component-id=' | wc -l`.
   adding or removing

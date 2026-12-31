@@ -38,6 +38,8 @@ struct DocTruthTests {
 		"EventHandler", "SSEEvent",
 		"onPointerDown", "onDragStart", "onDrop", "onCopy", "onCut", "onPaste", "onWheel",
 		"onScroll", "onPlay", "onPause", "onEnded", "onTimeUpdate", "onLoadedMetadata", "onError",
+		"onSelectMark", "onSelectMarkHit", "ChartSelectHandler", "ChartMarkSelectHandler",
+		"ServerChartWiring",
 	]
 
 	/// retired tokens `Documentation/MIGRATION_NEXT.md` must name (the migration index).

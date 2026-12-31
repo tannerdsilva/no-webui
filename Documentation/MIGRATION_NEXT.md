@@ -1662,6 +1662,40 @@ sheet or called `minifyCSS`:
   `badge--*`/`badge__dot`, `chart--empty*`, `wizard__step--completed`,
   `inline-edit*`), and a size guard keeps `.card__title` out of a `card` shard.
 
+## 16. the 16.0.0 cut — chart islands as presumed default
+
+16.0.0 makes the `chart` capability island the only chart backend: a plain
+`Chart` mounts `IslandView<ChartIsland>` with client-local mark selection on, the
+v2 `WUI1` frame (`ChartIsland.schemaVersion == 2`) carries axis-aware actions and
+the mark hook, and the chart artifact ships in the framework. the retired doors
+and their replacements:
+
+| before (≤ 15.2.0) | 16.0.0 |
+|---|---|
+| `Chart(...).onSelectMark { me, category in … }` (`ChartSelectHandler`, `[FragmentUpdate]`) | retired — mark clicks select client-locally inside the island; read the selection from `ChartIslandState.selection` (or seed it with `.chartSelection(...)` / `.chartXSelection(...)`); server-routed clicks on an SVG control stay available through `.control(id:on:perform:)` |
+| `Chart(...).onSelectMarkHit { me, hit in … }` (`ChartMarkSelectHandler`, `HandlerOutcome`) | retired — same; `ChartMarkHit` still describes a mark (`hit.axis` is new) |
+| `Chart(...).island()` | the default — no modifier; `Chart(...).chartStatic()` renders only the server-side figure |
+| `Chart(...).island(interactive: true)` | the default — selection is on (`enablesIslandSelection == true`); `Chart(...).chartInteractive(false)` disables selection on the resizable mount |
+| `ServerChartWiring` | retired — `StaticChartWiring` (static figure) and `IslandChartWiring` (island mount) remain |
+| `data-island-action="chart-select~<category>"` | `"chart-select~<axis>~<category>"` (one-part frames still decode as `.x`) |
+| `ChartMarkHit(markID:wireSlot:category:series:value:)` | `ChartMarkHit(markID:wireSlot:category:axis:series:value:)`; anonymous hits have `markID == ""` |
+| `Chart` with no client runtime | `.chartStatic()` (or `includeRuntime: false` renders the island region's fallback figure) |
+
+additive in 16.0.0 (no migration needed):
+
+- `Chart` is island-by-default; `.chartStatic(_:)`, `.chartInteractive(_:)`,
+  `.chartMarkHook(_:)`; `ChartConfig.markHook`; `ChartIslandState.selection` (plus
+  `init(spec:selection:)`); `ChartMarkHit.axis`; `ChartIslandAction.axis`.
+- `FrameworkIslands` / `FrameworkIslandAsset` (vended `designer/assets/islands/webui-chart.wasm.gz`
+  + `manifest.json`), `WebUIServerConfig.includeFrameworkIslands` (default `true`).
+- `CSPSource.wasmUnsafeEval`, `ContentSecurityPolicy.render(nonce:wasm:)`.
+- `DocumentManifest.withoutStyles()`, `WebUIDocument.themeStylesheet(_:includesAppStyles:)`,
+  `WebUIDocument.inlineHarvestedStyles(_:)`, and the `HostedDocument` warning when a
+  hosted body carries `data-webui-island` with an empty manifest.
+- the server's `DocumentHeadEnvelope` navigate guard: a websocket `navigate` across a
+  capability / `.islands` shard / wasm-CSP boundary answers `.redirect(url:, replace: false)`
+  instead of a region morph.
+
 ## provenance
 
 the cut inventory and default values were checked against `Sources/` at the
