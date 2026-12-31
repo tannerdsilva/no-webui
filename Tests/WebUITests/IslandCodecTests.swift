@@ -359,9 +359,10 @@ struct IslandChartSpecWireTests {
 	///                    tooltips 1
 	///   height           i64 320
 	///   aspectRatio      f64 2.0
-	///   islandSelection  0
+	///   islandSelection  1 (island selection is on by default)
+	///   markHook         presence 0
 	///   id, ariaLabel    presence 0, 0
-	@Test("the empty declaration is the documented 49 bytes")
+	@Test("the empty declaration is the documented 50 bytes")
 	func emptyLayout() {
 		let bytes = payloadBytes(ChartSpec())
 		let expected: [UInt8] = [
@@ -377,16 +378,17 @@ struct IslandChartSpecWireTests {
 			0x01,                                           // tooltips on
 			0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x40, // height 320
 			0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // aspect 2.0
-			0x00,                                           // island selection off
+			0x01,                                           // island selection on
+			0x00,                                           // markHook nil
 			0x00,                                           // id nil
 			0x00,                                           // ariaLabel nil
 		]
 		#expect(bytes == expected)
-		#expect(bytes.count == 49)
+		#expect(bytes.count == 50)
 		#expect(decodedChartSpec(bytes) == ChartSpec())
 	}
 
-	/// `ChartSpec(title: "hi", values: [1.0])`, byte for byte (101 bytes).
+	/// `ChartSpec(title: "hi", values: [1.0])`, byte for byte (102 bytes).
 	/// the indexed door puts the index on x (0.0) and the value on y (1.0),
 	/// so both halves of the mark's extent grammar are visible in one hex.
 	@Test("one bar spec is exactly the documented hex")
@@ -421,20 +423,41 @@ struct IslandChartSpecWireTests {
 			0x00, 0x01,                                     // donut automatic, tooltips on
 			0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x40, // height 320
 			0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // aspect 2.0
-			0x00, 0x00, 0x00,                               // island off, id nil, aria nil
+			0x01, 0x00, 0x00, 0x00,                         // island on, markHook nil, id nil, aria nil
 		]
 		#expect(bytes == expected)
-		#expect(bytes.count == 101)
+		#expect(bytes.count == 102)
 		#expect(decodedChartSpec(bytes) == Self.barSpec(title: "hi", values: [1.0]))
 	}
 
 	/// the smoke page's island input, the declaration the browser gate mounts.
-	@Test("the smoke island spec measures 290 bytes")
+	@Test("the smoke island spec measures 291 bytes")
 	func smokeSpecByteCount() {
 		let spec = ChartSpec.bars(title: "quarterly", values: [3, 7, 2, 9, 5], interactive: true)
 		let bytes = payloadBytes(spec)
-		#expect(bytes.count == 290)
+		#expect(bytes.count == 291)
 		#expect(decodedChartSpec(bytes) == spec)
+	}
+
+	/// the config's mark hook rides the wire as an optional string after the
+	/// island-selection flag: present round-trips, absent stays nil.
+	@Test("the mark hook round-trips through the config payload")
+	func markHookRoundTrip() {
+		let hooked = ChartSpec(
+			[.bar(x: .value("M", "Jan"), y: .value("V", 3.0))],
+			config: ChartConfig(markHook: "smoke-chart-mark"),
+			id: "hooked"
+		)
+		let bytes = payloadBytes(hooked)
+		#expect(decodedChartSpec(bytes) == hooked)
+		#expect(decodedChartSpec(bytes)?.config.markHook == "smoke-chart-mark")
+		// the presence byte sits straight after the island-selection bool: the
+		// empty spec carries `1` then `0` there, with no string behind it.
+		let empty = payloadBytes(ChartSpec())
+		#expect(empty.count == 50)
+		#expect(empty[46] == 0x01)   // island selection on
+		#expect(empty[47] == 0x00)   // markHook presence nil
+		#expect(decodedChartSpec(empty)?.config.markHook == nil)
 	}
 
 	// MARK: the whole grammar
@@ -662,7 +685,7 @@ struct IslandChartSpecWireTests {
 		let long = String(repeating: "a", count: 65_536)
 		let bytes = payloadBytes(ChartSpec(config: ChartConfig(title: long)))
 		#expect(bytes[2] == 0xFF && bytes[3] == 0xFF)
-		#expect(bytes.count == 65_584)
+		#expect(bytes.count == 65_585)
 	}
 
 	@Test("a dictionary writes the same bytes regardless of insertion order")

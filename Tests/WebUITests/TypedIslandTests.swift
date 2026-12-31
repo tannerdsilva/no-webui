@@ -81,4 +81,37 @@ struct TypedIslandRegionTests {
 		#expect(render(0).contains("data-chart-width=\"160\""))
 		#expect(render(99_999).contains("data-chart-width=\"4096\""))
 	}
+
+	@Test("a horizontal-bar chart region paints its y-band selection in the fallback")
+	func horizontalSelectionFallback() {
+		let horizontal = ChartSpec(
+			[
+				.bar(x: .value("Sales", 4.0), y: .value("Region", "eu")),
+				.bar(x: .value("Sales", 7.0), y: .value("Region", "us")),
+			],
+			config: ChartConfig(selection: SelectionConfig(axis: .y, value: .category("us"))),
+			id: "hb"
+		)
+		let html = IslandView(ChartIsland.self, input: horizontal).markup.html
+		#expect(html.contains("class=\"chart__selection\""))
+		#expect(html.contains("chart__mark--selected"))
+		#expect(html.contains("data-island-action=\"chart-select~y~us\""))
+	}
+
+	@Test("the chart island forwards its mark hook into the mounted frame and the fallback")
+	func markHookForwarded() throws {
+		let hooked = ChartSpec(
+			[.bar(x: .value("M", "Jan"), y: .value("V", 3.0))],
+			config: ChartConfig(markHook: "smoke-chart-mark"),
+			id: "hooked"
+		)
+		#expect(hooked.config.markHook == "smoke-chart-mark")
+		let html = IslandView(ChartIsland.self, input: hooked).markup.html
+		#expect(html.contains("data-testid=\"smoke-chart-mark-Jan\""))
+		#expect(html.contains("data-island-action=\"chart-select~x~@SmFu\""))
+		let args = try #require(IslandTests.decodedArgs(from: html))
+		let mount: (payload: ChartSpec, width: Int?)? = IslandEnvelope.decodeMount(args, expecting: ChartIsland.schemaVersion)
+		#expect(mount?.payload.config.markHook == "smoke-chart-mark")
+		#expect(mount?.payload == hooked)
+	}
 }

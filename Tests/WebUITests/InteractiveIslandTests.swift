@@ -370,10 +370,79 @@ struct InteractiveIslandTests {
 		#expect(!html.contains("data-island-action"))
 	}
 
+	@Test("the chart island is schema version 2")
+	func chartIslandSchemaVersion() {
+		#expect(ChartIsland.schemaVersion == 2)
+	}
+
+	@Test("a schema-1 chart frame falls back instead of decoding")
+	func chartIslandRejectsStaleSchema() {
+		let spec = ChartSpec.bars(title: "q", values: [1, 2], interactive: true)
+		let stale = "{\"frame\":\"\(IslandEnvelope.encode(spec, schemaVersion: 1))\"}"
+		let rejected: (payload: ChartSpec, width: Int?)? = IslandEnvelope.decodeMount(stale, expecting: ChartIsland.schemaVersion)
+		#expect(rejected == nil)
+		let fresh = "{\"frame\":\"\(IslandEnvelope.encode(spec, schemaVersion: ChartIsland.schemaVersion))\"}"
+		let accepted: (payload: ChartSpec, width: Int?)? = IslandEnvelope.decodeMount(fresh, expecting: ChartIsland.schemaVersion)
+		#expect(accepted?.payload == spec)
+	}
+
+	@Test("a horizontal bar click carries the y axis into the island selection")
+	func chartIslandHorizontalBarClick() {
+		let spec = ChartSpec(
+			[
+				.bar(x: .value("Sales", 40.0), y: .value("Region", "eu")),
+				.bar(x: .value("Sales", 25.0), y: .value("Region", "us")),
+			],
+			config: ChartConfig(enablesIslandSelection: true),
+			id: "hb"
+		)
+		var state = ChartIsland.initialState(from: spec)
+		#expect(state.selectedCategory == nil)
+		ChartIsland.reduce(&state, action: ChartIslandAction(axis: .y, category: "us"))
+		#expect(state.selectedCategory == "us")
+		let html = ChartIsland.body(state, width: 480).markup.html
+		#expect(html.contains("data-island-action=\"chart-select~y~us\""))
+		#expect(html.contains("data-island-action=\"chart-select~y~eu\""))
+		#expect(html.contains("class=\"chart__selection\""))
+		#expect(html.contains("chart__mark--selected"))
+		let line = Self.selectionLine(in: html)
+		#expect(line?["x1"] == "44")
+		#expect(line?["x2"] == "464")
+		#expect(line?["y1"] != nil && line?["y1"] == line?["y2"], "a y-band selection is a horizontal line")
+
+		ChartIsland.reduce(&state, action: ChartIslandAction(axis: .y, category: "us"))
+		#expect(state.selectedCategory == nil)
+		let cleared = ChartIsland.body(state, width: 480).markup.html
+		#expect(!cleared.contains("class=\"chart__selection\""))
+		#expect(!cleared.contains("chart__mark--selected"))
+	}
+
+	@Test("a seeded y-axis selection on a horizontal bar paints a horizontal band and a selected bar")
+	func chartIslandHorizontalSelectionPaints() {
+		let spec = ChartSpec(
+			[
+				.bar(x: .value("Sales", 40.0), y: .value("Region", "eu")),
+				.bar(x: .value("Sales", 25.0), y: .value("Region", "us")),
+			],
+			config: ChartConfig(selection: SelectionConfig(axis: .y, value: .category("us"))),
+			id: "hb"
+		)
+		let state = ChartIsland.initialState(from: spec)
+		#expect(state.selectedCategory == "us")
+		let html = ChartIsland.body(state, width: 480).markup.html
+		#expect(html.contains("data-island-action=\"chart-select~y~us\""))
+		#expect(html.contains("class=\"chart__selection\""))
+		let line = Self.selectionLine(in: html)
+		#expect(line?["x1"] == "44")
+		#expect(line?["x2"] == "464")
+		#expect(line?["y1"] != nil && line?["y1"] == line?["y2"], "a y-band selection is a horizontal line")
+		#expect(html.contains("chart__mark--selected"))
+	}
+
 	@Test("the mark attribute is the frame the chart reducer decodes")
 	func chartIslandActionRoundTrips() throws {
 		let action = ChartIslandAction(category: "q1")
-		#expect(action.key.wireID == "chart-select~q1")
+		#expect(action.key.wireID == "chart-select~x~q1")
 		let key = try #require(ActionKey(wireID: action.key.wireID))
 		let decoded = try #require(ChartIslandAction(key: key, event: EventData(component: ComponentID(seed: "island"), event: .click)))
 		#expect(decoded == action)
@@ -385,8 +454,64 @@ struct InteractiveIslandTests {
 	func chartIslandMarkAttribute() {
 		let spec = ChartSpec.bars(title: "q", values: [3, 7], interactive: true)
 		let html = ChartIsland.body(ChartIsland.initialState(from: spec), width: 480).markup.html
-		#expect(html.contains("data-island-action=\"chart-select~0\""))
-		#expect(html.contains("data-island-action=\"chart-select~1\""))
+		#expect(html.contains("data-island-action=\"chart-select~x~0\""))
+		#expect(html.contains("data-island-action=\"chart-select~x~1\""))
+	}
+
+	@Test("the selection preserves its axis and the action frame names it")
+	func chartIslandSelectionAxis() throws {
+		var state = ChartIslandState(
+			spec: ChartSpec.bars(title: "q", values: [1, 2], interactive: true),
+			selection: SelectionConfig(axis: .y, value: .category("eu"))
+		)
+		#expect(state.selection == SelectionConfig(axis: .y, value: .category("eu")))
+		#expect(state.selectedCategory == "eu")
+
+		// a same-axis repeat click clears it
+		ChartIsland.reduce(&state, action: ChartIslandAction(axis: .y, category: "eu"))
+		#expect(state.selection == nil)
+		#expect(state.selectedCategory == nil)
+
+		// a different category replaces it on the clicked axis
+		ChartIsland.reduce(&state, action: ChartIslandAction(axis: .y, category: "us"))
+		#expect(state.selection == SelectionConfig(axis: .y, value: .category("us")))
+
+		// a different axis replaces both the axis and the category
+		ChartIsland.reduce(&state, action: ChartIslandAction(axis: .x, category: "us"))
+		#expect(state.selection == SelectionConfig(axis: .x, value: .category("us")))
+
+		// the two-part frame round-trips through the wire
+		let yAction = ChartIslandAction(axis: .y, category: "eu")
+		#expect(yAction.key.wireID == "chart-select~y~eu")
+		let key = try #require(ActionKey(wireID: yAction.key.wireID))
+		let decoded = try #require(ChartIslandAction(key: key, event: EventData(component: ComponentID(seed: "island"), event: .click)))
+		#expect(decoded == yAction)
+
+		// a legacy one-part frame decodes as an x-axis selection
+		let legacy = try #require(ChartIslandAction(parts: [ActionPart("q1")]))
+		#expect(legacy == ChartIslandAction(axis: .x, category: "q1"))
+		#expect(ChartIslandAction(parts: [ActionPart("z"), ActionPart("q1")]) == nil)
+
+		// the category-only state door keeps its x-axis default
+		#expect(ChartIslandState(spec: ChartSpec(), selectedCategory: "feb").selection == SelectionConfig(axis: .x, value: .category("feb")))
+		#expect(ChartIslandState(spec: ChartSpec(), selectedCategory: nil).selection == nil)
+	}
+
+	/// the attributes of the rendered `<line class="chart__selection">`, when one is painted.
+	private static func selectionLine(in html: String) -> [String: String]? {
+		guard let start = html.range(of: "<line class=\"chart__selection\" "),
+			let end = html.range(of: "/>", range: start.upperBound..<html.endIndex)
+		else { return nil }
+		var attributes: [String: String] = [:]
+		for pair in html[start.upperBound..<end.lowerBound].split(separator: " ") {
+			let parts = pair.split(separator: "=", maxSplits: 1)
+			guard parts.count == 2 else { continue }
+			var value = String(parts[1])
+			if value.hasPrefix("\"") { value.removeFirst() }
+			if value.hasSuffix("\"") { value.removeLast() }
+			attributes[String(parts[0])] = value
+		}
+		return attributes
 	}
 
 	// MARK: the attribute

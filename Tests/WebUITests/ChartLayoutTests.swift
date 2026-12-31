@@ -418,6 +418,76 @@ struct ChartLayoutBarTests {
 		#expect(yTicks.map(\.label) == labels)
 	}
 
+	@Test("a horizontal bar carries its band category as the hit")
+	func horizontalBarHit() {
+		let chart = ChartSpec(
+			[.bar(x: .value("Sales", 40.0), y: .value("Region", "eu"))],
+			id: "hb"
+		).resolve()
+		let hit = firstShape(chart, "chart__bar")?.hit
+		#expect(hit?.category == "eu")
+		#expect(hit?.markID == "hb-mark-eu")
+		#expect(hit?.axis == .y, "a horizontal bar's band lives on the y axis")
+
+		// a vertical bar's category lives on x
+		let vertical = ChartSpec(
+			[.bar(x: .value("Region", "eu"), y: .value("Sales", 40.0))],
+			id: "vb"
+		).resolve()
+		#expect(firstShape(vertical, "chart__bar")?.hit?.axis == .x)
+	}
+
+	@Test("a y-axis selection on a horizontal bar resolves to the band's row")
+	func horizontalBarSelection() {
+		let chart = ChartSpec(
+			[
+				.bar(x: .value("Sales", 40.0), y: .value("Region", "eu")),
+				.bar(x: .value("Sales", 25.0), y: .value("Region", "us")),
+			],
+			config: ChartConfig(selection: SelectionConfig(axis: .y, value: .category("us"))),
+			id: "hb"
+		).resolve()
+		guard let selection = chart.selection else {
+			Issue.record("expected a y-band selection")
+			return
+		}
+		#expect(selection.category == "us")
+		#expect(near(selection.x, chart.metrics.plotLeft))
+		#expect(near(selection.width, chart.metrics.plotWidth))
+		#expect(near(selection.height, bandStep(chart.metrics.plotHeight, 2) * 0.75))
+		let bars = shapes(chart, "chart__bar")
+		let selected = bars.filter { $0.style.cssClasses.contains("chart__mark--selected") }
+		#expect(selected.count == 1)
+		#expect(selected.first?.hit?.category == "us")
+		guard let bar = rectOf(selected.first) else {
+			Issue.record("expected the selected bar")
+			return
+		}
+		#expect(near(selection.y, bar.y))
+		#expect(near(selection.y + selection.height, bar.y + bar.height))
+	}
+
+	@Test("a horizontal bar with long y labels widens the left gutter without starving the plot")
+	func horizontalBarYLabelGutter() {
+		let spec = ChartSpec(
+			[
+				.bar(x: .value("V", 3.0), y: .value("Q", "Priya Patel")),
+				.bar(x: .value("V", 5.0), y: .value("Q", "Membership")),
+			],
+			id: "gutter"
+		)
+		let chart = spec.resolve(widthOverride: 480)
+		#expect(chart.metrics.plotLeft > 56)
+		#expect(chart.metrics.plotLeft <= 480 * 0.42)
+		#expect(near(chart.metrics.plotLeft, ChartTextMetrics.width("Priya Patel", size: 12) + 14))
+
+		let narrow = spec.resolve(widthOverride: 160)
+		#expect(near(narrow.metrics.plotLeft, 160 * 0.42), "the gutter never takes more than 42% of the width")
+
+		let vertical = ChartSpec([.bar(x: .value("Q", "Jan"), y: .value("V", 4.0))], id: "v").resolve()
+		#expect(near(vertical.metrics.plotLeft, 44), "a vertical chart's metrics do not move")
+	}
+
 	@Test("normalized stacking rescales each band to 0…1 and labels the axis in percent")
 	func normalizedStacking() {
 		let marks: [ChartMark] = [
@@ -550,9 +620,13 @@ struct ChartLayoutBarTests {
 		).resolve()
 		#expect(firstShape(spaced, "chart__bar")?.hit?.markID == "mychart-mark-Jan")
 
-		// no id means no stable identity to route on, so no hit.
+		// no id means no stable element identity, but the hit still exists so
+		// an island can route the click: its markID is empty.
 		let anonymous = ChartSpec([.bar(x: .value("Q", "Jan"), y: .value("V", 4.0))]).resolve()
-		#expect(firstShape(anonymous, "chart__bar")?.hit == nil)
+		let anonymousHit = firstShape(anonymous, "chart__bar")?.hit
+		#expect(anonymousHit != nil)
+		#expect(anonymousHit?.markID == "")
+		#expect(anonymousHit?.category == "Jan")
 	}
 }
 
@@ -1061,5 +1135,66 @@ struct ChartLayoutPointSelectionTests {
 		let radial = ChartSpec([.radial(value: 50, of: 100)], id: "c").resolve()
 		#expect(firstShape(radial, "chart__radial")?.style.cssClasses == ["chart__mark", "chart__c1", "chart__radial"])
 		#expect(firstShape(radial, "chart__radial-track")?.style.cssClasses == ["chart__radial-track"])
+	}
+
+	@Test("a selected radar vertex and radial ring paint the selected mark class")
+	func polarSelectedMarks() {
+		let radar = ChartSpec(
+			[.radar([("speed", 8.0), ("cost", 4.0), ("reach", 6.0)], series: "s")],
+			config: ChartConfig(selection: SelectionConfig(axis: .x, value: .category("cost"))),
+			id: "rad"
+		).resolve()
+		let vertices = shapes(radar, "chart__radar-vertex")
+		#expect(vertices.count == 3)
+		#expect(vertices.filter { $0.style.cssClasses.contains("chart__mark--selected") }.map { $0.hit?.category } == ["cost"])
+
+		let radial = ChartSpec(
+			[
+				.radial(value: 30, of: 100, series: "cpu"),
+				.radial(value: 20, of: 100, series: "mem"),
+			],
+			config: ChartConfig(selection: SelectionConfig(axis: .x, value: .category("mem"))),
+			id: "gauge"
+		).resolve()
+		let rings = shapes(radial, "chart__radial")
+		#expect(rings.count == 2)
+		#expect(rings.filter { $0.style.cssClasses.contains("chart__mark--selected") }.map { $0.hit?.category } == ["mem"])
+	}
+
+	@Test("a selected bar, heatmap cell and point carry the selected mark class")
+	func cartesianSelectedMarks() {
+		let bars = ChartSpec(
+			[
+				.bar(x: .value("Q", "Jan"), y: .value("V", 3.0)),
+				.bar(x: .value("Q", "Feb"), y: .value("V", 5.0)),
+			],
+			config: ChartConfig(selection: SelectionConfig(axis: .x, value: .category("Feb"))),
+			id: "sel"
+		).resolve()
+		let selectedBars = shapes(bars, "chart__bar").filter { $0.style.cssClasses.contains("chart__mark--selected") }
+		#expect(selectedBars.map { $0.hit?.category } == ["Feb"])
+
+		let cells = ChartSpec(
+			[
+				.rect(x: .value("Col", "a"), y: .value("Row", "r1"), intensity: 0.2),
+				.rect(x: .value("Col", "b"), y: .value("Row", "r1"), intensity: 0.9),
+			],
+			config: ChartConfig(selection: SelectionConfig(axis: .x, value: .category("b"))),
+			id: "heat"
+		).resolve()
+		let selectedCells = shapes(cells, "chart__rect").filter { $0.style.cssClasses.contains("chart__mark--selected") }
+		#expect(selectedCells.count == 1)
+		#expect(selectedCells.first?.hit?.category == "b")
+
+		let points = ChartSpec(
+			[
+				.point(x: .value("Q", "jan"), y: .value("V", 3.0)),
+				.point(x: .value("Q", "feb"), y: .value("V", 5.0)),
+			],
+			config: ChartConfig(selection: SelectionConfig(axis: .x, value: .category("feb"))),
+			id: "pts"
+		).resolve()
+		let selectedPoints = shapes(points, "chart__point").filter { $0.style.cssClasses.contains("chart__mark--selected") }
+		#expect(selectedPoints.map { $0.hit?.category } == ["feb"])
 	}
 }

@@ -32,7 +32,8 @@ struct ChartGrammarTests {
 		#expect(spec.config.xScale == .automatic)
 		#expect(spec.config.height == 320)
 		#expect(spec.config.aspectRatio == 2)
-		#expect(!spec.config.enablesIslandSelection)
+		#expect(spec.config.enablesIslandSelection, "island selection is on by default")
+		#expect(spec.config.markHook == nil)
 	}
 
 	@Test("the static mark array door builds polar sectors")

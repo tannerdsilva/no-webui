@@ -213,9 +213,13 @@ public struct ChartConfig: Sendable, Hashable {
 	/// the viewbox aspect ratio (width = height × ratio).
 	public var aspectRatio: Double
 	/// whether a mounted island handles mark clicks locally, with no
-	/// websocket round trip. the host `Chart.island(interactive:)` sets it,
-	/// and `ChartIsland` reads it to choose its wiring.
+	/// websocket round trip. on by default: a chart mounted as an island
+	/// answers its mark clicks locally, and a caller that wants static wiring
+	/// sets it off explicitly (the `bars` convenience forwards `interactive`).
 	public var enablesIslandSelection: Bool
+	/// the `data-testid` prefix the island stamps on its marks so a gate can
+	/// address them by label; `nil` emits no hook.
+	public var markHook: String?
 
 	public init(
 		title: String = "",
@@ -234,7 +238,8 @@ public struct ChartConfig: Sendable, Hashable {
 		tooltips: Bool = true,
 		height: Int = 320,
 		aspectRatio: Double = 2,
-		enablesIslandSelection: Bool = false
+		enablesIslandSelection: Bool = true,
+		markHook: String? = nil
 	) {
 		self.title = title
 		self.xScale = xScale
@@ -253,6 +258,7 @@ public struct ChartConfig: Sendable, Hashable {
 		self.height = height
 		self.aspectRatio = aspectRatio
 		self.enablesIslandSelection = enablesIslandSelection
+		self.markHook = markHook
 	}
 }
 
@@ -532,9 +538,9 @@ public struct ChartSpec: Sendable, Hashable, ChartConfigurable {
 	/// band axis — the shape the smoke island mounts and the browser gate
 	/// clicks.
 	///
-	/// the chart carries an `id` because an anonymous chart mints no mark
-	/// identities, and only an identified mark can carry an island action (or
-	/// a server route). pass a distinct id when a page mounts more than one
+	/// the chart carries an `id` so its marks paint stable element identities;
+	/// an anonymous chart's marks still carry island actions, but no `id`
+	/// attribute. pass a distinct id when a page mounts more than one
 	/// convenience bar chart. `interactive` sets
 	/// ``ChartConfig/enablesIslandSelection``, so a spec mounted as an island
 	/// answers mark clicks locally.

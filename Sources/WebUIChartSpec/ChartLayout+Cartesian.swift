@@ -244,14 +244,22 @@ extension ChartSpec {
 				}
 				let series = item.mark.style.series
 				let suffix = series.map { "\(key)-\($0)" } ?? key
+				var classes = markClasses(item.mark, "chart__bar")
+				if isSelectedMark(item.mark) { classes.append("chart__mark--selected") }
 				shapes.append(ResolvedMarkShape(
 					geometry: geometry,
 					style: ResolvedStyle(
 						color: resolvedColor(item.mark).color,
 						opacity: item.mark.style.opacity,
-						cssClasses: markClasses(item.mark, "chart__bar")
+						cssClasses: classes
 					),
-					hit: hit(suffix: suffix, category: key, series: series, value: value),
+					hit: hit(
+						suffix: suffix,
+						category: key,
+						axis: item.spec.orientation == .horizontal ? .y : .x,
+						series: series,
+						value: value
+					),
 					tooltip: tip
 				))
 				if let annotation = item.mark.style.annotation {
@@ -445,12 +453,14 @@ extension ChartSpec {
 	) -> ResolvedMarkShape {
 		let value = magnitude(of: mark)
 		let category = cartesianX(mark).map(plottableText) ?? label
+		var classes = markClasses(mark, "chart__point")
+		if isSelectedMark(mark) { classes.append("chart__mark--selected") }
 		return ResolvedMarkShape(
 			geometry: symbolGeometry(symbol, x: x, y: y, size: size),
 			style: ResolvedStyle(
 				color: resolvedColor(mark).color,
 				opacity: mark.style.opacity,
-				cssClasses: markClasses(mark, "chart__point")
+				cssClasses: classes
 			),
 			hit: hit(suffix: suffix, category: category, series: mark.style.series, value: value),
 			tooltip: tooltip(mark, value: value, label: label, x: x, y: y)
@@ -469,7 +479,8 @@ extension ChartSpec {
 			let top = min(ySpan.0, ySpan.1)
 			let height = abs(ySpan.1 - ySpan.0)
 			let resolved = resolvedColor(mark)
-			let classes = ["chart__mark"] + (resolved.cssClass.isEmpty ? [] : [resolved.cssClass]) + ["chart__rect"]
+			var classes = ["chart__mark"] + (resolved.cssClass.isEmpty ? [] : [resolved.cssClass]) + ["chart__rect"]
+			if isSelectedMark(mark) { classes.append("chart__mark--selected") }
 			shapes.append(ResolvedMarkShape(
 				geometry: .rect(
 					x: left, y: top, width: width, height: height,
@@ -577,6 +588,45 @@ extension ChartSpec {
 
 	// MARK: selection & table
 
+	/// a cartesian mark's label on one axis: the band category a click on the
+	/// mark carries for that axis, or the formatted datum on a quantitative
+	/// axis (which no category selection matches).
+	private func markAxisLabel(_ mark: ChartMark, on axis: ChartAxis) -> String? {
+		let plottable: Plottable?
+		switch mark.payload {
+		case .bar(let bar):
+			plottable = extentPlottable(axis == .x ? bar.x : bar.y)
+		case .line(let line):
+			plottable = axis == .x ? line.x.value : line.y.value
+		case .area(let area):
+			plottable = axis == .x ? area.x.value : extentPlottable(area.y)
+		case .point(let point):
+			plottable = axis == .x ? point.x.value : point.y.value
+		case .rect(let rect):
+			plottable = extentPlottable(axis == .x ? rect.x : rect.y)
+		case .rule(let rule):
+			switch rule.line {
+			case .horizontal(let constant): plottable = axis == .y ? constant.value : nil
+			case .horizontalSegment(let constant, let start, _): plottable = axis == .y ? constant.value : start.value
+			case .vertical(let constant): plottable = axis == .x ? constant.value : nil
+			case .verticalSegment(let constant, let start, _): plottable = axis == .x ? constant.value : start.value
+			}
+		case .sector, .radar, .radial:
+			plottable = nil
+		}
+		return plottable.map(plottableText)
+	}
+
+	/// whether the mark's label on the selection's own axis is the selected
+	/// category: a bar's band, a cell's column or row, a point's datum.
+	func isSelectedMark(_ mark: ChartMark) -> Bool {
+		guard let selection = config.selection,
+			case .category(let selected)? = selection.value,
+			let label = markAxisLabel(mark, on: selection.axis)
+		else { return false }
+		return label == selected
+	}
+
 	private func selectionShape(
 		x: ResolvedAxisScale,
 		y: ResolvedAxisScale,
@@ -596,6 +646,18 @@ extension ChartSpec {
 			}
 			guard let position = x.position(of: value) else { return nil }
 			return ResolvedSelection(x: position - 0.5, y: frame.plotTop, width: 1, height: frame.plotHeight)
+		}
+		// a y banded band (a horizontal bar chart) is one row across the plot:
+		// the emitter draws it as a horizontal line at the band's centre.
+		if case .category(let category) = value,
+			case .banded(let banded) = y,
+			let start = banded.position(of: category)
+		{
+			return ResolvedSelection(
+				x: frame.plotLeft, y: start,
+				width: frame.plotWidth, height: banded.bandWidth,
+				category: category
+			)
 		}
 		guard let position = y.position(of: value) else { return nil }
 		return ResolvedSelection(x: frame.plotLeft, y: position - 0.5, width: frame.plotWidth, height: 1)

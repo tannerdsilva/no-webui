@@ -4,9 +4,9 @@
 // exists: ``ChartSpec`` travels to the browser as a `WUI1` binary frame, the
 // artifact decodes it without a json parse, and every region re-lays the plot
 // at the width a `ResizeObserver` measured. selection is client-local: a mark
-// click carries `data-island-action="chart-select~<category>"`, the reducer
-// toggles the selected category, and the region re-paints with no websocket
-// frame and no server round trip.
+// click carries `data-island-action="chart-select~<axis>~<category>"`, the
+// reducer toggles the selected category on that axis, and the region re-paints
+// with no websocket frame and no server round trip.
 //
 // the same `body` runs on the server for the region's first paint (width
 // `nil`, so the declaration's own aspect ratio decides the canvas) and inside
@@ -21,50 +21,92 @@ import WebUIWire
 
 /// the per-region state a mounted chart island holds.
 ///
-/// the declaration and the one client-owned bit: which category the user has
-/// selected. the selection is seeded from the spec's own
-/// ``ChartConfig/selection`` when that is a category, so a page can ship a
-/// chart pre-selected and the first click toggles it off.
+/// the declaration and the one client-owned bit: which datum the user has
+/// selected, on which axis. the selection is seeded from the spec's own
+/// ``ChartConfig/selection``, so a page can ship a chart pre-selected and the
+/// first click toggles it off.
 public struct ChartIslandState: Sendable, Equatable {
 	/// the chart declaration the region was mounted with.
 	public var spec: ChartSpec
-	/// the selected category; `nil` is no selection.
-	public var selectedCategory: String?
+	/// the full axis + datum selection; preserves `.y` on horizontal bars.
+	public var selection: SelectionConfig?
 
-	public init(spec: ChartSpec, selectedCategory: String? = nil) {
+	/// the selected category label, when ``selection`` addresses a category.
+	public var selectedCategory: String? {
+		get {
+			guard case .category(let label)? = selection?.value else { return nil }
+			return label
+		}
+		set {
+			if let newValue {
+				selection = SelectionConfig(axis: selection?.axis ?? .x, value: .category(newValue))
+			} else {
+				selection = nil
+			}
+		}
+	}
+
+	/// seed the state from `selection`, else from the declaration's own
+	/// ``ChartConfig/selection``.
+	public init(spec: ChartSpec, selection: SelectionConfig? = nil) {
+		self.spec = spec
+		self.selection = selection ?? spec.config.selection
+	}
+
+	/// the category-only door: a category selection on the x axis, else none.
+	public init(spec: ChartSpec, selectedCategory: String?) {
 		self.spec = spec
 		if let selectedCategory {
-			self.selectedCategory = selectedCategory
-		} else if case .category(let initial)? = spec.config.selection?.value {
-			self.selectedCategory = initial
+			self.selection = SelectionConfig(axis: .x, value: .category(selectedCategory))
 		} else {
-			self.selectedCategory = nil
+			self.selection = nil
 		}
 	}
 }
 
 // MARK: - ChartIslandAction
 
-/// a client-local mark click: `data-island-action="chart-select~<category>"`.
+/// a client-local mark click: `data-island-action="chart-select~<axis>~<category>"`.
 ///
-/// the payload is the mark's category — a bar's band, a sector's label, a
-/// radar spoke's axis — escaped by ``ActionPart`` exactly as a server-routed
-/// control's would be, so the attribute an island writes and the frame its
-/// reducer decodes cannot disagree.
+/// the payload is the mark's axis and category — a bar's band, a sector's
+/// label, a radar spoke's axis — escaped by ``ActionPart`` exactly as a
+/// server-routed control's would be, so the attribute an island writes and the
+/// frame its reducer decodes cannot disagree. a legacy one-part frame
+/// (`chart-select~<category>`) decodes as an x-axis selection.
 public struct ChartIslandAction: DecodableAction, Equatable {
 	public static let family = "chart-select"
 
+	/// the axis the clicked mark's category lives on.
+	public let axis: ChartAxis
 	/// the clicked mark's category.
 	public let category: String
 
-	public init(category: String) { self.category = category }
+	public init(axis: ChartAxis = .x, category: String) {
+		self.axis = axis
+		self.category = category
+	}
 
-	/// the encoder half: the one slot this family writes.
-	public var parts: [ActionPart] { [ActionPart(category)] }
+	/// the encoder half: the axis slot, then the category slot.
+	public var parts: [ActionPart] {
+		[ActionPart(axis == .x ? "x" : "y"), ActionPart(category)]
+	}
 
 	public init?(parts: [ActionPart]) {
-		guard parts.count == 1, let category = parts[0].decoded else { return nil }
-		self.category = category
+		if parts.count == 2, let rawAxis = parts[0].decoded, let category = parts[1].decoded {
+			switch rawAxis {
+			case "x": self.axis = .x
+			case "y": self.axis = .y
+			default: return nil
+			}
+			self.category = category
+			return
+		}
+		if parts.count == 1, let category = parts[0].decoded {
+			self.axis = .x
+			self.category = category
+			return
+		}
+		return nil
 	}
 }
 
@@ -88,13 +130,19 @@ private enum ChartIslandClass: String, Sendable, CSSClass {
 /// `resizes == true`: the engine re-invokes the region renderer at every
 /// measured container width, and the layout solver re-flows the plot at that
 /// width instead of scaling a fixed svg. `reduce` is the whole client state
-/// machine — select a category, or deselect it on a repeat click.
+/// machine — select a category on an axis, or deselect it on a repeat click.
 public enum ChartIsland: InteractiveIsland {
 	public typealias Input = ChartSpec
 	public typealias State = ChartIslandState
 	public typealias Action = ChartIslandAction
 
 	public static let name = "chart"
+
+	/// schema `2`: the `WUI1` frame carries the config's `markHook` and the
+	/// default island selection flipped on. a schema-1 artifact refuses a v2
+	/// frame and a v2 artifact refuses a v1 frame, so a stale pair falls back
+	/// to the server-rendered region instead of reading a moved layout.
+	public static var schemaVersion: UInt16 { 2 }
 
 	/// this island takes ``Island/handle``'s derived door rather than a stored
 	/// copy: `name` and `resizes` below are the whole identity, so a page mounts
@@ -109,25 +157,22 @@ public enum ChartIsland: InteractiveIsland {
 		ChartIslandState(spec: input)
 	}
 
-	/// toggle the clicked category: a new category replaces the selection, the
-	/// same category clears it.
+	/// toggle the clicked category on its axis: the same axis and category
+	/// clears the selection, a different axis or category replaces it.
 	public static func reduce(_ state: inout ChartIslandState, action: ChartIslandAction) {
-		if state.selectedCategory == action.category {
-			state.selectedCategory = nil
+		if state.selection?.axis == action.axis,
+			case .category(let current)? = state.selection?.value,
+			current == action.category
+		{
+			state.selection = nil
 		} else {
-			state.selectedCategory = action.category
+			state.selection = SelectionConfig(axis: action.axis, value: .category(action.category))
 		}
 	}
 
 	public static func body(_ state: ChartIslandState, width: Int?) -> ViewNode {
 		var active = state.spec
-		if let selected = state.selectedCategory {
-			active.config.selection = SelectionConfig(axis: .x, value: .category(selected))
-		} else if state.spec.config.selection != nil {
-			// a seeded selection was cleared by the reducer: the declaration's
-			// own selection must not survive it.
-			active.config.selection = nil
-		}
+		active.config.selection = state.selection
 		let resolved = active.resolve(widthOverride: width)
 		let figure: ViewNode
 		if active.config.enablesIslandSelection {
@@ -135,6 +180,7 @@ public enum ChartIsland: InteractiveIsland {
 				resolved,
 				id: active.id,
 				ariaLabel: active.ariaLabel,
+				markHook: active.config.markHook,
 				wiring: IslandChartWiring()
 			)
 		} else {
@@ -142,6 +188,7 @@ public enum ChartIsland: InteractiveIsland {
 				resolved,
 				id: active.id,
 				ariaLabel: active.ariaLabel,
+				markHook: active.config.markHook,
 				wiring: StaticChartWiring()
 			)
 		}

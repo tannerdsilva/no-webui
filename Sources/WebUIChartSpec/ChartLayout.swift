@@ -85,7 +85,16 @@ extension ChartSpec {
 		let legendTop = config.legend.position == .top
 		let hasTitle = !config.title.isEmpty
 
-		let left = yTrailing ? 16.0 : (showsYLabel ? 56.0 : (wantsY ? 44.0 : 16.0))
+		let baseLeft = yTrailing ? 16.0 : (showsYLabel ? 56.0 : (wantsY ? 44.0 : 16.0))
+		// a banded y axis (a horizontal bar chart) sizes its left gutter to the
+		// widest band label so the label never clips left of the viewbox; every
+		// other chart keeps the fixed gutter it always had.
+		let left: Double
+		if !yTrailing, wantsY, config.yAxis.labelFormat != .hidden, config.yAxis.showsTicks || showsYLabel {
+			left = bandedYLabelGutter(width: width, baseLeft: baseLeft)
+		} else {
+			left = baseLeft
+		}
 		var right = legendTrailing ? 108.0 : 16.0
 		if yTrailing { right += showsYLabel ? 56.0 : 44.0 }
 		var top = legendTop ? (hasTitle ? 64.0 : 44.0) : (hasTitle ? 44.0 : 20.0)
@@ -102,6 +111,26 @@ extension ChartSpec {
 		)
 	}
 
+	/// the left gutter a banded y axis needs for its longest label: the band
+	/// labels measured at 12 px plus their gap, capped at 42% of the width so
+	/// the plot is never starved. a quantitative y axis returns `baseLeft`.
+	private func bandedYLabelGutter(width: Double, baseLeft: Double) -> Double {
+		let data = axisData()
+		guard isBanded(.y, data.y) else { return baseLeft }
+		let labels: [String]
+		if case .categorical(let domain?) = config.yScale {
+			labels = domain
+		} else {
+			labels = data.y.categories
+		}
+		var widest = 0.0
+		for label in labels where !label.isEmpty {
+			widest = max(widest, ChartTextMetrics.width(label, size: 12))
+		}
+		guard widest > 0 else { return baseLeft }
+		return min(max(baseLeft, widest + 14), max(baseLeft, width * 0.42))
+	}
+
 	var chartTitle: String? { config.title.isEmpty ? nil : config.title }
 
 	private func emptyChart(width: Double, height: Double) -> ResolvedChart {
@@ -112,17 +141,38 @@ extension ChartSpec {
 	/// id may not contain one.
 	private var safeId: String? { id.map { String($0.filter { $0 != " " }) } }
 
-	/// a hit for this chart, or `nil` when the chart is anonymous.
-	func hit(suffix: String, category: String, series: String?, value: Double?) -> ChartMarkHit? {
-		guard let safeId else { return nil }
+	/// a hit for this chart's mark. an anonymous chart still mints a hit — its
+	/// ``ChartMarkHit/markID`` is empty, so no element id paints — while an
+	/// island still reads the category it routes on.
+	func hit(
+		suffix: String,
+		category: String,
+		axis: ChartAxis = .x,
+		series: String?,
+		value: Double?
+	) -> ChartMarkHit {
 		let slot = series.map { "\(category)|\($0)" } ?? category
 		return ChartMarkHit(
-			markID: "\(safeId)-mark-\(suffix)",
+			markID: safeId.map { "\($0)-mark-\(suffix)" } ?? "",
 			wireSlot: slot,
 			category: category,
+			axis: axis,
 			series: series,
 			value: value
 		)
+	}
+
+	/// the selected category label, when the declaration's selection addresses
+	/// a category (`nil` for a numeric selection or none).
+	var selectedCategoryLabel: String? {
+		guard case .category(let category)? = config.selection?.value else { return nil }
+		return category
+	}
+
+	/// whether `label` is the selected category on any axis: polar, radar and
+	/// radial marks carry no cartesian band axis.
+	func isSelectedValue(_ label: String) -> Bool {
+		selectedCategoryLabel == label
 	}
 }
 

@@ -194,10 +194,12 @@ extension ChartSpec {
 				geometry: .path(d: d, closed: true),
 				style: ResolvedStyle(color: resolved.color, opacity: entry.mark.style.opacity, cssClasses: classes)
 			))
-			let vertexClasses = ["chart__mark"] + (resolved.cssClass.isEmpty ? [] : [resolved.cssClass]) + ["chart__radar-vertex"]
+			let vertexBase = ["chart__mark"] + (resolved.cssClass.isEmpty ? [] : [resolved.cssClass]) + ["chart__radar-vertex"]
 			for (index, point) in points.enumerated() {
 				let label = axes[index]
 				let value = entry.values[index].value
+				var vertexClasses = vertexBase
+				if isSelectedValue(label) { vertexClasses.append("chart__mark--selected") }
 				shapes.append(ResolvedMarkShape(
 					geometry: .circle(cx: point.x, cy: point.y, r: 3),
 					style: ResolvedStyle(color: resolved.color, cssClasses: vertexClasses),
@@ -267,30 +269,31 @@ extension ChartSpec {
 			let total = entry.spec.total
 			let fraction = total > 0 ? min(max(entry.spec.value / total, 0), 1) : 0
 			let resolved = resolvedColor(entry.mark)
+			let label = entry.mark.style.series ?? "Series \(index + 1)"
 			shapes.append(ResolvedMarkShape(
 				geometry: .circle(cx: centerX, cy: centerY, r: ring),
 				style: ResolvedStyle(lineWidth: 14, cssClasses: ["chart__radial-track"])
 			))
 			if fraction > 0 {
-				let classes = ["chart__mark"] + (resolved.cssClass.isEmpty ? [] : [resolved.cssClass]) + ["chart__radial"]
+				var classes = ["chart__mark"] + (resolved.cssClass.isEmpty ? [] : [resolved.cssClass]) + ["chart__radial"]
+				if isSelectedValue(label) { classes.append("chart__mark--selected") }
 				shapes.append(ResolvedMarkShape(
 					geometry: .path(d: ringPath(centerX: centerX, centerY: centerY, radius: ring, fraction: fraction), closed: false),
 					style: ResolvedStyle(color: resolved.color, opacity: entry.mark.style.opacity, lineWidth: 14, cssClasses: classes),
 					hit: hit(
 						suffix: "radial-\(index)",
-						category: entry.mark.style.series ?? "Series \(index + 1)",
+						category: label,
 						series: entry.mark.style.series,
 						value: entry.spec.value
 					),
 					tooltip: config.tooltips || entry.mark.style.tooltip != nil
 						? ResolvedTooltip(
 							x: centerX, y: centerY - ring,
-							text: entry.mark.style.tooltip ?? "\(entry.mark.style.series ?? "Series \(index + 1)"): \(Int((fraction * 100).rounded()))%"
+							text: entry.mark.style.tooltip ?? "\(label): \(Int((fraction * 100).rounded()))%"
 						)
 						: nil
 				))
 			}
-			let label = entry.mark.style.series ?? "Series \(index + 1)"
 			legend.append(ResolvedLegendItem(label: label, color: resolved.color, cssClass: resolved.cssClass))
 			let percent = Int((fraction * 100).rounded())
 			rows.append([label, ChartValueFormat.format(entry.spec.value, style: .automatic), "\(percent)%"])

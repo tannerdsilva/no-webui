@@ -139,21 +139,28 @@ public struct StaticChartWiring: ChartMarkWiring {
 	public func writeAttributes(for hit: ChartMarkHit, markIndex: Int?, into buffer: inout HTMLBuffer) {}
 }
 
-/// the wiring the wasm island uses: a click carries the mark's category to the
-/// client-side reducer as a `chart-select` action, with no websocket traffic.
+/// the wiring the wasm island uses: a click carries the mark's axis and
+/// category to the client-side reducer as a `chart-select` action, with no
+/// websocket traffic.
 public struct IslandChartWiring: ChartMarkWiring {
 	public init() {}
 
 	public func attributes(for hit: ChartMarkHit) -> String {
-		" data-island-action=\"chart-select~\(htmlEscape(hit.category))\""
+		" data-island-action=\"" + htmlEscape(actionWireID(for: hit)) + "\""
 	}
 
-	/// the same bytes, written rather than built: the action's payload is the
-	/// one caller-derived value here, so it is escaped at the buffer's door.
+	/// the same bytes, written rather than built: the action is pure wire
+	/// ascii, escaped at the buffer's door either way.
 	public func writeAttributes(for hit: ChartMarkHit, markIndex: Int?, into buffer: inout HTMLBuffer) {
-		writeLiteral(" data-island-action=\"chart-select~", into: &buffer)
-		buffer.appendEscaped(hit.category)
+		writeLiteral(" data-island-action=\"", into: &buffer)
+		buffer.appendEscaped(actionWireID(for: hit))
 		writeLiteral("\"", into: &buffer)
+	}
+
+	/// the two-part action frame the reducer decodes:
+	/// `chart-select~<x|y>~<encoded category>`.
+	private func actionWireID(for hit: ChartMarkHit) -> String {
+		ChartIslandAction(axis: hit.axis, category: hit.category).key.wireID
 	}
 }
 
@@ -1082,19 +1089,25 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 	/// gate's selector stays readable, and the routing pair the wiring
 	/// contributes is the hit's own id either way. an unhooked render takes
 	/// neither branch and emits exactly the bytes it always has.
+	///
+	/// an anonymous chart's hit has an empty `markID`: no `id` and no
+	/// `data-testid` paint, while the wiring still writes its action so an
+	/// island can route the click.
 	private func writeIdentity(_ hit: ChartMarkHit?, markIndex: Int?, into buffer: inout HTMLBuffer) {
 		guard let hit else { return }
 		let identified = identify(hit, markIndex: markIndex)
-		let elementID = root == nil && markHook != nil
-			? MintedDOMTarget(identified.markID).token.domID
-			: identified.markID
-		writeLiteral(" id=\"", into: &buffer)
-		buffer.appendEscaped(elementID)
-		writeLiteral("\"", into: &buffer)
-		if let markHook {
-			writeLiteral(" data-testid=\"", into: &buffer)
-			buffer.appendEscaped(markHook + "-" + markLabel(of: hit))
+		if !identified.markID.isEmpty {
+			let elementID = root == nil && markHook != nil
+				? MintedDOMTarget(identified.markID).token.domID
+				: identified.markID
+			writeLiteral(" id=\"", into: &buffer)
+			buffer.appendEscaped(elementID)
 			writeLiteral("\"", into: &buffer)
+			if let markHook {
+				writeLiteral(" data-testid=\"", into: &buffer)
+				buffer.appendEscaped(markHook + "-" + markLabel(of: hit))
+				writeLiteral("\"", into: &buffer)
+			}
 		}
 		wiring.writeAttributes(for: identified, markIndex: markIndex, into: &buffer)
 	}
@@ -1198,6 +1211,7 @@ private extension ChartMarkHit {
 			markID: token.domID,
 			wireSlot: wireSlot,
 			category: category,
+			axis: axis,
 			series: series,
 			value: value
 		)

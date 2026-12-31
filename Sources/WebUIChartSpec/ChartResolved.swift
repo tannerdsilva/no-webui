@@ -20,17 +20,21 @@
 /// the hit is what a server `.onSelectMark` handler and the client island both
 /// route on: ``markID`` is the element id (and therefore the click target),
 /// ``category`` is the value handed to the handler, and ``series``/``value``
-/// carry the rest of the datum. a chart with no ``ChartSpec/id`` produces no
-/// hits — an anonymous chart has no stable identity to route on, which is the
-/// legacy renderer's behaviour too.
+/// carry the rest of the datum. a chart with no ``ChartSpec/id`` still mints a
+/// hit — its ``markID`` is empty, so the element paints no `id` attribute
+/// while an island still reads the category it routes on.
 public struct ChartMarkHit: Sendable, Hashable {
-	/// the rendered element's id, e.g. `smoke-chart-mark-Jan-Atlas`.
+	/// the rendered element's id, e.g. `smoke-chart-mark-Jan-Atlas`, or `""`
+	/// when the chart is anonymous (no ``ChartSpec/id``).
 	public let markID: String
 	/// the compact semantic key inside a client action (`category` or
 	/// `category|series`).
 	public let wireSlot: String
 	/// the primary label/category handed to `.onSelectMark`.
 	public let category: String
+	/// the axis this mark's category lives on: `.y` for a horizontal bar's
+	/// band, `.x` for every other mark.
+	public let axis: ChartAxis
 	/// the series name, when the mark is styled by series.
 	public let series: String?
 	/// the numeric magnitude, when the mark has one.
@@ -40,12 +44,14 @@ public struct ChartMarkHit: Sendable, Hashable {
 		markID: String,
 		wireSlot: String,
 		category: String,
+		axis: ChartAxis = .x,
 		series: String? = nil,
 		value: Double? = nil
 	) {
 		self.markID = markID
 		self.wireSlot = wireSlot
 		self.category = category
+		self.axis = axis
 		self.series = series
 		self.value = value
 	}

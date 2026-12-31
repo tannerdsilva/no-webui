@@ -1040,6 +1040,7 @@ extension ChartConfig: IslandPayloadWritable, IslandPayloadReadable, IslandPaylo
 		writer.writeInt(height)
 		writer.writeDouble(aspectRatio)
 		writer.writeBool(enablesIslandSelection)
+		writeOptionalString(markHook, into: &writer)
 	}
 
 	public init(islandDecoding reader: inout IslandReader) throws(IslandCodecError) {
@@ -1068,6 +1069,7 @@ extension ChartConfig: IslandPayloadWritable, IslandPayloadReadable, IslandPaylo
 		let height = try reader.readInt()
 		let aspectRatio = try reader.readDouble()
 		let enablesIslandSelection = try reader.readBool()
+		let markHook = try readOptionalString(&reader)
 		self.init(
 			title: title,
 			xScale: xScale,
@@ -1085,7 +1087,8 @@ extension ChartConfig: IslandPayloadWritable, IslandPayloadReadable, IslandPaylo
 			tooltips: tooltips,
 			height: height,
 			aspectRatio: aspectRatio,
-			enablesIslandSelection: enablesIslandSelection
+			enablesIslandSelection: enablesIslandSelection,
+			markHook: markHook
 		)
 	}
 }

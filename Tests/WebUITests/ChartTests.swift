@@ -932,8 +932,20 @@ private struct CapturingChartWiring: ChartMarkWiring {
 	@Test func islandWiringCarriesTheCategoryAsAnAction() {
 		let spec = ChartSpec([.bar(x: .value("M", "a\"b"), y: .value("V", 5.0))], id: "isle")
 		let html = ChartSVGEmitter.render(spec, wiring: IslandChartWiring()).markup.html
-		#expect(html.contains("data-island-action=\"chart-select~a&quot;b\""))
+		#expect(html.contains("data-island-action=\"chart-select~x~@YSJi\""))
 		#expect(!html.contains("data-component-id"))
+	}
+
+	/// an anonymous chart mints no element ids, but its marks still carry the
+	/// island action: the reducer routes on the category, not on the id.
+	@Test func anonymousChartStillCarriesIslandActions() {
+		let spec = ChartSpec([.bar(x: .value("M", "Jan"), y: .value("V", 5.0))])
+		let island = ChartSVGEmitter.render(spec, wiring: IslandChartWiring()).markup.html
+		#expect(island.contains("data-island-action=\"chart-select~x~@SmFu\""))
+		#expect(!island.contains(" id=\""), "an anonymous chart paints no element ids")
+		let calm = ChartSVGEmitter.render(spec, wiring: StaticChartWiring()).markup.html
+		#expect(!calm.contains(" id=\""))
+		#expect(!calm.contains("data-island-action"))
 	}
 
 	// MARK: the island door
@@ -964,7 +976,7 @@ private struct CapturingChartWiring: ChartMarkWiring {
 		.chartID("sales")
 		.island(interactive: true)
 		let html = chart.markup.html
-		#expect(html.contains("data-island-action=\"chart-select~a\""))
+		#expect(html.contains("data-island-action=\"chart-select~x~a\""))
 		#expect(!html.contains("data-component-id"))
 
 		let args = try #require(IslandTests.decodedArgs(from: html))
